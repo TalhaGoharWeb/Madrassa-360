@@ -296,8 +296,9 @@ class _UserDetailScreenState extends ConsumerState<UserDetailScreen> {
           const SizedBox(height: 8),
           Builder(
             builder: (context) {
-              final canManage = ref.watch(roleServiceProvider).canManageUsers();
-              if (!canManage) return const SizedBox.shrink();
+              final canDeactivate =
+                  ref.watch(roleServiceProvider).canDeactivateUsers();
+              if (!canDeactivate) return const SizedBox.shrink();
               // Deactivating is destructive -> the danger button; activating
               // is restorative -> the secondary button.
               if (_user.isActive) {

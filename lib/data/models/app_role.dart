@@ -1,5 +1,13 @@
 /// کردار اور اجازتوں کا ماڈل
 /// AppRole & Permission — role-based access control for the system
+///
+/// LEGACY — do not use for new code. This model backs the old `app_roles`
+/// table UI (`user_management_provider.dart`,
+/// `admin/user_management_screen.dart`). The canonical RBAC system is
+/// `tenant_roles` + `user_permissions` via `TenantRoleInfo` in
+/// `lib/data/role_ux_repository.dart` (migrations 019/020/036). This file
+/// is retained only because the legacy screen is still routed; full
+/// retirement requires rewriting that screen against `tenant_roles`.
 
 import 'package:flutter/material.dart' show IconData, Icons;
 
@@ -8,6 +16,10 @@ import 'package:flutter/material.dart' show IconData, Icons;
 // ─────────────────────────────────────────────────────────────
 
 /// Granular permissions that can be toggled per role.
+///
+/// LEGACY: superseded by the canonical dotted codes in
+/// [AppPermissions] (lib/core/constants/app_permissions.dart).
+@Deprecated('Legacy RBAC enum — use AppPermissions codes instead.')
 enum Permission {
   viewStudents,
   editStudents,
@@ -77,6 +89,9 @@ extension PermissionX on Permission {
 // AppRole
 // ─────────────────────────────────────────────────────────────
 
+/// LEGACY: superseded by `TenantRoleInfo` in
+/// lib/data/role_ux_repository.dart (tenant_roles table).
+@Deprecated('Legacy role model — use TenantRoleInfo instead.')
 class AppRole {
   final String? id;
   final String name; // DB/code key e.g. 'teacher'

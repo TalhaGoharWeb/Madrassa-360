@@ -8,11 +8,14 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:madrasa_360/core/design/m360.dart';
+import 'package:madrasa_360/core/constants/app_permissions.dart';
+import 'package:madrasa_360/core/widgets/permission_guard.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../data/models/staff.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/staff_provider.dart';
 
 /// عملہ کی فہرست — m360 redesign (Phase 10)
@@ -80,10 +83,15 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
         breadcrumb: 'منتظم',
         description: 'اساتذہ اور انتظامی عملے کی فہرست',
         actions: _withBack(context, [
-          M360PrimaryButton(
-            label: 'نیا عملہ',
-            icon: Icons.person_add,
-            onPressed: _showNewStaffDialog,
+          // UI-ONLY gate: RLS is the real enforcement. Viewers see the
+          // list; only staff.create holders see the add button.
+          PermissionGuard(
+            permission: AppPermissions.createStaff,
+            child: M360PrimaryButton(
+              label: 'نیا عملہ',
+              icon: Icons.person_add,
+              onPressed: _showNewStaffDialog,
+            ),
           ),
         ]),
       ),
@@ -203,14 +211,16 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
 
     if (filtered.isEmpty) {
       final searching = q.isNotEmpty || _selectedDepartment != 'all';
+      final canCreate = !searching &&
+          ref.watch(hasPermissionProvider(AppPermissions.createStaff));
       return M360EmptyState(
         icon: Icons.person_off,
         title: 'کوئی عملہ نہیں ملا',
         description: searching
             ? 'تلاش یا فلٹر تبدیل کر کے دوبارہ کوشش کریں۔'
             : 'پہلا رکن شامل کر کے شروع کریں۔',
-        actionLabel: searching ? null : 'نیا عملہ شامل کریں',
-        onAction: searching ? null : _showNewStaffDialog,
+        actionLabel: canCreate ? 'نیا عملہ شامل کریں' : null,
+        onAction: canCreate ? _showNewStaffDialog : null,
       );
     }
 
@@ -299,6 +309,11 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
 
   void _showStaffDetails(Staff staff) {
     final screenCtx = context;
+    // UI-ONLY gates (RLS enforces server-side): capture before the sheet
+    // builds so the action row reflects the viewer's real permissions.
+    final canEdit = ref.read(hasPermissionProvider(AppPermissions.editStaff));
+    final canDelete =
+        ref.read(hasPermissionProvider(AppPermissions.deleteStaff));
     showModalBottomSheet(
       context: screenCtx,
       isScrollControlled: true,
@@ -371,17 +386,18 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
                   const SizedBox(height: 24),
                   Row(
                     children: [
-                      Expanded(
-                        child: M360SecondaryButton(
-                          label: 'ترمیم',
-                          icon: Icons.edit,
-                          onPressed: () {
-                            Navigator.pop(sheetCtx);
-                            _showEditStaffDialog(staff);
-                          },
+                      if (canEdit)
+                        Expanded(
+                          child: M360SecondaryButton(
+                            label: 'ترمیم',
+                            icon: Icons.edit,
+                            onPressed: () {
+                              Navigator.pop(sheetCtx);
+                              _showEditStaffDialog(staff);
+                            },
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
+                      if (canEdit) const SizedBox(width: 12),
                       Expanded(
                         child: M360PrimaryButton(
                           label: 'فون کریں',
@@ -394,14 +410,16 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  M360DangerButton(
-                    label: 'حذف کریں',
-                    icon: Icons.delete_outline,
-                    fullWidth: true,
-                    onPressed: () =>
-                        _confirmDeleteStaff(sheetCtx, screenCtx, staff),
-                  ),
+                  if (canDelete) ...[
+                    const SizedBox(height: 12),
+                    M360DangerButton(
+                      label: 'حذف کریں',
+                      icon: Icons.delete_outline,
+                      fullWidth: true,
+                      onPressed: () =>
+                          _confirmDeleteStaff(sheetCtx, screenCtx, staff),
+                    ),
+                  ],
                 ],
               ),
             );

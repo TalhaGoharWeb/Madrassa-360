@@ -19,7 +19,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/services/role_service.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../data/role_ux_repository.dart';
 import '../../../providers/role_ux_provider.dart';
@@ -66,6 +68,66 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
   bool _loaded = false;
   Future<_WizardData>? _future;
   String? _futureTenant;
+
+  /// Legacy role ranks — mirrors `TENANT_ROLE_RANK` in the manage-users
+  /// Edge Function and `tenant_role_rank()` in migration 036. Custom
+  /// template roles have no rank (null); their authority is measured by
+  /// permission set, not rank.
+  static const Map<String, int> _tenantRoleRank = {
+    'tenant_owner': 100,
+    'tenant_admin': 90,
+    'principal': 80,
+    'accountant': 70,
+    'teacher': 50,
+    'librarian': 50,
+    'hostel_manager': 50,
+    'staff': 50,
+    'parent': 10,
+    'student': 10,
+  };
+
+  /// Permission codes that mark a role as managerial — mirrors
+  /// `MANAGERIAL_CODES` in the manage-users Edge Function. A junior
+  /// permission-based caller may never hand out these codes.
+  static const Set<String> _managerialCodes = {
+    AppPermissions.createUsers, // users.create
+    AppPermissions.editUsers, // users.update
+    AppPermissions.deactivateUsers, // users.deactivate
+    AppPermissions.assignRoles, // roles.assign
+    AppPermissions.manageSettings, // settings.update
+    AppPermissions.approveFinance, // finance.approve
+  };
+
+  /// Filters the role picker to roles at or below the caller's authority
+  /// ceiling (client-side mirror of the server's `assignRoleGate` /
+  /// 036 ceilings — the server remains the backstop).
+  ///
+  /// - tenant_owner: everything (rank 100).
+  /// - tenant_admin (legacy rank 90): legacy roles below tenant_owner;
+  ///   custom template roles are shown (the server allows rank-0 custom
+  ///   roles for legacy callers).
+  /// - permission-based caller (holds roles.assign, ceiling 60): legacy
+  ///   roles strictly below 60; custom roles only when they grant no
+  ///   managerial codes.
+  List<TenantRoleInfo> _filterRolesByCeiling(List<TenantRoleInfo> roles) {
+    final roleKeys = ref.read(roleServiceProvider).activeRoleKeys();
+    final isOwner = roleKeys.contains('tenant_owner');
+    if (isOwner) return roles;
+    final isLegacyAdmin = roleKeys.contains('tenant_admin');
+    const permissionCeiling = 60;
+
+    return roles.where((r) {
+      final rank = _tenantRoleRank[r.key];
+      if (rank != null) {
+        if (isLegacyAdmin) return rank < 100; // never tenant_owner
+        return rank < permissionCeiling;
+      }
+      // Custom template role: legacy admins may assign (server allows);
+      // junior permission-based callers only when non-managerial.
+      if (isLegacyAdmin) return true;
+      return !r.permissionCodes.any(_managerialCodes.contains);
+    }).toList();
+  }
 
   @override
   void dispose() {
@@ -198,7 +260,19 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
 
   Future<_WizardData> _load(String tenantId) async {
     final repo = ref.read(roleUxRepositoryProvider);
-    final roles = await repo.listRoles(tenantId);
+    final allRoles = await repo.listRoles(tenantId);
+    // Client-side authority ceiling: never offer roles the caller cannot
+    // assign (server 036 / edge assignRoleGate remain the backstop). In
+    // edit mode the user's current role stays visible so the form shows
+    // its real state; saving an above-ceiling assignment still fails
+    // server-side.
+    var roles = _filterRolesByCeiling(allRoles);
+    if (widget.isEdit && widget.user != null) {
+      final current = allRoles.where((r) => r.key == widget.user!.roleKey);
+      for (final r in current) {
+        if (!roles.any((x) => x.key == r.key)) roles = [...roles, r];
+      }
+    }
     final catalog = await repo.permissionCatalog();
     if (_loaded) {
       return _WizardData(

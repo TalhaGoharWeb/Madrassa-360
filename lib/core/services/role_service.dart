@@ -48,8 +48,14 @@ class RoleService {
   /// Can manage tenant roles and grants (`roles.assign` holders).
   bool canManageRoles() => _has(AppPermissions.assignRoles);
 
-  /// Can manage user accounts.
+  /// Can manage user accounts (view-level: see the user list/hub).
   bool canManageUsers() => _has(AppPermissions.viewUsers);
+
+  /// Can deactivate/reactivate user accounts (`users.deactivate`).
+  /// Use this — NOT [canManageUsers] — to gate destructive account-status
+  /// actions. A read-only `users.view` holder must never see a working
+  /// "deactivate" button.
+  bool canDeactivateUsers() => _has(AppPermissions.deactivateUsers);
 
   /// Can collect fees at the front desk.
   bool canCollectFees() => _has(AppPermissions.collectFees);

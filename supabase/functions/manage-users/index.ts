@@ -25,10 +25,15 @@
 // Caller rights (Phase 8a): besides the legacy tenant_owner/tenant_admin
 // ranks, callers holding the Phase-6 template roles are authorized through
 // their EFFECTIVE permissions (user_effective_permission RPC):
-//   users.view       -> list_users, safety_check, create_user (bare auth user)
+//   users.view       -> list_users, safety_check
+//   users.create     -> create_user (bare auth user)
+//   users.update     -> create_user (bare auth user), update_user
 //   roles.assign     -> create_user (with membership), assign_membership, remove_membership
 //   users.deactivate -> set_active
 // delete_user stays restricted to legacy tenant owner/admin + platform admin.
+//
+// SEC-C4b: `users.view` is READ-ONLY and NEVER grants user creation. A
+// read-only viewer must not be able to mint confirmed auth accounts.
 //
 // Every mutating action is written to public.audit_logs. Passwords are never
 // logged and never returned.
@@ -101,6 +106,13 @@ interface CallerScope {
   /** tenants where the caller may manage users (owner/admin, or users.view) */
   userTenants: Set<string>;
   /**
+   * tenants where the caller may CREATE user accounts — legacy owner/admin,
+   * or holders of the `users.create` or `users.update` effective permission
+   * (SEC-C4b: the read-only `users.view` set must NEVER grant account
+   * creation).
+   */
+  userCreateTenants: Set<string>;
+  /**
    * tenants where the caller may WRITE user records — legacy owner/admin,
    * or holders of the `users.update` effective permission (SEC-C4: the
    * read-only `users.view` set must NEVER grant credential changes).
@@ -145,6 +157,7 @@ async function resolveCaller(
 
   const tenantRanks = new Map<string, number>();
   const userTenants = new Set<string>();
+  const userCreateTenants = new Set<string>();
   const userWriteTenants = new Set<string>();
   const roleTenants = new Set<string>();
   const deactivateTenants = new Set<string>();
@@ -165,6 +178,7 @@ async function resolveCaller(
       if (role === "tenant_owner" || role === "tenant_admin") {
         tenantRanks.set(tenantId, TENANT_ROLE_RANK[role] ?? 0);
         userTenants.add(tenantId);
+        userCreateTenants.add(tenantId);
         userWriteTenants.add(tenantId);
         roleTenants.add(tenantId);
         deactivateTenants.add(tenantId);
@@ -173,13 +187,18 @@ async function resolveCaller(
         // NOTE (SEC-C4): `users.view` grants READ ONLY. Credential/profile
         // writes need the separate `users.update` code, recorded in
         // userWriteTenants — never in userTenants.
-        const [canView, canUpdate, canAssign, canDeactivate] = await Promise.all([
+        // NOTE (SEC-C4b): account CREATION needs `users.create` (or
+        // `users.update`), recorded in userCreateTenants — `users.view`
+        // alone must never mint auth accounts.
+        const [canView, canCreate, canUpdate, canAssign, canDeactivate] = await Promise.all([
           hasEffectivePermission(supabase, tenantId, caller.id, "users.view"),
+          hasEffectivePermission(supabase, tenantId, caller.id, "users.create"),
           hasEffectivePermission(supabase, tenantId, caller.id, "users.update"),
           hasEffectivePermission(supabase, tenantId, caller.id, "roles.assign"),
           hasEffectivePermission(supabase, tenantId, caller.id, "users.deactivate"),
         ]);
         if (canView) userTenants.add(tenantId);
+        if (canCreate || canUpdate) userCreateTenants.add(tenantId);
         if (canUpdate) userWriteTenants.add(tenantId);
         if (canAssign) roleTenants.add(tenantId);
         if (canDeactivate) deactivateTenants.add(tenantId);
@@ -193,6 +212,7 @@ async function resolveCaller(
     if (
       tenantRanks.size === 0 &&
       userTenants.size === 0 &&
+      userCreateTenants.size === 0 &&
       userWriteTenants.size === 0 &&
       roleTenants.size === 0 &&
       deactivateTenants.size === 0
@@ -210,6 +230,7 @@ async function resolveCaller(
     isPlatformOwner: adminRow?.role === "platform_owner",
     tenantRanks,
     userTenants,
+    userCreateTenants,
     userWriteTenants,
     roleTenants,
     deactivateTenants,
@@ -550,11 +571,15 @@ async function handleCreateUser(
         return json({ error: "forbidden", message: gateMsg }, 403);
       }
     } else if (
-      scope.userTenants.size === 0 &&
+      scope.userCreateTenants.size === 0 &&
       scope.userWriteTenants.size === 0 &&
+      scope.roleTenants.size === 0 &&
       scope.tenantRanks.size === 0
     ) {
-      // Bare auth-user creation (no membership): needs user-management rights.
+      // Bare auth-user creation (no membership): needs a WRITE-level
+      // right — users.create, users.update, roles.assign, or legacy
+      // owner/admin rank. SEC-C4b: users.view (read-only) is NOT enough;
+      // a viewer must not mint confirmed auth accounts.
       return json({ error: "forbidden", message: "You cannot create users." }, 403);
     }
   }

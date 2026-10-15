@@ -345,6 +345,13 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
   }
 
   Future<void> _bulkSetActive(bool active) async {
+    final can = ref.read(roleServiceProvider).canDeactivateUsers();
+    if (!can && mounted) {
+      showUxSnack(
+          context, 'آپ کے پاس صارفین کو غیر فعال کرنے کی اجازت نہیں ہے۔',
+          isError: true);
+      return;
+    }
     final users = ref
             .read(tenantUsersProvider(widget.search))
             .valueOrNull
