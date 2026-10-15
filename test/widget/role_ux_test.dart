@@ -471,6 +471,7 @@ void main() {
       );
       await tester.pumpWidget(_scope(
         repo: repo,
+        permissions: const {'users.view', 'roles.assign', 'users.deactivate'},
         child: const UserManagementHubScreen(),
       ));
       await tester.pumpAndSettle();
@@ -516,6 +517,7 @@ void main() {
       );
       await tester.pumpWidget(_scope(
         repo: repo,
+        permissions: const {'users.view', 'roles.assign', 'users.deactivate'},
         child: const UserManagementHubScreen(),
       ));
       await tester.pumpAndSettle();
