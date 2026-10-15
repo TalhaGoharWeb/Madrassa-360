@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../../core/utils/money_format.dart';
 import '../../../data/models/fee.dart';
 import '../pdf_kit.dart';
 import '../report_branding.dart';
@@ -17,7 +18,12 @@ import 'document_helpers.dart';
 class FeeReceiptPdf {
   FeeReceiptPdf._();
 
-  static String _rs(double v) => '${v.toInt()} روپے';
+  /// Money on the receipt — uses the canonical [formatPK] (Pakistani
+  /// grouping, rounds to whole rupees), identical to every other financial
+  /// surface. Previously this truncated via `toInt()` while the screen
+  /// rounded, so 999.9 printed "999 روپے" on the receipt but "1,000 روپے"
+  /// in the app. One formatter, one truth.
+  static String _rs(double v) => formatPK(v);
 
   /// Builds a one-page branded fee receipt for [record].
   static Future<Uint8List> build({

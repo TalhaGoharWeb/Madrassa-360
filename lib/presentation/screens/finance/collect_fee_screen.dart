@@ -23,6 +23,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/design/m360.dart';
@@ -34,6 +35,7 @@ import '../../../data/local/database_provider.dart';
 import '../../../core/utils/date_utils.dart' as app_date;
 import '../../../core/utils/money_format.dart';
 import '../../../data/models/fee.dart';
+import '../../../data/repositories/fee_repository.dart';
 import '../../../providers/fee_provider.dart';
 import '../../shell/shell_page_body.dart';
 import '../../viewmodels/finance/financial_views.dart';
@@ -63,7 +65,12 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
   /// Fee record as returned by the notifier save (step 2 → receipt).
   Fee? _savedFee;
 
+  /// Server-minted receipt number (FEE-YYYY-NNNNNN). Null until the RPC
+  /// returns it; empty-pending when the payment is queued offline.
   String? _receiptNo;
+
+  /// True when the payment was queued offline (receipt minted on sync).
+  bool _pendingSync = false;
 
   @override
   void initState() {
@@ -82,10 +89,6 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
 
   // ── shared helpers (same business rules as the old dialogs) ──
 
-  /// Receipt number — same format as the pre-redesign implementation.
-  String _receiptNoFor(Fee record) =>
-      '#FEE-${record.month}-${record.id.length >= 6 ? record.id.substring(0, 6).toUpperCase() : record.id.toUpperCase()}';
-
   /// Validation — identical rules to the pre-redesign collection dialog:
   /// amount must be a positive number and not exceed the remaining balance.
   String? _validateAmount(String? value) {
@@ -103,8 +106,10 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
     showM360SnackBar(context, message, isError: isError);
   }
 
-  /// Step 2 → save through the existing notifier (Phase 4 behavior):
-  /// persist the payment via [FeeNotifier.save]; DB recalculates status.
+  /// Step 2 → save through the idempotent atomic RPC:
+  /// [IFeeRepository.applyPayment] calls `fee_apply_payment` — the server
+  /// does the increment, guards overpayment, and mints the receipt number.
+  /// No client-side read-modify-write, no client-side receipt numbers.
   Future<void> _confirmPayment() async {
     final error = _validateAmount(_amountController.text);
     if (error != null) {
@@ -112,28 +117,62 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
       return;
     }
     final amount = double.parse(_amountController.text);
+    // Integer paisa at the call boundary — no double rounding in transit.
+    final amountPaisa = (amount * 100).round();
+    final tenantId = ref.read(currentTenantIdProvider);
+    if (tenantId == null) {
+      _snack('فعال مدرسہ منتخب کریں');
+      return;
+    }
     setState(() => _saving = true);
     try {
-      final now = DateTime.now();
-      final paidStr =
-          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-      final updated = widget.fee.copyWith(
-        amountPaid: widget.fee.amountPaid + amount,
-        paidDate: paidStr,
+      final repo = ref.read(feeRepositoryProvider);
+      final result = await repo.applyPayment(
+        feeId: widget.fee.id,
+        studentId: widget.fee.studentId,
+        amountPaisa: amountPaisa,
+        tenantId: tenantId,
       );
-      final saved = await ref.read(feeNotifierProvider.notifier).save(updated);
       if (!mounted) return;
+      // Refresh the fee from the server-applied totals.
+      final refreshed = widget.fee.copyWith(
+        amountPaid:
+            result.pending ? widget.fee.amountPaid : result.newAmountPaid,
+        paidDate: result.pending
+            ? widget.fee.paidDate
+            : DateTime.now().toIso8601String().substring(0, 10),
+      );
       setState(() {
         _saving = false;
         _paidAmount = amount;
-        _savedFee = saved;
-        _receiptNo = _receiptNoFor(saved);
+        _savedFee = refreshed;
+        _receiptNo = result.receiptNumber;
+        _pendingSync = result.pending;
         _step = 3;
       });
-      _snack(
-        '${formatPK(amount)} کی فیس کامیابی سے وصول کر لی گئی',
-        isError: false,
-      );
+      if (result.wasDuplicate) {
+        _snack('یہ ادائیگی پہلے ہی ریکارڈ ہو چکی تھی', isError: false);
+      } else if (result.pending) {
+        _snack('آف لائن محفوظ — سنک پر رسید نمبر ملے گا', isError: false);
+      } else {
+        _snack(
+          '${formatPK(amount)} کی فیس کامیابی سے وصول کر لی گئی',
+          isError: false,
+        );
+      }
+      // Invalidate fee lists so the new balance shows everywhere.
+      ref.invalidate(allFeesProvider);
+      ref.invalidate(feesByStudentProvider(widget.fee.studentId));
+    } on PostgrestException catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      // Server-side guards (overpayment, permission) surface here.
+      final msg = e.message.contains('overpayment')
+          ? 'رقم باقی رقم سے زیادہ ہے'
+          : e.message.contains('permission')
+              ? 'آپ کو فیس وصول کرنے کی اجازت نہیں'
+              : 'فیس وصول کرنے میں خطا';
+      _snack(msg);
     } catch (_) {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -493,7 +532,13 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
   /// Step 3 — رسید: confirmation + receipt details + print.
   Widget _receiptStep() {
     final record = _savedFee ?? widget.fee;
-    final receiptNo = _receiptNo ?? _receiptNoFor(record);
+    // Server-minted receipt number (FEE-YYYY-NNNNNN). For an already-paid
+    // fee viewed without a new payment, or a payment still queued offline,
+    // there is no receipt number to show — display an honest placeholder,
+    // never a fabricated one.
+    final receiptNo = (_receiptNo == null || _receiptNo!.isEmpty)
+        ? (_pendingSync ? 'زیر التواء' : '—')
+        : _receiptNo!;
     final paidAt = DateTime.tryParse(record.paidDate ?? '');
     // Display status after this payment (presentation mapping only).
     final afterKind = record.remaining <= 0
@@ -623,11 +668,13 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
             if (widget.fee.remaining > 0) {
               setState(() => _step = 1);
             } else {
-              // Fully paid — jump straight to the receipt view.
+              // Fully paid — jump straight to the receipt view. No new
+              // payment, so no new receipt number (shown as '—').
               setState(() {
                 _savedFee = widget.fee;
                 _paidAmount = widget.fee.amountPaid;
-                _receiptNo = _receiptNoFor(widget.fee);
+                _receiptNo = null;
+                _pendingSync = false;
                 _step = 3;
               });
             }

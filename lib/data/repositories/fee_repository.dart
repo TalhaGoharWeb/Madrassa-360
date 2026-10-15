@@ -31,8 +31,10 @@
 /// Public method signatures are IDENTICAL to the previous implementation.
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../data/local/app_database.dart' hide SyncQueue;
 import '../../core/sync/sync_engine.dart';
@@ -40,7 +42,43 @@ import '../../core/services/supabase_service.dart';
 import '../models/fee.dart';
 
 // ─────────────────────────────────────────────
-// Interface (unchanged)
+// Idempotent payment result
+// ─────────────────────────────────────────────
+
+/// Result of [IFeeRepository.applyPayment].
+///
+/// Amounts are in rupees (from the server's NUMERIC ledger). The server
+/// accepts integer paisa to avoid double rounding; conversion happens at
+/// the call boundary.
+class FeePaymentResult {
+  final String paymentId;
+  final String receiptNumber;
+
+  /// Server-minted, per-payment, tenant-scoped (FEE-YYYY-NNNNNN).
+  /// Empty when [pending] — the receipt is minted on sync.
+  final double newAmountPaid;
+  final double newBalance;
+
+  /// True when the idempotency key was already seen: the returned payment
+  /// is the ORIGINAL, not a second charge.
+  final bool wasDuplicate;
+
+  /// True when offline: the payment is queued and will be applied by the
+  /// sync engine (trigger mints the receipt + applies the atomic increment).
+  final bool pending;
+
+  const FeePaymentResult({
+    required this.paymentId,
+    required this.receiptNumber,
+    required this.newAmountPaid,
+    required this.newBalance,
+    this.wasDuplicate = false,
+    this.pending = false,
+  });
+}
+
+// ─────────────────────────────────────────────
+// Interface
 // ─────────────────────────────────────────────
 
 abstract class IFeeRepository {
@@ -52,6 +90,28 @@ abstract class IFeeRepository {
   Future<List<Fee>> getFeesByMonth(String month, {required String tenantId});
   Future<Fee> upsertFee(Fee fee, {required String tenantId});
   Future<void> deleteFee(String id, {required String tenantId});
+
+  /// Applies a payment atomically via the `fee_apply_payment` RPC.
+  ///
+  /// [amountPaisa] is integer paisa (e.g. 150000 = Rs 1,500). The server
+  /// does `amount_paid = amount_paid + amount` in one statement — two
+  /// concurrent collectors converge instead of erasing each other.
+  ///
+  /// [idempotencyKey] is generated (UUID v4) when omitted. Persist it
+  /// across retries: a retry with the same key returns the original
+  /// payment (`wasDuplicate: true`), never a second charge.
+  ///
+  /// When offline, the payment is queued (entity `payments`, op `insert`,
+  /// carrying `fee_id` + the idempotency key). The server trigger
+  /// `trg_payments_fee_apply` mints the receipt and applies the atomic
+  /// increment when the queue drains. Returns `pending: true`.
+  Future<FeePaymentResult> applyPayment({
+    required String feeId,
+    required String studentId,
+    required int amountPaisa,
+    required String tenantId,
+    String? idempotencyKey,
+  });
 }
 
 // ─────────────────────────────────────────────
@@ -156,5 +216,150 @@ class LocalFeeRepository implements IFeeRepository {
 
     _engine?.notifyLocalChange();
     unawaited(_engine?.syncNow() ?? Future.value());
+  }
+
+  // ── Idempotent atomic payment ────────────────────────────────
+
+  @override
+  Future<FeePaymentResult> applyPayment({
+    required String feeId,
+    required String studentId,
+    required int amountPaisa,
+    required String tenantId,
+    String? idempotencyKey,
+  }) async {
+    if (amountPaisa <= 0) {
+      throw ArgumentError('amountPaisa must be positive');
+    }
+    final key = idempotencyKey ?? const Uuid().v4();
+    final userId = _client.auth.currentUser?.id;
+
+    // Online fast path: the RPC applies the atomic increment, guards
+    // overpayment, mints the receipt, and is idempotent on the key.
+    try {
+      final res = await _client.rpc('fee_apply_payment', params: {
+        'p_tenant_id': tenantId,
+        'p_fee_id': feeId,
+        'p_amount_paisa': amountPaisa,
+        'p_idempotency_key': key,
+        'p_collected_by': userId,
+      }).timeout(const Duration(seconds: 30));
+      return _parsePaymentResult(res as Map<String, dynamic>);
+    } on SocketException catch (_) {
+      // Definitely offline: queue for the sync engine.
+      return _enqueuePayment(
+        feeId: feeId,
+        studentId: studentId,
+        amountPaisa: amountPaisa,
+        tenantId: tenantId,
+        idempotencyKey: key,
+        userId: userId,
+      );
+    } on TimeoutException catch (_) {
+      // Ambiguous: the RPC may have applied. Check by key before queuing.
+      final existing = await _findPaymentByKey(key, tenantId);
+      if (existing != null) return existing;
+      return _enqueuePayment(
+        feeId: feeId,
+        studentId: studentId,
+        amountPaisa: amountPaisa,
+        tenantId: tenantId,
+        idempotencyKey: key,
+        userId: userId,
+      );
+    }
+  }
+
+  FeePaymentResult _parsePaymentResult(Map<String, dynamic> json) {
+    return FeePaymentResult(
+      paymentId: json['payment_id'] as String,
+      receiptNumber: json['receipt_number'] as String,
+      newAmountPaid: (json['new_amount_paid'] as num).toDouble(),
+      newBalance: (json['new_balance'] as num).toDouble(),
+      wasDuplicate: json['duplicate'] as bool? ?? false,
+    );
+  }
+
+  /// Looks up a payment by idempotency key (timeout-ambiguity probe).
+  /// Returns null when offline or not found.
+  Future<FeePaymentResult?> _findPaymentByKey(
+      String key, String tenantId) async {
+    try {
+      final row = await _client
+          .from('payments')
+          .select('id, receipt_number, amount')
+          .eq('tenant_id', tenantId)
+          .eq('idempotency_key', key)
+          .maybeSingle()
+          .timeout(const Duration(seconds: 15));
+      if (row == null) return null;
+      // The payment exists; balances are refreshed on next pull. Report
+      // the payment itself as a duplicate hit.
+      return FeePaymentResult(
+        paymentId: row['id'] as String,
+        receiptNumber: (row['receipt_number'] as String?) ?? '',
+        newAmountPaid: 0,
+        newBalance: 0,
+        wasDuplicate: true,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Offline: enqueue a payments insert carrying fee_id + idempotency key.
+  /// When the engine drains the queue, sync_apply inserts the row and the
+  /// server trigger trg_payments_fee_apply mints the receipt and applies
+  /// the atomic fee increment. The unique index ux_payments_idem makes a
+  /// double-enqueue converge (second insert fails closed; the payment
+  /// already exists).
+  Future<FeePaymentResult> _enqueuePayment({
+    required String feeId,
+    required String studentId,
+    required int amountPaisa,
+    required String tenantId,
+    required String idempotencyKey,
+    required String? userId,
+  }) async {
+    final paymentId = const Uuid().v4();
+    final now = DateTime.now();
+    final dateStr =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    // NUMERIC(14,2) rupees; integer paisa → exact two-decimal string.
+    final amountRupees = (amountPaisa / 100).toStringAsFixed(2);
+
+    await SyncQueue.enqueue(
+      _db,
+      tenantId: tenantId,
+      entity: 'payments',
+      entityId: paymentId,
+      operation: 'insert',
+      payload: {
+        'id': paymentId,
+        'tenant_id': tenantId,
+        'student_id': studentId,
+        'fee_id': feeId,
+        'amount': amountRupees,
+        'payment_date': dateStr,
+        'method': 'cash',
+        'status': 'posted',
+        'notes': 'Fee collection (queued offline)',
+        'created_by': userId,
+        'idempotency_key': idempotencyKey,
+        'updated_at': now.toUtc().toIso8601String(),
+      },
+      baseRevision: 0,
+    );
+
+    _engine?.notifyLocalChange();
+    unawaited(_engine?.syncNow() ?? Future.value());
+
+    return FeePaymentResult(
+      paymentId: paymentId,
+      receiptNumber: '',
+      newAmountPaid: 0,
+      newBalance: 0,
+      pending: true,
+    );
   }
 }

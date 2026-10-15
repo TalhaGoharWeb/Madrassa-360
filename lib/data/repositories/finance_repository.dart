@@ -40,7 +40,9 @@
 /// implementation.
 
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:drift/drift.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
@@ -107,7 +109,13 @@ abstract class IFinanceRepository {
   /// Full flow: insert draft → post. Returns the LOCAL posted payment —
   /// `receipt_number` is filled by the DB trigger and only appears after
   /// the row syncs (see the doc comment at the top of this file).
-  Future<Payment> recordPayment(Payment p, {required String tenantId});
+  ///
+  /// [idempotencyKey]: pass a stable UUID per logical payment attempt.
+  /// A retry (e.g. after a timeout) with the same key returns the already-
+  /// queued payment instead of minting a second charge. The key is stored
+  /// on the row and enforced server-side by `ux_payments_idem` (042).
+  Future<Payment> recordPayment(Payment p,
+      {required String tenantId, String? idempotencyKey});
   Future<void> deletePaymentDraft(String id, {required String tenantId});
   Future<List<PaymentAllocation>> getAllocationsForPayment(String paymentId,
       {required String tenantId});
@@ -177,6 +185,33 @@ class LocalFinanceRepository implements IFinanceRepository {
   void _notify() {
     _engine?.notifyLocalChange();
     unawaited(_engine?.syncNow() ?? Future.value());
+  }
+
+  /// Finds a locally-queued payment by idempotency key (retry dedupe).
+  /// Scans unsynced queue payloads — the source of truth for payments that
+  /// have not reached the server yet.
+  Future<Payment?> _findQueuedPaymentByKey(String key, String tenantId) async {
+    try {
+      final q = await _db.customSelect(
+        "SELECT payload_json FROM sync_queue WHERE tenant_id = ? AND entity = 'payments' AND sync_status != 'done'",
+        variables: [Variable.withString(tenantId)],
+      ).get();
+      for (final row in q) {
+        final payload = row.data['payload_json'];
+        if (payload is String) {
+          try {
+            final m = Map<String, dynamic>.from(jsonDecode(payload) as Map);
+            if (m['idempotency_key'] == key) {
+              return Payment.fromJson(m);
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (_) {
+      // Best-effort dedupe: on any error, fall through and create.
+      // The server-side ux_payments_idem index is the hard backstop.
+    }
+    return null;
   }
 
   /// Generic create/update: envelope upsert + queue row in ONE transaction,
@@ -617,14 +652,27 @@ class LocalFinanceRepository implements IFinanceRepository {
   }
 
   @override
-  Future<Payment> recordPayment(Payment p, {required String tenantId}) async {
+  Future<Payment> recordPayment(Payment p,
+      {required String tenantId, String? idempotencyKey}) async {
+    // Idempotency: one key per logical attempt. A retry with the same key
+    // (timeout, double-tap) finds the already-queued row and returns it —
+    // no second payment, no double charge. The server enforces uniqueness
+    // via ux_payments_idem (042) as the backstop.
+    final key = idempotencyKey ?? _newId();
+    final dup = await _findQueuedPaymentByKey(key, tenantId);
+    if (dup != null) return dup;
+
     // 1. insert draft locally + enqueue. receipt_number arrives from the
     //    DB trigger on sync — it is NOT in the local model returned here.
     final row = await _save<Payment>(
       table: 'payments',
       id: _newId(),
       tenantId: tenantId,
-      data: {...p.toJson(), 'status': DocStatus.draft.dbValue},
+      data: {
+        ...p.toJson(),
+        'status': DocStatus.draft.dbValue,
+        'idempotency_key': key,
+      },
       fromData: Payment.fromJson,
     );
     // 2. post locally + enqueue → when this op lands, the server trigger
