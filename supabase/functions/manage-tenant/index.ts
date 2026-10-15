@@ -109,13 +109,30 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ tenant_id: tenant.id, status: targetStatus, changed: false }, 200);
   }
 
-  const { error: updErr } = await supabase
-    .from("tenants")
-    .update({ status: targetStatus })
-    .eq("id", tenant.id);
-  if (updErr) {
+  // Atomic status flip + audit via tenant_set_status RPC (migration 049):
+  // the UPDATE and the audit INSERT run in ONE transaction — an audit
+  // failure rolls back the status change (fail-closed). The previous
+  // two-step code returned 200 + warning when the audit write failed,
+  // leaving a status flip with no audit trail.
+  const { data: result, error: rpcErr } = await supabase.rpc(
+    "tenant_set_status",
+    {
+      p_tenant_id: tenant.id,
+      p_status: targetStatus,
+      p_reason: reasonStr,
+      p_actor_id: callerId,
+    },
+  );
+  if (rpcErr) {
     const cid = newCorrelationId();
-    logServerError("manage-tenant", cid, "update_status", updErr);
+    logServerError("manage-tenant", cid, "tenant_set_status", rpcErr);
+    const msg = (rpcErr.message || "").toLowerCase();
+    if (msg.includes("tenant not found")) {
+      return json(
+        { error: "tenant_not_found", message: "No tenant with that id." },
+        404,
+      );
+    }
     return json(
       {
         error: "update_failed",
@@ -126,36 +143,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 
-  const { error: auditErr } = await supabase.from("audit_logs").insert({
-    tenant_id: tenant.id,
-    user_id: callerId,
-    action: `tenant.${action}`,
-    entity: "tenants",
-    entity_id: tenant.id,
-    old_data: { status: prevStatus },
-    new_data: {
-      status: targetStatus,
-      reason: reasonStr,
-      tenant_name: tenant.name,
+  return json(
+    {
+      tenant_id: result.tenant_id,
+      status: result.status,
+      changed: result.changed,
     },
-  });
-  if (auditErr) {
-    // Status change succeeded; the audit write failed. Report both so the
-    // caller can re-audit — do not roll back the status change.
-    // The driver detail stays server-side (SEC-H14).
-    const cid = newCorrelationId();
-    logServerError("manage-tenant", cid, "audit_write", auditErr);
-    return json(
-      {
-        tenant_id: tenant.id,
-        status: targetStatus,
-        changed: true,
-        warning: "audit_write_failed",
-        ref: cid,
-      },
-      200,
-    );
-  }
-
-  return json({ tenant_id: tenant.id, status: targetStatus, changed: true }, 200);
+    200,
+  );
 });

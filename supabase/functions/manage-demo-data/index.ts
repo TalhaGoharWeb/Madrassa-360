@@ -100,6 +100,31 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ error: "forbidden", correlation_id: correlationId }, 403);
   }
 
+  // ── Tenant must be active (049 also enforces this inside the RPCs;
+  //     this gate returns a clean 403 instead of a generic 500) ──
+  const { data: tenantRow, error: tenantErr } = await supabase
+    .from("tenants")
+    .select("status")
+    .eq("id", tenantId)
+    .maybeSingle();
+  if (tenantErr || !tenantRow) {
+    return json({ error: "forbidden", correlation_id: correlationId }, 403);
+  }
+  if (
+    tenantRow.status === "suspended" ||
+    tenantRow.status === "expired" ||
+    tenantRow.status === "cancelled"
+  ) {
+    return json(
+      {
+        error: "tenant_suspended",
+        message: "Demo data is unavailable while the tenant is suspended.",
+        correlation_id: correlationId,
+      },
+      403,
+    );
+  }
+
   // ── Rate limiting ──
   const heavy = typedAction !== "status";
   const rl = await rateLimit(

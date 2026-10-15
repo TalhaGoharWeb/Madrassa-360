@@ -39,10 +39,13 @@
 --            fails even for a tenant admin (RLS default-deny), and the
 --            finance_immutable_guard() trigger raises as the backstop.
 --
---   44 assertions (A1–A44) + 9 contract guards (G1–G9) = 53 checks.
+--   62 assertions (A1–A62) + 9 contract guards (G1–G9) = 71 checks.
+--   §19 (A45–A62) covers migrations 019–049: suspension enforcement,
+--   check_tenant_access membership gate, demo-RPC suspension blocks,
+--   residual oracle revokes, tenant_set_status atomicity.
 --
 -- PREREQUISITES
---   1. Migrations 001–018 applied on a FRESH staging Supabase project
+--   1. Migrations 001–049 applied on a FRESH staging Supabase project
 --      (tenants, tenant_settings, tenant_modules, tenant_memberships,
 --      platform_admins, SECURITY DEFINER helpers, tenant_id on all 13 business
 --      tables, tenant-bound RLS rewrite, tenant storage prefixes, licensing,
@@ -59,6 +62,17 @@
 -- HOW TO RUN
 --   psql "$STAGING_DB_URL" -v ON_ERROR_STOP=1 \
 --        -f supabase/tests/cross_tenant_isolation.sql
+--
+--   Against the LIVE project (safe: the script ends with ROLLBACK, so no
+--   test data persists — but run it during a maintenance window anyway,
+--   and NEVER without ON_ERROR_STOP=1):
+--   psql "$LIVE_DB_URL" -v ON_ERROR_STOP=1 \
+--        -f supabase/tests/cross_tenant_isolation.sql
+--   where LIVE_DB_URL is the project's postgres connection string
+--   (Supabase Dashboard → Project Settings → Database → Connection string,
+--   URI form). Requires the postgres superuser (or a BYPASSRLS role):
+--   the setup blocks bypass RLS deliberately, then impersonate test users
+--   via SET LOCAL (see AUTH-CONTEXT HELPER below).
 --
 -- EXPECTED RESULT
 --   A stream of `NOTICE: PASS: ...` lines, one per assertion, ending with
@@ -1203,6 +1217,362 @@ BEGIN
     RAISE EXCEPTION 'FAIL: S18-A44 superuser DELETE posted transaction — succeeded without raising';
   END IF;
 END $$;
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- §19  SUSPENSION ENFORCEMENT + ORACLE LOCKDOWN (migrations 019–049)
+--      18 assertions (A45–A62). Covers the 049 fixes:
+--        S19: admin-plane helpers honor suspension (user_is_tenant_admin,
+--             is_tenant_admin, tenant_has_permission, is_tenant_owner)
+--        S20: check_tenant_access requires membership (oracle closed)
+--        S21: demo_install / demo_remove block suspended tenants
+--        S22: residual parameterized oracles revoked from authenticated
+--        S23: tenant_set_status is atomic (status flip + audit, one txn)
+-- ═══════════════════════════════════════════════════════════════════════════════
+
+RESET role;
+
+-- ── §19 setup: suspended Tenant C + owner + platform admin (superuser) ──
+DO $$
+DECLARE
+  v_instance_id uuid;
+BEGIN
+  SELECT id INTO v_instance_id FROM auth.instances LIMIT 1;
+
+  INSERT INTO public.tenants (id, name, slug, status, suspension_reason, admin_message)
+  VALUES ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'Test Madrasa C (suspended)', 'test-c',
+          'suspended', 'Non-payment of subscription', 'Billing overdue — contact accounts.')
+  ON CONFLICT (id) DO UPDATE SET status = 'suspended',
+    suspension_reason = 'Non-payment of subscription',
+    admin_message = 'Billing overdue — contact accounts.';
+
+  INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password,
+                          email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
+  VALUES
+    (v_instance_id, '88888888-8888-8888-8888-888888888888', 'authenticated', 'authenticated',
+     'owner-c@tenant-c.test', crypt('Test1234!', gen_salt('bf')), now(), '{}'::jsonb, '{}'::jsonb),
+    (v_instance_id, '99999999-9999-9999-9999-999999999999', 'authenticated', 'authenticated',
+     'platform@test.test',    crypt('Test1234!', gen_salt('bf')), now(), '{}'::jsonb, '{}'::jsonb)
+  ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO public.profiles (id, name) VALUES
+    ('88888888-8888-8888-8888-888888888888', 'Owner C'),
+    ('99999999-9999-9999-9999-999999999999', 'Platform Admin')
+  ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name;
+
+  INSERT INTO public.tenant_memberships (tenant_id, user_id, role, is_active) VALUES
+    ('cccccccc-cccc-cccc-cccc-cccccccccccc', '88888888-8888-8888-8888-888888888888', 'tenant_owner', true)
+  ON CONFLICT DO NOTHING;
+
+  INSERT INTO public.platform_admins (user_id, role) VALUES
+    ('99999999-9999-9999-9999-999999999999', 'platform_owner')
+  ON CONFLICT (user_id) DO NOTHING;
+
+  -- tenant_settings row for C (002 trigger may have created it; ensure present).
+  INSERT INTO public.tenant_settings (tenant_id) VALUES
+    ('cccccccc-cccc-cccc-cccc-cccccccccccc')
+  ON CONFLICT (tenant_id) DO NOTHING;
+
+  RAISE NOTICE 'SETUP: §19 suspended tenant C + ownerC + platform admin ready';
+END $$;
+
+
+-- ── S19: suspension enforcement on admin-plane helpers ───────────────────
+-- A45: user_is_tenant_admin(C, ownerC) must be FALSE while C is suspended.
+SET LOCAL role TO authenticated;
+SET LOCAL "request.jwt.claims" TO '{"sub":"88888888-8888-8888-8888-888888888888","role":"authenticated"}';
+DO $$
+BEGIN
+  IF public.user_is_tenant_admin('cccccccc-cccc-cccc-cccc-cccccccccccc',
+                                 '88888888-8888-8888-8888-888888888888') THEN
+    RAISE EXCEPTION 'FAIL: S19-A45 user_is_tenant_admin(C, ownerC) — TRUE for suspended tenant';
+  ELSE
+    RAISE NOTICE 'PASS: S19-A45 user_is_tenant_admin(C, ownerC) → FALSE (suspended)';
+  END IF;
+END $$;
+
+-- A46: is_tenant_owner(C) as ownerC must be FALSE while C is suspended.
+DO $$
+BEGIN
+  IF public.is_tenant_owner('cccccccc-cccc-cccc-cccc-cccccccccccc') THEN
+    RAISE EXCEPTION 'FAIL: S19-A46 is_tenant_owner(C) — TRUE for suspended tenant';
+  ELSE
+    RAISE NOTICE 'PASS: S19-A46 is_tenant_owner(C) → FALSE (suspended)';
+  END IF;
+END $$;
+
+-- A47: ownerC UPDATE tenant_settings(C) must affect 0 rows (RLS deny).
+DO $$
+DECLARE v_n int;
+BEGIN
+  UPDATE public.tenant_settings SET language = 'en'
+   WHERE tenant_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  IF v_n <> 0 THEN
+    RAISE EXCEPTION 'FAIL: S19-A47 ownerC UPDATE tenant_settings(C) — % rows written in suspended tenant', v_n;
+  ELSE
+    RAISE NOTICE 'PASS: S19-A47 ownerC UPDATE tenant_settings(C) → 0 rows (RLS denies suspended admin)';
+  END IF;
+END $$;
+
+-- A48: ownerC INSERT tenant_roles(C) must be blocked.
+DO $$
+DECLARE v_blocked boolean := false;
+BEGIN
+  BEGIN
+    INSERT INTO public.tenant_roles (tenant_id, key, display_name, display_urdu)
+    VALUES ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'evil', 'Evil', 'ایول');
+  EXCEPTION WHEN OTHERS THEN
+    v_blocked := true;
+    RAISE NOTICE '  (ownerC INSERT tenant_roles raised %: %)', SQLSTATE, SQLERRM;
+  END;
+  IF v_blocked THEN
+    RAISE NOTICE 'PASS: S19-A48 ownerC INSERT tenant_roles(C) → blocked (suspended)';
+  ELSE
+    RAISE EXCEPTION 'FAIL: S19-A48 ownerC INSERT tenant_roles(C) — succeeded in suspended tenant';
+  END IF;
+END $$;
+
+-- A49 (positive control): adminA UPDATE tenant_settings(A) must still work.
+SET LOCAL role TO authenticated;
+SET LOCAL "request.jwt.claims" TO '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+DO $$
+DECLARE v_n int;
+BEGIN
+  UPDATE public.tenant_settings SET language = 'ur'
+   WHERE tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  IF v_n <> 1 THEN
+    RAISE EXCEPTION 'FAIL: S19-A49 adminA UPDATE tenant_settings(A) — expected 1 row, got %', v_n;
+  ELSE
+    RAISE NOTICE 'PASS: S19-A49 adminA UPDATE tenant_settings(A) → 1 row (active tenant unaffected)';
+  END IF;
+END $$;
+
+-- A50 (platform override): platform admin can still manage suspended C.
+SET LOCAL role TO authenticated;
+SET LOCAL "request.jwt.claims" TO '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated"}';
+DO $$
+DECLARE v_n int;
+BEGIN
+  UPDATE public.tenant_settings SET language = 'ur'
+   WHERE tenant_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  IF v_n <> 1 THEN
+    RAISE EXCEPTION 'FAIL: S19-A50 platform admin UPDATE tenant_settings(C) — expected 1 row, got %', v_n;
+  ELSE
+    RAISE NOTICE 'PASS: S19-A50 platform admin UPDATE tenant_settings(C) → 1 row (platform override preserved)';
+  END IF;
+END $$;
+
+
+-- ── S20: check_tenant_access membership gate ───────────────────────────
+-- A51: teacherA (member of A only) probes tenant C → forbidden, NULL details.
+SET LOCAL role TO authenticated;
+SET LOCAL "request.jwt.claims" TO '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+DO $$
+DECLARE v jsonb;
+BEGIN
+  SELECT public.check_tenant_access('cccccccc-cccc-cccc-cccc-cccccccccccc') INTO v;
+  IF v->>'reason' <> 'forbidden'
+     OR v->>'suspension_reason' IS NOT NULL
+     OR v->>'admin_message' IS NOT NULL THEN
+    RAISE EXCEPTION 'FAIL: S20-A51 cross-tenant probe — got %', v;
+  ELSE
+    RAISE NOTICE 'PASS: S20-A51 teacherA check_tenant_access(C) → forbidden, details NULL (oracle closed)';
+  END IF;
+END $$;
+
+-- A52: ownerC (member of suspended C) sees her own suspension details.
+SET LOCAL role TO authenticated;
+SET LOCAL "request.jwt.claims" TO '{"sub":"88888888-8888-8888-8888-888888888888","role":"authenticated"}';
+DO $$
+DECLARE v jsonb;
+BEGIN
+  SELECT public.check_tenant_access('cccccccc-cccc-cccc-cccc-cccccccccccc') INTO v;
+  IF v->>'reason' <> 'suspended'
+     OR v->>'suspension_reason' IS NULL
+     OR (v->>'allowed')::boolean THEN
+    RAISE EXCEPTION 'FAIL: S20-A52 ownerC check_tenant_access(C) — got %', v;
+  ELSE
+    RAISE NOTICE 'PASS: S20-A52 ownerC check_tenant_access(C) → suspended with reason (member UX preserved)';
+  END IF;
+END $$;
+
+-- A53: platform admin sees C's details.
+SET LOCAL role TO authenticated;
+SET LOCAL "request.jwt.claims" TO '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated"}';
+DO $$
+DECLARE v jsonb;
+BEGIN
+  SELECT public.check_tenant_access('cccccccc-cccc-cccc-cccc-cccccccccccc') INTO v;
+  IF v->>'reason' <> 'suspended' OR v->>'admin_message' IS NULL THEN
+    RAISE EXCEPTION 'FAIL: S20-A53 platform check_tenant_access(C) — got %', v;
+  ELSE
+    RAISE NOTICE 'PASS: S20-A53 platform admin check_tenant_access(C) → sees details';
+  END IF;
+END $$;
+
+
+-- ── S21: demo RPCs block suspended tenants ─────────────────────────────
+-- RPCs are service_role-only; run as superuser (bypasses grants like service_role).
+RESET role;
+-- A54: demo_install on suspended C must RAISE.
+DO $$
+DECLARE v_raised boolean := false;
+BEGIN
+  BEGIN
+    PERFORM public.demo_install('cccccccc-cccc-cccc-cccc-cccccccccccc');
+  EXCEPTION WHEN OTHERS THEN
+    v_raised := true;
+    RAISE NOTICE '  (demo_install(C suspended) raised %: %)', SQLSTATE, SQLERRM;
+  END;
+  IF v_raised THEN
+    RAISE NOTICE 'PASS: S21-A54 demo_install(suspended C) → raised (fail-closed)';
+  ELSE
+    RAISE EXCEPTION 'FAIL: S21-A54 demo_install(suspended C) — succeeded';
+  END IF;
+END $$;
+
+-- A55: demo_remove on suspended C must RAISE.
+DO $$
+DECLARE v_raised boolean := false;
+BEGIN
+  BEGIN
+    PERFORM public.demo_remove('cccccccc-cccc-cccc-cccc-cccccccccccc');
+  EXCEPTION WHEN OTHERS THEN
+    v_raised := true;
+    RAISE NOTICE '  (demo_remove(C suspended) raised %: %)', SQLSTATE, SQLERRM;
+  END;
+  IF v_raised THEN
+    RAISE NOTICE 'PASS: S21-A55 demo_remove(suspended C) → raised (fail-closed)';
+  ELSE
+    RAISE EXCEPTION 'FAIL: S21-A55 demo_remove(suspended C) — succeeded';
+  END IF;
+END $$;
+
+-- A56: tenant_is_active() truth table.
+DO $$
+BEGIN
+  IF public.tenant_is_active('cccccccc-cccc-cccc-cccc-cccccccccccc') THEN
+    RAISE EXCEPTION 'FAIL: S21-A56 tenant_is_active(C) — TRUE for suspended tenant';
+  ELSIF NOT public.tenant_is_active('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') THEN
+    RAISE EXCEPTION 'FAIL: S21-A56 tenant_is_active(A) — FALSE for active tenant';
+  ELSE
+    RAISE NOTICE 'PASS: S21-A56 tenant_is_active() → FALSE for C (suspended), TRUE for A (active)';
+  END IF;
+END $$;
+
+
+-- ── S22: residual parameterized oracles revoked ────────────────────────
+-- A57–A59: direct calls as authenticated must raise insufficient_privilege.
+SET LOCAL role TO authenticated;
+SET LOCAL "request.jwt.claims" TO '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+DO $$
+DECLARE v_denied boolean := false;
+BEGIN
+  BEGIN
+    PERFORM public.user_is_tenant_admin('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+                                        '11111111-1111-1111-1111-111111111111');
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_denied := true;
+  END;
+  IF v_denied THEN
+    RAISE NOTICE 'PASS: S22-A57 user_is_tenant_admin(UUID,UUID) → permission denied for authenticated';
+  ELSE
+    RAISE EXCEPTION 'FAIL: S22-A57 user_is_tenant_admin(UUID,UUID) — callable by authenticated (oracle open)';
+  END IF;
+END $$;
+
+DO $$
+DECLARE v_denied boolean := false;
+BEGIN
+  BEGIN
+    PERFORM public.scope_allows('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+                                '22222222-2222-2222-2222-222222222222',
+                                'attendance.mark', NULL);
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_denied := true;
+  END;
+  IF v_denied THEN
+    RAISE NOTICE 'PASS: S22-A58 scope_allows(UUID,UUID,TEXT,UUID) → permission denied for authenticated';
+  ELSE
+    RAISE EXCEPTION 'FAIL: S22-A58 scope_allows(UUID,UUID,TEXT,UUID) — callable by authenticated (oracle open)';
+  END IF;
+END $$;
+
+DO $$
+DECLARE v_denied boolean := false;
+BEGIN
+  BEGIN
+    PERFORM public.result_class_id('a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1',
+                                   'a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1');
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_denied := true;
+  END;
+  IF v_denied THEN
+    RAISE NOTICE 'PASS: S22-A59 result_class_id(UUID,UUID) → permission denied for authenticated';
+  ELSE
+    RAISE EXCEPTION 'FAIL: S22-A59 result_class_id(UUID,UUID) — callable by authenticated (oracle open)';
+  END IF;
+END $$;
+
+
+-- ── S23: tenant_set_status atomicity ──────────────────────────────────
+RESET role;
+-- A60: flip C suspended→active writes status AND audit row atomically.
+DO $$
+DECLARE v jsonb; v_audit int;
+BEGIN
+  SELECT public.tenant_set_status('cccccccc-cccc-cccc-cccc-cccccccccccc',
+                                  'active', 'test reactivation', '99999999-9999-9999-9999-999999999999')
+    INTO v;
+  SELECT count(*) INTO v_audit FROM public.audit_logs
+   WHERE tenant_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc'
+     AND action = 'tenant.status.active';
+  IF (v->>'changed')::boolean AND v->>'status' = 'active' AND v_audit >= 1 THEN
+    RAISE NOTICE 'PASS: S23-A60 tenant_set_status(C→active) → flipped + audit row written';
+  ELSE
+    RAISE EXCEPTION 'FAIL: S23-A60 tenant_set_status — result %, audit rows %', v, v_audit;
+  END IF;
+END $$;
+
+-- A61: invalid status raises; tenant row unchanged (no partial write).
+DO $$
+DECLARE v_raised boolean := false; v_status text;
+BEGIN
+  BEGIN
+    PERFORM public.tenant_set_status('cccccccc-cccc-cccc-cccc-cccccccccccc',
+                                     'bogus', 'x', '99999999-9999-9999-9999-999999999999');
+  EXCEPTION WHEN OTHERS THEN
+    v_raised := true;
+  END;
+  SELECT status INTO v_status FROM public.tenants
+   WHERE id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+  IF v_raised AND v_status = 'active' THEN
+    RAISE NOTICE 'PASS: S23-A61 tenant_set_status(bogus) → raised, status unchanged (active)';
+  ELSE
+    RAISE EXCEPTION 'FAIL: S23-A61 invalid status — raised=%, status=%', v_raised, v_status;
+  END IF;
+END $$;
+
+-- A62: idempotent no-op (already active) → changed=false.
+DO $$
+DECLARE v jsonb;
+BEGIN
+  SELECT public.tenant_set_status('cccccccc-cccc-cccc-cccc-cccccccccccc',
+                                  'active', 'x', '99999999-9999-9999-9999-999999999999')
+    INTO v;
+  IF NOT (v->>'changed')::boolean THEN
+    RAISE NOTICE 'PASS: S23-A62 tenant_set_status(active→active) → changed=false (idempotent)';
+  ELSE
+    RAISE EXCEPTION 'FAIL: S23-A62 idempotent re-flip — changed=true';
+  END IF;
+END $$;
+
+-- Restore C to suspended so later runs start from the documented fixture.
+UPDATE public.tenants SET status = 'suspended'
+ WHERE id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- FINALE — back to superuser, announce, and leave staging untouched.
