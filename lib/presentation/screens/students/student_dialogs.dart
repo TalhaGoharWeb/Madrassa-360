@@ -15,6 +15,7 @@ import '../../../core/utils/money_format.dart';
 import '../../../data/models/darja.dart';
 import '../../../data/models/fee.dart';
 import '../../../data/models/student.dart';
+import '../../../data/repositories/student_repository.dart';
 import '../../../providers/dashboard_data_provider.dart';
 import '../../../providers/fee_provider.dart';
 import '../../../providers/student_provider.dart';
@@ -137,6 +138,7 @@ class StudentDialogs {
 
   static void showNewAdmission(BuildContext context, WidgetRef ref) {
     final screenContext = context;
+    final formKey = GlobalKey<FormState>();
     final nameController = TextEditingController();
     final fatherNameController = TextEditingController();
     final phoneController = TextEditingController();
@@ -152,78 +154,83 @@ class StudentDialogs {
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setState) => M360Dialog(
           title: 'نیا طالب علم',
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _PhotoPicker(
-                  currentPhotoUrl: null,
-                  fallbackLetter: '',
-                  onPicked: (img) => setState(() => pickedPhoto = img),
-                  pickedPhoto: pickedPhoto,
-                ),
-                const SizedBox(height: 16),
-                M360TextField(
-                  controller: nameController,
-                  label: 'طالب علم کا نام',
-                  prefixIcon: Icons.person,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'نام درج کریں';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                M360TextField(
-                  controller: fatherNameController,
-                  label: 'والد کا نام',
-                  prefixIcon: Icons.family_restroom,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'والد کا نام درج کریں';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                M360TextField(
-                  controller: phoneController,
-                  label: 'فون نمبر',
-                  prefixIcon: Icons.phone,
-                  keyboardType: TextInputType.phone,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'فون نمبر درج کریں';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                darjaPicker(
-                  selection: darjaSelection,
-                  onChanged: () => setState(() {}),
-                ),
-                const SizedBox(height: 16),
-                M360Dropdown<String>(
-                  label: 'سیکشن',
-                  prefixIcon: Icons.group,
-                  items: [
-                    for (final v in sectionOptions)
-                      M360DropdownItem(value: v, label: v),
-                  ],
-                  value: selectedSection,
-                  onChanged: (value) => setState(
-                      () => selectedSection = value ?? sectionOptions.first),
-                ),
-                const SizedBox(height: 16),
-                M360TextField(
-                  controller: addressController,
-                  label: 'پتہ (اختیاری)',
-                  prefixIcon: Icons.location_on,
-                  maxLines: 2,
-                ),
-              ],
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _PhotoPicker(
+                    currentPhotoUrl: null,
+                    fallbackLetter: '',
+                    onPicked: (img) => setState(() => pickedPhoto = img),
+                    pickedPhoto: pickedPhoto,
+                  ),
+                  const SizedBox(height: 16),
+                  M360TextField(
+                    controller: nameController,
+                    label: 'طالب علم کا نام',
+                    prefixIcon: Icons.person,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'نام درج کریں';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  M360TextField(
+                    controller: fatherNameController,
+                    label: 'والد کا نام',
+                    prefixIcon: Icons.family_restroom,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'والد کا نام درج کریں';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  M360TextField(
+                    controller: phoneController,
+                    label: 'فون نمبر (اختیاری)',
+                    prefixIcon: Icons.phone,
+                    keyboardType: TextInputType.phone,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) return null;
+                      if (!RegExp(r'^[0-9+\-\s]{7,15}$')
+                          .hasMatch(value.trim())) {
+                        return 'درست فون نمبر درج کریں';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  darjaPicker(
+                    selection: darjaSelection,
+                    onChanged: () => setState(() {}),
+                  ),
+                  const SizedBox(height: 16),
+                  M360Dropdown<String>(
+                    label: 'سیکشن',
+                    prefixIcon: Icons.group,
+                    items: [
+                      for (final v in sectionOptions)
+                        M360DropdownItem(value: v, label: v),
+                    ],
+                    value: selectedSection,
+                    onChanged: (value) => setState(
+                        () => selectedSection = value ?? sectionOptions.first),
+                  ),
+                  const SizedBox(height: 16),
+                  M360TextField(
+                    controller: addressController,
+                    label: 'پتہ (اختیاری)',
+                    prefixIcon: Icons.location_on,
+                    maxLines: 2,
+                  ),
+                ],
+              ),
             ),
           ),
           actions: [
@@ -240,6 +247,7 @@ class StudentDialogs {
                         screenContext,
                         dialogContext,
                         ref,
+                        formKey,
                         () => setState(() => saving = true),
                         () {
                           if (dialogContext.mounted) {
@@ -252,6 +260,7 @@ class StudentDialogs {
                         addressController: addressController,
                         darjaId: darjaSelection.id ?? '',
                         darjaName: darjaSelection.name,
+                        section: selectedSection,
                         pickedPhoto: pickedPhoto,
                       ),
             ),
@@ -265,6 +274,7 @@ class StudentDialogs {
     BuildContext screenContext,
     BuildContext dialogContext,
     WidgetRef ref,
+    GlobalKey<FormState> formKey,
     VoidCallback setSaving,
     VoidCallback clearSaving, {
     required TextEditingController nameController,
@@ -273,9 +283,12 @@ class StudentDialogs {
     required TextEditingController addressController,
     required String darjaId,
     required String darjaName,
+    required String section,
     required XFile? pickedPhoto,
   }) async {
-    if (nameController.text.isEmpty || fatherNameController.text.isEmpty) {
+    if (!(formKey.currentState?.validate() ?? false)) return;
+    if (darjaId.isEmpty) {
+      showM360SnackBar(screenContext, 'جماعت منتخب کریں', isError: true);
       return;
     }
     setSaving();
@@ -284,6 +297,9 @@ class StudentDialogs {
       if (tenantId == null) {
         throw StateError('No active tenant');
       }
+      // classId carries the darja UUID here; the repository resolves it to
+      // a real class row (creating a default section class if needed) and
+      // auto-assigns the tenant-scoped roll number.
       final student = Student(
         id: const Uuid().v4(),
         tenantId: tenantId,
@@ -294,12 +310,14 @@ class StudentDialogs {
         darjaName: darjaName,
         classId: darjaId,
         className: darjaName,
+        section: section,
         phone: phoneController.text.trim().isEmpty
             ? null
             : phoneController.text.trim(),
         address: addressController.text.trim().isEmpty
             ? null
             : addressController.text.trim(),
+        dateOfAdmit: DateTime.now().toIso8601String().substring(0, 10),
       );
       final saved =
           await ref.read(studentNotifierProvider.notifier).save(student);
@@ -311,8 +329,13 @@ class StudentDialogs {
       }
       if (dialogContext.mounted) Navigator.pop(dialogContext); // close dialog
       if (screenContext.mounted) {
-        showM360SnackBar(
-            screenContext, '${nameController.text} کا داخلہ کامیابی سے ہو گیا');
+        showM360SnackBar(screenContext,
+            '${saved.name} کا داخلہ کامیابی سے ہو گیا (رول نمبر ${saved.rollNo})');
+      }
+    } on DuplicateStudentException catch (e) {
+      clearSaving();
+      if (screenContext.mounted) {
+        showM360SnackBar(screenContext, e.message, isError: true);
       }
     } catch (_) {
       clearSaving();
@@ -329,16 +352,22 @@ class StudentDialogs {
   static void showEditStudent(
       BuildContext context, WidgetRef ref, Student student) {
     final screenContext = context;
+    final formKey = GlobalKey<FormState>();
     final nameController = TextEditingController(text: student.name);
     final fatherNameController =
         TextEditingController(text: student.fatherName);
     final phoneController = TextEditingController(text: student.phone ?? '');
 
-    // Preselect the student's real darja row id; a legacy display-string id
-    // won't match any row and falls back to the first real darja.
+    // Preselect the student's darja row id (darjaId stays the darja UUID;
+    // classId is the resolved class row). A legacy display-string id won't
+    // match any row and falls back to the first real darja.
     final darjaSelection = DarjaSelection()
-      ..id = student.classId.isNotEmpty ? student.classId : null
-      ..name = student.className;
+      ..id = student.darjaId.isNotEmpty ? student.darjaId : null
+      ..name = student.darjaName;
+    String selectedSection =
+        StudentDialogs.sectionOptions.contains(student.section)
+            ? student.section
+            : StudentDialogs.sectionOptions.first;
     XFile? pickedPhoto;
     bool saving = false;
 
@@ -347,61 +376,78 @@ class StudentDialogs {
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setState) => M360Dialog(
           title: 'طالب علم کی معلومات ترمیم کریں',
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _PhotoPicker(
-                  currentPhotoUrl: student.photoUrl,
-                  fallbackLetter: student.name.isNotEmpty
-                      ? student.name.substring(0, 1)
-                      : '',
-                  onPicked: (img) => setState(() => pickedPhoto = img),
-                  pickedPhoto: pickedPhoto,
-                ),
-                const SizedBox(height: 16),
-                M360TextField(
-                  controller: nameController,
-                  label: 'طالب علم کا نام',
-                  prefixIcon: Icons.person,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'نام درج کریں';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                M360TextField(
-                  controller: fatherNameController,
-                  label: 'والد کا نام',
-                  prefixIcon: Icons.family_restroom,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'والد کا نام درج کریں';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                M360TextField(
-                  controller: phoneController,
-                  label: 'فون نمبر',
-                  prefixIcon: Icons.phone,
-                  keyboardType: TextInputType.phone,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'فون نمبر درج کریں';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                darjaPicker(
-                  selection: darjaSelection,
-                  onChanged: () => setState(() {}),
-                ),
-              ],
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _PhotoPicker(
+                    currentPhotoUrl: student.photoUrl,
+                    fallbackLetter: student.name.isNotEmpty
+                        ? student.name.substring(0, 1)
+                        : '',
+                    onPicked: (img) => setState(() => pickedPhoto = img),
+                    pickedPhoto: pickedPhoto,
+                  ),
+                  const SizedBox(height: 16),
+                  M360TextField(
+                    controller: nameController,
+                    label: 'طالب علم کا نام',
+                    prefixIcon: Icons.person,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'نام درج کریں';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  M360TextField(
+                    controller: fatherNameController,
+                    label: 'والد کا نام',
+                    prefixIcon: Icons.family_restroom,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'والد کا نام درج کریں';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  M360TextField(
+                    controller: phoneController,
+                    label: 'فون نمبر (اختیاری)',
+                    prefixIcon: Icons.phone,
+                    keyboardType: TextInputType.phone,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) return null;
+                      if (!RegExp(r'^[0-9+\-\s]{7,15}$')
+                          .hasMatch(value.trim())) {
+                        return 'درست فون نمبر درج کریں';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  darjaPicker(
+                    selection: darjaSelection,
+                    onChanged: () => setState(() {}),
+                  ),
+                  const SizedBox(height: 16),
+                  M360Dropdown<String>(
+                    label: 'سیکشن',
+                    prefixIcon: Icons.group,
+                    items: [
+                      for (final v in StudentDialogs.sectionOptions)
+                        M360DropdownItem(value: v, label: v),
+                    ],
+                    value: selectedSection,
+                    onChanged: (value) => setState(() => selectedSection =
+                        value ?? StudentDialogs.sectionOptions.first),
+                  ),
+                ],
+              ),
             ),
           ),
           actions: [
@@ -415,32 +461,27 @@ class StudentDialogs {
               onPressed: saving
                   ? null
                   : () async {
-                      if (nameController.text.isEmpty ||
-                          fatherNameController.text.isEmpty) {
-                        return;
-                      }
+                      if (!(formKey.currentState?.validate() ?? false)) return;
                       setState(() => saving = true);
                       try {
                         final tenantId = ref.read(currentTenantIdProvider);
                         if (tenantId == null) {
                           throw StateError('No active tenant');
                         }
-                        final updated = Student(
-                          id: student.id,
-                          tenantId: tenantId,
-                          rollNo: student.rollNo,
+                        // copyWith preserves every field the dialog does not
+                        // edit (dateOfBirth, dateOfAdmit, parentUserId, …) —
+                        // the old code rebuilt Student(...) and nulled them.
+                        final updated = student.copyWith(
                           name: nameController.text.trim(),
                           fatherName: fatherNameController.text.trim(),
                           darjaId: darjaSelection.id ?? '',
                           darjaName: darjaSelection.name,
                           classId: darjaSelection.id ?? '',
                           className: darjaSelection.name,
+                          section: selectedSection,
                           phone: phoneController.text.trim().isEmpty
                               ? null
                               : phoneController.text.trim(),
-                          address: student.address,
-                          photoUrl: student.photoUrl,
-                          isActive: student.isActive,
                         );
                         final saved = await ref
                             .read(studentNotifierProvider.notifier)
@@ -458,12 +499,155 @@ class StudentDialogs {
                           showM360SnackBar(screenContext,
                               '${nameController.text} کی معلومات ترمیم کر دی گئیں');
                         }
+                      } on DuplicateStudentException catch (e) {
+                        if (dialogContext.mounted) {
+                          setState(() => saving = false);
+                        }
+                        if (screenContext.mounted) {
+                          showM360SnackBar(screenContext, e.message,
+                              isError: true);
+                        }
                       } catch (_) {
                         if (dialogContext.mounted) {
                           setState(() => saving = false);
                         }
                         if (screenContext.mounted) {
                           showM360SnackBar(screenContext, 'ترمیم میں خطا',
+                              isError: true);
+                        }
+                      }
+                    },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Deactivate / reactivate (status lifecycle)
+  // ─────────────────────────────────────────────────────────────
+
+  /// Lifecycle reasons shown in the deactivate dialog, mapped to the
+  /// public.students.status values (migration 052).
+  static const Map<String, String> statusReasonOptions = {
+    'left': 'رخصت (مدرسہ چھوڑ دیا)',
+    'transferred': 'منتقل (دوسرے مدرسے)',
+    'graduated': 'فارغ التحصیل',
+  };
+
+  /// Confirm dialog → sets status + isActive=false via the normal save
+  /// path (queued + synced like any other edit).
+  static void showDeactivateStudent(
+      BuildContext context, WidgetRef ref, Student student) {
+    final screenContext = context;
+    String reason = statusReasonOptions.keys.first;
+    bool saving = false;
+    showDialog(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setState) => M360Dialog(
+          title: 'طالب علم غیر فعال کریں',
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '${student.name} بن ${student.fatherName} کو غیر فعال کیا جائے گا۔ وہ حاضری، فیس اور امتحانی فہرستوں سے ہٹ جائے گا۔',
+                style: AppTypography.bodyMedium,
+              ),
+              const SizedBox(height: 16),
+              M360Dropdown<String>(
+                label: 'وجہ',
+                prefixIcon: Icons.info_outline,
+                items: [
+                  for (final e in statusReasonOptions.entries)
+                    M360DropdownItem(value: e.key, label: e.value),
+                ],
+                value: reason,
+                onChanged: (v) => setState(
+                    () => reason = v ?? statusReasonOptions.keys.first),
+              ),
+            ],
+          ),
+          actions: [
+            M360TertiaryButton(
+              label: 'منسوخ کریں',
+              onPressed: saving ? null : () => Navigator.pop(dialogContext),
+            ),
+            M360PrimaryButton(
+              label: 'غیر فعال کریں',
+              isLoading: saving,
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setState(() => saving = true);
+                      try {
+                        await ref.read(studentNotifierProvider.notifier).save(
+                            student.copyWith(isActive: false, status: reason));
+                        if (dialogContext.mounted) Navigator.pop(dialogContext);
+                        if (screenContext.mounted) {
+                          showM360SnackBar(screenContext,
+                              '${student.name} غیر فعال کر دیا گیا');
+                        }
+                      } catch (_) {
+                        if (dialogContext.mounted) {
+                          setState(() => saving = false);
+                        }
+                        if (screenContext.mounted) {
+                          showM360SnackBar(screenContext, 'خطا ہوئی',
+                              isError: true);
+                        }
+                      }
+                    },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Reactivate a previously deactivated student (status → active).
+  static void showReactivateStudent(
+      BuildContext context, WidgetRef ref, Student student) {
+    final screenContext = context;
+    bool saving = false;
+    showDialog(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setState) => M360Dialog(
+          title: 'طالب علم فعال کریں',
+          content: Text(
+            '${student.name} بن ${student.fatherName} کو دوبارہ فعال کیا جائے گا۔',
+            style: AppTypography.bodyMedium,
+          ),
+          actions: [
+            M360TertiaryButton(
+              label: 'منسوخ کریں',
+              onPressed: saving ? null : () => Navigator.pop(dialogContext),
+            ),
+            M360PrimaryButton(
+              label: 'فعال کریں',
+              isLoading: saving,
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setState(() => saving = true);
+                      try {
+                        await ref.read(studentNotifierProvider.notifier).save(
+                            student.copyWith(
+                                isActive: true, status: Student.statusActive));
+                        if (dialogContext.mounted) Navigator.pop(dialogContext);
+                        if (screenContext.mounted) {
+                          showM360SnackBar(
+                              screenContext, '${student.name} فعال کر دیا گیا');
+                        }
+                      } catch (_) {
+                        if (dialogContext.mounted) {
+                          setState(() => saving = false);
+                        }
+                        if (screenContext.mounted) {
+                          showM360SnackBar(screenContext, 'خطا ہوئی',
                               isError: true);
                         }
                       }

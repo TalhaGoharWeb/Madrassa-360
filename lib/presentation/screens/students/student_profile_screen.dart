@@ -194,6 +194,8 @@ class _IdentityHeader extends StatelessWidget {
                                 'رول: ${student.rollNo.isEmpty ? '—' : student.rollNo}',
                           ),
                           _HeaderChip(label: student.className),
+                          if (student.section.isNotEmpty)
+                            _HeaderChip(label: 'سیکشن ${student.section}'),
                           studentStatusBadge(student.isActive),
                         ],
                       ),
@@ -348,6 +350,11 @@ class _OverviewTab extends ConsumerWidget {
                 icon: Icons.layers,
                 label: 'درجہ',
                 value: student.darjaName.isEmpty ? '—' : student.darjaName,
+              ),
+              InfoTile(
+                icon: Icons.group,
+                label: 'سیکشن',
+                value: student.section.isEmpty ? '—' : student.section,
               ),
               if (student.phone != null)
                 InfoTile(
@@ -515,6 +522,11 @@ class _PersonalInfoTab extends ConsumerWidget {
                 label: 'درجہ',
                 value: student.darjaName.isEmpty ? '—' : student.darjaName,
               ),
+              InfoTile(
+                icon: Icons.group,
+                label: 'سیکشن',
+                value: student.section.isEmpty ? '—' : student.section,
+              ),
               if (student.phone != null)
                 InfoTile(
                   icon: Icons.phone,
@@ -542,7 +554,7 @@ class _PersonalInfoTab extends ConsumerWidget {
               InfoTile(
                 icon: Icons.toggle_on,
                 label: 'حالت',
-                value: student.isActive ? 'فعال' : 'غیر فعال',
+                value: student.statusLabel,
               ),
             ],
           ),

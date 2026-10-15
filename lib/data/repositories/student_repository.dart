@@ -11,10 +11,22 @@
 /// Local schema (sibling contract, `016_create_core_schema.sql`):
 /// `students(id, tenant_id, name, roll_no, class_id, revision,
 /// server_revision, updated_at, deleted_at, data)` — the `data` JSON is
-/// authoritative; `darja_id`, `father_name`, `is_active`, `photo_url`, etc.
-/// live ONLY in `data`/payloads (and on the server). Darja is reached via
-/// the class (`classes.darja_id`) — the normalized model the envelope
-/// schema implies.
+/// authoritative; `darja_id`, `father_name`, `section`, `status`,
+/// `is_active`, `photo_url`, etc. live ONLY in `data`/payloads (and on the
+/// server). Darja is reached via the class (`classes.darja_id`) — the
+/// normalized model the envelope schema implies.
+///
+/// Write-path guarantees (commercial hardening):
+/// * [upsertStudent] normalizes `classId`: a darja UUID is resolved to a
+///   real class row (creating a default `<darja> (<section>)` class when
+///   the darja has none), so the write model matches the read model's
+///   `students → classes → darjas` join.
+/// * Empty `rollNo` is auto-assigned the next tenant-scoped roll number.
+/// * Duplicate admissions (same name + father name + class, live rows) are
+///   rejected with [DuplicateStudentException] — checked inside the same
+///   transaction as the insert, so double-tap races cannot slip through.
+///   The server-side unique index `ux_students_identity` (migration 052)
+///   is the final backstop.
 ///
 /// Remote reads kept: NONE. (The old SharedPreferences JSON cache is gone —
 /// Drift is the cache now.)
@@ -25,10 +37,26 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../data/local/app_database.dart' hide SyncQueue;
 import '../../core/sync/sync_engine.dart';
 import '../models/student.dart';
+
+// ─────────────────────────────────────────────
+// Domain exceptions
+// ─────────────────────────────────────────────
+
+/// Thrown when an admission matches an existing live student
+/// (same name + father name + class in this tenant).
+/// Carries a user-facing Urdu message.
+class DuplicateStudentException implements Exception {
+  final String message;
+  const DuplicateStudentException(
+      [this.message = 'یہ طالب علم پہلے سے موجود ہے']);
+  @override
+  String toString() => 'DuplicateStudentException: $message';
+}
 
 // ─────────────────────────────────────────────
 // Interface (unchanged)
@@ -36,6 +64,11 @@ import '../models/student.dart';
 
 abstract class IStudentRepository {
   Future<List<Student>> getAllStudents({required String tenantId});
+
+  /// All non-deleted students, including inactive ones — for the admin
+  /// register where the active/inactive filter chips must actually filter.
+  Future<List<Student>> getAllStudentsIncludingInactive(
+      {required String tenantId});
   Future<List<Student>> getStudentsByClass(String classId,
       {required String tenantId});
   Future<List<Student>> getStudentsByDarja(String darjaId,
@@ -85,6 +118,8 @@ class LocalStudentRepository implements IStudentRepository {
       "AND (json_extract(s.data, '\$.is_active') IS NULL "
       "OR json_extract(s.data, '\$.is_active') = 1) ";
 
+  static const _notDeleted = 's.deleted_at IS NULL ';
+
   Future<List<Student>> _queryList(String where, List<Variable> vars) async {
     final rows = await LocalRows.query(
       _db,
@@ -100,6 +135,14 @@ class LocalStudentRepository implements IStudentRepository {
   Future<List<Student>> getAllStudents({required String tenantId}) =>
       _queryList(
         's.tenant_id = ? AND $_liveFilter',
+        [Variable.withString(tenantId)],
+      );
+
+  @override
+  Future<List<Student>> getAllStudentsIncludingInactive(
+          {required String tenantId}) =>
+      _queryList(
+        's.tenant_id = ? AND $_notDeleted',
         [Variable.withString(tenantId)],
       );
 
@@ -137,6 +180,138 @@ class LocalStudentRepository implements IStudentRepository {
     return _fromRow(rows.first);
   }
 
+  // ── Write-path helpers ──────────────────────────────────────
+
+  /// Normalize [classOrDarjaId] to a real class UUID.
+  ///
+  /// The admission dialog's picker binds darja rows, but the read model
+  /// joins `students.class_id → classes.id`. Resolution order:
+  /// 1. live class with this id → use it;
+  /// 2. live darja with this id → first live class of that darja,
+  ///    preferring one whose name carries the section marker `(section)`;
+  /// 3. otherwise create a default `<darja name> (<section>)` class row
+  ///    (local + queued `classes` create) and use its id.
+  ///
+  /// Must be called inside the caller's transaction.
+  Future<String> _resolveClassId(
+    String tenantId,
+    String classOrDarjaId,
+    String section,
+    String darjaName,
+  ) async {
+    if (classOrDarjaId.isEmpty) return classOrDarjaId;
+
+    Future<List<Map<String, dynamic>>> q(String sql, List<Object?> args) =>
+        LocalRows.query(_db, sql, args.map(Variable.new).toList());
+
+    // 1) Already a live class id?
+    var rows = await q(
+      'SELECT id FROM classes WHERE tenant_id = ? AND id = ? '
+      'AND deleted_at IS NULL LIMIT 1',
+      [tenantId, classOrDarjaId],
+    );
+    if (rows.isNotEmpty) return classOrDarjaId;
+
+    // 2) A darja id? Find its classes, preferring the section match.
+    rows = await q(
+      'SELECT id FROM darjas WHERE tenant_id = ? AND id = ? '
+      'AND deleted_at IS NULL LIMIT 1',
+      [tenantId, classOrDarjaId],
+    );
+    if (rows.isEmpty) return classOrDarjaId; // unknown id — keep as-is.
+
+    if (section.isNotEmpty) {
+      rows = await q(
+        'SELECT id FROM classes WHERE tenant_id = ? AND darja_id = ? '
+        'AND deleted_at IS NULL AND name LIKE ? LIMIT 1',
+        [tenantId, classOrDarjaId, '%($section)%'],
+      );
+      if (rows.isNotEmpty) return '${rows.first['id']}';
+    }
+    rows = await q(
+      'SELECT id FROM classes WHERE tenant_id = ? AND darja_id = ? '
+      'AND deleted_at IS NULL ORDER BY name LIMIT 1',
+      [tenantId, classOrDarjaId],
+    );
+    if (rows.isNotEmpty) return '${rows.first['id']}';
+
+    // 3) No class yet for this darja — create the default one so the
+    //    roster join keeps working. Queued as a `classes` create for the
+    //    sync engine (server applies it via the generic sync_apply RPC).
+    final classId = const Uuid().v4();
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final className = section.isEmpty ? darjaName : '$darjaName ($section)';
+    final data = <String, dynamic>{
+      'id': classId,
+      'tenant_id': tenantId,
+      'darja_id': classOrDarjaId,
+      'name': className,
+      'is_active': true,
+    };
+    await SyncEngine.writeLocalRow(
+      _db,
+      table: 'classes',
+      id: classId,
+      tenantId: tenantId,
+      indexed: {'name': className, 'darja_id': classOrDarjaId},
+      data: data,
+    );
+    await SyncQueue.enqueue(
+      _db,
+      tenantId: tenantId,
+      entity: 'classes',
+      entityId: classId,
+      operation: 'create',
+      payload: {...data, 'updated_at': nowIso},
+      baseRevision: 0,
+    );
+    return classId;
+  }
+
+  /// Next tenant-scoped roll number: max numeric live roll_no + 1.
+  /// Non-numeric legacy values are ignored. Must run inside the
+  /// caller's transaction.
+  Future<String> _nextRollNo(String tenantId) async {
+    final rows = await LocalRows.query(
+      _db,
+      'SELECT roll_no FROM students WHERE tenant_id = ? AND deleted_at IS NULL',
+      [Variable.withString(tenantId)],
+    );
+    var max = 0;
+    for (final r in rows) {
+      final n = int.tryParse('${r['roll_no']}'.trim());
+      if (n != null && n > max) max = n;
+    }
+    return '${max + 1}';
+  }
+
+  /// Live duplicate: same normalized name + father name + class.
+  /// Returns the existing student id, or null. Runs inside the
+  /// caller's transaction so check+insert are atomic.
+  Future<String?> _findDuplicate(
+    String tenantId,
+    String name,
+    String fatherName,
+    String classId,
+  ) async {
+    final rows = await LocalRows.query(
+      _db,
+      'SELECT id FROM students WHERE tenant_id = ? AND deleted_at IS NULL '
+      "AND (json_extract(data, '\$.is_active') IS NULL "
+      "OR json_extract(data, '\$.is_active') = 1) "
+      "AND lower(trim(json_extract(data, '\$.name'))) = lower(trim(?)) "
+      "AND lower(trim(json_extract(data, '\$.father_name'))) = lower(trim(?)) "
+      'AND class_id = ? LIMIT 1',
+      [
+        Variable.withString(tenantId),
+        Variable.withString(name),
+        Variable.withString(fatherName),
+        Variable.withString(classId),
+      ],
+    );
+    return rows.isEmpty ? null : '${rows.first['id']}';
+  }
+
   // ── Writes (local + queue, same transaction) ─────────────────
 
   @override
@@ -149,23 +324,43 @@ class LocalStudentRepository implements IStudentRepository {
         ? await SyncQueue.currentRevision(_db, 'students', tenantId, student.id)
         : 0;
 
-    // Server-shaped payload kept in the envelope's data JSON and queued.
-    final data = {
-      ...student.toJson(),
-      'id': student.id,
-      'tenant_id': tenantId,
-    };
-
+    var normalized = student;
     await _db.transaction(() async {
+      // 1) Resolve darja UUIDs to real class UUIDs (write model == read model).
+      final classId = await _resolveClassId(
+        tenantId,
+        normalized.classId,
+        normalized.section,
+        normalized.darjaName,
+      );
+      // 2) Auto-assign a tenant-scoped roll number when missing.
+      final rollNo = normalized.rollNo.trim().isEmpty
+          ? await _nextRollNo(tenantId)
+          : normalized.rollNo.trim();
+      // 3) Duplicate guard on create (atomic with the insert below).
+      if (!exists) {
+        final dupe = await _findDuplicate(
+            tenantId, normalized.name, normalized.fatherName, classId);
+        if (dupe != null) throw const DuplicateStudentException();
+      }
+      normalized = normalized.copyWith(classId: classId, rollNo: rollNo);
+
+      // Server-shaped payload kept in the envelope's data JSON and queued.
+      final data = {
+        ...normalized.toJson(),
+        'id': normalized.id,
+        'tenant_id': tenantId,
+      };
+
       await SyncEngine.writeLocalRow(
         _db,
         table: 'students',
-        id: student.id,
+        id: normalized.id,
         tenantId: tenantId,
         indexed: {
-          'name': student.name,
-          'roll_no': student.rollNo,
-          'class_id': student.classId,
+          'name': normalized.name,
+          'roll_no': normalized.rollNo,
+          'class_id': normalized.classId,
         },
         data: data,
       );
@@ -174,7 +369,7 @@ class LocalStudentRepository implements IStudentRepository {
         _db,
         tenantId: tenantId,
         entity: 'students',
-        entityId: student.id,
+        entityId: normalized.id,
         operation: exists ? 'update' : 'create',
         payload: {...data, 'updated_at': nowIso},
         baseRevision: baseRev,
@@ -183,7 +378,7 @@ class LocalStudentRepository implements IStudentRepository {
 
     _engine?.notifyLocalChange();
     unawaited(_engine?.syncNow() ?? Future.value());
-    return student;
+    return normalized;
   }
 
   @override

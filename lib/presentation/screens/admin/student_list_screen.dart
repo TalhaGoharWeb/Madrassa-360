@@ -3,15 +3,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:madrasa_360/core/design/m360.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
-import '../../../data/models/attendance_status.dart';
+import '../../../core/services/tenant_context.dart';
 import '../../../data/models/fee.dart';
 import '../../../data/models/student.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/fee_provider.dart';
 import '../../../providers/student_provider.dart';
 import '../students/student_dialogs.dart';
 import '../students/student_profile_screen.dart';
 import '../students/student_widgets.dart';
+
+/// Admin register including inactive students, so the active/inactive
+/// filter chips actually filter. (The plain [allStudentsProvider] is
+/// live-only; fee/exam/hostel flows depend on that.)
+final allStudentsAdminProvider = FutureProvider<List<Student>>((ref) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  if (tenantId == null) return <Student>[];
+  final repo = ref.watch(studentRepositoryProvider);
+  return repo.getAllStudentsIncludingInactive(tenantId: tenantId);
+});
 
 /// طلبہ کی فہرست — m360 redesign (Phase 10)
 ///
@@ -54,7 +66,7 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final studentsAsync = ref.watch(allStudentsProvider);
+    final studentsAsync = ref.watch(allStudentsAdminProvider);
     final total = studentsAsync.valueOrNull?.length;
 
     return PageContainer(
@@ -72,7 +84,7 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
           M360IconButton(
             icon: Icons.refresh,
             tooltip: 'تازہ کریں',
-            onPressed: () => ref.invalidate(allStudentsProvider),
+            onPressed: () => ref.invalidate(allStudentsAdminProvider),
           ),
           M360PrimaryButton(
             label: 'نیا طالب علم',
@@ -85,7 +97,7 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
         loading: () => const M360LoadingState(),
         error: (e, _) => M360ErrorState(
           message: 'طلبہ لوڈ کرنے میں خطا ہوئی',
-          onRetry: () => ref.invalidate(allStudentsProvider),
+          onRetry: () => ref.invalidate(allStudentsAdminProvider),
         ),
         data: (students) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -99,6 +111,7 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
               ),
             ),
             _FilterChips(
+              students: students,
               selectedClass: _selectedClass,
               selectedStatus: _selectedStatus,
               onClassChanged: (v) => setState(() => _selectedClass = v),
@@ -224,11 +237,13 @@ class _StudentTable extends ConsumerWidget {
           value: (s) => _shortClassLabel(s.className),
         ),
         M360TableColumn<Student>(
-          title: 'حاضری',
-          value: (s) => _attendanceLabel(s.attendanceStatus),
-          cell: (s) => M360StatusChip.attendance(
-            attendance: _mapAttendance(s.attendanceStatus),
-          ),
+          title: 'سیکشن',
+          value: (s) => s.section.isEmpty ? '—' : s.section,
+        ),
+        M360TableColumn<Student>(
+          title: 'حالت',
+          value: (s) => s.statusLabel,
+          cell: (s) => studentStatusBadge(s.isActive),
         ),
         M360TableColumn<Student>(
           title: 'فیس',
@@ -260,6 +275,14 @@ class _StudentTable extends ConsumerWidget {
           icon: Icons.receipt,
           onTap: (s) => StudentDialogs.showFeeCollection(context, ref, s),
         ),
+        if (ref.watch(hasPermissionProvider(AppPermissions.editStudents)))
+          M360TableAction<Student>(
+            label: 'فعال / غیر فعال',
+            icon: Icons.toggle_on,
+            onTap: (s) => s.isActive
+                ? StudentDialogs.showDeactivateStudent(context, ref, s)
+                : StudentDialogs.showReactivateStudent(context, ref, s),
+          ),
       ],
     );
   }
@@ -270,6 +293,7 @@ class _StudentTable extends ConsumerWidget {
 // ─────────────────────────────────────────────────────────────
 
 class _FilterChips extends StatelessWidget {
+  final List<Student> students;
   final String selectedClass;
   final String selectedStatus;
   final ValueChanged<String> onClassChanged;
@@ -277,6 +301,7 @@ class _FilterChips extends StatelessWidget {
   final VoidCallback onClear;
 
   const _FilterChips({
+    required this.students,
     required this.selectedClass,
     required this.selectedStatus,
     required this.onClassChanged,
@@ -286,10 +311,17 @@ class _FilterChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Class chips from the ACTUAL loaded register — the old hardcoded
+    // display-string list never matched real darja/class names.
+    final classNames = students
+        .map((s) => s.className)
+        .where((c) => c.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
     final classChips = <Map<String, String>>[
       {'id': 'all', 'label': 'سب جماعتیں'},
-      for (final c in StudentDialogs.classOptions)
-        {'id': c, 'label': _shortClassLabel(c)},
+      for (final c in classNames) {'id': c, 'label': _shortClassLabel(c)},
     ];
     final statusChips = <Map<String, String>>[
       {'id': 'all', 'label': 'سب'},
@@ -398,32 +430,6 @@ String _shortClassLabel(String full) {
 // ─────────────────────────────────────────────────────────────
 // Status mapping onto the canonical m360 chips
 // ─────────────────────────────────────────────────────────────
-
-M360AttendanceStatus _mapAttendance(AttendanceStatus s) {
-  switch (s) {
-    case AttendanceStatus.present:
-      return M360AttendanceStatus.present;
-    case AttendanceStatus.absent:
-      return M360AttendanceStatus.absent;
-    case AttendanceStatus.leave:
-      return M360AttendanceStatus.leave;
-    case AttendanceStatus.late:
-      return M360AttendanceStatus.late;
-  }
-}
-
-String _attendanceLabel(AttendanceStatus s) {
-  switch (s) {
-    case AttendanceStatus.present:
-      return 'حاضر';
-    case AttendanceStatus.absent:
-      return 'غیر حاضر';
-    case AttendanceStatus.leave:
-      return 'رخصت';
-    case AttendanceStatus.late:
-      return 'تاخیر';
-  }
-}
 
 M360FeeStatus _mapFee(FeeStatus s) {
   switch (s) {
