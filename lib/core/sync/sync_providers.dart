@@ -134,3 +134,45 @@ final lastSyncAtProvider = StreamProvider<DateTime?>((ref) {
   });
   return controller.stream;
 });
+
+/// Dead-letter queue rows for the active tenant (d7) — ops that exhausted
+/// retries or were parked by conflict handling. Unlike conflicts, these
+/// have no review record; the user retries or discards them explicitly
+/// from the dead-letter tab. Never auto-purged.
+final syncDeadLettersProvider = StreamProvider<List<DeadLetter>>((ref) async* {
+  final engine = ref.watch(syncEngineProvider);
+  if (engine == null) {
+    yield const [];
+    return;
+  }
+
+  Future<List<DeadLetter>> load() => engine.deadLetters();
+
+  yield await load();
+  final sub = engine.events.listen((_) async {
+    try {
+      ref.state = AsyncData(await load());
+    } catch (_) {/* provider already disposed */}
+  });
+  ref.onDispose(() {
+    sub.cancel();
+  });
+});
+
+/// d6: true while the sync queue is paused because the server rejected a
+/// call with 401/403. The UI should prompt re-login (and call
+/// `engine.clearAuthPaused()` after) instead of showing a retry spinner.
+final syncAuthRequiredProvider = StreamProvider<bool>((ref) async* {
+  final engine = ref.watch(syncEngineProvider);
+  yield engine?.authPaused ?? false;
+  final sub = engine?.events.listen((event) {
+    try {
+      if (event == SyncEvent.authExpired) {
+        ref.state = const AsyncData(true);
+      }
+    } catch (_) {/* provider already disposed */}
+  });
+  ref.onDispose(() {
+    sub?.cancel();
+  });
+});

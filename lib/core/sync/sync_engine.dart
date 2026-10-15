@@ -247,6 +247,166 @@ const _uuid = Uuid();
 /// Milliseconds since epoch, UTC — the timestamp format of the local DB.
 int _nowMs() => DateTime.now().toUtc().millisecondsSinceEpoch;
 
+// ─────────────────────────────────────────────
+// SyncTransport — injectable seam for the network layer
+// ─────────────────────────────────────────────
+
+/// Thrown by [SyncTransport] when the server rejects the call with 401/403
+/// (expired/invalid session). The engine treats this distinctly from
+/// transport failures: it pauses the queue and surfaces "re-login required"
+/// INSTEAD of burning retries into dead_letters.
+class SyncAuthException implements Exception {
+  const SyncAuthException([this.message = 'authentication expired']);
+  final String message;
+  @override
+  String toString() => 'SyncAuthException: $message';
+}
+
+/// Result of fetching a single server row for conflict handling.
+/// Tri-state by design (fixes d2 — transient-as-delete):
+///   * [ServerRowFound] — row exists; use it.
+///   * [ServerRowAbsent] — server CONFIRMED the row is gone (empty result).
+///   * [ServerRowFetchFailed] — exception/timeout; the row's state is
+///     UNKNOWN and must be retried, never treated as deleted.
+sealed class ServerRowFetch {
+  const ServerRowFetch();
+}
+
+class ServerRowFound extends ServerRowFetch {
+  final Map<String, dynamic> row;
+  const ServerRowFound(this.row);
+}
+
+class ServerRowAbsent extends ServerRowFetch {
+  const ServerRowAbsent();
+}
+
+class ServerRowFetchFailed extends ServerRowFetch {
+  const ServerRowFetchFailed();
+}
+
+/// Network boundary of the sync engine. The default implementation
+/// ([SupabaseSyncTransport]) talks to Supabase; tests inject a fake.
+/// Only the high-level operations the engine needs — no PostgREST
+/// chaining leaks through, so fakes stay small.
+abstract class SyncTransport {
+  /// Call the idempotent sync RPC. Returns the decoded JSONB map, or null
+  /// on transport/timeout failure. Throws [SyncAuthException] on 401/403.
+  Future<Map<String, dynamic>?> applyOp(Map<String, Object?> params);
+
+  /// Fetch one server row by id. Never throws — failures surface as
+  /// [ServerRowFetchFailed] so callers can't mistake them for absence.
+  Future<ServerRowFetch> fetchRow(String table, String tenantId, String id);
+
+  /// One pull page of live rows (deleted_at IS NULL), ordered by
+  /// server_version ascending. Throws [SyncAuthException] on 401/403.
+  Future<List<Map<String, dynamic>>> fetchLivePage({
+    required String table,
+    required String tenantId,
+    required int afterVersion,
+    required int limit,
+  });
+
+  /// One pull page of tombstones (id + server_version only).
+  /// Throws [SyncAuthException] on 401/403.
+  Future<List<Map<String, dynamic>>> fetchTombstonePage({
+    required String table,
+    required String tenantId,
+    required int afterVersion,
+    required int limit,
+  });
+}
+
+/// Production transport: Supabase PostgREST + RPC via [SupabaseService].
+class SupabaseSyncTransport implements SyncTransport {
+  static const _timeout = Duration(seconds: 30);
+
+  @override
+  Future<Map<String, dynamic>?> applyOp(Map<String, Object?> params) async {
+    try {
+      final raw = await SupabaseService.client
+          .rpc('sync_apply_idempotent', params: params)
+          .timeout(_timeout);
+      if (raw is Map) return Map<String, dynamic>.from(raw);
+      return {'ok': false, 'reason': 'bad_rpc_shape'};
+    } on AuthException {
+      throw const SyncAuthException();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<ServerRowFetch> fetchRow(
+      String table, String tenantId, String id) async {
+    try {
+      final res = await SupabaseService.client
+          .from(table)
+          .select()
+          .eq('tenant_id', tenantId)
+          .eq('id', id)
+          .maybeSingle()
+          .timeout(_timeout);
+      if (res == null) return const ServerRowAbsent();
+      return ServerRowFound(Map<String, dynamic>.from(res as Map));
+    } on AuthException {
+      throw const SyncAuthException();
+    } catch (_) {
+      return const ServerRowFetchFailed();
+    }
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchLivePage({
+    required String table,
+    required String tenantId,
+    required int afterVersion,
+    required int limit,
+  }) async {
+    try {
+      final raw = await SupabaseService.client
+          .from(table)
+          .select()
+          .eq('tenant_id', tenantId)
+          .gt('server_version', afterVersion)
+          .isFilter('deleted_at', null)
+          .order('server_version')
+          .limit(limit)
+          .timeout(_timeout);
+      return (raw as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    } on AuthException {
+      throw const SyncAuthException();
+    }
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchTombstonePage({
+    required String table,
+    required String tenantId,
+    required int afterVersion,
+    required int limit,
+  }) async {
+    try {
+      final raw = await SupabaseService.client
+          .from(table)
+          .select('id, server_version')
+          .eq('tenant_id', tenantId)
+          .gt('server_version', afterVersion)
+          .not('deleted_at', 'is', null)
+          .order('server_version')
+          .limit(limit)
+          .timeout(_timeout);
+      return (raw as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    } on AuthException {
+      throw const SyncAuthException();
+    }
+  }
+}
+
 /// ISO-8601 UTC string — the timestamp format inside sync payloads and
 /// for conflict recency comparison ("latest valid revision wins").
 
@@ -267,6 +427,10 @@ enum SyncEvent {
 
   /// A full push→pull cycle finished.
   syncCompleted,
+
+  /// The server rejected a call with 401/403 — the session is dead.
+  /// The queue is paused; the UI should prompt re-login, not retry.
+  authExpired,
 }
 
 /// One row of `sync_conflicts` (unresolved items for review).
@@ -337,6 +501,46 @@ class SyncConflict {
       createdAtMs: (r['created_at'] as num?)?.toInt() ?? 0,
     );
   }
+}
+
+/// One `dead_letter` row of `sync_queue` for the dead-letter review UI
+/// (d7). Dead letters are ops that exhausted retries or were parked by
+/// conflict handling — they need an explicit user decision (retry/discard)
+/// and are never auto-purged.
+class DeadLetter {
+  final String operationId;
+  final String tenantId;
+  final String entity;
+  final String entityId;
+  final String operation; // create | update | delete
+  final int retryCount;
+  final String? lastError;
+  final int createdAtMs;
+
+  const DeadLetter({
+    required this.operationId,
+    required this.tenantId,
+    required this.entity,
+    required this.entityId,
+    required this.operation,
+    required this.retryCount,
+    this.lastError,
+    required this.createdAtMs,
+  });
+
+  DateTime get createdAt =>
+      DateTime.fromMillisecondsSinceEpoch(createdAtMs, isUtc: true).toLocal();
+
+  factory DeadLetter.fromData(Map<String, dynamic> d) => DeadLetter(
+        operationId: (d['operation_id'] ?? '') as String,
+        tenantId: (d['tenant_id'] ?? '') as String,
+        entity: (d['entity'] ?? '') as String,
+        entityId: (d['entity_id'] ?? '') as String,
+        operation: (d['operation'] ?? '') as String,
+        retryCount: (d['retry_count'] as num?)?.toInt() ?? 0,
+        lastError: d['last_error'] as String?,
+        createdAtMs: (d['created_at'] as num?)?.toInt() ?? 0,
+      );
 }
 
 // ─────────────────────────────────────────────
@@ -643,12 +847,24 @@ class _QueueRow {
 // ─────────────────────────────────────────────
 
 class SyncEngine {
-  SyncEngine({required AppDatabase db, required String tenantId})
-      : _db = db,
-        _tenantId = tenantId;
+  SyncEngine({
+    required AppDatabase db,
+    required String tenantId,
+    SyncTransport? transport,
+    Future<bool> Function()? isOnlineOverride,
+  })  : _db = db,
+        _tenantId = tenantId,
+        _transport = transport ?? SupabaseSyncTransport(),
+        _isOnlineOverride = isOnlineOverride;
 
   final AppDatabase _db;
   final String _tenantId;
+
+  /// Injectable network boundary (defaults to Supabase; tests inject fakes).
+  final SyncTransport _transport;
+
+  /// Test seam for connectivity (defaults to the platform channel).
+  final Future<bool> Function()? _isOnlineOverride;
 
   String get tenantId => _tenantId;
 
@@ -670,6 +886,23 @@ class SyncEngine {
   bool _started = false;
   bool _syncRunning = false;
   bool _disposed = false;
+
+  /// d6: set when the server returns 401/403. While true, push/pull are
+  /// paused — retries are NOT burned. Cleared by [clearAuthPaused] after
+  /// the user re-authenticates.
+  bool _authPaused = false;
+
+  /// Whether the queue is paused due to an expired session (d6).
+  /// The UI should show "re-login required" instead of a retry spinner.
+  bool get authPaused => _authPaused;
+
+  /// Clear the auth-paused flag (call after the user re-authenticates)
+  /// and trigger a sync.
+  void clearAuthPaused() {
+    if (!_authPaused || _disposed) return;
+    _authPaused = false;
+    _fireAndForget(syncNow(), 'syncNow');
+  }
 
   // ── lifecycle ──────────────────────────────────────────────
 
@@ -732,6 +965,13 @@ class SyncEngine {
   // ── connectivity ───────────────────────────────────────────
 
   Future<bool> _isOnline() async {
+    if (_isOnlineOverride != null) {
+      try {
+        return await _isOnlineOverride();
+      } catch (_) {
+        return false;
+      }
+    }
     try {
       final dynamic result = await Connectivity().checkConnectivity();
       final results = result is List ? result : [result];
@@ -751,11 +991,13 @@ class SyncEngine {
   /// file log with the tenant id and retried on the next trigger.
   Future<void> syncNow() async {
     if (_syncRunning || _disposed) return;
+    if (_authPaused) return; // d6: session dead — wait for re-login
     if (!await _isOnline()) return;
     _syncRunning = true;
     try {
       await pushOnce();
       await pullOnce();
+      await _purgeDoneQueue(); // d4: bounded outbox hygiene
       _lastSyncValue = DateTime.now();
       if (!_disposed) {
         _lastSyncAt.add(_lastSyncValue);
@@ -779,6 +1021,7 @@ class SyncEngine {
   /// platform-channel check is expensive, and per-row failures already
   /// back off through the queue. Row push order is unchanged.
   Future<void> pushOnce() async {
+    if (_authPaused) return; // d6: session dead — wait for re-login
     if (!await _isOnline()) return;
     final entities = await _pendingEntities();
     for (final entity in entities) {
@@ -879,13 +1122,24 @@ class SyncEngine {
         return;
       }
     }
-    final result = await _callSyncApply(
-      entity: row.entity,
-      entityId: row.entityId,
-      baseRevision: row.baseRevision,
-      payload: _rpcPayload(row),
-      op: row.rpcOp,
-    );
+    Map<String, dynamic>? result;
+    try {
+      result = await _callSyncApply(
+        operationId: row.operationId,
+        entity: row.entity,
+        entityId: row.entityId,
+        baseRevision: row.baseRevision,
+        payload: _rpcPayload(row),
+        op: row.rpcOp,
+      );
+    } on SyncAuthException {
+      // d6: 401/403 — the session is dead. Release the claim (don't leave
+      // it in_progress), pause the queue, surface re-login; do NOT burn a
+      // retry or dead-letter the row.
+      await _releaseClaim(row);
+      _onAuthExpired();
+      return;
+    }
     if (result == null) {
       // Transport / timeout / went-offline: backoff, keep queued.
       await _recordFailure(row, 'transport error');
@@ -913,30 +1167,29 @@ class SyncEngine {
     await _recordFailure(row, 'server: $reason');
   }
 
-  /// Call the RPC. Returns the decoded JSONB map, or null on
-  /// transport/timeout failure. Param names are the function's `p_*`
-  /// argument names (PostgREST binds by name).
+  /// Call the RPC via the injected transport. Returns the decoded JSONB
+  /// map, or null on transport/timeout failure. Throws [SyncAuthException]
+  /// on 401/403 (callers must NOT burn retries — see d6).
+  ///
+  /// d5: the queue's `operation_id` is sent as `p_operation_id`; the
+  /// server's `sync_apply_idempotent` (migration 050) dedupes on it and
+  /// returns `already_applied: true` instead of re-applying a retried op.
   Future<Map<String, dynamic>?> _callSyncApply({
+    required String operationId,
     required String entity,
     required String entityId,
     required int baseRevision,
     required Map<String, dynamic> payload,
     required String op, // insert | update | delete
-    Duration timeout = const Duration(seconds: 30),
-  }) async {
-    try {
-      final raw = await SupabaseService.client.rpc('sync_apply', params: {
-        'p_entity': entity,
-        'p_entity_id': entityId,
-        'p_base_revision': baseRevision,
-        'p_payload': payload,
-        'p_op': op,
-      }).timeout(timeout);
-      if (raw is Map) return Map<String, dynamic>.from(raw);
-      return {'ok': false, 'reason': 'bad_rpc_shape'};
-    } catch (_) {
-      return null;
-    }
+  }) {
+    return _transport.applyOp({
+      'p_entity': entity,
+      'p_entity_id': entityId,
+      'p_base_revision': baseRevision,
+      'p_payload': payload,
+      'p_op': op,
+      'p_operation_id': operationId,
+    });
   }
 
   /// The payload actually sent to the RPC: engine-local metadata keys
@@ -946,6 +1199,29 @@ class SyncEngine {
     final payload = Map<String, dynamic>.from(row.payload);
     payload.removeWhere((k, _) => k.startsWith('_'));
     return payload;
+  }
+
+  /// Release a claim without recording a failure (d6: auth expired —
+  /// the row goes back to `pending` untouched, retry count preserved).
+  Future<void> _releaseClaim(_QueueRow row) async {
+    await _db.customUpdate(
+      "UPDATE sync_queue SET sync_status = 'pending', next_retry_at = NULL "
+      'WHERE operation_id = ? AND tenant_id = ?',
+      variables: [
+        Variable.withString(row.operationId),
+        Variable.withString(row.tenantId),
+      ],
+    );
+  }
+
+  /// d6: the server rejected us with 401/403. Pause the queue (no retry
+  /// burn), notify the UI to prompt re-login. Idempotent.
+  void _onAuthExpired() {
+    if (_authPaused || _disposed) return;
+    _authPaused = true;
+    AppLogger().error('sync: auth expired — queue paused, re-login required',
+        context: {'tenant_id': _tenantId});
+    _events.add(SyncEvent.authExpired);
   }
 
   /// Ensures the storage upload behind [uploadId] has completed.
@@ -1052,12 +1328,10 @@ class SyncEngine {
     final table = _localTables[row.entity];
     await _db.transaction(() async {
       if (table != null) {
+        // customStatement takes raw values, not Variables.
         await _db.customStatement(
           'DELETE FROM $table WHERE id = ? AND tenant_id = ?',
-          [
-            Variable.withString(row.entityId),
-            Variable.withString(row.tenantId),
-          ],
+          [row.entityId, row.tenantId],
         );
       }
       await _completeQueueRow(row.operationId);
@@ -1096,9 +1370,27 @@ class SyncEngine {
     );
   }
 
-  // ── conflict handling (mission §23, per 016_sync.sql) ─────────
+  /// d4: bounded outbox — delete `done` queue rows older than 7 days.
+  /// Dead letters are NEVER auto-purged (they need explicit user action
+  /// via the dead-letter review UI). Hygiene must not fail the sync.
+  Future<void> _purgeDoneQueue() async {
+    try {
+      final cutoff = _nowMs() - const Duration(days: 7).inMilliseconds;
+      await _db.customUpdate(
+        'DELETE FROM sync_queue WHERE tenant_id = ? '
+        "AND sync_status = 'done' AND created_at < ?",
+        variables: [
+          Variable.withString(_tenantId),
+          Variable.withInt(cutoff),
+        ],
+      );
+    } catch (e, st) {
+      ErrorBoundary.logOnly(e, st, tag: 'sync/purgeDone');
+    }
+  }
 
-  /// Conflict-resolution rules (documented per mission §23):
+  // ── conflict handling (mission §23, per 016_sync.sql) ─────────
+  /// Conflict-resolution rules (mission §23, per 016_sync.sql):
   ///
   /// The RPC conflict payload is `{ok:false, reason, server_revision,
   /// server_row, financial}` where `financial` is authoritative (the
@@ -1110,15 +1402,18 @@ class SyncEngine {
   /// (dirty-flagged for review via the conflict record); the queue row is
   /// parked as `dead_letter` so push never retries it automatically.
   ///
-  /// NORMAL entities — "latest valid revision wins":
-  ///   1. If the server row exists and `server.updated_at` is NEWER than
-  ///      the local change → take the server row (apply locally, queue → done).
-  ///   2. Otherwise (local is newer or timestamps tie) → rebase the local
-  ///      op onto the fresh `base_revision` (= `server_revision`) and
-  ///      retry the RPC exactly ONCE.
-  ///   3. If the retry still conflicts → park in `sync_conflicts`.
-  ///   4. If the server row is gone (`deleted` reason / null row) → take
-  ///      the server state: drop the local row, queue → done.
+  /// NORMAL entities — d1: NEVER silently overwrite the user's local edit.
+  ///   1. If the server row is confirmed gone (`deleted` reason, or a
+  ///      confirmed-absent fetch) → converge: drop the local row, done.
+  ///   2. If the server fetch FAILED (transient) → backoff and retry later;
+  ///      the local row is NEVER deleted on a failed fetch (d2).
+  ///   3. Otherwise (server newer, local newer, or tie) → park in
+  ///      `sync_conflicts` for explicit user review ("Keep server" /
+  ///      "Retry local"). The old auto-take-server path is removed: it
+  ///      destroyed user edits with no record.
+  ///   4. Local-newer rebase: one automatic rebase+retry is still attempted
+  ///      (cheap, preserves the common "I edited right after you" case);
+  ///      if it still conflicts → park for review.
   Future<void> _handleConflict(_QueueRow row, Map<String, dynamic> rpc) async {
     final reason = '${rpc['reason'] ?? 'conflict'}';
     final serverFinancial = rpc['financial'] == true;
@@ -1140,38 +1435,67 @@ class SyncEngine {
     }
 
     // ── normal entity ──
-    serverRow ??= await _fetchServerRow(row);
-    if (serverRow == null || reason == 'deleted') {
-      // Server deleted it (or it never existed there): take the server
-      // state — drop the local envelope row, complete the op.
+    // d2: the RPC's `deleted` reason is an EXPLICIT server statement.
+    // A null server_row from the RPC is AMBIGUOUS — fetch to confirm.
+    if (reason == 'deleted') {
       await _convergeRowDeleted(row);
       return;
     }
+    // Resolve the effective server row: RPC-provided, or fetched.
+    // (The `deleted`/absent/failed branches above all returned.)
+    final Map<String, dynamic> effectiveServerRow;
+    if (serverRow != null) {
+      effectiveServerRow = serverRow;
+    } else {
+      switch (await _fetchServerRow(row)) {
+        case ServerRowFound(:final row):
+          effectiveServerRow = row;
+        case ServerRowAbsent():
+          // Server confirmed the row is gone → converge on deleted.
+          await _convergeRowDeleted(row);
+          return;
+        case ServerRowFetchFailed():
+          // d2: transient failure — backoff and retry later. NEVER delete
+          // the local row on a failed fetch.
+          await _recordFailure(row, 'conflict row fetch failed — retrying');
+          return;
+      }
+    }
 
-    final serverUpdatedAt = _parseTime(serverRow['updated_at']);
+    final serverUpdatedAt = _parseTime(effectiveServerRow['updated_at']);
     final localUpdatedAt = _parseTime(row.payload['updated_at']) ??
         DateTime.fromMillisecondsSinceEpoch(row.createdAtMs, isUtc: true);
 
     final decision = decideNormalConflict(
         serverUpdatedAt: serverUpdatedAt, localUpdatedAt: localUpdatedAt);
     if (decision == NormalConflictDecision.takeServer) {
-      // Server is newer (or local time unknown) → take the server row.
+      // d1: server is newer — but the user's local edit is still real work.
+      // Park for explicit review instead of silently overwriting.
       await _db.transaction(() async {
-        await _applyServerRow(row.entity, serverRow!);
-        await _completeQueueRow(row.operationId);
+        await _insertConflict(row, effectiveServerRow, serverRevision,
+            reason: 'server_newer', financial: false);
+        await _parkQueueRow(
+            row.operationId, 'server has a newer revision — held for review');
       });
       return;
     }
 
     // Local is newer (or tie) → rebase onto the fresh base_revision and
     // retry the RPC exactly once.
-    final retry = await _callSyncApply(
-      entity: row.entity,
-      entityId: row.entityId,
-      baseRevision: serverRevision,
-      payload: _rpcPayload(row),
-      op: row.rpcOp,
-    );
+    Map<String, dynamic>? retry;
+    try {
+      retry = await _callSyncApply(
+        operationId: row.operationId,
+        entity: row.entity,
+        entityId: row.entityId,
+        baseRevision: serverRevision,
+        payload: _rpcPayload(row),
+        op: row.rpcOp,
+      );
+    } on SyncAuthException {
+      _onAuthExpired();
+      return;
+    }
     if (retry != null && retry['ok'] == true) {
       final newRev = (retry['new_revision'] as num?)?.toInt() ?? serverRevision;
       await _markDone(row, newRev);
@@ -1184,7 +1508,16 @@ class SyncEngine {
     // Retry still rejected → park for human review.
     Map<String, dynamic>? latest = retry['server_row'] is Map
         ? Map<String, dynamic>.from(retry['server_row'] as Map)
-        : await _fetchServerRow(row);
+        : null;
+    if (latest == null) {
+      switch (await _fetchServerRow(row)) {
+        case ServerRowFound(:final row):
+          latest = row;
+        case ServerRowAbsent():
+        case ServerRowFetchFailed():
+          break; // park with a null server row; user still decides
+      }
+    }
     final latestRev =
         (retry['server_revision'] as num?)?.toInt() ?? serverRevision;
     await _db.transaction(() async {
@@ -1196,28 +1529,18 @@ class SyncEngine {
   }
 
   /// Fetch the authoritative server row for a conflicted entity
-  /// (fallback when the RPC omits `server_row`).
-  Future<Map<String, dynamic>?> _fetchServerRow(_QueueRow row) async {
+  /// (fallback when the RPC omits `server_row`). Tri-state (d2): failures
+  /// are distinguishable from confirmed absence.
+  Future<ServerRowFetch> _fetchServerRow(_QueueRow row) async {
     final serverTable = _serverTables[row.entity];
-    if (serverTable == null) return null;
-    try {
-      final res = await SupabaseService.client
-          .from(serverTable)
-          .select()
-          .eq('tenant_id', row.tenantId)
-          .eq('id', row.entityId)
-          .maybeSingle()
-          .timeout(const Duration(seconds: 30));
-      if (res == null) return null;
-      return Map<String, dynamic>.from(res as Map);
-    } catch (_) {
-      return null;
-    }
+    if (serverTable == null) return const ServerRowAbsent();
+    return _transport.fetchRow(serverTable, row.tenantId, row.entityId);
   }
 
   /// Park a conflict for human review. Review metadata (`_op`, `_reason`,
-  /// `_financial`) is encoded inside `local_payload_json` — the sibling's
-  /// table has no dedicated columns for it.
+  /// `_financial`, `_operation_id`) is encoded inside `local_payload_json` —
+  /// the sibling's table has no dedicated columns for it. `_operation_id`
+  /// lets "Keep server" complete exactly the conflicted op (d3).
   Future<void> _insertConflict(
     _QueueRow row,
     Map<String, dynamic>? serverRow,
@@ -1230,6 +1553,7 @@ class SyncEngine {
       '_op': row.operation,
       '_reason': reason,
       '_financial': financial,
+      '_operation_id': row.operationId,
     };
     final cs = _ColSet()
       ..add('tenant_id', row.tenantId)
@@ -1264,23 +1588,29 @@ class SyncEngine {
 
   /// "Keep server": discard the local change, apply the fresh server row
   /// locally, resolve the conflict and complete the parked queue row.
+  ///
+  /// d3: completes ONLY the conflicted `operation_id` (stored as
+  /// `_operation_id` in the conflict record). The old code marked every
+  /// non-done queue row for the entity done, silently dropping newer user
+  /// work queued after the conflict was parked.
   Future<void> resolveConflictKeepServer(int conflictId) async {
     final conflict = await _getConflict(conflictId);
     if (conflict == null || conflict.resolved) return;
     final serverTable = _serverTables[conflict.entity] ?? conflict.entity;
     Map<String, dynamic>? serverRow;
     try {
-      final res = await SupabaseService.client
-          .from(serverTable)
-          .select()
-          .eq('tenant_id', _tenantId)
-          .eq('id', conflict.entityId)
-          .maybeSingle()
-          .timeout(const Duration(seconds: 30));
-      if (res != null) {
-        serverRow = Map<String, dynamic>.from(res as Map);
+      switch (await _transport.fetchRow(
+          serverTable, _tenantId, conflict.entityId)) {
+        case ServerRowFound(:final row):
+          serverRow = row;
+        case ServerRowAbsent():
+        case ServerRowFetchFailed():
+          break; // treat as deleted below
       }
-    } catch (_) {/* treat as deleted */}
+    } on SyncAuthException {
+      _onAuthExpired();
+      return;
+    }
     final table = _localTables[conflict.entity];
     await _db.transaction(() async {
       if (table != null) {
@@ -1288,29 +1618,47 @@ class SyncEngine {
           await _applyServerRow(conflict.entity, serverRow);
         } else {
           // Server row deleted remotely → drop the local row too.
+          // customStatement takes raw values, not Variables.
           await _db.customStatement(
             'DELETE FROM $table WHERE id = ? AND tenant_id = ?',
-            [
-              Variable.withString(conflict.entityId),
-              Variable.withString(_tenantId),
-            ],
+            [conflict.entityId, _tenantId],
           );
         }
       }
-      await _db.customUpdate(
-        "UPDATE sync_queue SET sync_status = 'done', last_error = NULL, "
-        'next_retry_at = NULL '
-        'WHERE tenant_id = ? AND entity = ? AND entity_id = ? '
-        "AND sync_status <> 'done'",
-        variables: [
-          Variable.withString(_tenantId),
-          Variable.withString(conflict.entity),
-          Variable.withString(conflict.entityId),
-        ],
-      );
+      await _completeConflictQueueRow(conflict);
       await _markConflictResolved(conflict, 'kept_server');
     });
     notifyLocalChange();
+  }
+
+  /// Complete the queue row(s) parked for [conflict] — and ONLY those.
+  /// Prefers the exact `_operation_id` stored at park time; legacy rows
+  /// without it fall back to `dead_letter` rows for the same entity_id
+  /// (never pending/failed/in_progress — those are newer user work).
+  Future<void> _completeConflictQueueRow(SyncConflict conflict) async {
+    final opId = conflict.localPayload['_operation_id'];
+    if (opId is String && opId.isNotEmpty) {
+      await _db.customUpdate(
+        "UPDATE sync_queue SET sync_status = 'done', last_error = NULL, "
+        'next_retry_at = NULL WHERE operation_id = ? AND tenant_id = ?',
+        variables: [
+          Variable.withString(opId),
+          Variable.withString(_tenantId),
+        ],
+      );
+      return;
+    }
+    await _db.customUpdate(
+      "UPDATE sync_queue SET sync_status = 'done', last_error = NULL, "
+      'next_retry_at = NULL '
+      'WHERE tenant_id = ? AND entity = ? AND entity_id = ? '
+      "AND sync_status = 'dead_letter'",
+      variables: [
+        Variable.withString(_tenantId),
+        Variable.withString(conflict.entity),
+        Variable.withString(conflict.entityId),
+      ],
+    );
   }
 
   /// "Retry local as new revision": re-enqueue the local payload with a
@@ -1328,17 +1676,18 @@ class SyncEngine {
     if (freshBase == 0) {
       final serverTable = _serverTables[conflict.entity] ?? conflict.entity;
       try {
-        final res = await SupabaseService.client
-            .from(serverTable)
-            .select('revision')
-            .eq('tenant_id', _tenantId)
-            .eq('id', conflict.entityId)
-            .maybeSingle()
-            .timeout(const Duration(seconds: 30));
-        if (res != null) {
-          freshBase = ((res as Map)['revision'] as num?)?.toInt() ?? 0;
+        switch (await _transport.fetchRow(
+            serverTable, _tenantId, conflict.entityId)) {
+          case ServerRowFound(:final row):
+            freshBase = (row['revision'] as num?)?.toInt() ?? 0;
+          case ServerRowAbsent():
+          case ServerRowFetchFailed():
+            break; // keep 0
         }
-      } catch (_) {/* keep 0 */}
+      } on SyncAuthException {
+        _onAuthExpired();
+        return;
+      }
     }
     await _db.transaction(() async {
       await SyncQueue.enqueue(
@@ -1372,14 +1721,76 @@ class SyncEngine {
     );
   }
 
+  // ── dead-letter review (d7) ────────────────────────────────
+
+  /// One `dead_letter` queue row for the review UI.
+  /// (Defined here so the UI and providers share the shape.)
+  Future<List<DeadLetter>> deadLetters() async {
+    final rows = await _db.customSelect(
+      'SELECT * FROM sync_queue WHERE tenant_id = ? '
+      "AND sync_status = 'dead_letter' ORDER BY created_at DESC",
+      variables: [Variable.withString(_tenantId)],
+    ).get();
+    return rows.map((r) => DeadLetter.fromData(r.data)).toList();
+  }
+
+  /// Retry one dead letter: reset to pending with a clean retry count and
+  /// kick a sync. The wire idempotency (d5) makes this safe to press twice.
+  Future<void> retryDeadLetter(String operationId) async {
+    await _db.customUpdate(
+      "UPDATE sync_queue SET sync_status = 'pending', retry_count = 0, "
+      'last_error = NULL, next_retry_at = NULL '
+      'WHERE operation_id = ? AND tenant_id = ? '
+      "AND sync_status = 'dead_letter'",
+      variables: [
+        Variable.withString(operationId),
+        Variable.withString(_tenantId),
+      ],
+    );
+    notifyLocalChange();
+    _fireAndForget(syncNow(), 'syncNow');
+  }
+
+  /// Retry every dead letter for the tenant.
+  Future<void> retryAllDeadLetters() async {
+    await _db.customUpdate(
+      "UPDATE sync_queue SET sync_status = 'pending', retry_count = 0, "
+      'last_error = NULL, next_retry_at = NULL '
+      "WHERE tenant_id = ? AND sync_status = 'dead_letter'",
+      variables: [Variable.withString(_tenantId)],
+    );
+    notifyLocalChange();
+    _fireAndForget(syncNow(), 'syncNow');
+  }
+
+  /// Permanently discard one dead letter (explicit user action only —
+  /// dead letters are never auto-purged). The local envelope row is left
+  /// untouched; only the queued op is dropped.
+  Future<void> discardDeadLetter(String operationId) async {
+    await _db.customUpdate(
+      'DELETE FROM sync_queue WHERE operation_id = ? AND tenant_id = ? '
+      "AND sync_status = 'dead_letter'",
+      variables: [
+        Variable.withString(operationId),
+        Variable.withString(_tenantId),
+      ],
+    );
+    notifyLocalChange();
+  }
+
   // ── PULL ───────────────────────────────────────────────────
 
   /// Pull server changes per entity using `sync_state` watermarks.
   Future<void> pullOnce() async {
+    if (_authPaused) return; // d6: session dead — wait for re-login
     if (!await _isOnline()) return;
     for (final entity in _pullEntities) {
       try {
         await _pullEntity(entity);
+      } on SyncAuthException {
+        // d6: pause the queue, surface re-login — don't swallow.
+        _onAuthExpired();
+        return;
       } catch (e, st) {
         // One entity's pull must not abort the others; the watermark only
         // advances inside the transaction that applied the rows.
@@ -1402,18 +1813,12 @@ class SyncEngine {
     // Pass 1: live rows (deleted_at IS NULL), paged by server_version.
     var pages = 0;
     while (pages++ < _pullMaxPages) {
-      final raw = await SupabaseService.client
-          .from(serverTable)
-          .select()
-          .eq('tenant_id', _tenantId)
-          .gt('server_version', liveMax)
-          .isFilter('deleted_at', null)
-          .order('server_version')
-          .limit(_pullPageSize)
-          .timeout(const Duration(seconds: 30));
-      final rows = (raw as List)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
+      final rows = await _transport.fetchLivePage(
+        table: serverTable,
+        tenantId: _tenantId,
+        afterVersion: liveMax,
+        limit: _pullPageSize,
+      );
       if (rows.isEmpty) break;
 
       var pageMax = liveMax;
@@ -1440,30 +1845,22 @@ class SyncEngine {
     var tombMax = startWm;
     pages = 0;
     while (pages++ < _pullMaxPages) {
-      final raw = await SupabaseService.client
-          .from(serverTable)
-          .select('id, server_version')
-          .eq('tenant_id', _tenantId)
-          .gt('server_version', tombMax)
-          .not('deleted_at', 'is', null)
-          .order('server_version')
-          .limit(_pullPageSize)
-          .timeout(const Duration(seconds: 30));
-      final tombs = (raw as List)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
+      final tombs = await _transport.fetchTombstonePage(
+        table: serverTable,
+        tenantId: _tenantId,
+        afterVersion: tombMax,
+        limit: _pullPageSize,
+      );
       if (tombs.isEmpty) break;
       final table = _localTables[entity]!;
       await _db.transaction(() async {
         for (final t in tombs) {
           final id = '${t['id']}';
           if (!protected.contains(id)) {
+            // customStatement takes raw values, not Variables.
             await _db.customStatement(
               'DELETE FROM $table WHERE id = ? AND tenant_id = ?',
-              [
-                Variable.withString(id),
-                Variable.withString(_tenantId),
-              ],
+              [id, _tenantId],
             );
           }
           tombMax = max(tombMax, _serverVersionOf(t));
