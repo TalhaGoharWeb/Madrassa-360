@@ -2,7 +2,8 @@
 -- 03_tenants_column_guard.sql — SEC-H6
 --
 -- Asserts the BEFORE UPDATE trigger on public.tenants
--- (trigger name: trg_tenants_column_guard):
+-- (trigger name: tenants_column_guard — migration 037 creates it
+-- WITHOUT the trg_ prefix):
 --   (a) a tenant admin holding settings.update CANNOT change platform-owned
 --       columns: status, suspended, expires_at, tenant_code, slug,
 --       registration_number, logo_url (arbitrary URL).
@@ -58,11 +59,15 @@ DECLARE
   v_col TEXT;
   v_blocked INT := 0;
 BEGIN
-  SELECT EXISTS (SELECT 1 FROM pg_trigger
-                 WHERE tgname = 'trg_tenants_column_guard')
+  -- 037 names the trigger tenants_column_guard (no trg_ prefix).
+  SELECT EXISTS (SELECT 1 FROM pg_trigger t
+                  JOIN pg_class c ON c.oid = t.tgrelid
+                 WHERE t.tgname = 'tenants_column_guard'
+                   AND c.relname = 'tenants'
+                   AND c.relnamespace = 'public'::regnamespace)
     INTO v_trigger_deployed;
   IF NOT v_trigger_deployed THEN
-    RAISE NOTICE 'SKIP: trg_tenants_column_guard not deployed — SEC-H6 fix pending';
+    RAISE NOTICE 'SKIP: tenants_column_guard not deployed — SEC-H6 fix pending';
     RETURN;
   END IF;
 

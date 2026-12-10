@@ -2,7 +2,8 @@
 -- 02_platform_admins_trigger.sql — SEC-C5
 --
 -- Asserts the BEFORE INSERT OR UPDATE OR DELETE trigger on
--- public.platform_admins (trigger name: trg_platform_admins_guard):
+-- public.platform_admins (trigger name: platform_admins_guard —
+-- migration 035 creates it WITHOUT the trg_ prefix):
 --   (a) platform_support CANNOT self-promote to platform_owner via a
 --       direct PostgREST-style write (RLS passes for platform admins;
 --       the TRIGGER must raise).
@@ -42,11 +43,15 @@ DO $$
 DECLARE
   v_trigger_deployed BOOLEAN;
 BEGIN
-  SELECT EXISTS (SELECT 1 FROM pg_trigger
-                 WHERE tgname = 'trg_platform_admins_guard')
+  -- 035 names the trigger platform_admins_guard (no trg_ prefix).
+  SELECT EXISTS (SELECT 1 FROM pg_trigger t
+                  JOIN pg_class c ON c.oid = t.tgrelid
+                 WHERE t.tgname = 'platform_admins_guard'
+                   AND c.relname = 'platform_admins'
+                   AND c.relnamespace = 'public'::regnamespace)
     INTO v_trigger_deployed;
   IF NOT v_trigger_deployed THEN
-    RAISE NOTICE 'SKIP: trg_platform_admins_guard not deployed — SEC-C5 fix pending';
+    RAISE NOTICE 'SKIP: platform_admins_guard not deployed — SEC-C5 fix pending';
     RETURN;
   END IF;
 
