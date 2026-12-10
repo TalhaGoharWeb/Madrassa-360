@@ -49,7 +49,9 @@ class AppConfig {
   static const String dateTimeFormat = 'dd/MM/yyyy hh:mm a';
 
   // Validation Rules
-  static const int minPasswordLength = 6;
+  // Password floor is 10 (REG-P3-060); keep in sync with
+  // Validators.password and the manage-users Edge Function.
+  static const int minPasswordLength = 10;
   static const int maxPasswordLength = 20;
   static const int minUsernameLength = 3;
   static const int maxUsernameLength = 20;

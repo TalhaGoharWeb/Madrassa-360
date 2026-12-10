@@ -38,9 +38,9 @@ import {
   parseWebsite,
   preflight,
   rateLimit,
+  rateLimitResponse,
   readJsonBody,
   requirePlatformAdmin,
-  tooManyRequests,
 } from "../_shared/guard.ts";
 
 /** Default module set — mirrors trg_tenants_enable_default_modules() in 003. */
@@ -121,7 +121,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // role templates — throttle so a compromised platform-admin session
   // cannot be scripted into a tenant-creation flood.
   const rl = await rateLimit(supabase, `provision-tenant:${callerId}`, 10, 3600);
-  if (!rl.allowed) return tooManyRequests(rl.retryAfterSec);
+  const rlResp = rateLimitResponse(rl);
+  if (rlResp) return rlResp;
 
   const parsed = await readJsonBody(req);
   if (!parsed.ok) {

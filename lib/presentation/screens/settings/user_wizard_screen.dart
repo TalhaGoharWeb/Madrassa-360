@@ -510,7 +510,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
             style: AppTypography.bodyLarge,
             decoration: m360FieldDecoration(
               label: 'پاس ورڈ *',
-              hint: 'کم از کم 6 حروف',
+              hint: 'کم از کم 10 حروف',
               suffixIcon: IconButton(
                 tooltip:
                     _passwordVisible ? 'پاس ورڈ چھپائیں' : 'پاس ورڈ دکھائیں',
@@ -520,8 +520,8 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
                     setState(() => _passwordVisible = !_passwordVisible),
               ),
             ),
-            validator: (v) => (v == null || v.length < 6)
-                ? 'پاس ورڈ کم از کم 6 حروف کا ہو۔'
+            validator: (v) => (v == null || v.length < 10)
+                ? 'پاس ورڈ کم از کم 10 حروف کا ہو۔'
                 : null,
           ),
         ],

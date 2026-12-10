@@ -147,8 +147,8 @@ class UserManagementNotifier extends StateNotifier<UserManagementState> {
   /// not deployed yet, returns a "requires server function" error instead of
   /// attempting any client-side privileged call.
   Future<String?> createAccount(UserAccount account, {String? tenantId}) async {
-    if (account.password == null || account.password!.length < 6) {
-      return 'پاس ورڈ کم از کم 6 حروف کا ہونا چاہیے';
+    if (account.password == null || account.password!.length < 10) {
+      return 'پاس ورڈ کم از کم 10 حروف کا ہونا چاہیے';
     }
 
     state = state.copyWith(isLoading: true, clearError: true);

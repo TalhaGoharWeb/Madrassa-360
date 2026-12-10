@@ -134,7 +134,7 @@ class _SetNewPasswordScreenState extends ConsumerState<SetNewPasswordScreen> {
               style: AppTypography.bodyLarge,
               decoration: m360FieldDecoration(
                 label: 'نیا پاس ورڈ',
-                hint: 'کم از کم 6 حروف',
+                hint: 'کم از کم 10 حروف',
                 prefixIcon:
                     const Icon(Icons.lock_outline, color: AppColors.primary),
               ).copyWith(

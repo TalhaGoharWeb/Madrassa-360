@@ -33,10 +33,10 @@ import {
   newCorrelationId,
   preflight,
   rateLimit,
+  rateLimitResponse,
   readJsonBody,
   resolveJwtUser,
   serviceClient,
-  tooManyRequests,
   validateBody,
   type FieldRule,
 } from "../_shared/guard.ts";
@@ -133,7 +133,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     heavy ? 5 : 120,
     3600,
   );
-  if (!rl.allowed) return tooManyRequests(rl.retryAfterSec);
+  const rlResp = rateLimitResponse(rl);
+  if (rlResp) return rlResp;
 
   // ── Dispatch to the locked-down RPC ──
   try {

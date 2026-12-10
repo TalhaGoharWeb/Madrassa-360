@@ -31,9 +31,9 @@ import {
   newCorrelationId,
   preflight,
   rateLimit,
+  rateLimitResponse,
   readJsonBody,
   requirePlatformAdmin,
-  tooManyRequests,
 } from "../_shared/guard.ts";
 
 // Tenant-scoped server tables, mirroring the local Drift schema
@@ -91,7 +91,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // so a compromised platform-admin session cannot be used for bulk
   // exfiltration at speed.
   const rl = await rateLimit(supabase, `export-tenant:${callerId}`, 5, 3600);
-  if (!rl.allowed) return tooManyRequests(rl.retryAfterSec);
+  const rlResp = rateLimitResponse(rl);
+  if (rlResp) return rlResp;
 
   const parsed = await readJsonBody(req);
   if (!parsed.ok) {

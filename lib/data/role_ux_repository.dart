@@ -878,8 +878,14 @@ String roleUxErrorMessage(Object e) {
       hay.contains('duplicate') && hay.contains('email')) {
     return 'یہ ای میل پہلے سے درج ہے — کوئی دوسرا ای میل استعمال کریں۔';
   }
-  if (code == 'weak_password' || hay.contains('at least 6 characters')) {
-    return 'پاس ورڈ کم از کم 6 حروف کا ہونا چاہیے۔';
+  // Supabase reports the weak-password floor in its own wording
+  // ("at least 6 characters" on the default config, "at least 10" when
+  // the project minimum is raised) — match either, but the user-facing
+  // floor is 10 (REG-P3-060).
+  if (code == 'weak_password' ||
+      hay.contains('at least 6 characters') ||
+      hay.contains('at least 10 characters')) {
+    return 'پاس ورڈ کم از کم 10 حروف کا ہونا چاہیے۔';
   }
   if (code == 'invalid_email') {
     return 'درست ای میل درج کریں۔';

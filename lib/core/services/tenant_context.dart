@@ -65,11 +65,18 @@ class TenantMembership {
 /// even with a valid, active membership row. The Supabase session is already
 /// established whenever this provider is read post-sign-in, so it is the
 /// correct source of truth.
+///
+/// Do NOT re-add a `ref.watch(currentUserProvider)` rebuild trigger here:
+/// it closes a dependency cycle — this provider → currentUserProvider →
+/// authProvider — and `AuthNotifier._handleSignedIn` invalidates this
+/// provider from inside `authProvider`, which Riverpod's debug
+/// `_debugAssertCanDependOn` rejects with CircularDependencyError (the
+/// tenant-wiring catch swallowed it, memberships stayed [], and the route
+/// landed on noAccess). Refreshes are explicit instead: sign-in
+/// (`_handleSignedIn`), sign-out (`_handleSignedOut`) and
+/// [TenantContext.refresh] all invalidate this provider.
 final tenantMembershipsProvider =
-    FutureProvider<List<TenantMembership>>((ref) async {
-  // Rebuild trigger: re-run when the Riverpod auth user changes
-  // (sign-in/out); the uid itself comes from the session below.
-  ref.watch(currentUserProvider);
+    FutureProvider<List<TenantMembership>>((_) async {
   final userId = SupabaseService.client.auth.currentUser?.id;
   if (userId == null) return <TenantMembership>[];
   final rows = await SupabaseService.client

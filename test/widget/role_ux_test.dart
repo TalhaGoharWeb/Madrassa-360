@@ -355,7 +355,7 @@ void main() {
     test('weak password is explained plainly', () {
       final msg = roleUxErrorMessage(Exception(
           'AuthApiException: Password should be at least 6 characters'));
-      expect(msg, contains('کم از کم 6 حروف'));
+      expect(msg, contains('کم از کم 10 حروف'));
     });
 
     test('never leaks technical jargon', () {
@@ -636,7 +636,7 @@ void main() {
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'کریم بخش');
       await tester.enterText(fields.at(2), 'karim@madrassa.com');
-      await tester.enterText(fields.at(3), 'secret123');
+      await tester.enterText(fields.at(3), 'secret1234'); // 10-char floor
       await next(tester);
 
       // step 2: role — teacher-like default pre-selected

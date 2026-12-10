@@ -15,9 +15,9 @@ import {
   newCorrelationId,
   preflight,
   rateLimit,
+  rateLimitResponse,
   readJsonBody,
   requirePlatformAdmin,
-  tooManyRequests,
 } from "../_shared/guard.ts";
 
 const ACTIONS = {
@@ -43,7 +43,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // actions — throttle per caller as a backstop against a compromised
   // platform-admin session being scripted.
   const rl = await rateLimit(supabase, `manage-tenant:${callerId}`, 30, 3600);
-  if (!rl.allowed) return tooManyRequests(rl.retryAfterSec);
+  const rlResp = rateLimitResponse(rl);
+  if (rlResp) return rlResp;
 
   const parsed = await readJsonBody(req);
   if (!parsed.ok) {

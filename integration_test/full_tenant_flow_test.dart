@@ -50,20 +50,20 @@
 ///     JWT for the test teacher (answered by the `/auth/v1/user` arm of
 ///     the fake transport below). Without it every tenant user routes to
 ///     NoAccessScreen and the flow dies at the tenant picker.
-///   * Memberships override (see [_membershipsOverride] below): the REAL
-///     `tenantMembershipsProvider` watches `currentUserProvider`, which
-///     watches `authProvider` — so `AuthNotifier._handleSignedIn`'s
+///   * Memberships: the REAL `tenantMembershipsProvider` runs here (no
+///     override). It used to watch `currentUserProvider`, which watches
+///     `authProvider` — so `AuthNotifier._handleSignedIn`'s
 ///     `_ref.invalidate(tenantMembershipsProvider)`
-///     (auth_provider.dart:589) throws Riverpod's CircularDependencyError
-///     in debug builds (asserts are off in release, which is why
-///     production login works). The tenant-wiring catch swallows it,
-///     memberships stays [], and the route lands on noAccess. That
-///     circular dependency is an APP defect for the auth worker; the
-///     override runs the SAME PostgREST query against the SAME fake
-///     transport with the REAL `TenantMembership.fromJson` and only drops
-///     the `ref.watch(currentUserProvider)` rebuild trigger that closes
-///     the cycle. Remove the override once the app fix lands and this
-///     test passes without it.
+///     (auth_provider.dart:589) threw Riverpod's CircularDependencyError
+///     in debug builds, the tenant-wiring catch swallowed it, memberships
+///     stayed [], and the route landed on noAccess; a test-side override
+///     that dropped the watch trigger papered over it. The app fix
+///     (tenant_context.dart) removed the trigger from the real provider —
+///     the uid comes from the Supabase session, refreshes are explicit
+///     invalidations at sign-in/sign-out — so this test now proves the
+///     real provider survives the real sign-in path. Do NOT re-add an
+///     override here: if this test fails with CircularDependencyError,
+///     the cycle is back in the app.
 ///   * Session: see above — `setSession` with [_fakeJwt].
 ///
 /// Run on the Linux host (needs the desktop toolchain + a display):
@@ -303,26 +303,6 @@ String _fakeJwt() {
   return '$header.$payload.${b64('signature')}';
 }
 
-/// Memberships override — see the header seam note. Identical query to
-/// the real provider (same select/eq, same fake transport, same
-/// [TenantMembership.fromJson]); only the `ref.watch(currentUserProvider)`
-/// rebuild trigger is dropped, because that trigger is the edge that makes
-/// `AuthNotifier._handleSignedIn`'s invalidate throw CircularDependencyError
-/// in debug builds.
-final _membershipsOverride = tenantMembershipsProvider.overrideWith((_) async {
-  final userId = Supabase.instance.client.auth.currentUser?.id;
-  if (userId == null) return <TenantMembership>[];
-  final rows = await Supabase.instance.client
-      .from('tenant_memberships')
-      .select(
-          'tenant_id, role, is_active, tenants!inner(name, name_urdu, logo_url)')
-      .eq('user_id', userId)
-      .eq('is_active', true);
-  return (rows as List)
-      .map((r) => TenantMembership.fromJson(r as Map<String, dynamic>))
-      .toList();
-});
-
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -368,7 +348,6 @@ void main() {
       overrides: [
         authRepositoryProvider.overrideWithValue(fakeAuth),
         appDatabaseProvider.overrideWithValue(db),
-        _membershipsOverride,
       ],
     );
     addTearDown(container.dispose);

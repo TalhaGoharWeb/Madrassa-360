@@ -375,13 +375,13 @@ class _AccountFormState extends ConsumerState<_AccountForm> {
                 Expanded(
                   child: M360TextField(
                     label: 'پاس ورڈ',
-                    hint: 'کم از کم 6 حروف',
+                    hint: 'کم از کم 10 حروف',
                     controller: _passwordCtrl,
                     obscureText: !_showPassword,
                     prefixIcon: Icons.lock_outline,
                     validator: (v) {
                       if (v == null || v.isEmpty) return 'پاس ورڈ درج کریں';
-                      if (v.length < 6) return 'کم از کم 6 حروف';
+                      if (v.length < 10) return 'کم از کم 10 حروف';
                       return null;
                     },
                   ),

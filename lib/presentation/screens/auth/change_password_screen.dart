@@ -94,7 +94,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
             const Icon(Icons.lock_outline, size: 72, color: AppColors.primary),
             const SizedBox(height: 24),
             Text(
-              'اپنا نیا پاس ورڈ درج کریں۔ کم از کم 6 حروف ہونا ضروری ہے۔',
+              'اپنا نیا پاس ورڈ درج کریں۔ کم از کم 10 حروف ہونا ضروری ہے۔',
               style: AppTypography.bodyLarge,
               textAlign: TextAlign.center,
             ),

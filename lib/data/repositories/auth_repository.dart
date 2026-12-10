@@ -289,9 +289,9 @@ class AuthRepository {
   /// Throws [ValidationException] for weak/mismatched input (validated by
   /// the caller too), [AuthenticationException] on failure.
   Future<void> updatePassword({required String newPassword}) async {
-    if (newPassword.length < 6) {
+    if (newPassword.length < 10) {
       throw ValidationException(
-          userMessageUr: 'پاس ورڈ کم از کم 6 حروف کا ہونا چاہیے');
+          userMessageUr: 'پاس ورڈ کم از کم 10 حروف کا ہونا چاہیے');
     }
     try {
       await _client.auth.updateUser(
