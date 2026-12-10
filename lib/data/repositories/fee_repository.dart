@@ -36,6 +36,7 @@ import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/observability/app_logger.dart';
 import '../../data/local/app_database.dart' hide SyncQueue;
 import '../../core/sync/sync_engine.dart';
 import '../../core/services/supabase_service.dart';
@@ -261,7 +262,8 @@ class LocalFeeRepository implements IFeeRepository {
         'p_collected_by': userId,
       }).timeout(const Duration(seconds: 30));
       return _parsePaymentResult(res as Map<String, dynamic>);
-    } on SocketException catch (_) {
+    } on SocketException catch (e) {
+      AppLogger().warning('LocalFeeRepository.applyPayment failed', error: e);
       // Definitely offline: queue for the sync engine.
       return _enqueuePayment(
         feeId: feeId,
@@ -271,7 +273,8 @@ class LocalFeeRepository implements IFeeRepository {
         idempotencyKey: key,
         userId: userId,
       );
-    } on TimeoutException catch (_) {
+    } on TimeoutException catch (e) {
+      AppLogger().warning('LocalFeeRepository.applyPayment failed', error: e);
       // Ambiguous: the RPC may have applied. Check by key before queuing.
       // The probe is scoped by fee as well as key (REG-P3-022): the
       // shared dedupe contract is (tenant_id, idempotency_key, fee_id),
@@ -326,7 +329,9 @@ class LocalFeeRepository implements IFeeRepository {
         newBalance: 0,
         wasDuplicate: true,
       );
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('LocalFeeRepository._findPaymentByKey failed', error: e);
       return null;
     }
   }

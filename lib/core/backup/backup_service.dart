@@ -49,6 +49,7 @@ import '../../data/local/database_provider.dart';
 import '../../data/repositories/storage_repository.dart';
 import '../errors/error_boundary.dart';
 import '../notifications/notification_triggers.dart';
+import '../observability/app_logger.dart';
 
 /// Keep in sync with `version:` in pubspec.yaml. There is deliberately no
 /// package_info_plus dependency — the manifest just needs a human-readable
@@ -610,6 +611,8 @@ class BackupService {
         await preRestore.copy(live.path);
         await openDatabase();
       } catch (rollbackErr) {
+        AppLogger()
+            .warning('BackupService.restoreBackup failed', error: rollbackErr);
         throw StateError(
           'Restore failed ($e) AND rollback failed ($rollbackErr). '
           'A known-good copy exists at ${preRestore.path} — restore it manually.',

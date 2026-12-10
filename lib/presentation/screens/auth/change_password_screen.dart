@@ -24,6 +24,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/supabase_service.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/error_handler.dart';
@@ -89,7 +90,10 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         params: {'p_tenant_id': tenantId},
       );
       return cleared == true;
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning(
+          '_ChangePasswordScreenState._clearMustChangePassword failed',
+          error: e);
       return false;
     }
   }
@@ -119,6 +123,8 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         _rpcFailed = !rpcCleared;
       });
     } on AppException catch (e) {
+      AppLogger().warning('_ChangePasswordScreenState._changePassword failed',
+          error: e);
       if (!mounted) return;
       setState(() => _isLoading = false);
       showM360SnackBar(context, e.message, isError: true);

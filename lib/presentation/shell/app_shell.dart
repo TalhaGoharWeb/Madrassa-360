@@ -36,6 +36,7 @@ import 'package:madrasa_360/providers/tenant_branding_provider.dart';
 import 'package:madrasa_360/presentation/screens/auth/tenant_picker_screen.dart'
     show TenantPickerScreen;
 
+import '../../core/observability/app_logger.dart';
 import 'app_nav_rail.dart';
 import 'command_palette.dart';
 import 'mobile_nav.dart';
@@ -580,7 +581,8 @@ class _SyncPauseBanners extends ConsumerWidget {
     final repo = ref.read(authRepositoryProvider);
     try {
       await repo.refreshSession();
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_SyncPauseBanners._reauth failed', error: e);
       await auth.logout();
       return;
     }

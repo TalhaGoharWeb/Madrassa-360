@@ -20,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../observability/app_logger.dart';
 import '../services/supabase_service.dart';
 import 'app_version.dart';
 import '../constants/app_typography.dart';
@@ -154,7 +155,8 @@ class UpdateService {
         notesEn: row['release_notes'] as String?,
         notesUr: row['release_notes_urdu'] as String?,
       );
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('UpdateService.checkForUpdate failed', error: e);
       // Offline, timeout, auth hiccup, malformed row — all become "unknown".
       return const UpdateCheckResult(decision: UpdateDecision.unknown);
     }
@@ -169,7 +171,8 @@ class UpdateService {
       final uri = Uri.tryParse(raw.trim());
       if (uri == null || !uri.hasScheme) return false;
       return await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('UpdateService.openDownload failed', error: e);
       return false;
     }
   }
@@ -223,7 +226,8 @@ class _UpdateGateState extends ConsumerState<UpdateGate> {
     UpdateCheckResult result;
     try {
       result = await ref.read(updateCheckProvider.future);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_UpdateGateState._runCheck failed', error: e);
       return; // Defensive: provider itself must never break startup.
     }
     if (!mounted) return;

@@ -13,6 +13,7 @@ import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/role_service.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../data/role_ux_repository.dart';
@@ -244,7 +245,9 @@ class _UserDetailScreenState extends ConsumerState<UserDetailScreen> {
       return await ref
           .read(roleUxRepositoryProvider)
           .userOverrides(tenantId: tenantId, userId: _user.id);
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('_UserDetailScreenState._overridesFuture failed', error: e);
       return const {};
     }
   }

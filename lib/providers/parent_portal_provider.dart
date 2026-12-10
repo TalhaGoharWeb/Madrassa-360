@@ -9,6 +9,7 @@
 /// these filters are the client-side companion.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
 import '../core/services/tenant_context.dart';
 import '../core/utils/network_timeout.dart';
@@ -63,7 +64,8 @@ final parentChildIdsProvider = FutureProvider<List<String>>((ref) async {
     return (rows as List)
         .map((r) => (r as Map<String, dynamic>)['student_id'] as String)
         .toList();
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('parentChildIdsProvider failed', error: e);
     return <String>[];
   }
 });
@@ -85,7 +87,8 @@ final parentChildrenProvider = FutureProvider<List<Student>>((ref) async {
     return (rows as List)
         .map((r) => Student.fromJson(r as Map<String, dynamic>))
         .toList();
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('parentChildrenProvider failed', error: e);
     return <Student>[];
   }
 });
@@ -111,7 +114,8 @@ final parentFeesProvider = FutureProvider<List<Fee>>((ref) async {
     return (rows as List)
         .map((r) => Fee.fromJson(r as Map<String, dynamic>))
         .toList();
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('parentFeesProvider failed', error: e);
     return <Fee>[];
   }
 });
@@ -132,7 +136,8 @@ final parentResultsProvider = FutureProvider<List<SubjectResult>>((ref) async {
     return (rows as List)
         .map((r) => SubjectResult.fromJson(r as Map<String, dynamic>))
         .toList();
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('parentResultsProvider failed', error: e);
     return <SubjectResult>[];
   }
 });
@@ -176,7 +181,8 @@ final parentAttendanceProvider =
         note: m['note'] as String?,
       );
     }).toList();
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('parentAttendanceProvider failed', error: e);
     return <AttendanceRecord>[];
   }
 });
@@ -215,7 +221,8 @@ final parentAnnouncementsProvider =
             a.target == AnnouncementTarget.all ||
             a.target == AnnouncementTarget.parents)
         .toList();
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('parentAnnouncementsProvider failed', error: e);
     return <Announcement>[];
   }
 });

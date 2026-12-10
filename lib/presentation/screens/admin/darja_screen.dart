@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../data/models/models.dart';
 import '../../../providers/darja_provider.dart';
@@ -330,7 +331,8 @@ class _DarjaFormState extends ConsumerState<_DarjaForm> {
           ));
       if (!mounted) return;
       Navigator.of(context).pop(true);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_DarjaFormState._save failed', error: e);
       if (!mounted) return;
       setState(() => _saving = false);
       showM360SnackBar(context, 'درجہ بنانے میں خطا ہوئی', isError: true);
@@ -443,7 +445,8 @@ class _SectionFormState extends ConsumerState<_SectionForm> {
           ));
       if (!mounted) return;
       Navigator.of(context).pop(true);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_SectionFormState._save failed', error: e);
       if (!mounted) return;
       setState(() => _saving = false);
       showM360SnackBar(context, 'سیکشن بنانے میں خطا ہوئی', isError: true);

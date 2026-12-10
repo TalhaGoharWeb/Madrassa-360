@@ -222,6 +222,8 @@ class SupabaseScopeManagerRepository implements ScopeManagerRepository {
       return ScopeAssignmentListResult(
           items: items, fromCache: false, fetchedAt: fetchedAt);
     } catch (e) {
+      AppLogger().error('SupabaseScopeManagerRepository.listAssignments failed',
+          error: e);
       _log.warning(
           '[Scopes] list failed for tenant $tenantId — trying offline cache',
           error: e);
@@ -324,6 +326,8 @@ class SupabaseScopeManagerRepository implements ScopeManagerRepository {
             '${r['id']}': '${r['name']}'.isNotEmpty ? '${r['name']}' : 'صارف',
       };
     } catch (e) {
+      AppLogger().warning('SupabaseScopeManagerRepository._profileNames failed',
+          error: e);
       _log.warning('[Scopes] failed to resolve profile names', error: e);
       return const {};
     }
@@ -345,6 +349,9 @@ class SupabaseScopeManagerRepository implements ScopeManagerRepository {
             '${r['user_id']}': '${r['role']}',
       };
     } catch (e) {
+      AppLogger().warning(
+          'SupabaseScopeManagerRepository._membershipRoles failed',
+          error: e);
       _log.warning('[Scopes] failed to resolve membership roles', error: e);
       return const {};
     }
@@ -366,6 +373,8 @@ class SupabaseScopeManagerRepository implements ScopeManagerRepository {
             '${r['id']}': '${r['name']}',
       };
     } catch (e) {
+      AppLogger().warning('SupabaseScopeManagerRepository.studentNames failed',
+          error: e);
       _log.warning('[Scopes] failed to resolve student names', error: e);
       return const {};
     }
@@ -387,6 +396,9 @@ class SupabaseScopeManagerRepository implements ScopeManagerRepository {
             '${r['id']}': '${r['class_id']}',
       };
     } catch (e) {
+      AppLogger().warning(
+          'SupabaseScopeManagerRepository.classIdOfStudents failed',
+          error: e);
       _log.warning('[Scopes] failed to resolve student classes', error: e);
       return const {};
     }
@@ -408,6 +420,8 @@ class SupabaseScopeManagerRepository implements ScopeManagerRepository {
         fetchedAt.toIso8601String(),
       );
     } catch (e) {
+      AppLogger().warning('SupabaseScopeManagerRepository._persistList failed',
+          error: e);
       _log.warning('[Scopes] failed to persist list cache', error: e);
     }
   }
@@ -425,7 +439,10 @@ class SupabaseScopeManagerRepository implements ScopeManagerRepository {
               ScopeAssignment.fromJson(jsonDecode(s) as Map<String, dynamic>);
           // Defensive: never serve another tenant's rows from this cache.
           if (a.tenantId == tenantId && a.id.isNotEmpty) items.add(a);
-        } catch (_) {
+        } catch (e) {
+          AppLogger().warning(
+              'SupabaseScopeManagerRepository._readCachedList: JSON decode failed, using fallback',
+              error: e);
           // Skip a single corrupt row rather than dropping the cache.
         }
       }
@@ -435,7 +452,10 @@ class SupabaseScopeManagerRepository implements ScopeManagerRepository {
         fromCache: true,
         fetchedAt: DateTime.tryParse(atRaw ?? ''),
       );
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning(
+          'SupabaseScopeManagerRepository._readCachedList failed',
+          error: e);
       return null;
     }
   }

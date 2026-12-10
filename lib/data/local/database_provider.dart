@@ -18,6 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/observability/app_logger.dart';
 import 'app_database.dart';
 
 AppDatabase? _instance;
@@ -91,7 +92,8 @@ Future<AppDatabase> wipeAndReopenDatabase() async {
     try {
       final f = suffix.isEmpty ? file : File('${file.path}$suffix');
       if (await f.exists()) await f.delete();
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('wipeAndReopenDatabase failed', error: e);
       // Best effort per companion file — keep trying the rest.
     }
   }

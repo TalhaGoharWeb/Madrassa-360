@@ -18,6 +18,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
 import '../core/services/tenant_context.dart';
 import '../core/utils/network_timeout.dart';
@@ -37,7 +38,8 @@ final gradeBandsProvider = FutureProvider<GradeBands>((ref) async {
         .withNetworkTimeout();
     if (row == null) return GradeBands.defaults;
     return GradeBands.tryParse(row['grade_bands']) ?? GradeBands.defaults;
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('gradeBandsProvider failed', error: e);
     // Offline / RLS hiccup: grade with the default scale rather than
     // failing the screen. The stored value is CHECK-validated
     // server-side, so a malformed row cannot be a live state.

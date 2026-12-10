@@ -48,6 +48,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show MissingPluginException;
 
 import '../../data/local/app_database.dart';
+import '../observability/app_logger.dart';
 import '../services/supabase_service.dart';
 import 'notification_channel.dart';
 import 'notification_models.dart';
@@ -90,7 +91,8 @@ class PushChannel extends NotificationChannel {
       return settings.authorizationStatus == AuthorizationStatus.authorized;
     } on MissingPluginException {
       return false; // defensive: unreachable behind supportsPlatform()
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('PushChannel.requestPermission failed', error: e);
       return false;
     }
   }
@@ -145,6 +147,7 @@ class PushChannel extends NotificationChannel {
       // the plugin. Never retried — would fail identically next time.
       return const ChannelDispatchResult.skipped('unsupported_platform');
     } catch (e) {
+      AppLogger().warning('PushChannel.send failed', error: e);
       return ChannelDispatchResult.failed('push_error: $e');
     }
   }
@@ -177,7 +180,9 @@ class PushChannel extends NotificationChannel {
       // 'no_fcm_configured' / 'no_recipients' are config states, not
       // transient errors — skip rather than burn retries on them.
       return ChannelDispatchResult.skipped('push_$status');
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('PushChannel._interpretFunctionResult failed', error: e);
       return const ChannelDispatchResult.failed('bad_function_response');
     }
   }

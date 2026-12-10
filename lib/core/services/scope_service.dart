@@ -205,7 +205,8 @@ class ScopeService {
     String? userId;
     try {
       userId = SupabaseService.client.auth.currentUser?.id;
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('ScopeService._ensureLoaded failed', error: e);
       userId = null;
     }
     if (userId == null) return null;

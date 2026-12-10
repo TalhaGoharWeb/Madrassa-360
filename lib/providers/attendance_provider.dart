@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/observability/app_logger.dart';
 import '../core/services/tenant_context.dart';
 import '../data/models/attendance_record.dart';
 import '../data/repositories/attendance_repository.dart';
@@ -84,6 +85,7 @@ class AttendanceRecordNotifier extends AsyncNotifier<void> {
       await repo.saveAttendance(records);
       state = const AsyncData(null);
     } catch (e, st) {
+      AppLogger().warning('AttendanceRecordNotifier.save failed', error: e);
       // Local-first: saveAttendance writes to Drift + the sync queue in one
       // transaction, so a failure here is a LOCAL failure (no separate
       // offline queue needed — the legacy OfflineSyncService fallback is

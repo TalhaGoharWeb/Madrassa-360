@@ -24,6 +24,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../data/models/fee.dart';
@@ -397,7 +398,10 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
       await ref.read(feeNotifierProvider.notifier).delete(record.id);
       if (!mounted) return;
       showM360SnackBar(context, 'واؤچر حذف کر دیا گیا', isError: false);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning(
+          '_FeeManagementScreenState._confirmDeleteVoucher failed',
+          error: e);
       if (!mounted) return;
       showM360SnackBar(context, 'واؤچر حذف کرنے میں خطا');
     }
@@ -556,7 +560,8 @@ class _VoucherFormState extends ConsumerState<_VoucherForm> {
           ));
       if (!mounted) return;
       Navigator.of(context).pop();
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_VoucherFormState._create failed', error: e);
       if (!mounted) return;
       showM360SnackBar(context, 'واؤچر بنانے میں خطا');
     } finally {

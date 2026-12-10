@@ -9,6 +9,7 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import '../observability/app_logger.dart';
 
 /// Must stay in sync with pubspec `version:` and root `version.json`.
 const String kFallbackAppVersion = '1.0.0';
@@ -20,7 +21,10 @@ Future<String> readLocalAppVersion() async {
     final map = jsonDecode(raw) as Map<String, dynamic>;
     final v = (map['version'] as String?)?.trim();
     if (v != null && v.isNotEmpty) return v;
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning(
+        'readLocalAppVersion: JSON decode failed, using fallback',
+        error: e);
     // Offline-safe / test-safe: fall through to the compiled-in fallback.
   }
   return kFallbackAppVersion;

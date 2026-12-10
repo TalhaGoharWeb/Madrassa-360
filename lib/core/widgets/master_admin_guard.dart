@@ -21,6 +21,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../presentation/screens/auth/login_screen.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_typography.dart';
+import '../observability/app_logger.dart';
 import 'loading_widget.dart';
 
 /// Returns the caller's platform role ('platform_owner' | 'platform_support')
@@ -50,7 +51,8 @@ Future<String?> fetchPlatformAdminRole() async {
         .maybeSingle();
     if (superRow != null) return 'platform_owner';
     return null;
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('fetchPlatformAdminRole failed', error: e);
     // Fail closed: any RLS/network/parse error means "not a platform admin".
     return null;
   }

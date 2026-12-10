@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/loading_widget.dart';
@@ -50,6 +51,8 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         _sent = true;
       });
     } on AppException catch (e) {
+      AppLogger().warning('_ForgotPasswordScreenState._sendResetLink failed',
+          error: e);
       if (!mounted) return;
       setState(() => _isLoading = false);
       showM360SnackBar(context, e.message, isError: true);

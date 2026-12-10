@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import '../constants/app_typography.dart';
+import '../observability/app_logger.dart';
 import '../utils/error_handler.dart';
 
 /// نیٹ ورک کی خدمت
@@ -111,6 +112,8 @@ class NetworkService {
 
         return await operation();
       } catch (e) {
+        AppLogger()
+            .warning('NetworkService.retryWithConnectivity failed', error: e);
         attempts++;
         if (attempts >= maxRetries) {
           throw NetworkException(userMessageUr: 'کنیکشن ناکام: $e');

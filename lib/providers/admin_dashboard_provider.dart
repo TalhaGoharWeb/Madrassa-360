@@ -17,6 +17,7 @@
 ///   crashing. Numbers shown are always real or zero — never invented.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/observability/app_logger.dart';
 import '../core/utils/network_timeout.dart';
 
 import '../core/services/supabase_service.dart';
@@ -251,7 +252,8 @@ final dashboardStatsProvider = FutureProvider<DashboardStats>((ref) async {
       monthLabel: '${app_date.DateUtils.formatMonthName(now)} ${now.year}',
       recentActivities: activities.take(5).toList(),
     );
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('dashboardStatsProvider failed', error: e);
     // Offline or query failure: honest zeros, never invented numbers.
     return const DashboardStats.zero();
   }

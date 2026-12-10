@@ -9,6 +9,7 @@
 /// point; these filters are the client-side companion.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
 import '../core/services/tenant_context.dart';
 import '../core/utils/network_timeout.dart';
@@ -102,7 +103,8 @@ final teacherAssignmentsProvider =
     return (rows as List)
         .map((r) => TeacherClassAssignment.fromJson(r as Map<String, dynamic>))
         .toList();
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('teacherAssignmentsProvider failed', error: e);
     return <TeacherClassAssignment>[];
   }
 });
@@ -132,7 +134,8 @@ final teacherAssignedClassesProvider =
     return (rows as List)
         .map((r) => AssignedClass.fromJson(r as Map<String, dynamic>))
         .toList();
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('teacherAssignedClassesProvider failed', error: e);
     return <AssignedClass>[];
   }
 });
@@ -162,7 +165,8 @@ final teacherClassStudentsProvider =
     return (rows as List)
         .map((r) => Student.fromJson(r as Map<String, dynamic>))
         .toList();
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('teacherClassStudentsProvider failed', error: e);
     return <Student>[];
   }
 });

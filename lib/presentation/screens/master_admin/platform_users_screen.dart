@@ -21,6 +21,7 @@ import 'package:madrasa_360/core/errors/error_boundary.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 
 class PlatformUsersScreen extends StatefulWidget {
   const PlatformUsersScreen({super.key});
@@ -60,7 +61,8 @@ class _PlatformUsersScreenState extends State<PlatformUsersScreen> {
             .select('user_id, role, profiles ( name )')
             .order('role');
         rows = List<Map<String, dynamic>>.from(embedded);
-      } catch (_) {
+      } catch (e) {
+        AppLogger().warning('_PlatformUsersScreenState._load failed', error: e);
         final plain = await _client
             .from('platform_admins')
             .select('user_id, role')
@@ -69,6 +71,7 @@ class _PlatformUsersScreenState extends State<PlatformUsersScreen> {
       }
       _admins = rows;
     } catch (e) {
+      AppLogger().warning('_PlatformUsersScreenState._load failed', error: e);
       _error = e.toString();
     }
     if (mounted) setState(() => _loading = false);

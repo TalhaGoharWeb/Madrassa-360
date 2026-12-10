@@ -14,6 +14,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../../data/local/app_database.dart';
+import '../../observability/app_logger.dart';
 import 'report_models.dart';
 
 /// Fetches every report's data from the local database.
@@ -36,14 +37,18 @@ class ReportData {
         if (raw is String && raw.isNotEmpty) {
           try {
             decoded = Map<String, dynamic>.from(jsonDecode(raw) as Map);
-          } catch (_) {
+          } catch (e) {
+            AppLogger().warning(
+                'ReportData._q: JSON decode failed, using fallback',
+                error: e);
             decoded = const {};
           }
         }
         m['_data'] = decoded;
         return m;
       }).toList();
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('ReportData._q failed', error: e);
       return [];
     }
   }

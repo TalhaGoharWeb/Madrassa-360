@@ -3,6 +3,7 @@
 
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../observability/app_logger.dart';
 import '../utils/error_handler.dart';
 
 class StorageService {
@@ -13,6 +14,7 @@ class StorageService {
     try {
       _prefs = await SharedPreferences.getInstance();
     } catch (e) {
+      AppLogger().warning('StorageService.init failed', error: e);
       throw StorageException(userMessageUr: 'ذخیرہ شروع کرنے میں خرابی');
     }
   }
@@ -23,6 +25,7 @@ class StorageService {
       await _ensureInitialized();
       await _prefs!.setString(key, value);
     } catch (e) {
+      AppLogger().warning('StorageService.saveString failed', error: e);
       throw StorageException(userMessageUr: 'ڈیٹا محفوظ کرنے میں خرابی');
     }
   }
@@ -33,6 +36,7 @@ class StorageService {
       _ensureInitializedSync();
       return _prefs!.getString(key) ?? defaultValue;
     } catch (e) {
+      AppLogger().warning('StorageService.getString failed', error: e);
       return defaultValue;
     }
   }
@@ -43,6 +47,7 @@ class StorageService {
       await _ensureInitialized();
       await _prefs!.setInt(key, value);
     } catch (e) {
+      AppLogger().warning('StorageService.saveInt failed', error: e);
       throw StorageException(userMessageUr: 'ڈیٹا محفوظ کرنے میں خرابی');
     }
   }
@@ -53,6 +58,7 @@ class StorageService {
       _ensureInitializedSync();
       return _prefs!.getInt(key) ?? defaultValue;
     } catch (e) {
+      AppLogger().warning('StorageService.getInt failed', error: e);
       return defaultValue;
     }
   }
@@ -63,6 +69,7 @@ class StorageService {
       await _ensureInitialized();
       await _prefs!.setBool(key, value);
     } catch (e) {
+      AppLogger().warning('StorageService.saveBool failed', error: e);
       throw StorageException(userMessageUr: 'ڈیٹا محفوظ کرنے میں خرابی');
     }
   }
@@ -73,6 +80,7 @@ class StorageService {
       _ensureInitializedSync();
       return _prefs!.getBool(key) ?? defaultValue;
     } catch (e) {
+      AppLogger().warning('StorageService.getBool failed', error: e);
       return defaultValue;
     }
   }
@@ -83,6 +91,7 @@ class StorageService {
       await _ensureInitialized();
       await _prefs!.setDouble(key, value);
     } catch (e) {
+      AppLogger().warning('StorageService.saveDouble failed', error: e);
       throw StorageException(userMessageUr: 'ڈیٹا محفوظ کرنے میں خرابی');
     }
   }
@@ -93,6 +102,7 @@ class StorageService {
       _ensureInitializedSync();
       return _prefs!.getDouble(key) ?? defaultValue;
     } catch (e) {
+      AppLogger().warning('StorageService.getDouble failed', error: e);
       return defaultValue;
     }
   }
@@ -104,6 +114,7 @@ class StorageService {
       final jsonString = json.encode(value);
       await _prefs!.setString(key, jsonString);
     } catch (e) {
+      AppLogger().warning('StorageService.saveObject failed', error: e);
       throw StorageException(userMessageUr: 'ڈیٹا محفوظ کرنے میں خرابی');
     }
   }
@@ -116,6 +127,7 @@ class StorageService {
       if (jsonString == null) return null;
       return json.decode(jsonString);
     } catch (e) {
+      AppLogger().warning('StorageService.getObject failed', error: e);
       return null;
     }
   }
@@ -126,6 +138,7 @@ class StorageService {
       await _ensureInitialized();
       await _prefs!.setStringList(key, value);
     } catch (e) {
+      AppLogger().warning('StorageService.saveStringList failed', error: e);
       throw StorageException(userMessageUr: 'ڈیٹا محفوظ کرنے میں خرابی');
     }
   }
@@ -136,6 +149,7 @@ class StorageService {
       _ensureInitializedSync();
       return _prefs!.getStringList(key);
     } catch (e) {
+      AppLogger().warning('StorageService.getStringList failed', error: e);
       return null;
     }
   }
@@ -146,6 +160,7 @@ class StorageService {
       await _ensureInitialized();
       await _prefs!.remove(key);
     } catch (e) {
+      AppLogger().warning('StorageService.remove failed', error: e);
       throw StorageException(userMessageUr: 'ڈیٹا حذف کرنے میں خرابی');
     }
   }
@@ -156,6 +171,7 @@ class StorageService {
       await _ensureInitialized();
       await _prefs!.clear();
     } catch (e) {
+      AppLogger().warning('StorageService.clear failed', error: e);
       throw StorageException(userMessageUr: 'ڈیٹا صاف کرنے میں خرابی');
     }
   }
@@ -166,6 +182,7 @@ class StorageService {
       _ensureInitializedSync();
       return _prefs!.containsKey(key);
     } catch (e) {
+      AppLogger().warning('StorageService.containsKey failed', error: e);
       return false;
     }
   }
@@ -176,6 +193,7 @@ class StorageService {
       _ensureInitializedSync();
       return _prefs!.getKeys();
     } catch (e) {
+      AppLogger().warning('StorageService.getAllKeys failed', error: e);
       return {};
     }
   }

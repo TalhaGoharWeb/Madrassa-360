@@ -34,6 +34,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../data/models/result.dart';
 import '../../../data/models/student.dart';
@@ -247,6 +248,8 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
         _step = 1;
       });
     } catch (e) {
+      AppLogger()
+          .warning('_ExamWizardScreenState._createExam failed', error: e);
       _snack('امتحان بنانے میں خرابی ہوئی');
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -267,7 +270,9 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
       if (exam != null && mounted) {
         setState(() => _examStatus = exam.status);
       }
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_ExamWizardScreenState._refreshExamStatus failed',
+          error: e);
       // Best-effort refresh; step 7 still renders from _examStatus.
     }
   }
@@ -291,7 +296,9 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
       _snack('نتائج شائع ہو گئے');
     } on StateError {
       _snack('امتحان کی حالت شائع کرنے کے لیے درست نہیں');
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('_ExamWizardScreenState._publishExam failed', error: e);
       _snack('شائع کرنے میں خرابی ہوئی');
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -315,7 +322,8 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
       _snack('نتائج لاک ہو گئے — اب نمبر تبدیل نہیں ہو سکتے');
     } on StateError {
       _snack('امتحان کی حالت لاک کرنے کے لیے درست نہیں');
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_ExamWizardScreenState._lockExam failed', error: e);
       _snack('لاک کرنے میں خرابی ہوئی');
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -352,7 +360,9 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
           for (final sr in existing)
             for (final sub in sr.subjects) sub.subject,
         });
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_ExamWizardScreenState._loadExistingMarks failed',
+          error: e);
       // Prefill is best-effort; entry still works from scratch.
     }
   }
@@ -413,7 +423,9 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
     } on StateError {
       // Locked exam (REG-P2-030).
       _snack('امتحان لاک ہے — نمبر تبدیل نہیں ہو سکتے');
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('_ExamWizardScreenState._saveSubjectMarks failed', error: e);
       _snack('محفوظ کرنے میں خرابی ہوئی');
     } finally {
       if (mounted) setState(() => _busy = false);

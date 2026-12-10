@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
+import '../core/observability/app_logger.dart';
 import '../data/repositories/auth_repository.dart';
 import '../data/delegation_repository.dart';
 import '../core/errors/app_exceptions.dart';
@@ -375,7 +376,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final elapsed = DateTime.now().millisecondsSinceEpoch - lastAt;
       final remaining = delaySecs * 1000 - elapsed;
       return remaining > 0 ? Duration(milliseconds: remaining) : Duration.zero;
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('AuthNotifier._loginBackoffDelay failed', error: e);
       return Duration.zero;
     }
   }
@@ -386,14 +388,20 @@ class AuthNotifier extends StateNotifier<AuthState> {
       await StorageService.saveInt(kLoginFailCountKey, failures);
       await StorageService.saveInt(
           kLoginFailAtKey, DateTime.now().millisecondsSinceEpoch);
-    } catch (_) {/* best effort */}
+    } catch (e) {
+      AppLogger().warning('AuthNotifier._recordLoginFailure failed',
+          error: e); /* best effort */
+    }
   }
 
   Future<void> _recordLoginSuccess() async {
     try {
       await StorageService.remove(kLoginFailCountKey);
       await StorageService.remove(kLoginFailAtKey);
-    } catch (_) {/* best effort */}
+    } catch (e) {
+      AppLogger().warning('AuthNotifier._recordLoginSuccess failed',
+          error: e); /* best effort */
+    }
   }
 
   // ── Sign out ─────────────────────────────────────────────────
@@ -438,7 +446,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       List<TenantMembership> memberships = <TenantMembership>[];
       try {
         memberships = await _ref.read(tenantMembershipsProvider.future);
-      } catch (_) {
+      } catch (e) {
+        AppLogger().warning('AuthNotifier.selectTenant failed', error: e);
         // Offline: tenant name / alternatives are best-effort only.
       }
       try {
@@ -515,7 +524,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     List<TenantMembership> memberships = <TenantMembership>[];
     try {
       memberships = await _ref.read(tenantMembershipsProvider.future);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('AuthNotifier.refreshPermissions failed', error: e);
       // Offline: fall through with no memberships — AuthorizationService
       // falls back to the persisted cache / static role defaults.
     }

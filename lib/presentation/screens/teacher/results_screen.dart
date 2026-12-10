@@ -5,6 +5,7 @@ import 'package:printing/printing.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/reports/documents/result_documents.dart';
 import '../../../core/reports/report_branding.dart';
 import '../../../core/reports/urdu_pdf.dart';
@@ -679,7 +680,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
       if (!sheetContext.mounted) return;
       Navigator.of(sheetContext).pop(); // close the details sheet
       showM360SnackBar(context, 'امتحان حذف کر دیا گیا');
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_ResultsScreenState._deleteExam failed', error: e);
       if (!mounted) return;
       showM360SnackBar(context, 'امتحان حذف کرنے میں خطا', isError: true);
     }
@@ -981,7 +983,9 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
             (resultIds[sr.studentId] ??= {})[sub.subject] = sub.id;
           }
         }
-      } catch (_) {
+      } catch (e) {
+        AppLogger()
+            .warning('_ResultsScreenState._saveEntryResults failed', error: e);
         // Prefill is best-effort; new rows still save correctly.
       }
       for (final m in marks) {
@@ -1001,7 +1005,9 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
       }
       if (!mounted) return;
       showM360SnackBar(context, '${marks.length} نتائج محفوظ ہو گئے');
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('_ResultsScreenState._saveEntryResults failed', error: e);
       if (!mounted) return;
       showM360SnackBar(context, 'نتائج محفوظ کرنے میں خطا', isError: true);
     } finally {
@@ -1129,7 +1135,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
         bytes: bytes,
         filename: 'result_${result.studentId}.pdf',
       );
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_ResultsScreenState._shareResult failed', error: e);
       if (!mounted) return;
       showM360SnackBar(context, 'شیئر کرنے میں خرابی', isError: true);
     }
@@ -1179,7 +1186,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
         results: list,
       );
       await Printing.layoutPdf(onLayout: (_) async => bytes);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_ResultsScreenState._printResults failed', error: e);
       if (!mounted) return;
       showM360SnackBar(context, 'پرنٹ میں خرابی', isError: true);
     }

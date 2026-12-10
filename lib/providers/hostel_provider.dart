@@ -13,6 +13,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors/app_exceptions.dart';
+import '../core/observability/app_logger.dart';
 import '../core/services/tenant_context.dart';
 import '../core/utils/network_timeout.dart';
 import '../data/repositories/hostel_repository.dart';
@@ -110,10 +111,12 @@ class HostelNotifier extends StateNotifier<HostelState> {
         clearError: true,
       );
     } on BackendUnavailableException catch (e) {
+      AppLogger().warning('HostelNotifier.load failed', error: e);
       // Honest state: UI architecture is ready, the data service is not.
       state = state.copyWith(
           status: HostelLoadStatus.unavailable, error: e.userMessageUr);
     } catch (e) {
+      AppLogger().warning('HostelNotifier.load failed', error: e);
       state = state.copyWith(
           status: HostelLoadStatus.error,
           error: AppException.fromSupabase(e).userMessageUr);
@@ -129,9 +132,11 @@ class HostelNotifier extends StateNotifier<HostelState> {
       await load();
       return true;
     } on BackendUnavailableException catch (e) {
+      AppLogger().warning('HostelNotifier._write failed', error: e);
       state = state.copyWith(error: e.userMessageUr);
       return false;
     } catch (e) {
+      AppLogger().warning('HostelNotifier._write failed', error: e);
       state = state.copyWith(error: AppException.fromSupabase(e).userMessageUr);
       return false;
     }

@@ -17,6 +17,7 @@ import 'package:madrasa_360/core/errors/error_boundary.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import 'widgets/ma_widgets.dart';
 
 class MadrasaDetailScreen extends StatefulWidget {
@@ -112,7 +113,8 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
           for (final m in mods)
             (m['module'] as String): (m['enabled'] as bool? ?? false),
         };
-      } catch (_) {
+      } catch (e) {
+        AppLogger().warning('_MadrasaDetailScreenState._load failed', error: e);
         _catalog = [];
       }
 
@@ -125,10 +127,12 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
             .limit(1)
             .maybeSingle();
         if (sub != null) _subscription = Map<String, dynamic>.from(sub);
-      } catch (_) {
+      } catch (e) {
+        AppLogger().warning('_MadrasaDetailScreenState._load failed', error: e);
         _subscription = null;
       }
     } catch (e) {
+      AppLogger().warning('_MadrasaDetailScreenState._load failed', error: e);
       _error = e.toString();
     }
     if (mounted) setState(() => _loading = false);

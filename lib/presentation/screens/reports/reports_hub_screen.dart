@@ -20,6 +20,7 @@ import 'package:printing/printing.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/reports/data/report_data.dart';
 import '../../../core/reports/data/report_models.dart';
 import '../../../core/reports/report_catalog.dart';
@@ -297,6 +298,7 @@ class _ReportFilterSheetState extends ConsumerState<_ReportFilterSheet> {
     try {
       await fn();
     } catch (e) {
+      AppLogger().warning('_ReportFilterSheetState._run failed', error: e);
       if (mounted) {
         setState(() {
           _notice = 'خرابی: $e';

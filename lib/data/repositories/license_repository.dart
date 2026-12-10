@@ -14,6 +14,7 @@
 /// reporting success.
 
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/observability/app_logger.dart';
 
 /// The exact CHECK vocabulary from 011_licensing.sql — the ONLY statuses a
 /// license row can hold. UI filters and tests must consume this list, never
@@ -164,6 +165,7 @@ class LicenseRepository {
           .from('licenses')
           .update({'status': 'cancelled'}).eq('id', license.id);
     } catch (e) {
+      AppLogger().warning('LicenseRepository.revokeLicense failed', error: e);
       throw LicenseOperationException('لائسنس منسوخ نہیں ہو سکا: $e');
     }
     final persisted = await _readStatus(license.id);
@@ -200,6 +202,7 @@ class LicenseRepository {
           .update({'expires_at': newExpiry.toUtc().toIso8601String()}).eq(
               'id', license.id);
     } catch (e) {
+      AppLogger().warning('LicenseRepository.extendLicense failed', error: e);
       throw LicenseOperationException('میعاد بڑھائی نہیں جا سکی: $e');
     }
     final persisted = await _readExpiry(license.id);
@@ -264,6 +267,7 @@ class LicenseRepository {
         'p_metadata': metadata,
       });
     } catch (e) {
+      AppLogger().warning('LicenseRepository._logAudit failed', error: e);
       throw LicenseOperationException('آڈٹ اندراج ناکام ہوا: $e');
     }
   }

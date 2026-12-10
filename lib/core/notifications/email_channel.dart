@@ -17,6 +17,7 @@
 /// the actual sending happens on Supabase, not on the device.
 
 import '../../data/local/app_database.dart';
+import '../observability/app_logger.dart';
 import '../services/supabase_service.dart';
 import 'notification_channel.dart';
 import 'notification_models.dart';
@@ -56,6 +57,7 @@ class EmailChannel extends NotificationChannel {
       );
       return _interpretFunctionResult(res.data);
     } catch (e) {
+      AppLogger().warning('EmailChannel.send failed', error: e);
       return ChannelDispatchResult.failed('email_error: $e');
     }
   }
@@ -82,7 +84,9 @@ class EmailChannel extends NotificationChannel {
       // Config states ('email_unconfigured', 'no_recipients') are not
       // transient — skip instead of burning retries on them.
       return ChannelDispatchResult.skipped('email_$status');
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('EmailChannel._interpretFunctionResult failed', error: e);
       return const ChannelDispatchResult.failed('bad_function_response');
     }
   }

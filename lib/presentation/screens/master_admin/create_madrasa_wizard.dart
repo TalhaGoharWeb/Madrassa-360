@@ -20,6 +20,7 @@ import 'package:madrasa_360/core/errors/error_boundary.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 
 class CreateMadrasaWizard extends StatefulWidget {
   const CreateMadrasaWizard({super.key});
@@ -130,7 +131,9 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
           .order('module');
       _catalog = List<Map<String, dynamic>>.from(catalog);
       _modules.addAll(_catalog.map((m) => m['module'] as String));
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('_CreateMadrasaWizardState._loadCatalogs failed', error: e);
       // leave empty — user can provision with no explicit module list
     }
     try {
@@ -142,7 +145,9 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
           .order('price_monthly');
       _plans = List<Map<String, dynamic>>.from(plans);
       if (_plans.isNotEmpty) _planId = _plans.first['id'] as String?;
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('_CreateMadrasaWizardState._loadCatalogs failed', error: e);
       // plans table not provisioned yet — plan step shows a notice
     }
     if (mounted) {

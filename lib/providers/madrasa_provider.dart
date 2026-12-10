@@ -4,6 +4,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/errors/error_boundary.dart';
+import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
 import '../core/utils/network_timeout.dart';
 import '../data/models/madrasa.dart';
@@ -79,6 +80,7 @@ class MadrasaNotifier extends StateNotifier<MadrasaState> {
       );
       return null;
     } catch (e) {
+      AppLogger().warning('MadrasaNotifier.create failed', error: e);
       // Optimistic local add (rolled back by the sync engine on conflict)
       final opt = Madrasa(
         id: DateTime.now().millisecondsSinceEpoch.toString(),

@@ -26,6 +26,7 @@ import '../constants/app_colors.dart';
 import '../constants/app_typography.dart';
 import '../../presentation/widgets/common/app_widgets.dart';
 import '../../presentation/screens/finance/finance_hub_screen.dart';
+import '../observability/app_logger.dart';
 import 'sync_engine.dart';
 import 'sync_providers.dart';
 
@@ -637,6 +638,7 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
         );
       }
     } catch (e) {
+      AppLogger().warning('_ConflictCardState._resolve failed', error: e);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('حل ناکام: $e')),

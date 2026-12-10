@@ -10,6 +10,7 @@
 import 'dart:convert';
 
 import '../../data/local/app_database.dart';
+import '../observability/app_logger.dart';
 
 /// Well-known channel ids. 'sms' / 'whatsapp' are reserved for the future
 /// extension (see sms_whatsapp_extension.md) — no implementation exists yet.
@@ -110,7 +111,11 @@ extension LocalNotificationRowX on LocalNotificationRow {
     try {
       final decoded = jsonDecode(data);
       if (decoded is Map) return Map<String, dynamic>.from(decoded);
-    } catch (_) {/* fall through */}
+    } catch (e) {
+      AppLogger().warning(
+          'LocalNotificationRowX.get dataMap: JSON decode failed, using fallback',
+          error: e); /* fall through */
+    }
     return const {};
   }
 

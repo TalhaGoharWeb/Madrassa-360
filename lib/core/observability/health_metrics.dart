@@ -21,6 +21,7 @@
 import 'dart:async';
 
 import 'package:shared_preferences/shared_preferences.dart';
+import 'app_logger.dart';
 
 class HealthMetrics {
   HealthMetrics._();
@@ -55,7 +56,8 @@ class HealthMetrics {
       _readList(prefs, _kSync, _syncFailures);
       _readList(prefs, _kAuth, _authFailures);
       _readList(prefs, _kApi, _apiErrors);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('HealthMetrics.load failed', error: e);
       // Metrics must never break the app; start from zero.
     }
   }
@@ -77,7 +79,8 @@ class HealthMetrics {
         await prefs.setInt(_kCrashFree, crashFreeSessions);
       }
       await prefs.setBool(_kCleanExit, false);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('HealthMetrics.markSessionStarted failed', error: e);
       // Best effort only.
     }
   }
@@ -88,7 +91,8 @@ class HealthMetrics {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_kCleanExit, true);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('HealthMetrics.markCleanShutdown failed', error: e);
       // Best effort only.
     }
   }
@@ -143,7 +147,8 @@ class HealthMetrics {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setStringList(
           key, buffer.map((ts) => ts.toString()).toList());
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('HealthMetrics._persistList failed', error: e);
       // Best effort only.
     }
   }

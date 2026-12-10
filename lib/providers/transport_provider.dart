@@ -13,6 +13,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors/app_exceptions.dart';
+import '../core/observability/app_logger.dart';
 import '../core/services/tenant_context.dart';
 import '../core/utils/network_timeout.dart';
 import '../data/repositories/transport_repository.dart';
@@ -123,10 +124,12 @@ class TransportNotifier extends StateNotifier<TransportState> {
         clearError: true,
       );
     } on BackendUnavailableException catch (e) {
+      AppLogger().warning('TransportNotifier.load failed', error: e);
       // Honest state: UI architecture is ready, the data service is not.
       state = state.copyWith(
           status: TransportLoadStatus.unavailable, error: e.userMessageUr);
     } catch (e) {
+      AppLogger().warning('TransportNotifier.load failed', error: e);
       state = state.copyWith(
           status: TransportLoadStatus.error,
           error: AppException.fromSupabase(e).userMessageUr);
@@ -142,9 +145,11 @@ class TransportNotifier extends StateNotifier<TransportState> {
       final stops = await _repo.stops(routeId, tenantId);
       state = state.copyWith(stops: stops);
     } on BackendUnavailableException catch (e) {
+      AppLogger().warning('TransportNotifier.loadStops failed', error: e);
       state = state.copyWith(
           status: TransportLoadStatus.unavailable, error: e.userMessageUr);
     } catch (e) {
+      AppLogger().warning('TransportNotifier.loadStops failed', error: e);
       state = state.copyWith(error: AppException.fromSupabase(e).userMessageUr);
     }
   }
@@ -158,9 +163,11 @@ class TransportNotifier extends StateNotifier<TransportState> {
       await load();
       return true;
     } on BackendUnavailableException catch (e) {
+      AppLogger().warning('TransportNotifier._write failed', error: e);
       state = state.copyWith(error: e.userMessageUr);
       return false;
     } catch (e) {
+      AppLogger().warning('TransportNotifier._write failed', error: e);
       state = state.copyWith(error: AppException.fromSupabase(e).userMessageUr);
       return false;
     }

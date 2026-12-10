@@ -167,6 +167,7 @@ class AnnouncementNotifier extends StateNotifier<AnnouncementState> {
       );
       return null;
     } catch (e) {
+      AppLogger().warning('AnnouncementNotifier.create failed', error: e);
       // Local write is the source of truth — only reach here on a
       // genuine local failure.
       state = state.copyWith(isLoading: false, error: e.toString());
@@ -213,6 +214,7 @@ class AnnouncementNotifier extends StateNotifier<AnnouncementState> {
       state = state.copyWith(
           announcements: state.announcements.where((a) => a.id != id).toList());
     } catch (e) {
+      AppLogger().warning('AnnouncementNotifier.delete failed', error: e);
       state = state.copyWith(error: e.toString());
     }
   }
@@ -263,6 +265,7 @@ class AnnouncementNotifier extends StateNotifier<AnnouncementState> {
             state.announcements.map((x) => x.id == id ? updated : x).toList(),
       );
     } catch (e) {
+      AppLogger().warning('AnnouncementNotifier.togglePin failed', error: e);
       state = state.copyWith(error: e.toString());
     }
   }

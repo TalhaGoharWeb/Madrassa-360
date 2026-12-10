@@ -36,6 +36,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../data/local/app_database.dart';
 import '../../providers/tenant_branding_provider.dart';
+import '../observability/app_logger.dart';
 import '../security/safe_download.dart';
 
 /// Branding snapshot used by every report header.
@@ -132,7 +133,10 @@ Future<ReportBranding> loadReportBranding(
         return ReportBranding.fromTenantBranding(branding, logoBytes: logo);
       }
     }
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning(
+        'loadReportBranding: JSON decode failed, using fallback',
+        error: e);
     // Corrupt cache / missing table: fall through to neutral branding.
   }
   return ReportBranding.fallback();
@@ -222,10 +226,12 @@ Future<void> cacheReportBranding(
         await file.parent.create(recursive: true);
         await file.writeAsBytes(bytes, flush: true);
       }
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('cacheReportBranding failed', error: e);
       // Offline / bad URL: keep whatever was cached before.
     }
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('cacheReportBranding failed', error: e);
     // Cache is best-effort — never break the UI over it.
   }
 }
@@ -234,7 +240,8 @@ Future<Uint8List?> _loadCachedLogo(String tenantId) async {
   try {
     final file = await tenantLogoCacheFile(tenantId);
     if (await file.exists()) return await file.readAsBytes();
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('_loadCachedLogo failed', error: e);
     // ignore — emblem fallback
   }
   return null;

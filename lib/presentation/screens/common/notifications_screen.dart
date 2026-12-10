@@ -14,6 +14,7 @@ import '../../../core/design/m360.dart';
 import '../../../core/notifications/in_app_channel.dart';
 import '../../../core/notifications/notification_models.dart';
 import '../../../core/notifications/notification_providers.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/supabase_service.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../data/local/app_database.dart';
@@ -68,7 +69,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     final db = ref.read(appDatabaseProvider);
     try {
       await InAppChannel(db).markRead(n.id, tenantId);
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('_NotificationsScreenState._markRead failed', error: e);
       // Local write failed — the row simply stays unread; never crash the UI.
     }
   }
@@ -86,7 +89,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           _isUrdu ? 'سب پڑھی ہوئی قرار دے دی گئیں' : 'All marked as read',
         );
       }
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('_NotificationsScreenState._markAllRead failed', error: e);
       if (mounted) {
         showM360SnackBar(
           context,

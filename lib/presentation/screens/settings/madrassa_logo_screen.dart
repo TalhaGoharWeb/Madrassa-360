@@ -111,6 +111,8 @@ class _MadrassaLogoScreenState extends ConsumerState<MadrassaLogoScreen> {
       ref.invalidate(tenantBrandingProvider);
       if (mounted) showUxSnack(context, 'لوگو کامیابی سے اپ لوڈ ہو گیا');
     } on TenantLogoDenied catch (e) {
+      AppLogger()
+          .warning('_MadrassaLogoScreenState._pickAndUpload failed', error: e);
       if (mounted) showUxSnack(context, e.message, isError: true);
     } catch (e) {
       AppLogger().error('Logo upload failed', error: e);

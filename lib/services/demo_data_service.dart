@@ -5,6 +5,7 @@
 /// the tenant ID here is only a routing hint and is re-validated server-side.
 
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../core/observability/app_logger.dart';
 
 /// Result of a demo-data status check.
 class DemoDataStatus {
@@ -47,8 +48,10 @@ class DemoDataService {
         body: {'tenant_id': tenantId, 'action': action},
       );
     } on FunctionException catch (e) {
+      AppLogger().warning('DemoDataService._invoke failed', error: e);
       throw DemoDataException(_friendlyError(e));
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('DemoDataService._invoke failed', error: e);
       throw const DemoDataException('سرور سے رابطہ ناکام — دوبارہ کوشش کریں');
     }
     final data = res.data;
@@ -106,7 +109,9 @@ class DemoDataService {
           return nested['error'] as String;
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger().warning('DemoDataService._edgeErrorCode failed', error: e);
+    }
     return null;
   }
 

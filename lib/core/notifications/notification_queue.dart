@@ -23,6 +23,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/local/app_database.dart' hide NotificationPreferences;
+import '../observability/app_logger.dart';
 import '../sync/sync_engine.dart';
 import 'notification_channel.dart';
 import 'notification_models.dart';
@@ -223,6 +224,8 @@ class NotificationDispatcher {
           onTimeout: () =>
               const ChannelDispatchResult.failed('channel_timeout'));
     } catch (e) {
+      AppLogger()
+          .warning('NotificationDispatcher._dispatchRow failed', error: e);
       // Channels must not throw (contract), but the dispatcher is the
       // last line of defence — never let one row kill the drain.
       result = ChannelDispatchResult.failed('channel_threw: $e');
@@ -258,7 +261,8 @@ class NotificationDispatcher {
       final dynamic result = await Connectivity().checkConnectivity();
       final results = result is List ? result : [result];
       return results.any((r) => r != ConnectivityResult.none);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('NotificationDispatcher._isOnline failed', error: e);
       return false;
     }
   }

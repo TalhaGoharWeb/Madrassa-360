@@ -28,6 +28,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/reports/data/report_data.dart';
 import '../../../core/reports/data/report_models.dart';
 import '../../../core/reports/report_catalog.dart';
@@ -143,7 +144,8 @@ class _IssueTabState extends ConsumerState<_IssueTab> {
         ReportParams(tenantId: tenantId, studentId: _student!.id),
       );
       return bytes;
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_IssueTabState._generate failed', error: e);
       if (mounted) {
         setState(() {
           _notice = 'سند بنانے میں خرابی ہوئی۔ دوبارہ کوشش کریں۔';
@@ -190,7 +192,8 @@ class _IssueTabState extends ConsumerState<_IssueTab> {
     try {
       await Printing.layoutPdf(onLayout: (_) async => bytes);
       _setSuccessNotice();
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_IssueTabState._print failed', error: e);
       if (mounted) {
         setState(() {
           _notice = 'پرنٹ میں خرابی ہوئی۔ دوبارہ کوشش کریں۔';
@@ -206,7 +209,8 @@ class _IssueTabState extends ConsumerState<_IssueTab> {
     try {
       await Printing.sharePdf(bytes: bytes, filename: _fileName('pdf'));
       _setSuccessNotice();
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_IssueTabState._share failed', error: e);
       if (mounted) {
         setState(() {
           _notice = 'شیئر میں خرابی ہوئی۔ دوبارہ کوشش کریں۔';
@@ -224,7 +228,8 @@ class _IssueTabState extends ConsumerState<_IssueTab> {
       final file = File('${dir.path}/${_fileName('pdf')}');
       await file.writeAsBytes(bytes);
       _setSuccessNotice();
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_IssueTabState._save failed', error: e);
       if (mounted) {
         setState(() {
           _notice = 'محفوظ کرنے میں خرابی ہوئی۔ دوبارہ کوشش کریں۔';

@@ -8,6 +8,7 @@ import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import 'create_madrasa_wizard.dart';
 import 'madrasa_detail_screen.dart';
 import 'widgets/ma_widgets.dart';
@@ -113,6 +114,7 @@ class _MadrasaListScreenState extends State<MadrasaListScreen> {
       if (rows.length < _pageSize) _hasMore = false;
       _tenants.addAll(rows);
     } catch (e) {
+      AppLogger().warning('_MadrasaListScreenState._loadPage failed', error: e);
       setState(() => _error = e.toString());
     }
   }

@@ -4,6 +4,7 @@
 /// instead of querying unscoped.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/observability/app_logger.dart';
 import '../core/services/tenant_context.dart';
 import '../core/utils/network_timeout.dart';
 import '../data/models/finance.dart';
@@ -105,6 +106,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
         expenses: results[4] as List<ExpenseEntry>,
       );
     } catch (e) {
+      AppLogger().warning('FinanceNotifier.load failed', error: e);
       state = state.copyWith(isLoading: false, error: e.toString());
     }
   }
@@ -141,6 +143,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
       await load();
       return null;
     } catch (e) {
+      AppLogger().warning('FinanceNotifier.recordIncome failed', error: e);
       state = state.copyWith(isLoading: false, error: e.toString());
       return e.toString();
     }
@@ -177,6 +180,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
       await load();
       return null;
     } catch (e) {
+      AppLogger().warning('FinanceNotifier.recordExpense failed', error: e);
       state = state.copyWith(isLoading: false, error: e.toString());
       return e.toString();
     }
@@ -218,6 +222,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
       await load();
       return null;
     } catch (e) {
+      AppLogger().warning('FinanceNotifier.recordPayment failed', error: e);
       state = state.copyWith(isLoading: false, error: e.toString());
       return e.toString();
     }
@@ -234,6 +239,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
           ledger: state.ledger.where((e) => e.id != id).toList());
       return null;
     } catch (e) {
+      AppLogger().warning('FinanceNotifier.deleteLedgerDraft failed', error: e);
       return e.toString();
     }
   }
@@ -249,6 +255,8 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
           payments: state.payments.where((e) => e.id != id).toList());
       return null;
     } catch (e) {
+      AppLogger()
+          .warning('FinanceNotifier.deletePaymentDraft failed', error: e);
       return e.toString();
     }
   }
@@ -260,7 +268,9 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
     try {
       return await _repo.getAllocationsForPayment(paymentId,
           tenantId: tenantId);
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('FinanceNotifier.paymentAllocations failed', error: e);
       return [];
     }
   }
@@ -298,6 +308,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
       await load();
       return null;
     } catch (e) {
+      AppLogger().warning('FinanceNotifier.createInvoice failed', error: e);
       state = state.copyWith(isLoading: false, error: e.toString());
       return e.toString();
     }
@@ -313,6 +324,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
       await load();
       return null;
     } catch (e) {
+      AppLogger().warning('FinanceNotifier.transitionInvoice failed', error: e);
       return e.toString();
     }
   }
@@ -328,6 +340,8 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
           invoices: state.invoices.where((e) => e.id != id).toList());
       return null;
     } catch (e) {
+      AppLogger()
+          .warning('FinanceNotifier.deleteInvoiceDraft failed', error: e);
       return e.toString();
     }
   }
@@ -363,6 +377,8 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
       await load();
       return null;
     } catch (e) {
+      AppLogger()
+          .warning('FinanceNotifier.createExpenseDraft failed', error: e);
       state = state.copyWith(isLoading: false, error: e.toString());
       return e.toString();
     }
@@ -379,6 +395,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
       await load();
       return null;
     } catch (e) {
+      AppLogger().warning('FinanceNotifier.transitionExpense failed', error: e);
       return e.toString();
     }
   }

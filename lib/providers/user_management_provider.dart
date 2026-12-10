@@ -74,6 +74,7 @@ class UserManagementNotifier extends StateNotifier<UserManagementState> {
         _loadRoles(),
       ]).withNetworkTimeout();
     } catch (e) {
+      AppLogger().warning('UserManagementNotifier.loadAll failed', error: e);
       state = state.copyWith(
         isLoading: false,
         error: 'ڈیٹا لوڈ نہیں ہوا: $e',
@@ -182,6 +183,8 @@ class UserManagementNotifier extends StateNotifier<UserManagementState> {
       AppLogger().info('[UserMgmt] Auth user created via manage-users',
           context: {'auth_user_id': authUserId});
     } on FunctionException catch (e, st) {
+      AppLogger()
+          .warning('UserManagementNotifier.createAccount failed', error: e);
       final msg = _serverFunctionError(e, st);
       state = state.copyWith(isLoading: false, error: msg);
       return msg;
@@ -241,7 +244,9 @@ class UserManagementNotifier extends StateNotifier<UserManagementState> {
       final msg = ErrorBoundary.handleErrorSimple(e, st, tag: 'users/manage');
       state = state.copyWith(isLoading: false, error: msg);
       return msg;
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('UserManagementNotifier.updateAccount failed', error: e);
       // Optimistic update
       state = state.copyWith(
         isLoading: false,
@@ -270,6 +275,8 @@ class UserManagementNotifier extends StateNotifier<UserManagementState> {
         body: {'action': 'delete_user', 'user_id': id},
       );
     } on FunctionException catch (e, st) {
+      AppLogger()
+          .warning('UserManagementNotifier.deleteAccount failed', error: e);
       final msg = _serverFunctionError(e, st);
       state = state.copyWith(isLoading: false, error: msg);
       return msg;
@@ -286,7 +293,9 @@ class UserManagementNotifier extends StateNotifier<UserManagementState> {
       final msg = ErrorBoundary.handleErrorSimple(e, st, tag: 'users/manage');
       state = state.copyWith(isLoading: false, error: msg);
       return msg;
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('UserManagementNotifier.deleteAccount failed', error: e);
       // optimistic remove
     }
     state = state.copyWith(
@@ -326,7 +335,8 @@ class UserManagementNotifier extends StateNotifier<UserManagementState> {
         isLoading: false,
       );
       return null;
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('UserManagementNotifier.createRole failed', error: e);
       state = state.copyWith(isLoading: false);
       return null;
     }
@@ -337,9 +347,11 @@ class UserManagementNotifier extends StateNotifier<UserManagementState> {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       await _client.from('app_roles').update(role.toJson()).eq('id', role.id!);
-    } on PostgrestException catch (_) {
+    } on PostgrestException catch (e) {
+      AppLogger().warning('UserManagementNotifier.updateRole failed', error: e);
       // optimistic
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('UserManagementNotifier.updateRole failed', error: e);
       // optimistic
     }
     state = state.copyWith(
@@ -354,7 +366,8 @@ class UserManagementNotifier extends StateNotifier<UserManagementState> {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       await _client.from('app_roles').delete().eq('id', role.id ?? '');
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('UserManagementNotifier.deleteRole failed', error: e);
       // optimistic
     }
     state = state.copyWith(

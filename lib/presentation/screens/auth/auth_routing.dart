@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/supabase_service.dart';
 import '../../../core/widgets/master_admin_guard.dart';
 import '../../../providers/auth_provider.dart';
@@ -32,7 +33,8 @@ Future<bool> mustChangePassword({
         .eq('user_id', userId)
         .maybeSingle();
     return row?['must_change_password'] == true;
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('mustChangePassword failed', error: e);
     return false;
   }
 }

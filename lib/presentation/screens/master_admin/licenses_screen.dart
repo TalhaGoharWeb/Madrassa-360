@@ -16,6 +16,7 @@ import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../data/repositories/license_repository.dart';
 import 'widgets/ma_widgets.dart';
 
@@ -51,8 +52,10 @@ class _LicensesScreenState extends State<LicensesScreen> {
       _rows =
           await _repo.fetchLicenses(status: _status == 'all' ? null : _status);
     } on LicenseOperationException catch (e) {
+      AppLogger().warning('_LicensesScreenState._load failed', error: e);
       _error = e.message;
     } catch (e) {
+      AppLogger().warning('_LicensesScreenState._load failed', error: e);
       _error = e.toString();
     }
     if (mounted) setState(() => _loading = false);
@@ -247,6 +250,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
       // snackbar on its own (live) context.
       Navigator.of(context).pop('revoked');
     } on LicenseOperationException catch (e) {
+      AppLogger().warning('_LicenseDetailDialogState._revoke failed', error: e);
       if (mounted) {
         setState(() {
           _busy = false;
@@ -295,6 +299,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
       if (!mounted) return;
       Navigator.of(context).pop('extended');
     } on LicenseOperationException catch (e) {
+      AppLogger().warning('_LicenseDetailDialogState._extend failed', error: e);
       if (mounted) {
         setState(() {
           _busy = false;

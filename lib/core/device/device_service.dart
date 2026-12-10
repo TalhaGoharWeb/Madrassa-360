@@ -31,6 +31,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../observability/app_logger.dart';
 import '../services/supabase_service.dart';
 import '../update/app_version.dart';
 
@@ -75,11 +76,15 @@ class DeviceService {
           }),
           flush: true,
         );
-      } catch (_) {
+      } catch (e) {
+        AppLogger().warning('DeviceService.getDeviceId failed', error: e);
         // Disk write failed — use the in-memory id; next run mints again.
       }
       return _cachedDeviceId = fresh;
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning(
+          'DeviceService.getDeviceId: JSON decode failed, using fallback',
+          error: e);
       final fallback = const Uuid().v4();
       return _cachedDeviceId = fallback;
     }
@@ -141,7 +146,8 @@ class DeviceService {
             .select('id')
             .maybeSingle();
         deviceRowId = upserted?['id'] as String?;
-      } catch (_) {
+      } catch (e) {
+        AppLogger().warning('DeviceService.registerOnLogin failed', error: e);
         // Registration upsert failed (offline, RLS, …) — login continues.
         return;
       }
@@ -154,7 +160,8 @@ class DeviceService {
             'user_id': userId,
             'tenant_id': tenantId,
           });
-        } catch (_) {
+        } catch (e) {
+          AppLogger().warning('DeviceService.registerOnLogin failed', error: e);
           // Session row is advisory; ignore.
         }
       }
@@ -164,8 +171,11 @@ class DeviceService {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setInt(
             _heartbeatPrefKey, DateTime.now().millisecondsSinceEpoch);
-      } catch (_) {}
-    } catch (_) {
+      } catch (e) {
+        AppLogger().warning('DeviceService.registerOnLogin failed', error: e);
+      }
+    } catch (e) {
+      AppLogger().warning('DeviceService.registerOnLogin failed', error: e);
       // Absolute backstop: device registration must never fail login.
     }
   }
@@ -191,7 +201,8 @@ class DeviceService {
 
       await prefs.setInt(
           _heartbeatPrefKey, DateTime.now().millisecondsSinceEpoch);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('DeviceService.heartbeat failed', error: e);
       // Heartbeat is telemetry — silence is the correct failure mode.
     }
   }
@@ -224,7 +235,8 @@ class DeviceService {
           })
           .eq('device_id', deviceRowId)
           .isFilter('revoked_at', null);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('DeviceService.closeSession failed', error: e);
       // Sign-out must never fail because of session bookkeeping.
     }
   }

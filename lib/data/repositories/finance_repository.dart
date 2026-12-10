@@ -220,10 +220,17 @@ class LocalFinanceRepository implements IFinanceRepository {
             if (m['idempotency_key'] == key) {
               return Payment.fromJson(m);
             }
-          } catch (_) {}
+          } catch (e) {
+            AppLogger().warning(
+                'LocalFinanceRepository._findQueuedPaymentByKey: JSON decode failed, using fallback',
+                error: e);
+          }
         }
       }
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning(
+          'LocalFinanceRepository._findQueuedPaymentByKey failed',
+          error: e);
       // Best-effort dedupe: on any error, fall through and create.
       // The server-side ux_payments_idem index is the hard backstop.
     }
@@ -632,11 +639,15 @@ class LocalFinanceRepository implements IFinanceRepository {
         totalPaisa: invoice.total,
       );
       return invoice;
-    } on SocketException catch (_) {
+    } on SocketException catch (e) {
+      AppLogger()
+          .warning('LocalFinanceRepository.createInvoice failed', error: e);
       // Definitely offline: queue atomically (below).
       return _createInvoiceOffline(inv, items,
           tenantId: tenantId, invoiceId: invoiceId);
-    } on TimeoutException catch (_) {
+    } on TimeoutException catch (e) {
+      AppLogger()
+          .warning('LocalFinanceRepository.createInvoice failed', error: e);
       // Ambiguous: the RPC may have applied. Probe by id first.
       try {
         final existing = await _client
@@ -649,7 +660,9 @@ class LocalFinanceRepository implements IFinanceRepository {
         if (existing != null) {
           return Invoice.fromJson(existing);
         }
-      } catch (_) {
+      } catch (e) {
+        AppLogger()
+            .warning('LocalFinanceRepository.createInvoice failed', error: e);
         // Probe failed (offline) — fall through to the queue.
       }
       return _createInvoiceOffline(inv, items,

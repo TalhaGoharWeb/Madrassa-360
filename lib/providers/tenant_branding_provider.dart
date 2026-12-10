@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/constants/app_colors.dart';
+import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
 import '../core/services/tenant_context.dart';
 import '../core/utils/network_timeout.dart';
@@ -202,7 +203,8 @@ final tenantModulesProvider = FutureProvider<Set<String>>((ref) async {
       for (final r in (rows as List))
         (r as Map<String, dynamic>)['module'] as String
     };
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('tenantModulesProvider failed', error: e);
     // Offline / RLS hiccup: fail closed for gating decisions made
     // through buildNavTabs (which requires a non-null set), but do not
     // crash the UI.

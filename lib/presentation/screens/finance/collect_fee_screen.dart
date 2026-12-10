@@ -28,6 +28,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/reports/documents/fee_receipt.dart';
 import '../../../core/reports/report_branding.dart';
 import '../../../core/reports/urdu_pdf.dart';
@@ -179,6 +180,8 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
       ref.invalidate(allFeesProvider);
       ref.invalidate(feesByStudentProvider(widget.fee.studentId));
     } on PostgrestException catch (e) {
+      AppLogger()
+          .warning('_CollectFeeScreenState._confirmPayment failed', error: e);
       if (!mounted) return;
       setState(() => _saving = false);
       // Server-side guards (overpayment, permission) surface here.
@@ -188,7 +191,9 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
               ? 'آپ کو فیس وصول کرنے کی اجازت نہیں'
               : 'فیس وصول کرنے میں خطا';
       _snack(msg);
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('_CollectFeeScreenState._confirmPayment failed', error: e);
       if (!mounted) return;
       setState(() => _saving = false);
       _snack('فیس وصول کرنے میں خطا');
@@ -210,7 +215,9 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
         monthLabel: monthLabelUrdu(record.month),
       );
       await Printing.layoutPdf(onLayout: (_) async => bytes);
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('_CollectFeeScreenState._printReceipt failed', error: e);
       _snack('پرنٹ میں خرابی');
     }
   }

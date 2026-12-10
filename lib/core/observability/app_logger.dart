@@ -313,9 +313,12 @@ class AppLogger {
       }
       _sink = _file!.openWrite(mode: FileMode.append);
     } catch (_) {
+      // Best-effort fallback: retry opening the sink; if that fails too, logging stays disabled — the logger must never throw.
       try {
         _sink ??= _file?.openWrite(mode: FileMode.append);
-      } catch (_) {}
+      } catch (_) {
+        // Deliberately silent: the logger must never log about itself — a failed log write has nowhere to report to.
+      }
     }
   }
 }

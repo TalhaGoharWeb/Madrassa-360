@@ -14,6 +14,7 @@ import 'package:madrasa_360/core/design/m360.dart';
 import '../../../core/backup/backup_service.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../data/local/database_provider.dart';
 
@@ -70,6 +71,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         _status = null;
       });
     } catch (e) {
+      AppLogger().warning('_BackupScreenState._refresh failed', error: e);
       if (!mounted) return;
       setState(() => _status = 'فہرست لوڈ نہیں ہو سکی');
     } finally {
@@ -84,7 +86,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     });
     try {
       await op();
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_BackupScreenState._run failed', error: e);
       if (!mounted) return;
       setState(() => _status = 'خرابی ہوئی — دوبارہ کوشش کریں');
       if (mounted) {
@@ -182,6 +185,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           // NOTE: no _refresh() here — the live connection was closed by
           // the restore; the app must be restarted before any DB access.
         } on StateError catch (e) {
+          AppLogger().warning('_BackupScreenState._restore failed', error: e);
           if (!mounted) return;
           setState(() => _status = 'ریسٹور ناکام: ${e.message}');
         }

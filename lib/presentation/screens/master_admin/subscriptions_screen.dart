@@ -9,6 +9,7 @@ import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import 'widgets/ma_widgets.dart';
 
 const _subStatuses = ['all', 'active', 'trial', 'expired', 'cancelled'];
@@ -50,6 +51,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
           await q.order('expires_at', ascending: true, nullsFirst: false);
       _rows = List<Map<String, dynamic>>.from(rows);
     } catch (e) {
+      AppLogger().warning('_SubscriptionsScreenState._load failed', error: e);
       _error = e.toString();
     }
     if (mounted) setState(() => _loading = false);

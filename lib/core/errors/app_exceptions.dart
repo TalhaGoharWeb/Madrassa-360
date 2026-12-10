@@ -26,6 +26,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
+import '../observability/app_logger.dart';
 
 /// Base of the taxonomy. Sealed: every subtype lives in this file so the
 /// classifier in [ErrorBoundary] (and `fromSupabase`) is exhaustive.
@@ -76,7 +77,8 @@ sealed class AppException implements Exception {
     if (error is AppException) return error;
     try {
       return _classify(error);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('AppException.fromSupabase failed', error: e);
       return _UnknownException(cause: error);
     }
   }

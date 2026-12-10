@@ -15,6 +15,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
 import '../core/services/tenant_context.dart';
 import '../core/utils/network_timeout.dart';
@@ -85,7 +86,8 @@ class DarjaNotifier extends StateNotifier<DarjaState> {
           state.copyWith(isLoading: false, darjas: darjas, sections: sections);
     } on PostgrestException {
       state = state.copyWith(isLoading: false);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('DarjaNotifier.loadAll failed', error: e);
       // seed defaults when table doesn't exist yet
       state = state.copyWith(isLoading: false, darjas: _defaults(tenantId));
     }
@@ -185,6 +187,7 @@ class DarjaNotifier extends StateNotifier<DarjaState> {
       state = state.copyWith(darjas: [...state.darjas, Darja.fromJson(data)]);
       return null;
     } catch (e) {
+      AppLogger().warning('DarjaNotifier.createDarja failed', error: e);
       // Local write is the source of truth — only reach here on a
       // genuine local failure.
       state = state.copyWith(error: e.toString());
@@ -237,6 +240,7 @@ class DarjaNotifier extends StateNotifier<DarjaState> {
               .toList());
       return null;
     } catch (e) {
+      AppLogger().warning('DarjaNotifier.updateDarja failed', error: e);
       state = state.copyWith(error: e.toString());
       return e.toString();
     }
@@ -281,6 +285,7 @@ class DarjaNotifier extends StateNotifier<DarjaState> {
       state = state.copyWith(
           darjas: state.darjas.where((d) => d.id != id).toList());
     } catch (e) {
+      AppLogger().warning('DarjaNotifier.deleteDarja failed', error: e);
       state = state.copyWith(error: e.toString());
     }
   }
@@ -328,6 +333,7 @@ class DarjaNotifier extends StateNotifier<DarjaState> {
           .copyWith(sections: [...state.sections, DarjaSection.fromJson(data)]);
       return null;
     } catch (e) {
+      AppLogger().warning('DarjaNotifier.createSection failed', error: e);
       state = state.copyWith(error: e.toString());
       return e.toString();
     }
@@ -372,6 +378,7 @@ class DarjaNotifier extends StateNotifier<DarjaState> {
       state = state.copyWith(
           sections: state.sections.where((s) => s.id != id).toList());
     } catch (e) {
+      AppLogger().warning('DarjaNotifier.deleteSection failed', error: e);
       state = state.copyWith(error: e.toString());
     }
   }

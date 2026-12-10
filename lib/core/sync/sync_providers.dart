@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/database_provider.dart'; // sibling (worker 2): appDatabaseProvider
 import '../../core/services/tenant_context.dart'; // real TenantContext API: currentTenantIdProvider (String?, null when logged out)
+import '../observability/app_logger.dart';
 import 'sync_engine.dart';
 
 /// Re-exported so repository providers can `import 'sync_providers.dart'`
@@ -77,7 +78,10 @@ final pendingSyncCountProvider = StreamProvider<int>((ref) async* {
   final sub = engine?.events.listen((_) async {
     try {
       ref.state = AsyncData(await count());
-    } catch (_) {/* provider already disposed */}
+    } catch (e) {
+      AppLogger().warning('pendingSyncCountProvider failed',
+          error: e); /* provider already disposed */
+    }
   });
   ref.onDispose(() {
     sub?.cancel();
@@ -109,7 +113,10 @@ final syncConflictsProvider = StreamProvider<List<SyncConflict>>((ref) async* {
   final sub = engine?.events.listen((_) async {
     try {
       ref.state = AsyncData(await load());
-    } catch (_) {/* provider already disposed */}
+    } catch (e) {
+      AppLogger().warning('syncConflictsProvider failed',
+          error: e); /* provider already disposed */
+    }
   });
   ref.onDispose(() {
     sub?.cancel();
@@ -152,7 +159,10 @@ final syncDeadLettersProvider = StreamProvider<List<DeadLetter>>((ref) async* {
   final sub = engine.events.listen((_) async {
     try {
       ref.state = AsyncData(await load());
-    } catch (_) {/* provider already disposed */}
+    } catch (e) {
+      AppLogger().warning('syncDeadLettersProvider failed',
+          error: e); /* provider already disposed */
+    }
   });
   ref.onDispose(() {
     sub.cancel();
@@ -173,7 +183,10 @@ final syncAuthRequiredProvider = StreamProvider<bool>((ref) async* {
         // REG-P1-004: clearAuthPaused() after re-auth hides the banner.
         ref.state = const AsyncData(false);
       }
-    } catch (_) {/* provider already disposed */}
+    } catch (e) {
+      AppLogger().warning('syncAuthRequiredProvider failed',
+          error: e); /* provider already disposed */
+    }
   });
   ref.onDispose(() {
     sub?.cancel();
@@ -199,7 +212,10 @@ final syncServerOutdatedProvider = StreamProvider<bool>((ref) async* {
         // maintenance banner.
         ref.state = const AsyncData(false);
       }
-    } catch (_) {/* provider already disposed */}
+    } catch (e) {
+      AppLogger().warning('syncServerOutdatedProvider failed',
+          error: e); /* provider already disposed */
+    }
   });
   ref.onDispose(() {
     sub?.cancel();

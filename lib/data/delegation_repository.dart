@@ -235,6 +235,8 @@ class SupabaseDelegationRepository implements DelegationRepository {
       await _persistList(tenantId, uid, items);
       return DelegationListResult(items: items, fromCache: false);
     } catch (e) {
+      AppLogger().error('SupabaseDelegationRepository.listDelegations failed',
+          error: e);
       _log.warning(
           '[Delegations] list failed for tenant $tenantId — '
           'trying offline cache',
@@ -260,6 +262,8 @@ class SupabaseDelegationRepository implements DelegationRepository {
         [for (final d in items) jsonEncode(d.toJson())],
       );
     } catch (e) {
+      AppLogger().warning('SupabaseDelegationRepository._persistList failed',
+          error: e);
       _log.warning('[Delegations] failed to persist list cache', error: e);
     }
   }
@@ -276,12 +280,17 @@ class SupabaseDelegationRepository implements DelegationRepository {
           final d =
               DelegationInfo.fromJson(jsonDecode(s) as Map<String, dynamic>);
           if (d.tenantId == tenantId && d.id.isNotEmpty) items.add(d);
-        } catch (_) {
+        } catch (e) {
+          AppLogger().warning(
+              'SupabaseDelegationRepository._readCachedList: JSON decode failed, using fallback',
+              error: e);
           // Skip a single corrupt row rather than dropping the cache.
         }
       }
       return items;
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('SupabaseDelegationRepository._readCachedList failed',
+          error: e);
       return null;
     }
   }

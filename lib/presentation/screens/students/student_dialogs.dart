@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/money_format.dart';
@@ -333,11 +334,15 @@ class StudentDialogs {
             '${saved.name} کا داخلہ کامیابی سے ہو گیا (رول نمبر ${saved.rollNo})');
       }
     } on DuplicateStudentException catch (e) {
+      AppLogger()
+          .warning('StudentDialogs._submitNewAdmission failed', error: e);
       clearSaving();
       if (screenContext.mounted) {
         showM360SnackBar(screenContext, e.message, isError: true);
       }
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('StudentDialogs._submitNewAdmission failed', error: e);
       clearSaving();
       if (screenContext.mounted) {
         showM360SnackBar(screenContext, 'داخلہ میں خطا', isError: true);
@@ -500,6 +505,9 @@ class StudentDialogs {
                               '${nameController.text} کی معلومات ترمیم کر دی گئیں');
                         }
                       } on DuplicateStudentException catch (e) {
+                        AppLogger().warning(
+                            'StudentDialogs.showEditStudent failed',
+                            error: e);
                         if (dialogContext.mounted) {
                           setState(() => saving = false);
                         }
@@ -507,7 +515,10 @@ class StudentDialogs {
                           showM360SnackBar(screenContext, e.message,
                               isError: true);
                         }
-                      } catch (_) {
+                      } catch (e) {
+                        AppLogger().warning(
+                            'StudentDialogs.showEditStudent failed',
+                            error: e);
                         if (dialogContext.mounted) {
                           setState(() => saving = false);
                         }
@@ -590,7 +601,10 @@ class StudentDialogs {
                           showM360SnackBar(screenContext,
                               '${student.name} غیر فعال کر دیا گیا');
                         }
-                      } catch (_) {
+                      } catch (e) {
+                        AppLogger().warning(
+                            'StudentDialogs.showDeactivateStudent failed',
+                            error: e);
                         if (dialogContext.mounted) {
                           setState(() => saving = false);
                         }
@@ -642,7 +656,10 @@ class StudentDialogs {
                           showM360SnackBar(
                               screenContext, '${student.name} فعال کر دیا گیا');
                         }
-                      } catch (_) {
+                      } catch (e) {
+                        AppLogger().warning(
+                            'StudentDialogs.showReactivateStudent failed',
+                            error: e);
                         if (dialogContext.mounted) {
                           setState(() => saving = false);
                         }
@@ -837,7 +854,10 @@ class StudentDialogs {
                             showM360SnackBar(screenContext,
                                 'ر ${formatPK(amount)} کی $selectedFeeType کامیابی سے وصول کر لی گئی');
                           }
-                        } catch (_) {
+                        } catch (e) {
+                          AppLogger().warning(
+                              'StudentDialogs.showFeeCollection failed',
+                              error: e);
                           if (dialogContext.mounted) {
                             setState(() => saving = false);
                           }

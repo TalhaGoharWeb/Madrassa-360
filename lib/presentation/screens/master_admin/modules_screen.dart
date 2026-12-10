@@ -10,6 +10,7 @@ import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import 'widgets/ma_widgets.dart';
 
 class ModulesScreen extends StatefulWidget {
@@ -44,6 +45,7 @@ class _ModulesScreenState extends State<ModulesScreen> {
           .order('module');
       _modules = List<Map<String, dynamic>>.from(rows);
     } catch (e) {
+      AppLogger().warning('_ModulesScreenState._load failed', error: e);
       _error = e.toString();
     }
     if (mounted) setState(() => _loading = false);

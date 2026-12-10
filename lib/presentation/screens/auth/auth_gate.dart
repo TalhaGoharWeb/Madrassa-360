@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/services/tenant_context.dart';
@@ -61,7 +62,9 @@ class _AuthGateState extends ConsumerState<AuthGate> {
       await _checkForceChange();
       if (!mounted) return;
       setState(() => _gateCheckDone = true);
-    }).catchError((_) {
+    }).catchError((e) {
+      AppLogger()
+          .warning('AuthGate.initState: restoreSession failed', error: e);
       if (mounted) {
         setState(() {
           _restoreDone = true;

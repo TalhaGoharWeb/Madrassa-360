@@ -24,6 +24,7 @@ import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/reports/documents/audit_log_report.dart';
 import '../../../core/reports/export/csv_export.dart';
 import '../../../core/reports/export/tabular_data.dart';
@@ -86,7 +87,9 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
           .order('name')
           .limit(200);
       _tenants = List<Map<String, dynamic>>.from(rows);
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('_AuditLogsScreenState._loadTenantOptions failed', error: e);
       _tenants = [];
     }
   }
@@ -99,7 +102,9 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
           .whereType<String>()
           .toList()
         ..sort();
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('_AuditLogsScreenState._loadActionOptions failed', error: e);
       _actions = [];
     }
   }
@@ -149,6 +154,7 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
       _logs.addAll(List<Map<String, dynamic>>.from(rows));
       await _resolveActorNamesFor(_logs);
     } catch (e) {
+      AppLogger().warning('_AuditLogsScreenState._loadPage failed', error: e);
       final msg = e.toString().toLowerCase();
       if (msg.contains('audit_logs') &&
           (msg.contains('does not exist') ||
@@ -180,7 +186,9 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
           _actorNames[id] = name;
         }
       }
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_AuditLogsScreenState._resolveActorNamesFor failed',
+          error: e);
       // Names stay unresolved; the list still renders.
     }
   }
@@ -403,6 +411,7 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
             context, 'CSV محفوظ ہو گئی (${data.length} ریکارڈ): ${file.path}');
       }
     } catch (e) {
+      AppLogger().warning('_AuditLogsScreenState._exportCsv failed', error: e);
       if (mounted) {
         showM360SnackBar(context, 'CSV ایکسپورٹ ناکام ہوا۔ دوبارہ کوشش کریں۔');
       }
@@ -446,6 +455,7 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
             context, 'PDF محفوظ ہو گئی (${data.length} ریکارڈ): ${file.path}');
       }
     } catch (e) {
+      AppLogger().warning('_AuditLogsScreenState._exportPdf failed', error: e);
       if (mounted) {
         showM360SnackBar(context, 'PDF ایکسپورٹ ناکام ہوا۔ دوبارہ کوشش کریں۔');
       }

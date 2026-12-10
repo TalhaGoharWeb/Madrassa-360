@@ -118,6 +118,8 @@ class PermissionService {
         sources: {for (final c in valid) c: sources[c] ?? 'role'},
       );
     } catch (e) {
+      AppLogger().warning('PermissionService.loadEffectivePermissions failed',
+          error: e);
       _log.warning(
         '[Permissions] RPC failed for tenant $tenantId — trying offline cache',
         error: e,
@@ -153,6 +155,7 @@ class PermissionService {
       final list = codes.toList()..sort();
       await StorageService.saveStringList(_cacheKey(tenantId, userId), list);
     } catch (e) {
+      AppLogger().warning('PermissionService._persist failed', error: e);
       _log.warning('[Permissions] failed to persist permission cache',
           error: e);
     }
@@ -165,7 +168,8 @@ class PermissionService {
       final list = StorageService.getStringList(_cacheKey(tenantId, userId));
       if (list == null) return null;
       return validateServerCodes(list.toSet());
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('PermissionService._readPersisted failed', error: e);
       return null;
     }
   }
@@ -182,6 +186,8 @@ class PermissionService {
         await StorageService.remove(k);
       }
     } catch (e) {
+      AppLogger()
+          .warning('PermissionService.clearPersistedCache failed', error: e);
       _log.warning('[Permissions] failed to clear persisted cache', error: e);
     }
   }

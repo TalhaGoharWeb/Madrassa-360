@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../data/models/models.dart';
 import '../../../providers/library_provider.dart';
@@ -419,7 +420,8 @@ class _BookFormState extends ConsumerState<_BookForm> {
           ));
       if (!mounted) return;
       Navigator.of(context).pop(_titleCtrl.text.trim());
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_BookFormState._save failed', error: e);
       if (!mounted) return;
       setState(() => _saving = false);
       showM360SnackBar(context, 'کتاب شامل کرنے میں خطا ہوئی', isError: true);
@@ -530,7 +532,8 @@ class _IssueFormState extends ConsumerState<_IssueForm> {
           ));
       if (!mounted) return;
       Navigator.of(context).pop(true);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_IssueFormState._save failed', error: e);
       if (!mounted) return;
       setState(() => _saving = false);
       showM360SnackBar(context, 'کتاب جاری کرنے میں خطا ہوئی', isError: true);
@@ -633,7 +636,8 @@ class _ReturnFormState extends ConsumerState<_ReturnForm> {
           );
       if (!mounted) return;
       Navigator.of(context).pop(true);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_ReturnFormState._save failed', error: e);
       if (!mounted) return;
       setState(() => _saving = false);
       showM360SnackBar(context, 'واپسی میں خطا ہوئی', isError: true);

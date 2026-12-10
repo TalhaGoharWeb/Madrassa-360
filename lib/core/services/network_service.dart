@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import '../observability/app_logger.dart';
 import '../utils/error_handler.dart';
 
 class NetworkService {
@@ -29,6 +30,7 @@ class NetworkService {
       final results = await _connectivity.checkConnectivity();
       return results.any((r) => r != ConnectivityResult.none);
     } catch (e) {
+      AppLogger().warning('NetworkService.isConnected failed', error: e);
       return false;
     }
   }
@@ -38,9 +40,13 @@ class NetworkService {
     try {
       final result = await InternetAddress.lookup('google.com');
       return result.isNotEmpty && result[0].rawAddress.isNotEmpty;
-    } on SocketException catch (_) {
+    } on SocketException catch (e) {
+      AppLogger()
+          .warning('NetworkService.hasInternetConnection failed', error: e);
       return false;
     } catch (e) {
+      AppLogger()
+          .warning('NetworkService.hasInternetConnection failed', error: e);
       return false;
     }
   }

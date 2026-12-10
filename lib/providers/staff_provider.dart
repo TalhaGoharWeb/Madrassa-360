@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import '../core/observability/app_logger.dart';
 import '../data/models/staff.dart';
 import '../data/repositories/staff_repository.dart';
 import '../data/repositories/storage_repository.dart';
@@ -103,7 +104,8 @@ class StaffNotifier extends AsyncNotifier<void> {
         ref.invalidate(allStaffProvider);
       }
       return url;
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('StaffNotifier.uploadPhoto failed', error: e);
       return null;
     }
   }

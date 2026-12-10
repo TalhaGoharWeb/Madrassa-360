@@ -1,3 +1,5 @@
+import '../../core/observability/app_logger.dart';
+
 /// گریڈ بینڈ — ایک ہی ذریعہ (REG-P2-023)
 ///
 /// Grade bands: THE single source of truth for "percentage → grade",
@@ -115,7 +117,8 @@ class GradeBands {
     if (json == null) return null;
     try {
       return GradeBands.fromJson(json);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('GradeBands.tryParse failed', error: e);
       return null;
     }
   }

@@ -435,7 +435,9 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
         }
       }
       return counts;
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('SupabaseRoleUxRepository.roleMemberCounts failed',
+          error: e);
       // RLS may hide memberships from non-admin callers — the UI then
       // shows counts only where readable (honest, never fabricated).
       return const {};
@@ -742,7 +744,9 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
           })
           .where((c) => c.id.isNotEmpty && c.name.isNotEmpty)
           .toList();
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('SupabaseRoleUxRepository.assignedClasses failed', error: e);
       // RLS may hide other users' assignments from non-admin callers.
       return const [];
     }
@@ -793,7 +797,9 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
       }
       rows.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return rows.take(20).toList();
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('SupabaseRoleUxRepository.userActivity failed', error: e);
       // audit_logs RLS may hide rows from this caller — honest empty state.
       return const [];
     }
@@ -821,7 +827,9 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
         isLastAssignHolder: (d['is_last_assign_holder'] as bool?) ?? false,
         targetRole: d['target_role'] as String?,
       );
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('SupabaseRoleUxRepository.safetyCheck failed', error: e);
       // Edge function not (re)deployed yet — caller falls back to
       // attempting the write and mapping the server error honestly.
       return null;
@@ -852,7 +860,8 @@ String? edgeErrorCode(Object e) {
       final m = RegExp(r'"error"\s*:\s*"([a-z_]+)"').firstMatch(details);
       if (m != null) return m.group(1);
     }
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('edgeErrorCode failed', error: e);
     // ignore — fall through to text matching
   }
   return null;

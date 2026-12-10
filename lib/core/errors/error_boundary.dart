@@ -42,7 +42,8 @@ class ErrorBoundary {
   }) {
     try {
       return _report(error, stackTrace, tag: tag, localeCode: localeCode);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('ErrorBoundary.handleError failed', error: e);
       return _fallbackMessage(localeCode);
     }
   }
@@ -57,7 +58,8 @@ class ErrorBoundary {
   }) {
     try {
       return _report(error, stackTrace, tag: tag, localeCode: localeCode);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('ErrorBoundary.handleErrorSimple failed', error: e);
       return _fallbackMessage(localeCode);
     }
   }
@@ -71,7 +73,8 @@ class ErrorBoundary {
   }) {
     try {
       _report(error, stackTrace, tag: tag, localeCode: 'ur');
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('ErrorBoundary.logOnly failed', error: e);
       // The boundary never throws.
     }
   }

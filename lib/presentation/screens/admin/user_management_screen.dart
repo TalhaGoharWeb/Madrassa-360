@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../data/models/app_role.dart';
 import '../../../data/models/user_account.dart';
 import '../../../core/services/tenant_context.dart';
@@ -204,7 +205,9 @@ class _UserAccountsTabState extends ConsumerState<_UserAccountsTab> {
         context,
         account.isActive ? 'صارف غیر فعال کر دیا گیا' : 'صارف فعال کر دیا گیا',
       );
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('_UserAccountsTabState._toggleStatus failed', error: e);
       if (!mounted) return;
       showM360SnackBar(context, 'حالت تبدیل کرنے میں خطا ہوئی', isError: true);
     }
@@ -243,7 +246,9 @@ class _UserAccountsTabState extends ConsumerState<_UserAccountsTab> {
           .deleteAccount(account.id!);
       if (!mounted) return;
       showM360SnackBar(context, 'صارف حذف ہو گیا');
-    } catch (_) {
+    } catch (e) {
+      AppLogger()
+          .warning('_UserAccountsTabState._confirmDelete failed', error: e);
       if (!mounted) return;
       showM360SnackBar(context, 'حذف کرنے میں خطا ہوئی', isError: true);
     }
@@ -329,7 +334,8 @@ class _AccountFormState extends ConsumerState<_AccountForm> {
         return;
       }
       Navigator.of(context).pop(_nameCtrl.text.trim());
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_AccountFormState._save failed', error: e);
       if (!mounted) return;
       setState(() => _saving = false);
       showM360SnackBar(context, 'محفوظ کرنے میں خطا ہوئی', isError: true);
@@ -620,7 +626,10 @@ class _RolesTabState extends ConsumerState<_RolesTab> {
                                 role.copyWith(permissions: permissions));
                         if (!mounted) return;
                         showM360SnackBar(context, 'اجازتیں محفوظ ہو گئیں');
-                      } catch (_) {
+                      } catch (e) {
+                        AppLogger().warning(
+                            '_RolesTabState._showPermissionsSheet failed',
+                            error: e);
                         if (!mounted) return;
                         showM360SnackBar(context, 'محفوظ کرنے میں خطا ہوئی',
                             isError: true);
@@ -769,7 +778,8 @@ class _RoleFormState extends ConsumerState<_RoleForm> {
       await ref.read(userManagementProvider.notifier).createRole(newRole);
       if (!mounted) return;
       Navigator.of(context).pop(newRole.nameUrdu);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_RoleFormState._save failed', error: e);
       if (!mounted) return;
       setState(() => _saving = false);
       showM360SnackBar(context, 'کردار بنانے میں خطا ہوئی', isError: true);

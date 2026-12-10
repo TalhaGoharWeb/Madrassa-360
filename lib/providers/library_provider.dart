@@ -13,6 +13,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
 import '../core/services/tenant_context.dart';
 import '../core/utils/network_timeout.dart';
@@ -77,7 +78,8 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
         books: brows.map<LibraryBook>((r) => LibraryBook.fromJson(r)).toList(),
         issues: irows.map<BookIssue>((r) => BookIssue.fromJson(r)).toList(),
       );
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('LibraryNotifier.load failed', error: e);
       state = state.copyWith(isLoading: false);
     }
   }
@@ -128,6 +130,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       );
       return null;
     } catch (e) {
+      AppLogger().warning('LibraryNotifier.addBook failed', error: e);
       // Local write is the source of truth — only reach here on a
       // genuine local failure.
       state = state.copyWith(isLoading: false, error: e.toString());
@@ -223,6 +226,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       );
       return null;
     } catch (e) {
+      AppLogger().warning('LibraryNotifier.issueBook failed', error: e);
       state = state.copyWith(isLoading: false, error: e.toString());
       return e.toString();
     }
@@ -278,6 +282,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       );
       return null;
     } catch (e) {
+      AppLogger().warning('LibraryNotifier.returnBook failed', error: e);
       return e.toString();
     }
   }
@@ -321,6 +326,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       state =
           state.copyWith(books: state.books.where((b) => b.id != id).toList());
     } catch (e) {
+      AppLogger().warning('LibraryNotifier.deleteBook failed', error: e);
       state = state.copyWith(error: e.toString());
     }
   }

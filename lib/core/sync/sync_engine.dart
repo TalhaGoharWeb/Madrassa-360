@@ -392,6 +392,7 @@ class SupabaseSyncTransport implements SyncTransport {
     } on AuthException {
       throw const SyncAuthException();
     } on PostgrestException catch (e) {
+      AppLogger().warning('SupabaseSyncTransport.applyOp failed', error: e);
       // REG-P2-035: migration 050 not applied — the RPC does not exist.
       // PostgREST answers 404/PGRST202. This is a deployment state, not
       // a transient failure: surfacing it lets the engine pause push
@@ -401,7 +402,8 @@ class SupabaseSyncTransport implements SyncTransport {
         throw const SyncRpcMissingException();
       }
       return null;
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('SupabaseSyncTransport.applyOp failed', error: e);
       return null;
     }
   }
@@ -433,7 +435,8 @@ class SupabaseSyncTransport implements SyncTransport {
       return ServerRowFound(Map<String, dynamic>.from(res as Map));
     } on AuthException {
       throw const SyncAuthException();
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('SupabaseSyncTransport.fetchRow failed', error: e);
       return const ServerRowFetchFailed();
     }
   }
@@ -579,7 +582,10 @@ class SyncConflict {
     if (s == null || s.isEmpty) return null;
     try {
       return Map<String, dynamic>.from(jsonDecode(s) as Map);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning(
+          'SyncConflict._decode: JSON decode failed, using fallback',
+          error: e);
       return null;
     }
   }
@@ -689,7 +695,10 @@ class LocalRows {
     if (s == null || s.isEmpty) return null;
     try {
       return Map<String, dynamic>.from(jsonDecode(s) as Map);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning(
+          'LocalRows._decode: JSON decode failed, using fallback',
+          error: e);
       return null;
     }
   }
@@ -716,7 +725,8 @@ class LocalRows {
       ).get();
       if (rows.isEmpty) return null;
       return _withData(rows.first.data);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('LocalRows.byId failed', error: e);
       return null;
     }
   }
@@ -731,7 +741,8 @@ class LocalRows {
     try {
       final rows = await db.customSelect(sql, variables: variables).get();
       return rows.map((r) => _withData(r.data)).toList();
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('LocalRows.query failed', error: e);
       return [];
     }
   }
@@ -854,7 +865,8 @@ class SyncQueue {
         ],
       ).get();
       return rows.isNotEmpty;
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('SyncQueue.rowExists failed', error: e);
       return false;
     }
   }
@@ -878,7 +890,8 @@ class SyncQueue {
       ).get();
       if (rows.isEmpty) return 0;
       return (rows.first.data['server_revision'] as num?)?.toInt() ?? 0;
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('SyncQueue.currentRevision failed', error: e);
       return 0;
     }
   }
@@ -929,7 +942,10 @@ class _QueueRow {
   Map<String, dynamic> get payload {
     try {
       return Map<String, dynamic>.from(jsonDecode(payloadJson) as Map);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning(
+          '_QueueRow.get payload: JSON decode failed, using fallback',
+          error: e);
       return const {};
     }
   }
@@ -1089,7 +1105,8 @@ class SyncEngine {
     if (_isOnlineOverride != null) {
       try {
         return await _isOnlineOverride();
-      } catch (_) {
+      } catch (e) {
+        AppLogger().warning('SyncEngine._isOnline failed', error: e);
         return false;
       }
     }
@@ -1097,7 +1114,8 @@ class SyncEngine {
       final dynamic result = await Connectivity().checkConnectivity();
       final results = result is List ? result : [result];
       return results.any((r) => r != ConnectivityResult.none);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('SyncEngine._isOnline failed', error: e);
       return false;
     }
   }
@@ -1413,6 +1431,7 @@ class SyncEngine {
       );
       return true;
     } catch (e) {
+      AppLogger().warning('SyncEngine._ensureUploadDone failed', error: e);
       final attempts = ((data['retry_count'] as num?)?.toInt() ?? 0) + 1;
       await _db.customUpdate(
         'UPDATE pending_uploads SET status = ?, retry_count = ?, error = ? '
@@ -2179,7 +2198,8 @@ class SyncEngine {
       ).get();
       if (rows.isEmpty) return 1;
       return ((rows.first.data['revision'] as num?)?.toInt() ?? 0) + 1;
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('SyncEngine._localRevisionOf failed', error: e);
       return 1;
     }
   }
@@ -2252,10 +2272,17 @@ class SyncEngine {
         try {
           data = Map<String, dynamic>.from(
               jsonDecode(rows.first.data['data'] as String) as Map);
-        } catch (_) {/* keep {} */}
+        } catch (e) {
+          AppLogger().warning(
+              'SyncEngine.softDeleteLocalRow: JSON decode failed, using fallback',
+              error: e); /* keep {} */
+        }
         rev = ((rows.first.data['revision'] as num?)?.toInt() ?? 0) + 1;
       }
-    } catch (_) {/* keep defaults */}
+    } catch (e) {
+      AppLogger().warning('SyncEngine.softDeleteLocalRow failed',
+          error: e); /* keep defaults */
+    }
     if (dataPatch != null) data.addAll(dataPatch);
     await db.customUpdate(
       'UPDATE $table SET deleted_at = ?, updated_at = ?, revision = ?, '
@@ -2386,7 +2413,8 @@ class SyncEngine {
     }
     try {
       return DateTime.parse('$v');
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('SyncEngine._parseTime failed', error: e);
       return null;
     }
   }

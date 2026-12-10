@@ -2,6 +2,7 @@
 /// Date and Time Utilities
 
 import 'package:intl/intl.dart';
+import '../observability/app_logger.dart';
 
 class DateUtils {
   /// Format date to Urdu format (dd/MM/yyyy)
@@ -160,6 +161,7 @@ class DateUtils {
     try {
       return DateFormat('dd/MM/yyyy').parse(dateString);
     } catch (e) {
+      AppLogger().warning('DateUtils.parseDate failed', error: e);
       return null;
     }
   }

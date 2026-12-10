@@ -16,6 +16,7 @@ import 'package:madrasa_360/core/errors/error_boundary.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/utils/money_format.dart';
 
 class PlansScreen extends StatefulWidget {
@@ -48,6 +49,7 @@ class _PlansScreenState extends State<PlansScreen> {
           await _client.from('license_plans').select().order('price_monthly');
       _plans = List<Map<String, dynamic>>.from(rows);
     } catch (e) {
+      AppLogger().warning('_PlansScreenState._load failed', error: e);
       _error = e.toString();
     }
     if (mounted) setState(() => _loading = false);

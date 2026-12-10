@@ -12,6 +12,7 @@ import 'package:madrasa_360/core/design/m360.dart';
 import 'package:madrasa_360/core/errors/error_boundary.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/observability/health_metrics.dart';
 import 'madrasa_detail_screen.dart';
 import 'madrasa_list_screen.dart';
@@ -71,6 +72,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
       await HealthMetrics.instance.load();
       _clientHealth = HealthMetrics.instance.toMap();
     } catch (e) {
+      AppLogger().warning('_MasterDashboardScreenState._load failed', error: e);
       _error = e.toString();
     }
     if (mounted) setState(() => _loading = false);
@@ -125,7 +127,10 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
       }
       _activeSubs = active;
       _expiringSubs = expiring;
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning(
+          '_MasterDashboardScreenState._loadSubscriptionStats failed',
+          error: e);
       // Table not provisioned yet — leave null ("—").
       _activeSubs = null;
       _expiringSubs = null;

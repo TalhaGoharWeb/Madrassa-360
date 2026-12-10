@@ -12,6 +12,7 @@ import 'package:madrasa_360/core/constants/app_permissions.dart';
 import 'package:madrasa_360/core/widgets/permission_guard.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../data/models/staff.dart';
@@ -449,7 +450,9 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
       Navigator.of(sheetCtx).pop();
       if (!screenCtx.mounted) return;
       showM360SnackBar(screenCtx, 'عملہ حذف کر دیا گیا');
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_StaffListScreenState._confirmDeleteStaff failed',
+          error: e);
       if (!sheetCtx.mounted) return;
       showM360SnackBar(sheetCtx, 'حذف کرنے میں خطا ہوئی', isError: true);
     }
@@ -651,7 +654,8 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
       }
       if (!mounted) return;
       Navigator.of(context).pop(saved.name);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_StaffFormState._save failed', error: e);
       if (!mounted) return;
       setState(() => _saving = false);
       showM360SnackBar(context, 'محفوظ کرنے میں خطا ہوئی', isError: true);

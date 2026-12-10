@@ -17,6 +17,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../observability/app_logger.dart';
 import 'report_branding.dart';
 import 'urdu_pdf.dart';
 
@@ -131,7 +132,8 @@ class PdfBuildScope {
           height: 48,
           fit: pw.BoxFit.contain,
         );
-      } catch (_) {
+      } catch (e) {
+        AppLogger().warning('PdfBuildScope.create failed', error: e);
         logoWidget = null; // buildHeader falls back to _emblem()
       }
     }

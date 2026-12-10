@@ -17,6 +17,7 @@ import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/scope_service.dart';
 import '../../../data/delegation_policy.dart';
 import '../../../data/delegation_repository.dart';
@@ -401,7 +402,9 @@ class _DelegationCreateScreenState
         refMap['department'] = scope.department;
       }
       return DelegationScope(type: scope.scopeType, ref: refMap);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('_DelegationCreateScreenState._scopeForCode failed',
+          error: e);
       // Fail closed on the scope lookup: 'all' is the row default, and the
       // server still enforces the permission ceiling itself.
       return const DelegationScope();

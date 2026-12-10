@@ -213,6 +213,7 @@ class AuthRepository {
       final profile = await _fetchProfile(user.id);
       return AppUser.fromSupabase(user, profile);
     } on sb.AuthException catch (e) {
+      AppLogger().warning('AuthRepository.signIn failed', error: e);
       throw AuthenticationException(userMessageUr: _mapAuthError(e.message));
     } on AuthenticationException {
       rethrow;
@@ -240,6 +241,7 @@ class AuthRepository {
     try {
       await _client.auth.signOut();
     } on sb.AuthException catch (e) {
+      AppLogger().warning('AuthRepository.signOut failed', error: e);
       throw AuthenticationException(userMessageUr: _mapAuthError(e.message));
     } catch (e) {
       ErrorHandler.logError(e, null);
@@ -272,6 +274,7 @@ class AuthRepository {
         redirectTo: 'https://madrassa360.com/auth/callback',
       );
     } on sb.AuthException catch (e) {
+      AppLogger().warning('AuthRepository.sendPasswordReset failed', error: e);
       throw AuthenticationException(userMessageUr: _mapAuthError(e.message));
     } on SocketException {
       throw NetworkException(
@@ -298,6 +301,7 @@ class AuthRepository {
         sb.UserAttributes(password: newPassword),
       );
     } on sb.AuthException catch (e) {
+      AppLogger().warning('AuthRepository.updatePassword failed', error: e);
       throw AuthenticationException(userMessageUr: _mapAuthError(e.message));
     } catch (e) {
       ErrorHandler.logError(e, null);
@@ -339,6 +343,7 @@ class AuthRepository {
     try {
       await _client.auth.refreshSession();
     } on sb.AuthException catch (e) {
+      AppLogger().warning('AuthRepository.refreshSession failed', error: e);
       throw AuthenticationException(userMessageUr: _mapAuthError(e.message));
     } catch (e) {
       ErrorHandler.logError(e, null);
@@ -354,7 +359,8 @@ class AuthRepository {
     try {
       final profile = await _fetchProfile(user.id);
       return AppUser.fromSupabase(user, profile);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('AuthRepository.getSessionUser failed', error: e);
       return null;
     }
   }
@@ -400,7 +406,10 @@ class AuthRepository {
         if (decoded is Map) {
           return decoded.map((k, v) => MapEntry(k.toString(), v));
         }
-      } catch (_) {
+      } catch (e) {
+        AppLogger().warning(
+            'AuthRepository._asJsonMap: JSON decode failed, using fallback',
+            error: e);
         return null;
       }
     }

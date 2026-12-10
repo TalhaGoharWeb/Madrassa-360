@@ -22,6 +22,7 @@ import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/role_service.dart';
 import '../../../core/services/scope_policy.dart';
 import '../../../core/services/tenant_context.dart';
@@ -768,6 +769,8 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
           await ref.read(roleUxRepositoryProvider).searchStudents(tenantId, q);
       if (mounted) setState(() => _studentResults = results);
     } catch (e) {
+      AppLogger()
+          .warning('_ScopeEditorScreenState._searchStudents failed', error: e);
       if (mounted) showUxSnack(context, roleUxErrorMessage(e), isError: true);
     } finally {
       if (mounted) setState(() => _studentSearching = false);

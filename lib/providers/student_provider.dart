@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import '../core/observability/app_logger.dart';
 import '../data/models/student.dart';
 import '../data/repositories/student_repository.dart';
 import '../data/repositories/storage_repository.dart';
@@ -173,7 +174,8 @@ class StudentNotifier extends AsyncNotifier<void> {
       unawaited(engine?.syncNow() ?? Future.value());
       ref.invalidate(allStudentsProvider);
       return url;
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('StudentNotifier.uploadPhoto failed', error: e);
       return null;
     }
   }
