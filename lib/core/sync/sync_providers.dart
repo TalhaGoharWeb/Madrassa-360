@@ -176,3 +176,25 @@ final syncAuthRequiredProvider = StreamProvider<bool>((ref) async* {
     sub?.cancel();
   });
 });
+
+/// REG-P2-035: true while push is paused because the server answered
+/// 404/PGRST202 for `sync_apply_idempotent` — migration 050 is not
+/// applied. The UI should show a maintenance message ("server update
+/// required — sync will resume after the update") and call
+/// `engine.clearServerOutdated()` after the migration is applied, instead
+/// of showing a retry spinner. Mirrors [syncAuthRequiredProvider]
+/// (same shape, same stale-true-until-resubscribe behaviour).
+final syncServerOutdatedProvider = StreamProvider<bool>((ref) async* {
+  final engine = ref.watch(syncEngineProvider);
+  yield engine?.serverOutdated ?? false;
+  final sub = engine?.events.listen((event) {
+    try {
+      if (event == SyncEvent.serverOutdated) {
+        ref.state = const AsyncData(true);
+      }
+    } catch (_) {/* provider already disposed */}
+  });
+  ref.onDispose(() {
+    sub?.cancel();
+  });
+});

@@ -262,6 +262,22 @@ class SyncAuthException implements Exception {
   String toString() => 'SyncAuthException: $message';
 }
 
+/// Thrown by [SyncTransport] when PostgREST reports the sync RPC itself
+/// missing — HTTP 404 / code `PGRST202` ("Could not find the function
+/// public.sync_apply_idempotent ..."), i.e. migration 050 has not been
+/// applied on the server (REG-P2-035). This is a deployment state, not a
+/// transient failure: the engine pauses push and surfaces "server update
+/// required" INSTEAD of burning retries into dead_letters (the previous
+/// behaviour — the 404 was swallowed as a transport failure, so every
+/// queued op burned 5 retries and then died as a dead_letter).
+class SyncRpcMissingException implements Exception {
+  const SyncRpcMissingException(
+      [this.message = 'sync_apply_idempotent not found on server']);
+  final String message;
+  @override
+  String toString() => 'SyncRpcMissingException: $message';
+}
+
 /// Result of fetching a single server row for conflict handling.
 /// Tri-state by design (fixes d2 — transient-as-delete):
 ///   * [ServerRowFound] — row exists; use it.
@@ -291,7 +307,9 @@ class ServerRowFetchFailed extends ServerRowFetch {
 /// chaining leaks through, so fakes stay small.
 abstract class SyncTransport {
   /// Call the idempotent sync RPC. Returns the decoded JSONB map, or null
-  /// on transport/timeout failure. Throws [SyncAuthException] on 401/403.
+  /// on transport/timeout failure. Throws [SyncAuthException] on 401/403
+  /// and [SyncRpcMissingException] when the RPC does not exist server-side
+  /// (migration 050 not applied — REG-P2-035).
   Future<Map<String, dynamic>?> applyOp(Map<String, Object?> params);
 
   /// Fetch one server row by id. Never throws — failures surface as
@@ -331,9 +349,31 @@ class SupabaseSyncTransport implements SyncTransport {
       return {'ok': false, 'reason': 'bad_rpc_shape'};
     } on AuthException {
       throw const SyncAuthException();
+    } on PostgrestException catch (e) {
+      // REG-P2-035: migration 050 not applied — the RPC does not exist.
+      // PostgREST answers 404/PGRST202. This is a deployment state, not
+      // a transient failure: surfacing it lets the engine pause push
+      // instead of burning retries into dead_letters. Any other
+      // PostgREST error stays a transport failure (null → backoff).
+      if (isMissingFunctionError(e)) {
+        throw const SyncRpcMissingException();
+      }
+      return null;
     } catch (_) {
       return null;
     }
+  }
+
+  /// True when [e] is PostgREST's "function does not exist" error
+  /// (HTTP 404, code PGRST202 — "Could not find the function ... in the
+  /// schema cache"). Pure so tests can pin the classifier without a
+  /// server. The transport only ever calls `sync_apply_idempotent`, so
+  /// any missing-function error here is that RPC.
+  @visibleForTesting
+  static bool isMissingFunctionError(Object e) {
+    if (e is! PostgrestException) return false;
+    if (e.code == 'PGRST202') return true;
+    return e.message.contains('Could not find the function');
   }
 
   @override
@@ -431,6 +471,12 @@ enum SyncEvent {
   /// The server rejected a call with 401/403 — the session is dead.
   /// The queue is paused; the UI should prompt re-login, not retry.
   authExpired,
+
+  /// The server answered 404/PGRST202 for `sync_apply_idempotent` —
+  /// migration 050 is not applied (REG-P2-035). Push is paused; the UI
+  /// should show a maintenance message ("server update required"), not
+  /// a retry spinner. Pull still runs — reads do not need the RPC.
+  serverOutdated,
 }
 
 /// One row of `sync_conflicts` (unresolved items for review).
@@ -904,6 +950,29 @@ class SyncEngine {
     _fireAndForget(syncNow(), 'syncNow');
   }
 
+  /// REG-P2-035: set when the server answers 404/PGRST202 for
+  /// `sync_apply_idempotent` — migration 050 is not applied (or the
+  /// PostgREST schema cache is stale). While true, push is paused: the
+  /// missing RPC is a deployment state, not a transient failure, so
+  /// burning retries (5 × backoff → dead_letter) would silently kill
+  /// queued work. Pull still runs — reads do not need the RPC.
+  /// Cleared by [clearServerOutdated] (or by an app restart, which
+  /// recreates the engine); the next push then re-probes the RPC once.
+  bool _serverOutdated = false;
+
+  /// Whether push is paused because the sync RPC is missing server-side
+  /// (migration 050 not applied). The UI should show a maintenance
+  /// message instead of a retry spinner.
+  bool get serverOutdated => _serverOutdated;
+
+  /// Clear the server-outdated flag (call after migration 050 is
+  /// applied) and trigger a sync.
+  void clearServerOutdated() {
+    if (!_serverOutdated || _disposed) return;
+    _serverOutdated = false;
+    _fireAndForget(syncNow(), 'syncNow');
+  }
+
   // ── lifecycle ──────────────────────────────────────────────
 
   /// Fire-and-forget wrapper: logs failures to the file log instead of
@@ -1022,6 +1091,9 @@ class SyncEngine {
   /// back off through the queue. Row push order is unchanged.
   Future<void> pushOnce() async {
     if (_authPaused) return; // d6: session dead — wait for re-login
+    if (_serverOutdated) {
+      return; // REG-P2-035: RPC missing — wait for migration 050
+    }
     if (!await _isOnline()) return;
     final entities = await _pendingEntities();
     for (final entity in entities) {
@@ -1139,6 +1211,13 @@ class SyncEngine {
       await _releaseClaim(row);
       _onAuthExpired();
       return;
+    } on SyncRpcMissingException {
+      // REG-P2-035: migration 050 not applied — the RPC does not exist.
+      // Release the claim (don't leave it in_progress), pause push,
+      // surface maintenance; do NOT burn a retry or dead-letter the row.
+      await _releaseClaim(row);
+      _onServerOutdated();
+      return;
     }
     if (result == null) {
       // Transport / timeout / went-offline: backoff, keep queued.
@@ -1169,7 +1248,10 @@ class SyncEngine {
 
   /// Call the RPC via the injected transport. Returns the decoded JSONB
   /// map, or null on transport/timeout failure. Throws [SyncAuthException]
-  /// on 401/403 (callers must NOT burn retries — see d6).
+  /// on 401/403 (callers must NOT burn retries — see d6) and
+  /// [SyncRpcMissingException] when the RPC does not exist server-side
+  /// (migration 050 not applied — REG-P2-035; callers must NOT burn
+  /// retries either).
   ///
   /// d5: the queue's `operation_id` is sent as `p_operation_id`; the
   /// server's `sync_apply_idempotent` (migration 050) dedupes on it and
@@ -1222,6 +1304,18 @@ class SyncEngine {
     AppLogger().error('sync: auth expired — queue paused, re-login required',
         context: {'tenant_id': _tenantId});
     _events.add(SyncEvent.authExpired);
+  }
+
+  /// REG-P2-035: the server has no `sync_apply_idempotent` (404/PGRST202).
+  /// Pause push (no retry burn), notify the UI to show a maintenance
+  /// message. Idempotent.
+  void _onServerOutdated() {
+    if (_serverOutdated || _disposed) return;
+    _serverOutdated = true;
+    AppLogger().error(
+        'sync: sync_apply_idempotent missing — migration 050 not applied, push paused',
+        context: {'tenant_id': _tenantId});
+    _events.add(SyncEvent.serverOutdated);
   }
 
   /// Ensures the storage upload behind [uploadId] has completed.
