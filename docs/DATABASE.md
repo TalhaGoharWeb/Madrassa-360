@@ -77,3 +77,4 @@ psql "$STAGING_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/cross_tenant_isolati
 - `profiles.role` CHECK still lists legacy role names (trigger enforces least-privilege regardless); full column decommission is Phase 5.
 - `get_my_permissions()` keeps deprecated `user_roles`/`profiles.role` UNION branches so the app keeps working until Phase 5 rewires auth.
 - No down-migrations; rollback = restore from backup (document your backup before applying).
+- Read/write asymmetry (REG-P4-013, documented — not a bug): reads go direct PostgREST (repositories query tables/views through the Supabase client), while writes go through the `sync_apply` RPC / offline sync queue (local Drift write → `sync_queue` → `SyncEngine` push). Reads therefore see the server's current row immediately; writes are idempotent, ordered, and replayable, and may lag behind reads until the push/pull cycle completes. Do not "fix" this by routing reads through the RPC — the split is deliberate.

@@ -55,14 +55,32 @@ class SupabaseService {
     // Load .env from assets
     await dotenv.load(fileName: 'assets/.env');
 
-    final url = dotenv.env['SUPABASE_URL']!;
+    final url = dotenv.env['SUPABASE_URL'];
+    // REG-P3-018: never force-unwrap env config — a missing .env entry
+    // used to crash with "Null check operator used on a null value".
+    // Throw a descriptive error instead: main() catches bootstrap
+    // failures and shows CrashScreen with this message, so the operator
+    // sees which key is missing and how to fix it.
+    if (url == null || url.isEmpty) {
+      throw StateError(
+        'Missing SUPABASE_URL in assets/.env — add the Supabase project '
+        'URL and rebuild. The app cannot start without it.',
+      );
+    }
+    final publishableKey = dotenv.env['SUPABASE_ANON_KEY'];
+    if (publishableKey == null || publishableKey.isEmpty) {
+      throw StateError(
+        'Missing SUPABASE_ANON_KEY in assets/.env — add the Supabase '
+        'publishable key and rebuild. The app cannot start without it.',
+      );
+    }
     await Supabase.initialize(
       url: url,
       // REG-P3-040: `anonKey` is deprecated in supabase_flutter 2.18 —
       // the same publishable (anon) key is passed as `publishableKey`.
       // The .env variable name (SUPABASE_ANON_KEY) is unchanged so
       // existing deployments keep working.
-      publishableKey: dotenv.env['SUPABASE_ANON_KEY']!,
+      publishableKey: publishableKey,
       authOptions: buildAuthOptions(url),
     );
     // Move any pre-SEC-H11 plaintext session into secure storage (best
