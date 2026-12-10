@@ -16,6 +16,7 @@ import '../../../core/services/tenant_context.dart';
 import '../../../providers/auth_provider.dart';
 import '../../shell/app_shell.dart';
 import 'login_screen.dart';
+import 'suspended_screen.dart';
 
 /// Short Urdu labels for common membership roles.
 const _roleUrduLabels = <String, String>{
@@ -51,10 +52,16 @@ class _TenantPickerScreenState extends ConsumerState<TenantPickerScreen> {
     if (_switchingId != null) return;
     setState(() => _switchingId = tenantId);
     try {
-      await ref.read(authProvider.notifier).selectTenant(tenantId);
+      // REG-P2-016: selectTenant gates on check_tenant_access and returns
+      // false when the tenant is denied — show the suspended-state screen
+      // instead of entering the shell.
+      final entered =
+          await ref.read(authProvider.notifier).selectTenant(tenantId);
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const AppShell()),
+        MaterialPageRoute(
+          builder: (_) => entered ? const AppShell() : const SuspendedScreen(),
+        ),
       );
     } finally {
       if (mounted) setState(() => _switchingId = null);

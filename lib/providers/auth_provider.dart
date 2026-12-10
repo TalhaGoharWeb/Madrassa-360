@@ -73,6 +73,11 @@ enum AuthRoute {
 
   /// Signed in with an active tenant (or platform admin) — go to the app.
   home,
+
+  /// Signed in, but the tenant the user would enter is suspended/expired
+  /// (or otherwise denied by `check_tenant_access`) — show the
+  /// suspended-state screen instead of entering the shell (REG-P2-016).
+  suspended,
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -98,6 +103,20 @@ class AuthState {
   /// (master admin area) instead of [AuthRoute.noAccess].
   final bool isPlatformAdmin;
 
+  /// The `check_tenant_access` answer that blocked entry (REG-P2-016).
+  /// Non-null only when [route] is [AuthRoute.suspended]; the suspended
+  /// screen renders its reason / admin message / expiry from this.
+  final TenantAccess? suspension;
+
+  /// Display name of the suspended tenant, when known (from the
+  /// membership list). Null when the name could not be resolved.
+  final String? suspendedTenantName;
+
+  /// True when the user holds other memberships besides the suspended
+  /// tenant — the suspended screen then offers "choose another
+  /// institution" instead of only signing out.
+  final bool suspendedHasAlternatives;
+
   const AuthState({
     this.user,
     this.isLoading = false,
@@ -106,6 +125,9 @@ class AuthState {
     this.permissions = const {},
     this.route = AuthRoute.login,
     this.isPlatformAdmin = false,
+    this.suspension,
+    this.suspendedTenantName,
+    this.suspendedHasAlternatives = false,
   });
 
   AuthState copyWith({
@@ -116,6 +138,9 @@ class AuthState {
     Set<String>? permissions,
     AuthRoute? route,
     bool? isPlatformAdmin,
+    TenantAccess? suspension,
+    String? suspendedTenantName,
+    bool? suspendedHasAlternatives,
   }) {
     return AuthState(
       user: user ?? this.user,
@@ -125,6 +150,10 @@ class AuthState {
       permissions: permissions ?? this.permissions,
       route: route ?? this.route,
       isPlatformAdmin: isPlatformAdmin ?? this.isPlatformAdmin,
+      suspension: suspension ?? this.suspension,
+      suspendedTenantName: suspendedTenantName ?? this.suspendedTenantName,
+      suspendedHasAlternatives:
+          suspendedHasAlternatives ?? this.suspendedHasAlternatives,
     );
   }
 
@@ -142,6 +171,27 @@ class AuthState {
         permissions: perms,
         route: route,
         isPlatformAdmin: isPlatformAdmin,
+      );
+
+  /// Authenticated, but the tenant the user would enter is denied by
+  /// `check_tenant_access` (suspended / expired / not found / forbidden).
+  /// The user stays signed in — the suspended screen offers another
+  /// institution or sign-out; the shell is never entered (REG-P2-016).
+  factory AuthState.suspended(
+    AppUser user,
+    Set<String> perms, {
+    required TenantAccess access,
+    String? tenantName,
+    bool hasAlternatives = false,
+  }) =>
+      AuthState(
+        user: user,
+        isAuthenticated: true,
+        permissions: perms,
+        route: AuthRoute.suspended,
+        suspension: access,
+        suspendedTenantName: tenantName,
+        suspendedHasAlternatives: hasAlternatives,
       );
 
   factory AuthState.unauthenticated() =>
@@ -373,9 +423,86 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// Switch to [tenantId] and move the route to [AuthRoute.home].
   /// [TenantContext.switchTenant] persists the choice and reloads the
   /// effective permission set for the new tenant (Phase 5).
-  Future<void> selectTenant(String tenantId) async {
+  ///
+  /// REG-P2-016 — tenant-select suspension gate: `check_tenant_access` is
+  /// consulted BEFORE switching. When it definitively denies the tenant
+  /// (suspended / expired / not found / forbidden) the switch never
+  /// happens, the active tenant is cleared, the route becomes
+  /// [AuthRoute.suspended], and this returns false — the caller must show
+  /// the suspended-state screen instead of the shell. Returns true when
+  /// the tenant was entered. An unknown answer (RPC/network failure)
+  /// proceeds as before (offline tolerance; RLS enforces server-side).
+  Future<bool> selectTenant(String tenantId) async {
+    final access = await _checkTenantAccess(tenantId);
+    if (access != null && !access.allowed) {
+      List<TenantMembership> memberships = <TenantMembership>[];
+      try {
+        memberships = await _ref.read(tenantMembershipsProvider.future);
+      } catch (_) {
+        // Offline: tenant name / alternatives are best-effort only.
+      }
+      try {
+        await _ref.read(activeTenantIdProvider.notifier).clear();
+      } catch (e, st) {
+        ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/suspend-clear');
+      }
+      final user = state.user;
+      if (user == null) {
+        // Defensive: the picker is only reached post-login in production,
+        // but the suspended route must still be set even if no user is
+        // cached — the screen only reads the suspension fields.
+        state = state.copyWith(
+          route: AuthRoute.suspended,
+          suspension: access,
+          suspendedTenantName: _tenantNameFor(memberships, tenantId),
+          suspendedHasAlternatives: memberships.length > 1,
+        );
+        return false;
+      }
+      state = AuthState.suspended(
+        user,
+        state.permissions,
+        access: access,
+        tenantName: _tenantNameFor(memberships, tenantId),
+        hasAlternatives: memberships.length > 1,
+      );
+      return false;
+    }
     await _ref.read(activeTenantIdProvider.notifier).switchTenant(tenantId);
-    state = state.copyWith(route: AuthRoute.home);
+    // Rebuild (not copyWith) so a previous suspension's fields are
+    // cleared when the user enters a different, allowed tenant.
+    final user = state.user;
+    if (user != null) {
+      state = AuthState.authenticated(
+        user,
+        state.permissions,
+        route: AuthRoute.home,
+        isPlatformAdmin: state.isPlatformAdmin,
+      );
+    } else {
+      state = state.copyWith(route: AuthRoute.home);
+    }
+    return true;
+  }
+
+  /// The membership display name for [tenantId], or null when unknown.
+  String? _tenantNameFor(List<TenantMembership> memberships, String tenantId) {
+    for (final m in memberships) {
+      if (m.tenantId == tenantId) return m.tenantName;
+    }
+    return null;
+  }
+
+  /// REG-P2-016: `check_tenant_access` for [tenantId] via the repository.
+  /// Returns null when the check itself fails (offline/RLS) so callers can
+  /// keep the session (offline tolerance) — only a definitive answer gates.
+  Future<TenantAccess?> _checkTenantAccess(String tenantId) async {
+    try {
+      return await _repo.checkTenantAccess(tenantId: tenantId);
+    } catch (e, st) {
+      ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/tenant-access-check');
+      return null;
+    }
   }
 
   /// Re-loads the effective permission set for the current active tenant
@@ -483,6 +610,32 @@ class AuthNotifier extends StateNotifier<AuthState> {
         isPlatformAdmin: isPlatformAdmin,
         tenantLoadOk: tenantLoadOk,
       );
+
+      // REG-P2-016 — login-time suspension gate: when the resolved route
+      // would enter a tenant (single-membership auto-select, or a
+      // previously restored tenant when the list failed to load), ask
+      // `check_tenant_access` first. A definitive denial shows the
+      // suspended-state screen instead of the shell, and the suspended
+      // tenant is cleared from the active-tenant slot so no data provider
+      // can scope queries to it. An unknown answer (RPC/network failure,
+      // null) keeps the previous behaviour — offline tolerance; RLS still
+      // enforces suspension server-side. Platform admins are exempt: they
+      // go to the platform console, never into a tenant. Multi-membership
+      // users are gated at tenant-select ([selectTenant]).
+      if (!isPlatformAdmin && route == AuthRoute.home && tenantId != null) {
+        final access = await _checkTenantAccess(tenantId);
+        if (access != null && !access.allowed) {
+          await _ref.read(activeTenantIdProvider.notifier).clear();
+          state = AuthState.suspended(
+            userWithPerms,
+            perms,
+            access: access,
+            tenantName: _tenantNameFor(memberships, tenantId),
+            hasAlternatives: memberships.length > 1,
+          );
+          return;
+        }
+      }
 
       state = AuthState.authenticated(
         userWithPerms,

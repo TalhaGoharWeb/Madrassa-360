@@ -18,6 +18,7 @@ database actually enforces them.
 | `06_role_rpc_ceilings.sql` | SEC-H1 | 036: `assign_tenant_role` cannot mint `tenant_owner` without being one, cannot assign roles granting unheld codes, `set_role_permissions` cannot add unheld codes; owner-can-assign positive control |
 | `07_redteam_guards.sql` | RT-01, RT-03, RT-04 | 046: `trg_<table>_server_timestamps` present on all dual-timestamp sync tables + behavioral (hostile 2001 timestamps overwritten; `app.preserve_timestamps` hatch honored); 045: `edge_rate_limits` present/indexed/RLS-on with zero policies + window-count query; 040 helpers parse the upload-image deterministic path convention |
 | `08_fee_payment_hardening.sql` | REG-P0-001, REG-P1-010 | 048/053/054 `fee_apply_payment`: sequential convergence, idempotent retry, overpayment rejection, receipt sequence, cross-tenant key isolation, draft-then-post trigger path + canonical ledger row (SKIPs if 048/053/054 not deployed; the true-concurrency two-session check is a documented manual staging step, not an in-script assertion) |
+| `09_suspension_edge_permissions.sql` | REG-P1-008, REG-P3-027 | 055: `user_effective_permission` returns FALSE for suspended/expired tenants (role grant + explicit grant), platform-admin bypass preserved via `tenant_has_permission`, delegation ceiling blocked in suspended tenants, `tenant_roles` system keys (`tenant_owner`/`tenant_admin`) cannot be renamed/deactivated/deleted (SKIPs if 055 not deployed) |
 
 ## How to run
 
@@ -29,7 +30,7 @@ psql "postgresql://postgres:<password>@<staging-host>:5432/postgres" \
   -f test/db/01_sync_apply_role_boundaries.sql
 ```
 
-Repeat for `02_`–`08_`. Each script:
+Repeat for `02_`–`09_`. Each script:
 
 - wraps everything in `BEGIN; … ROLLBACK;` — staging data is untouched;
 - prints `PASS` / `SKIP` / `CANARY` notices;

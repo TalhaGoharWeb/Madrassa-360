@@ -93,6 +93,11 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
+  # REG-P2-038: the integration test installs a fake ConnectivityPlatform
+  # (integration_test/full_tenant_flow_test.dart); the platform interface
+  # must be a direct dev dependency for that import. Pinned to the version
+  # already resolved transitively via connectivity_plus ^6.1.5.
+  connectivity_plus_platform_interface: ^2.1.0
   flutter_lints: ^4.0.0
   # Codegen for drift. drift_dev must track the drift minor version
   # (2.31.x <-> 2.31.x); build_runner ^2.10.0 is the line whose

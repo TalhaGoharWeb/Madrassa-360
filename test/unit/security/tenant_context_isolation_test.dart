@@ -69,22 +69,24 @@ void main() {
   });
 
   group('tenant isolation — switchTenant membership validation (plan #18)', () {
-    test(
-      'switchTenant refuses a tenant id with no membership',
-      () async {
-        final c = await _container([_m('tenant-a')]);
-        await c.read(activeTenantIdProvider.notifier).init();
+    test('switchTenant throws for a tenant id with no membership', () async {
+      final c = await _container([_m('tenant-a')]);
+      await c.read(activeTenantIdProvider.notifier).init();
 
-        await c.read(activeTenantIdProvider.notifier).switchTenant('tenant-b');
+      // The fix (tenant_context.dart:123-128) THROWS instead of silently
+      // refusing: a switch to an unknown/revoked tenant must be loud so
+      // callers cannot mistake a stale context for a successful switch.
+      await expectLater(
+        () => c.read(activeTenantIdProvider.notifier).switchTenant('tenant-b'),
+        throwsStateError,
+      );
 
-        // After the fix the switch is refused and context is unchanged.
-        expect(c.read(activeTenantIdProvider), 'tenant-a');
-        expect(c.read(currentTenantIdProvider), 'tenant-a');
-      },
-      skip: 'pending switchTenant membership validation fix '
-          '(tenant-isolation plan #18 / SEC-M3): switchTenant() currently '
-          'persists any id without checking memberships',
-    );
+      // Context (state + persisted choice) is unchanged after the throw.
+      expect(c.read(activeTenantIdProvider), 'tenant-a');
+      expect(c.read(currentTenantIdProvider), 'tenant-a');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(TenantContext.prefsKey), 'tenant-a');
+    });
   });
 
   group('tenant isolation — logout clears context', () {

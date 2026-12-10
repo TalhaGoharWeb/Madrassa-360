@@ -45,16 +45,15 @@ void main() {
       expect(Validators.email('صارف@مدرسہ.com'), isNotNull);
     });
 
-    test(
-      'rejects oversized input',
-      () {
-        final huge = '${'a' * 1000}@${'b' * 1000}.com';
-        expect(Validators.email(huge), isNotNull);
-      },
-      skip: 'pending Phase 4.2 EmailAddress value object (SEC-M33): '
-          'the email regex has no length cap and currently accepts '
-          'multi-KB addresses',
-    );
+    test('rejects oversized input', () {
+      final huge = '${'a' * 1000}@${'b' * 1000}.com';
+      expect(Validators.email(huge), isNotNull);
+    });
+
+    test('length cap is 254 (RFC 5321); 254 passes, 255 fails', () {
+      expect(Validators.email('${'a' * 248}@b.com'), isNull); // 254 chars
+      expect(Validators.email('${'a' * 249}@b.com'), isNotNull); // 255 chars
+    });
 
     test('rejects surrounding whitespace (not trimmed)', () {
       // Callers must trim before validating; the validator itself is strict.
@@ -163,16 +162,20 @@ void main() {
       expect(Validators.range('0', 0, 100), isNull);
     });
 
-    test(
-      'numeric rejects NaN/Infinity spellings (would corrupt money math)',
-      () {
-        // double.tryParse accepts these spellings; a money field must not.
-        expect(Validators.numeric('NaN'), isNotNull);
-        expect(Validators.numeric('Infinity'), isNotNull);
-      },
-      skip: 'pending Phase 4.2 value objects (SEC-M33): '
-          'Validators.numeric currently accepts NaN/Infinity spellings',
-    );
+    test('numeric rejects NaN/Infinity spellings (would corrupt money math)',
+        () {
+      // double.tryParse accepts these spellings; a money field must not.
+      expect(Validators.numeric('NaN'), isNotNull);
+      expect(Validators.numeric('Infinity'), isNotNull);
+      expect(Validators.numeric('-Infinity'), isNotNull);
+    });
+
+    test('positiveNumber/range also reject non-finite spellings', () {
+      expect(Validators.positiveNumber('NaN'), isNotNull);
+      expect(Validators.positiveNumber('Infinity'), isNotNull);
+      expect(Validators.range('NaN', 0, 100), isNotNull);
+      expect(Validators.range('Infinity', 0, 100), isNotNull);
+    });
   });
 
   group('Validators.maxLength/minLength — oversized payloads', () {
@@ -189,10 +192,11 @@ void main() {
   group('Validators.password — adversarial', () {
     test('rejects short passwords', () {
       expect(Validators.password('12345'), isNotNull);
+      expect(Validators.password('123456789'), isNotNull);
     });
 
-    test('accepts 6+ chars (matches manage-users minimum)', () {
-      expect(Validators.password('123456'), isNull);
+    test('accepts 10+ chars (REG-P3-060 floor: 10, not 6)', () {
+      expect(Validators.password('1234567890'), isNull);
     });
 
     test('rejects null/empty', () {

@@ -41,6 +41,7 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.44.4";
 import {
   badBodyResponse,
+  filterActiveTenants,
   hasEffectivePermission,
   invalidBodyResponse,
   isEmail,
@@ -49,10 +50,10 @@ import {
   logServerError,
   newCorrelationId,
   preflight,
+  rateLimit,
+  rateLimitResponse,
   readJsonBody,
   serviceClient,
-  tooManyRequests,
-  rateLimit,
   validateBody,
   type FieldRule,
 } from "../_shared/guard.ts";
@@ -172,7 +173,24 @@ async function resolveCaller(
     if (memErr) {
       return json({ error: "auth_check_failed", message: "Could not verify caller memberships." }, 500);
     }
-    for (const m of memberships ?? []) {
+    // REG-P1-008: a suspended/expired/cancelled tenant confers no
+    // management rights. Memberships in inactive tenants are dropped
+    // before any scope set is built, so every action below 403s for
+    // them. Platform admins (adminRow path above) skip this entirely
+    // and keep managing suspended tenants (e.g. to unsuspend them).
+    const memberTenantIds = [...new Set(
+      (memberships ?? []).map((m) => m.tenant_id as string),
+    )];
+    const activeTenants = await filterActiveTenants(supabase, memberTenantIds);
+    if (activeTenants === null) {
+      return json({ error: "auth_check_failed", message: "Could not verify tenant status." }, 500);
+    }
+    const liveMemberships = (memberships ?? []).filter((m) =>
+      activeTenants.has(m.tenant_id as string)
+    );
+    const hadOnlySuspendedMemberships =
+      (memberships ?? []).length > 0 && liveMemberships.length === 0;
+    for (const m of liveMemberships) {
       const role = m.role as string;
       const tenantId = m.tenant_id as string;
       if (role === "tenant_owner" || role === "tenant_admin") {
@@ -217,6 +235,15 @@ async function resolveCaller(
       roleTenants.size === 0 &&
       deactivateTenants.size === 0
     ) {
+      if (hadOnlySuspendedMemberships) {
+        return json(
+          {
+            error: "tenant_suspended",
+            message: "Your tenant is suspended, expired, or cancelled.",
+          },
+          403,
+        );
+      }
       return json(
         { error: "forbidden", message: "Caller is not a platform admin or tenant manager." },
         403,
@@ -540,8 +567,10 @@ async function handleCreateUser(
   if (!email || !isEmail(email)) {
     return json({ error: "invalid_email", message: "A valid email is required." }, 400);
   }
-  if (!password || password.length < 6) {
-    return json({ error: "weak_password", message: "Password must be at least 6 characters." }, 400);
+  // REG-P3-028: password floor is 10 characters (coordinator decision;
+  // same floor in lib/core/utils/validators.dart, worker W2C).
+  if (!password || password.length < 10) {
+    return json({ error: "weak_password", message: "Password must be at least 10 characters." }, 400);
   }
   const userMetadata = sanitizeMetadata(asRecord(b.user_metadata), scope.isPlatformAdmin);
   const appMetadata = sanitizeMetadata(asRecord(b.app_metadata), scope.isPlatformAdmin);
@@ -663,8 +692,9 @@ async function handleUpdateUser(
     attrs.email = email;
   }
   if (typeof b.password === "string" && b.password !== "") {
-    if (b.password.length < 6) {
-      return json({ error: "weak_password", message: "Password must be at least 6 characters." }, 400);
+    // REG-P3-028: password floor is 10 characters (see create path).
+    if (b.password.length < 10) {
+      return json({ error: "weak_password", message: "Password must be at least 10 characters." }, 400);
     }
     attrs.password = b.password;
   }
@@ -1155,7 +1185,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // caller so one compromised manager account cannot be scripted at
   // full speed (mass user creation / deactivation / password resets).
   const rl = await rateLimit(supabase, `manage-users:${scope.callerId}`, 120, 3600);
-  if (!rl.allowed) return tooManyRequests(rl.retryAfterSec);
+  const rlResp = rateLimitResponse(rl);
+  if (rlResp) return rlResp;
 
   const parsed = await readJsonBody(req);
   if (!parsed.ok) {
@@ -1173,7 +1204,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
       30,
       3600,
     );
-    if (!rlCreate.allowed) return tooManyRequests(rlCreate.retryAfterSec);
+    const rlCreateResp = rateLimitResponse(rlCreate);
+    if (rlCreateResp) return rlCreateResp;
   }
 
   // Reject unknown top-level keys per action (mass-assignment defense).

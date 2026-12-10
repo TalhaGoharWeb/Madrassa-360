@@ -49,10 +49,11 @@ import {
   newCorrelationId,
   preflight,
   rateLimit,
+  rateLimitResponse,
   readJsonBody,
+  requireTenantActive,
   resolveJwtUser,
   serviceClient,
-  tooManyRequests,
   validateBody,
   type FieldRule,
 } from "../_shared/guard.ts";
@@ -247,6 +248,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
     callerRole = membership.role as string;
   }
 
+  // REG-P1-008: a suspended/expired/cancelled tenant cannot send
+  // notifications — not even a message to oneself, which is otherwise
+  // membership-gated only. Platform admins are exempt: they may need
+  // to notify a suspended tenant's users (e.g. the suspension notice).
+  if (!adminRow) {
+    const active = await requireTenantActive(supabase, tenantId);
+    if (!active.ok) return active.response;
+  }
+
   const isBroadcast = targetUserId === null;
   const isSelfTarget = targetUserId !== null && targetUserId === callerId;
   if (!adminRow && (isBroadcast || !isSelfTarget)) {
@@ -275,7 +285,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
       30,
       3600,
     );
-    if (!rl.allowed) return tooManyRequests(rl.retryAfterSec);
+    const rlResp = rateLimitResponse(rl);
+    if (rlResp) return rlResp;
   } else {
     const rl = await rateLimit(
       supabase,
@@ -283,7 +294,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
       120,
       3600,
     );
-    if (!rl.allowed) return tooManyRequests(rl.retryAfterSec);
+    const rlResp = rateLimitResponse(rl);
+    if (rlResp) return rlResp;
   }
 
   // Targeted notifications may only address members of the same tenant

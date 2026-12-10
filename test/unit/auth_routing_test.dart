@@ -13,8 +13,10 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madrasa_360/core/widgets/master_admin_guard.dart';
+import 'package:madrasa_360/data/repositories/auth_repository.dart';
 import 'package:madrasa_360/presentation/screens/auth/auth_routing.dart';
 import 'package:madrasa_360/presentation/screens/auth/no_access_screen.dart';
+import 'package:madrasa_360/presentation/screens/auth/suspended_screen.dart';
 import 'package:madrasa_360/presentation/screens/auth/tenant_picker_screen.dart';
 import 'package:madrasa_360/presentation/screens/master_admin/master_admin_shell.dart';
 import 'package:madrasa_360/presentation/shell/app_shell.dart';
@@ -90,6 +92,23 @@ void main() {
             _state(isPlatformAdmin: false, route: AuthRoute.noAccess)),
         isA<NoAccessScreen>(),
       );
+    });
+
+    test('suspended → SuspendedScreen, never the shell (REG-P2-016)', () {
+      final state = AuthState.suspended(
+        _adminUser,
+        const {},
+        access: const TenantAccess(
+          allowed: false,
+          reason: 'suspended',
+          suspensionReason: 'فیس عدم ادائیگی',
+        ),
+        tenantName: 'Test Madrasa One',
+        hasAlternatives: true,
+      );
+
+      expect(postAuthDestination(state), isA<SuspendedScreen>());
+      expect(postAuthDestination(state), isNot(isA<AppShell>()));
     });
   });
 }

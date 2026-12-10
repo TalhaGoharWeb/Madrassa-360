@@ -39,6 +39,18 @@ class FakeAuthRepository extends AuthRepository {
     throw const AuthenticationException(userMessageUr: 'لاگ ان میں خرابی');
   }
 
+  /// When set, [checkTenantAccess] delegates to this handler. Otherwise it
+  /// returns null (unknown — callers proceed, mirroring offline tolerance).
+  Future<TenantAccess?> Function(String tenantId)? checkTenantAccessHandler;
+
+  @override
+  Future<TenantAccess?> checkTenantAccess({required String tenantId}) async {
+    if (checkTenantAccessHandler != null) {
+      return checkTenantAccessHandler!(tenantId);
+    }
+    return null;
+  }
+
   @override
   Future<AppUser?> getSessionUser() async => sessionUser;
 

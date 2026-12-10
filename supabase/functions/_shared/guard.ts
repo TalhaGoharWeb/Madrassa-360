@@ -452,6 +452,9 @@ export async function resolveJwtUser(
  * Effective-permission check via the 020 `user_effective_permission` RPC
  * (service role). Returns false on any error (fail closed). Consults only
  * server-side tables — never client-supplied role claims.
+ * Since 055 the RPC itself returns false for suspended/expired/cancelled
+ * tenants, so this is also the edge layer's suspension gate for
+ * permission-based callers.
  */
 export async function hasEffectivePermission(
   supabase: SupabaseClient,
@@ -466,6 +469,92 @@ export async function hasEffectivePermission(
   });
   if (error) return false;
   return data === true;
+}
+
+// ── tenant-active gate (REG-P1-008) ────────────────────────────────────
+//
+// The DB layer closes the permission path (055: user_effective_permission
+// returns false for inactive tenants), but membership-gated paths (a
+// message to oneself, a plain list) would still pass for a suspended
+// tenant's member. These helpers give the edge layer an explicit,
+// single-definition check via the 049 `tenant_is_active` RPC (status
+// NOT IN suspended/expired/cancelled AND not past expires_at).
+//
+// Platform admins are NOT subject to this gate: they must keep managing
+// suspended tenants (notably to unsuspend them). Callers apply the gate
+// only on the non-platform-admin path — see the three functions.
+
+/**
+ * Is [tenantId] active? Returns null when the check itself fails
+ * (fail closed — the caller must treat null as "cannot prove active").
+ */
+export async function isTenantActive(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<boolean | null> {
+  const { data, error } = await supabase.rpc("tenant_is_active", {
+    p_tenant_id: tenantId,
+  });
+  if (error) return null;
+  return data === true;
+}
+
+/**
+ * Batch version of isTenantActive: returns the subset of [tenantIds]
+ * that are active, or null when ANY check fails (fail closed — the
+ * caller must refuse rather than guess which tenants are active).
+ */
+export async function filterActiveTenants(
+  supabase: SupabaseClient,
+  tenantIds: string[],
+): Promise<Set<string> | null> {
+  const results = await Promise.all(
+    tenantIds.map((id) => isTenantActive(supabase, id)),
+  );
+  const active = new Set<string>();
+  for (let i = 0; i < tenantIds.length; i++) {
+    const v = results[i];
+    if (v === null) return null;
+    if (v) active.add(tenantIds[i]);
+  }
+  return active;
+}
+
+/**
+ * 403 (tenant_suspended) when the tenant is not active; 503 when the
+ * status itself could not be verified (fail closed, retryable).
+ * Returns { ok:true } for active tenants.
+ */
+export async function requireTenantActive(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<{ ok: true } | { ok: false; response: Response }> {
+  const active = await isTenantActive(supabase, tenantId);
+  if (active === null) {
+    return {
+      ok: false,
+      response: json(
+        {
+          error: "tenant_check_failed",
+          message: "Could not verify the tenant status. Please retry.",
+        },
+        503,
+      ),
+    };
+  }
+  if (!active) {
+    return {
+      ok: false,
+      response: json(
+        {
+          error: "tenant_suspended",
+          message: "This tenant is suspended, expired, or cancelled.",
+        },
+        403,
+      ),
+    };
+  }
+  return { ok: true };
 }
 
 // ── rate limiting (SEC-H8 / Phase 4.4) ─────────────────────────────────────
@@ -490,6 +579,13 @@ export interface RateLimitResult {
   allowed: boolean;
   /** Seconds the caller should wait before retrying (for Retry-After). */
   retryAfterSec: number;
+  /**
+   * True when the check itself failed (missing table, DB down) — the
+   * call was denied because the limiter could not verify it, NOT
+   * because the caller exceeded the limit (REG-P3-031: fail closed).
+   * Callers must map this to 503 (see rateLimitResponse), never 429.
+   */
+  infraError: boolean;
 }
 
 /**
@@ -497,9 +593,13 @@ export interface RateLimitResult {
  * `edge_rate_limits` and denies when [maxEvents] were already recorded
  * inside the trailing [windowSec] seconds.
  *
- * Fail-open on infrastructure errors (missing table, DB down): abuse
- * throttling must never turn into a self-inflicted outage. The failure is
- * logged server-side.
+ * Fail-CLOSED on infrastructure errors (REG-P3-031): a limiter that
+ * fails open lets a compromised account script admin APIs at full speed
+ * exactly when the DB is down — the abuse path the limiter exists to
+ * stop. The denial is marked infraError so callers return a clear,
+ * retryable 503 (Retry-After 60s) instead of a misleading 429: a
+ * transient DB blip costs the caller one minute, not a lockout, and
+ * the message says to retry.
  */
 export async function rateLimit(
   supabase: SupabaseClient,
@@ -516,7 +616,7 @@ export async function rateLimit(
       .gt("created_at", windowStart);
     if (error) throw error;
     if ((count ?? 0) >= maxEvents) {
-      return { allowed: false, retryAfterSec: windowSec };
+      return { allowed: false, retryAfterSec: windowSec, infraError: false };
     }
     const { error: insErr } = await supabase
       .from("edge_rate_limits")
@@ -530,13 +630,13 @@ export async function rateLimit(
         cutoff,
       );
     }
-    return { allowed: true, retryAfterSec: 0 };
+    return { allowed: true, retryAfterSec: 0, infraError: false };
   } catch (e) {
     console.error(
-      "[guard] rateLimit infra failure (failing open):",
+      "[guard] rateLimit infra failure (failing closed):",
       e instanceof Error ? e.message : String(e),
     );
-    return { allowed: true, retryAfterSec: 0 };
+    return { allowed: false, retryAfterSec: 60, infraError: true };
   }
 }
 
@@ -556,4 +656,38 @@ export function tooManyRequests(retryAfterSec: number): Response {
       },
     },
   );
+}
+
+/** 503 response with a Retry-After header (REG-P3-031: the rate limiter
+ * itself is unavailable — a transient, retryable condition, not a
+ * caller limit breach, so it must never surface as a 429). */
+export function serviceUnavailable(retryAfterSec: number): Response {
+  return new Response(
+    JSON.stringify({
+      error: "service_unavailable",
+      message:
+        "The service is temporarily unavailable. Please retry in a moment.",
+    }),
+    {
+      status: 503,
+      headers: {
+        ...CORS_HEADERS,
+        "Content-Type": "application/json",
+        "Retry-After": String(Math.max(1, Math.ceil(retryAfterSec))),
+      },
+    },
+  );
+}
+
+/**
+ * Maps a RateLimitResult to its HTTP response, or null when allowed.
+ * Infra failures (rateLimit could not verify the call) map to 503 via
+ * serviceUnavailable; genuine limit breaches map to 429. Callers
+ * should use this instead of hand-rolling `if (!rl.allowed)` so the
+ * two denial kinds can never be confused.
+ */
+export function rateLimitResponse(rl: RateLimitResult): Response | null {
+  if (rl.allowed) return null;
+  if (rl.infraError) return serviceUnavailable(rl.retryAfterSec);
+  return tooManyRequests(rl.retryAfterSec);
 }

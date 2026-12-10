@@ -40,10 +40,11 @@ import {
   newCorrelationId,
   preflight,
   rateLimit,
+  rateLimitResponse,
   readJsonBody,
+  requireTenantActive,
   resolveJwtUser,
   serviceClient,
-  tooManyRequests,
   validateBody,
   type FieldRule,
 } from "../_shared/guard.ts";
@@ -181,6 +182,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
       return json({ error: "forbidden", message: "Not a member of this tenant." }, 403);
     }
     const role = membership.role as string;
+    // REG-P1-008: a suspended/expired/cancelled tenant cannot upload.
+    // Platform admins are exempt (they may need to fix a suspended
+    // tenant's logo). Checked before the permission check so the
+    // caller gets a clear 403 tenant_suspended, not a misleading
+    // "requires settings.update" 403 (055 already makes the RPC
+    // itself return false for inactive tenants).
+    const active = await requireTenantActive(supabase, tenantId);
+    if (!active.ok) return active.response;
     const permitted = LEGACY_MANAGERS.has(role) ||
       await hasEffectivePermission(supabase, tenantId, callerId, cfg.permission);
     if (!permitted) {
@@ -204,7 +213,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     60,
     3600,
   );
-  if (!rl.allowed) return tooManyRequests(rl.retryAfterSec);
+  const rlResp = rateLimitResponse(rl);
+  if (rlResp) return rlResp;
 
   // Photos: the entity must belong to the caller's tenant (no cross-tenant
   // writes via a foreign entity_id).

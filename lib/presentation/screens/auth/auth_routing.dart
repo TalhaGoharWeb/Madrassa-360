@@ -5,6 +5,7 @@ import '../../../providers/auth_provider.dart';
 import '../master_admin/master_admin_shell.dart';
 import '../../shell/app_shell.dart';
 import 'no_access_screen.dart';
+import 'suspended_screen.dart';
 import 'tenant_picker_screen.dart';
 
 /// Post-authentication destination for a signed-in user.
@@ -29,6 +30,11 @@ Widget? postAuthDestination(AuthState auth) {
       return const TenantPickerScreen();
     case AuthRoute.noAccess:
       return const NoAccessScreen();
+    case AuthRoute.suspended:
+      // REG-P2-016: the tenant the user would enter is suspended/expired
+      // (or otherwise denied by check_tenant_access) — show the
+      // suspended-state screen, never the shell.
+      return const SuspendedScreen();
     case AuthRoute.login:
       return null;
   }

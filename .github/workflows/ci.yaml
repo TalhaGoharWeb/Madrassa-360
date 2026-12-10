@@ -139,3 +139,56 @@ jobs:
             deno check "$d/index.ts"
             deno lint "$d/index.ts"
           done
+
+  deno-test:
+    name: Deno unit tests (Edge Functions)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      # REG-P2-037: black-box tests spawn each real function (Deno.serve
+      # on :8000) against an in-process stub Supabase — no live
+      # credentials, no network beyond the esm.sh supabase-js import
+      # (same fetch the `deno` job above already performs).
+      # DENO_JOBS=1 is REQUIRED: every function binds :8000, so test
+      # files must run serially, never in parallel.
+      - name: Format, lint and type-check the tests
+        run: |
+          deno fmt --check supabase/functions/test_support/harness.ts supabase/functions/*/*.test.ts
+          deno lint supabase/functions/test_support/harness.ts supabase/functions/*/*.test.ts
+          deno check supabase/functions/test_support/harness.ts supabase/functions/*/*.test.ts
+      - name: Run Edge Function tests
+        env:
+          DENO_JOBS: "1"
+        run: deno test --allow-all supabase/functions/
+
+  integration-test:
+    name: flutter integration test (full tenant flow)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # REG-P2-038: `flutter test integration_test/` runs the test on the
+      # Linux desktop device, so the runner needs the Linux toolchain
+      # (Flutter's documented desktop prerequisites) plus the sqlite3
+      # runtime library the real SyncEngine/Drift stack loads, libsecret
+      # (flutter_secure_storage_linux), and xvfb — the GTK app cannot open
+      # a display on a headless runner, so the test runs under `xvfb-run`.
+      # No emulator or device is needed: the test fakes only the outer
+      # seams (Supabase HTTP transport, connectivity, sign-in) and drives
+      # the real screens, providers and SyncEngine.
+      - name: Install Linux desktop toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsqlite3-dev libsecret-1-dev xvfb
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: xvfb-run -a flutter test integration_test/

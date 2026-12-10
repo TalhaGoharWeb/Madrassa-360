@@ -5,6 +5,7 @@
 /// recovery, session persistence & expiry, sign-out, and auth state events.
 /// All failures surface as typed [AppException]s — never raw SDK errors.
 
+import 'dart:convert';
 import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import '../../core/services/supabase_service.dart';
@@ -128,6 +129,53 @@ class AppUser {
       photoUrl: photoUrl ?? this.photoUrl,
       permissions: permissions ?? this.permissions,
       madrasaId: madrasaId ?? this.madrasaId,
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// TenantAccess — result of `check_tenant_access(uuid)` (038/049)
+// ─────────────────────────────────────────────────────────────
+
+/// The login-time suspension gate's answer for one tenant.
+///
+/// The RPC returns jsonb `{allowed, reason, suspension_reason,
+/// admin_message, expires_at}` (migrations 038, hardened 049: non-members
+/// get `allowed:false, reason:'forbidden'` with NULL details). Members of
+/// a suspended tenant still see their own details so the app can render
+/// the suspended-state screen.
+///
+/// `reason` values: `ok`, `suspended`, `expired`, `not_found`,
+/// `forbidden`.
+class TenantAccess {
+  final bool allowed;
+  final String reason;
+  final String? suspensionReason;
+  final String? adminMessage;
+  final DateTime? expiresAt;
+
+  const TenantAccess({
+    required this.allowed,
+    required this.reason,
+    this.suspensionReason,
+    this.adminMessage,
+    this.expiresAt,
+  });
+
+  /// True only for the definitive "this tenant is suspended" answer.
+  bool get isSuspended => !allowed && reason == 'suspended';
+
+  /// True for the definitive "this tenant's term has ended" answer.
+  bool get isExpired => !allowed && reason == 'expired';
+
+  factory TenantAccess.fromJson(Map<String, dynamic> json) {
+    final expiresRaw = json['expires_at'];
+    return TenantAccess(
+      allowed: json['allowed'] as bool? ?? false,
+      reason: (json['reason'] as String?)?.trim() ?? 'unknown',
+      suspensionReason: json['suspension_reason'] as String?,
+      adminMessage: json['admin_message'] as String?,
+      expiresAt: expiresRaw is String ? DateTime.tryParse(expiresRaw) : null,
     );
   }
 }
@@ -272,6 +320,21 @@ class AuthRepository {
 
   /// Force a token refresh. Throws [AuthenticationException] when the
   /// refresh token is expired/revoked — callers should then sign out.
+  ///
+  /// REG-P3-030 (ACCEPTED — device revocation is advisory-only):
+  /// setting `device_sessions.revoked_at` (migration 018) does NOT
+  /// invalidate an already-issued Supabase JWT, and this refresh does NOT
+  /// consult `device_sessions` — a revoked device keeps working until its
+  /// access token expires and the refresh token is rejected server-side
+  /// (which only happens when the admin also revokes the session via
+  /// `auth.signOut()` / the Auth admin API). A real fix needs short-lived
+  /// access tokens + refresh rotation with a server-side revocation check
+  /// on refresh (migration 018 documents the options: a Supabase Auth
+  /// Hook rejecting token issuance/refresh for revoked devices, or an Edge
+  /// Function `check-session` invoked by the app on login/heartbeat).
+  /// That is architectural work for a later wave — do NOT build a
+  /// half-working client-side revocation check here: it would give a
+  /// false sense of enforcement while the JWT still works.
   Future<void> refreshSession() async {
     try {
       await _client.auth.refreshSession();
@@ -294,6 +357,54 @@ class AuthRepository {
     } catch (_) {
       return null;
     }
+  }
+
+  // ── Tenant access gate (REG-P2-016) ──────────────────────────
+
+  /// Calls `check_tenant_access(p_tenant_id)` (038/049) for the login-time
+  /// suspension gate: the app must show a suspended-state screen instead
+  /// of entering a suspended/expired tenant.
+  ///
+  /// Returns null when the check itself cannot be performed (offline, RLS
+  /// denial, unexpected payload) — callers keep the session in that case
+  /// (offline tolerance, same tri-state convention as the account-active
+  /// check in [AuthNotifier]); only a definitive `allowed:false` blocks
+  /// entry. RLS still enforces suspension server-side for every query.
+  Future<TenantAccess?> checkTenantAccess({required String tenantId}) async {
+    try {
+      final response = await _client.rpc(
+        'check_tenant_access',
+        params: {'p_tenant_id': tenantId},
+      );
+      final map = _asJsonMap(response);
+      if (map == null) return null;
+      return TenantAccess.fromJson(map);
+    } catch (e) {
+      ErrorHandler.logError(e, null);
+      return null;
+    }
+  }
+
+  /// Coerce an RPC payload to a string-keyed map. PostgREST decodes a
+  /// jsonb return value as a [Map]; a String payload is decoded
+  /// defensively. Anything else is not a usable answer (null).
+  static Map<String, dynamic>? _asJsonMap(dynamic response) {
+    if (response is Map<String, dynamic>) return response;
+    if (response is Map) {
+      return response.map((k, v) => MapEntry(k.toString(), v));
+    }
+    if (response is String) {
+      try {
+        final decoded = jsonDecode(response);
+        if (decoded is Map<String, dynamic>) return decoded;
+        if (decoded is Map) {
+          return decoded.map((k, v) => MapEntry(k.toString(), v));
+        }
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
   }
 
   // ── Auth State Stream ────────────────────────────────────────

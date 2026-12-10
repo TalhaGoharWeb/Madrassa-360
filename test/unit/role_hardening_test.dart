@@ -5,8 +5,11 @@
 /// NOT execute against a live database — the runnable-against-staging
 /// assertions (a junior `roles.assign` holder attempting to self-grant
 /// `system_full_access` via `set_user_permission` and asserting rejection)
-/// are tracked as a live-DB verification item, because this repo's CI has
-/// no staging database.
+/// are manual staging steps in
+/// `~/workspace/madrassa-360-audit/STAGING_VERIFICATION.md` §5, because
+/// this repo's CI has no staging database. A vacuous placeholder test for
+/// them (`expect(true, isTrue)`) was removed by REG-P2-040; it proved
+/// nothing and must never come back.
 ///
 /// What IS verified here (fail CI if the source drifts):
 ///  1. `set_user_permission` (036) contains the grant ceiling: a 'grant'
@@ -145,22 +148,39 @@ void main() {
     });
   });
 
-  group('live-DB verification (not run in CI)', () {
-    test(
-        'DOCUMENTED: junior roles.assign holder self-granting '
-        'system_full_access must be rejected by the RPC', () {
-      // Runnable against staging (Supabase project resumed 2026-10-15):
-      //   1. As a tenant_owner, create role "junior_admin" with ONLY
-      //      roles.assign; assign it to test user J.
-      //   2. As J: SELECT set_user_permission(t, J, 'system_full_access',
-      //      'grant');  -> must RAISE 'you do not hold permission'.
-      //   3. As J: SELECT set_user_permission(t, J, 'roles.assign',
-      //      'grant');  -> must SUCCEED (caller holds it).
-      //   4. As tenant_owner: same grant of system_full_access -> SUCCEED.
-      // This test exists to pin the requirement; it passes vacuously in
-      // CI and must be executed manually against staging before release.
-      expect(true, isTrue,
-          reason: 'live-DB execution tracked; see steps above');
-    }, skip: 'requires live staging DB — execute manually');
+  group('manage-users set_platform_role owner-only gate', () {
+    late String ts;
+
+    setUpAll(() {
+      ts = _readRepoFile('supabase/functions/manage-users/index.ts');
+    });
+
+    test('set_platform_role refuses non-owners before touching any row', () {
+      // Only a platform_owner (not platform_support) may grant/revoke
+      // platform roles. The gate must be the first statement of
+      // handleSetPlatformRole — before any platform_admins read/write.
+      final fnAt = ts.indexOf('async function handleSetPlatformRole(');
+      expect(fnAt, isNot(-1), reason: 'handleSetPlatformRole must exist');
+      final head = ts.substring(fnAt, fnAt + 300);
+      expect(head, contains('if (!scope.isPlatformOwner)'),
+          reason: 'set_platform_role must require platform_owner');
+      expect(head, contains('Only a platform owner can manage platform roles.'),
+          reason: 'owner gate must refuse with a clear message');
+    });
+
+    test('revoking the last platform admin is refused', () {
+      final fnAt = ts.indexOf('async function handleSetPlatformRole(');
+      expect(fnAt, isNot(-1), reason: 'handleSetPlatformRole must exist');
+      final body = ts.substring(fnAt);
+      expect(body, contains('last_platform_admin'),
+          reason: 'revoking the last platform admin must be refused');
+    });
   });
+
+  // The runnable-against-staging assertions (a junior `roles.assign`
+  // holder attempting to self-grant `system_full_access` via
+  // `set_user_permission` and asserting rejection) are manual staging
+  // steps, NOT a CI test — a vacuous `expect(true, isTrue)` placeholder
+  // for them was removed by REG-P2-040. The steps live in
+  // ~/workspace/madrassa-360-audit/STAGING_VERIFICATION.md §5 ([USER]).
 }

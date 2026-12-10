@@ -10,10 +10,18 @@ class Validators {
     return null;
   }
 
-  /// Validate email format
+  /// Validate email format.
+  ///
+  /// Length cap (REG-P2-039): RFC 5321 §4.5.3.1 caps an address path at
+  /// 256 characters (254 for the address itself). Without a cap the regex
+  /// accepts multi-KB input.
   static String? email(String? value) {
     if (value == null || value.isEmpty) {
       return 'ای میل ضروری ہے';
+    }
+
+    if (value.length > 254) {
+      return 'ای میل بہت لمبی ہے';
     }
 
     final emailRegex = RegExp(
@@ -82,13 +90,18 @@ class Validators {
     return null;
   }
 
-  /// Validate numeric value
+  /// Validate numeric value.
+  ///
+  /// Rejects non-finite numbers (REG-P2-039 / REG-P2-044):
+  /// `double.tryParse` accepts the spellings `NaN`, `Infinity` and
+  /// `-Infinity`, which would corrupt money math downstream.
   static String? numeric(String? value, {String? fieldName}) {
     if (value == null || value.isEmpty) {
       return '${fieldName ?? "یہ فیلڈ"} ضروری ہے';
     }
 
-    if (double.tryParse(value) == null) {
+    final number = double.tryParse(value);
+    if (number == null || !number.isFinite) {
       return '${fieldName ?? "یہ فیلڈ"} صرف نمبر ہونا چاہیے';
     }
     return null;
@@ -119,14 +132,18 @@ class Validators {
     return null;
   }
 
-  /// Validate password strength
+  /// Validate password strength.
+  ///
+  /// Minimum 10 characters (REG-P3-060; coordinator decision on the
+  /// audit's 10–12 recommendation). The Edge Function half of the floor
+  /// (manage-users create/update) is worker W2A's scope.
   static String? password(String? value) {
     if (value == null || value.isEmpty) {
       return 'پاسورڈ ضروری ہے';
     }
 
-    if (value.length < 6) {
-      return 'پاسورڈ کم از کم 6 حروف کا ہونا چاہیے';
+    if (value.length < 10) {
+      return 'پاسورڈ کم از کم 10 حروف کا ہونا چاہیے';
     }
 
     // Optional: Add more complex password rules
