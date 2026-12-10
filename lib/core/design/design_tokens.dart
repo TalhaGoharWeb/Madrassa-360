@@ -64,28 +64,6 @@ class M360Elevation {
   static const double lg = 8;
 }
 
-/// Animation durations.
-class M360Duration {
-  M360Duration._();
-
-  /// 150ms — micro-interactions: ripples, badge changes.
-  static const Duration fast = Duration(milliseconds: 150);
-
-  /// 300ms — default: page transitions, expand/collapse.
-  static const Duration normal = Duration(milliseconds: 300);
-
-  /// 500ms — hero/emphasis animations.
-  static const Duration slow = Duration(milliseconds: 500);
-}
-
-/// Standard easing curves.
-class M360Curve {
-  M360Curve._();
-
-  static const Curve standard = Curves.easeInOutCubic;
-  static const Curve emphasized = Curves.easeOutBack;
-}
-
 /// Responsive breakpoints (logical pixels).
 ///
 /// * `< mobile` → phone layout (single column, cards instead of tables).

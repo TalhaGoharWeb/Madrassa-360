@@ -178,22 +178,6 @@ class DateUtils {
   }
 }
 
-/// Numbers display — always English (Latin) digits
-class UrduNumbers {
-  static const _urduDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
-
-  /// Return number as English Latin digits (no-op wrapper kept for API compat)
-  static String toUrdu(dynamic number) => number.toString();
-
-  /// Convert Urdu/Arabic digits to English
-  static String toEnglish(String urduNumber) {
-    return urduNumber.split('').map((char) {
-      final index = _urduDigits.indexOf(char);
-      return index >= 0 ? index.toString() : char;
-    }).join();
-  }
-}
-
 /// Relative Urdu timestamp: 'ابھی' | 'X منٹ پہلے' | 'X گھنٹے پہلے' |
 /// 'کل' | '<day> <month> <year>'.
 ///

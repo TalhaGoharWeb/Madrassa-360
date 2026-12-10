@@ -37,33 +37,23 @@ final allStudentsProvider = FutureProvider<List<Student>>((ref) async {
 });
 
 // ─────────────────────────────────────────────
-// Admin Register (all students, including inactive)
+// Admin Register filtering (REG-P3-065, REG-P2-042)
 // ─────────────────────────────────────────────
 
-/// Admin register including inactive students, so the active/inactive
-/// filter chips actually filter. (The plain [allStudentsProvider] is
-/// live-only; fee/exam/hostel flows depend on that.)
-final allStudentsAdminProvider = FutureProvider<List<Student>>((ref) async {
-  final tenantId = ref.watch(currentTenantIdProvider);
-  if (tenantId == null) return <Student>[];
-  final repo = ref.watch(studentRepositoryProvider);
-  return repo.getAllStudentsIncludingInactive(tenantId: tenantId);
-});
-
-// ─────────────────────────────────────────────
-// Admin Register filtering (REG-P3-065)
-// ─────────────────────────────────────────────
+/// Rows per server-side register page (REG-P2-042).
+const kStudentRegisterPageSize = 50;
 
 /// The admin register's committed filter state.
 ///
-/// Built from the screen's debounced search text + chips. [query] is
-/// the COMMITTED value — the screen debounces keystrokes for 300 ms
-/// before rebuilding this filter, so typing never refilters.
+/// Built from the screen's debounced search text + chips + pager.
+/// [query] is the COMMITTED value — the screen debounces keystrokes
+/// for 300 ms before rebuilding this filter, so typing never refilters.
 class StudentRegisterFilter {
   const StudentRegisterFilter({
     this.className = 'all',
     this.status = 'all',
     this.query = '',
+    this.page = 0,
   });
 
   /// 'all' or an exact class name.
@@ -75,74 +65,86 @@ class StudentRegisterFilter {
   /// Committed (debounced) search text, already trimmed.
   final String query;
 
+  /// 0-based server-side page.
+  final int page;
+
   @override
   bool operator ==(Object other) =>
       other is StudentRegisterFilter &&
       other.className == className &&
       other.status == status &&
-      other.query == query;
+      other.query == query &&
+      other.page == page;
 
   @override
-  int get hashCode => Object.hash(className, status, query);
+  int get hashCode => Object.hash(className, status, query, page);
 }
 
-/// The filtered register + the chip list.
+/// The register page for one filter: this page's rows + the chip list
+/// + the full matching count.
 class StudentRegisterView {
   const StudentRegisterView({
     required this.students,
     required this.classNames,
+    required this.total,
+    required this.hasMore,
   });
 
-  /// The roster after class/status/search filtering.
+  /// This page's rows, in roll-number order.
   final List<Student> students;
 
-  /// Distinct non-empty class names in the FULL roster — the chip list
-  /// must not collapse when a class is selected, so it is derived
-  /// before filtering.
+  /// Distinct non-empty class names in the FULL register — from a
+  /// SELECT DISTINCT, never from the loaded page, so the chip list
+  /// does not collapse when a class is selected or a later page
+  /// is showing.
   final List<String> classNames;
+
+  /// Rows matching the filter across ALL pages.
+  final int total;
+
+  /// True when at least one more page exists after this one.
+  final bool hasMore;
 }
 
-/// Memoized register view (REG-P3-065): class/status/search filtering
-/// runs here — once per filter or roster change — never in a widget
-/// `build`. The screen only watches this provider.
+/// Server-paged register view (REG-P2-042): filter in, page out.
 ///
-/// NOTE (REG-P2-042, still open): the roster itself still arrives via
-/// [allStudentsAdminProvider], which loads the whole register from the
-/// local store. True server-side filtering needs a paged repository
-/// query (`IStudentRepository.searchStudentsPage`, SQL WHERE + LIMIT /
-/// OFFSET in `student_repository.dart`) — that method lives outside
-/// this wave's file scope. Until it exists, this provider filters the
-/// loaded roster, but exactly once per change instead of on every
-/// build; the screen + this filter object are already shaped for the
-/// paged query (filter in, page out).
+/// Class/status/search filtering runs in SQL
+/// ([IStudentRepository.searchStudentsPage]) — the roster itself is
+/// never loaded whole. The screen only watches this provider; the
+/// search text the provider sees is the screen's debounced (committed)
+/// value, so typing never refilters per keystroke (REG-P3-065).
 final studentRegisterViewProvider =
-    Provider.family<StudentRegisterView, StudentRegisterFilter>((ref, filter) {
-  final students =
-      ref.watch(allStudentsAdminProvider).valueOrNull ?? const <Student>[];
-  final classNames = students
-      .map((s) => s.className)
-      .where((c) => c.isNotEmpty)
-      .toSet()
-      .toList()
-    ..sort();
-  var list = students;
-  if (filter.className != 'all') {
-    list = list.where((s) => s.className == filter.className).toList();
+    FutureProvider.family<StudentRegisterView, StudentRegisterFilter>(
+        (ref, filter) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  if (tenantId == null) {
+    return const StudentRegisterView(
+      students: [],
+      classNames: [],
+      total: 0,
+      hasMore: false,
+    );
   }
-  if (filter.status == 'active') {
-    list = list.where((s) => s.isActive).toList();
-  } else if (filter.status == 'inactive') {
-    list = list.where((s) => !s.isActive).toList();
-  }
-  final q = filter.query.toLowerCase();
-  if (q.isNotEmpty) {
-    list = list.where((s) {
-      return s.name.toLowerCase().contains(q) ||
-          s.fatherName.toLowerCase().contains(q) ||
-          s.rollNo.toLowerCase().contains(q);
-    }).toList();
-  }
-  return StudentRegisterView(students: list, classNames: classNames);
+  final repo = ref.watch(studentRepositoryProvider);
+  final results = await Future.wait([
+    repo.searchStudentsPage(
+      tenantId: tenantId,
+      className: filter.className == 'all' ? null : filter.className,
+      status: filter.status == 'all' ? null : filter.status,
+      query: filter.query.isEmpty ? null : filter.query,
+      limit: kStudentRegisterPageSize,
+      offset: filter.page * kStudentRegisterPageSize,
+    ),
+    repo.getDistinctClassNames(tenantId: tenantId),
+  ]);
+  final page = results[0] as StudentPage;
+  final classNames = results[1] as List<String>;
+  return StudentRegisterView(
+    students: page.students,
+    classNames: classNames,
+    total: page.total,
+    hasMore: page.hasMore,
+  );
 });
 
 // ─────────────────────────────────────────────
@@ -196,6 +198,7 @@ class StudentNotifier extends AsyncNotifier<void> {
     final saved = await repo.upsertStudent(student, tenantId: tenantId);
     // Invalidate relevant caches
     ref.invalidate(allStudentsProvider);
+    ref.invalidate(studentRegisterViewProvider);
     ref.invalidate(studentsByClassProvider(student.classId));
     ref.invalidate(studentsByDarjaProvider(student.darjaId));
     return saved;
@@ -208,6 +211,7 @@ class StudentNotifier extends AsyncNotifier<void> {
     final student = await repo.getStudentById(studentId, tenantId: tenantId);
     await repo.deleteStudent(studentId, tenantId: tenantId);
     ref.invalidate(allStudentsProvider);
+    ref.invalidate(studentRegisterViewProvider);
     if (student != null) {
       ref.invalidate(studentsByClassProvider(student.classId));
       ref.invalidate(studentsByDarjaProvider(student.darjaId));
@@ -282,6 +286,7 @@ class StudentNotifier extends AsyncNotifier<void> {
       engine?.notifyLocalChange();
       unawaited(engine?.syncNow() ?? Future.value());
       ref.invalidate(allStudentsProvider);
+      ref.invalidate(studentRegisterViewProvider);
       return url;
     } catch (e) {
       AppLogger().warning('StudentNotifier.uploadPhoto failed', error: e);

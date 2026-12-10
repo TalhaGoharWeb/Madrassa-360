@@ -5,7 +5,6 @@ export 'staff.dart';
 export 'fee.dart';
 export 'attendance_record.dart';
 export 'result.dart';
-export 'app_role.dart';
 export 'user_account.dart';
 export 'madrasa.dart';
 export 'darja.dart';

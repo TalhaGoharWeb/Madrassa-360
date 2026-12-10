@@ -81,9 +81,11 @@ void main() {
   });
 
   group('canonical catalog (019)', () {
-    test('66 dotted codes + 56 legacy codes = 122 unique codes', () {
-      expect(AppPermissions.allDottedCodes, hasLength(66));
-      expect(AppPermissions.allCodes, hasLength(122));
+    test('65 dotted codes + 56 legacy codes = 121 unique codes', () {
+      // Wave 5D (REG-P3-020): 'transport.manage' was removed from the
+      // catalog with the transport module's stale metadata (was 66/122).
+      expect(AppPermissions.allDottedCodes, hasLength(65));
+      expect(AppPermissions.allCodes, hasLength(121));
       expect(
           AppPermissions.allCodes, containsAll(AppPermissions.allDottedCodes));
     });

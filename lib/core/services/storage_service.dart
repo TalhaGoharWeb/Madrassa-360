@@ -212,17 +212,3 @@ class StorageService {
     }
   }
 }
-
-/// Storage Keys Constants
-class StorageKeys {
-  static const String userToken = 'user_token';
-  static const String userData = 'user_data';
-  static const String theme = 'app_theme';
-  static const String language = 'app_language';
-  static const String rememberMe = 'remember_me';
-  static const String lastLogin = 'last_login';
-  static const String fcmToken = 'fcm_token';
-  static const String isFirstLaunch = 'is_first_launch';
-  static const String cachedStudents = 'cached_students';
-  static const String cachedAttendance = 'cached_attendance';
-}

@@ -12,11 +12,18 @@
 /// * Every query carries an explicit `.eq('tenant_id', …)` filter.
 ///   (RLS is the server-side enforcement point; this is defence in depth
 ///   and keeps the numbers correct per tenant.)
+/// * The `fees` list read and the `payments` list read page through
+///   with `.range()` (500-row pages, REG-P2-041) — a register over
+///   1,000 rows is never silently truncated.
+/// * "اس ماہ وصولی" comes ONLY from POSTED `payments` rows in the
+///   current month (REG-P3-039 / REG-P2-025) — see
+///   [aggregateDashboardFeeTotals]. Fee rows never contribute.
 /// * On any query failure (offline, etc.) it returns zeros rather than
 ///   throwing, so the dashboard degrades to honest "0" cards instead of
 ///   crashing. Numbers shown are always real or zero — never invented.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/observability/app_logger.dart';
 import '../core/utils/network_timeout.dart';
 
@@ -101,19 +108,132 @@ class DashboardStats {
 }
 
 // ─────────────────────────────────────────────
+// Fee-side totals (pure — unit testable)
+// ─────────────────────────────────────────────
+
+/// Fee-side totals for the admin dashboard.
+class DashboardFeeTotals {
+  const DashboardFeeTotals({
+    required this.pending,
+    required this.monthTarget,
+    required this.monthCollected,
+    required this.paidFees,
+  });
+
+  /// Unpaid balances over pending / past-due / partial fee rows.
+  final double pending;
+
+  /// This month's fee dues (the progress-bar target).
+  final double monthTarget;
+
+  /// "اس ماہ وصولی" — see [aggregateDashboardFeeTotals].
+  final double monthCollected;
+
+  /// Fee rows with status 'paid', for the recent-activity feed.
+  final List<Map<String, dynamic>> paidFees;
+}
+
+/// Aggregate the dashboard's fee numbers from raw `fees` + `payments`
+/// rows (REG-P3-039, same rule as FinanceHubOverview under
+/// REG-P2-025 — the finance hub was fixed in Wave 3, this dashboard
+/// still used the old heuristic).
+///
+/// * [monthCollected] comes ONLY from POSTED `payments` rows whose
+///   `payment_date` falls in [monthKey] ('YYYY-MM'). A fee row whose
+///   `paid_date` falls in the month but which has no posted payment
+///   behind it contributes 0, and a posted payment counts exactly
+///   once even when its fee row also matches the month — the old
+///   code summed fee-row `amount_paid` where `month == monthKey`,
+///   overcounting partials and counting money with no payment row.
+/// * [pending] / [monthTarget] still come from fee rows: pending is
+///   the unpaid balance, monthTarget is this month's dues.
+/// * Amounts are rupees doubles on both sides: fee `amount_due` /
+///   `amount_paid` are rupees, and raw `payments.amount` is the
+///   NUMERIC rupees column (the finance model converts it to integer
+///   paisa only at its own boundary).
+DashboardFeeTotals aggregateDashboardFeeTotals({
+  required List<Map<String, dynamic>> feeRows,
+  required List<Map<String, dynamic>> paymentRows,
+  required String monthKey,
+}) {
+  var pending = 0.0;
+  var monthTarget = 0.0;
+  final paidFees = <Map<String, dynamic>>[];
+  for (final row in feeRows) {
+    final due = (row['amount_due'] as num?)?.toDouble() ?? 0;
+    final paid = (row['amount_paid'] as num?)?.toDouble() ?? 0;
+    final status = row['status'] as String?;
+    if (status == 'pending' || status == 'past_due' || status == 'partial') {
+      pending += (due - paid);
+    }
+    if (status == 'paid') paidFees.add(row);
+    if (row['month'] == monthKey) monthTarget += due;
+  }
+
+  // REG-P3-039: posted payments only — never fee-row amount_paid.
+  var monthCollected = 0.0;
+  for (final row in paymentRows) {
+    if (row['status'] != 'posted') continue;
+    final date = row['payment_date'] as String?;
+    if (date == null || !date.startsWith(monthKey)) continue;
+    monthCollected += (row['amount'] as num?)?.toDouble() ?? 0;
+  }
+
+  return DashboardFeeTotals(
+    pending: pending,
+    monthTarget: monthTarget,
+    monthCollected: monthCollected,
+    paidFees: paidFees,
+  );
+}
+
+/// Page through a PostgREST list read with `.range()` (500-row pages)
+/// and return the FULL list (REG-P2-041 — a single response is capped
+/// at 1,000 rows and truncates silently). The loop stops on a short
+/// page, so a total that is an exact multiple of the page size costs
+/// one extra (empty) request, never a lost row.
+Future<List<Map<String, dynamic>>> _fetchAllDashboardRows(
+  Future<List<dynamic>> Function(int from, int to) fetchPage,
+) async {
+  const pageSize = 500;
+  final out = <Map<String, dynamic>>[];
+  var offset = 0;
+  while (true) {
+    final page = await fetchPage(offset, offset + pageSize - 1);
+    out.addAll(page.map((r) => r as Map<String, dynamic>));
+    if (page.length < pageSize) break;
+    offset += pageSize;
+  }
+  return out;
+}
+
+// ─────────────────────────────────────────────
 // Provider
 // ─────────────────────────────────────────────
+
+/// Test seam: when overridden, [dashboardStatsProvider] reads from
+/// this client instead of [SupabaseService.client]. Null (the
+/// default) means the live client — production behaviour is
+/// unchanged. Lets the paging + payments-only collection be proven
+/// against a fake PostgREST server without a live database.
+final dashboardSupabaseClientProvider =
+    Provider<SupabaseClient?>((ref) => null);
 
 final dashboardStatsProvider = FutureProvider<DashboardStats>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return const DashboardStats.zero();
 
   try {
-    final client = SupabaseService.client;
+    final client =
+        ref.watch(dashboardSupabaseClientProvider) ?? SupabaseService.client;
     final now = DateTime.now();
     final todayStr =
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     final monthKey = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+    final monthStart = '$monthKey-01';
+    final nextMonth = DateTime(now.year, now.month + 1, 1);
+    final nextMonthStart =
+        '${nextMonth.year}-${nextMonth.month.toString().padLeft(2, '0')}-01';
 
     final results = await Future.wait([
       // 0 — active students
@@ -136,12 +256,17 @@ final dashboardStatsProvider = FutureProvider<DashboardStats>((ref) async {
           .select('status')
           .eq('tenant_id', tenantId)
           .eq('date', todayStr),
-      // 4 — fees (for dues, monthly progress, recent collections)
-      client
+      // 4 — fees (for dues, monthly progress, recent collections).
+      // Paged with .range() (REG-P2-041): the old range-less read
+      // silently truncated past 1,000 rows. A stable order keeps
+      // pages disjoint.
+      _fetchAllDashboardRows((from, to) => client
           .from('fees')
           .select(
               'amount_due, amount_paid, status, month, paid_date, updated_at, students(name)')
-          .eq('tenant_id', tenantId),
+          .eq('tenant_id', tenantId)
+          .order('updated_at', ascending: false)
+          .range(from, to)),
       // 5 — recent admissions
       client
           .from('students')
@@ -149,6 +274,17 @@ final dashboardStatsProvider = FutureProvider<DashboardStats>((ref) async {
           .eq('tenant_id', tenantId)
           .order('created_at', ascending: false)
           .limit(3),
+      // 6 — posted payments in the current month (REG-P3-039): the
+      // sole source of "اس ماہ وصولی". Server-side month + status
+      // filter, paged with .range() like the fees read above.
+      _fetchAllDashboardRows((from, to) => client
+          .from('payments')
+          .select('amount, payment_date, status')
+          .eq('tenant_id', tenantId)
+          .eq('status', 'posted')
+          .gte('payment_date', monthStart)
+          .lt('payment_date', nextMonthStart)
+          .range(from, to)),
     ]).withNetworkTimeout();
 
     final studentRows = results[0] as List;
@@ -157,6 +293,7 @@ final dashboardStatsProvider = FutureProvider<DashboardStats>((ref) async {
     final attendanceRows = results[3] as List;
     final feeRows = results[4] as List;
     final admissionRows = results[5] as List;
+    final paymentRows = results[6] as List;
 
     // ── Headcounts ──
     final totalStudents = studentRows.length;
@@ -184,25 +321,17 @@ final dashboardStatsProvider = FutureProvider<DashboardStats>((ref) async {
       }
     }
 
-    // ── Fees ──
-    var pending = 0.0;
-    var monthTarget = 0.0;
-    var monthCollected = 0.0;
-    final paidFees = <Map<String, dynamic>>[];
-    for (final r in feeRows) {
-      final row = r as Map<String, dynamic>;
-      final due = (row['amount_due'] as num?)?.toDouble() ?? 0;
-      final paid = (row['amount_paid'] as num?)?.toDouble() ?? 0;
-      final status = row['status'] as String?;
-      if (status == 'pending' || status == 'past_due' || status == 'partial') {
-        pending += (due - paid);
-      }
-      if (status == 'paid') paidFees.add(row);
-      if (row['month'] == monthKey) {
-        monthTarget += due;
-        monthCollected += paid;
-      }
-    }
+    // ── Fees (REG-P3-039: month collection from POSTED payments
+    // only — fee rows never contribute to monthCollected) ──
+    final totals = aggregateDashboardFeeTotals(
+      feeRows: feeRows.cast<Map<String, dynamic>>(),
+      paymentRows: paymentRows.cast<Map<String, dynamic>>(),
+      monthKey: monthKey,
+    );
+    final pending = totals.pending;
+    final monthTarget = totals.monthTarget;
+    final monthCollected = totals.monthCollected;
+    final paidFees = totals.paidFees;
 
     // ── Recent activity feed (real events, newest first) ──
     final activities = <DashboardActivity>[];

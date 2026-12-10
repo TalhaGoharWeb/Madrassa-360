@@ -23,9 +23,11 @@ import '../students/student_widgets.dart';
 /// collection flow. Rendered as an [AppShell] destination: no Scaffold,
 /// no AppBar — [PageContainer]/[PageHeader] only.
 ///
-/// Filtering lives in [studentRegisterViewProvider] (memoized, never in
-/// `build`) and the search text commits 300 ms after the last keystroke
-/// (REG-P3-065); the screen only holds the chips + the committed query.
+/// Filtering lives in [studentRegisterViewProvider] (REG-P2-042:
+/// server-side SQL filtering + LIMIT/OFFSET paging, 50 rows a page)
+/// and the search text commits 300 ms after the last keystroke
+/// (REG-P3-065); the screen only holds the chips + the committed
+/// query + the current page.
 class StudentListScreen extends ConsumerStatefulWidget {
   const StudentListScreen({super.key});
 
@@ -36,7 +38,20 @@ class StudentListScreen extends ConsumerStatefulWidget {
 class _StudentListScreenState extends ConsumerState<StudentListScreen> {
   String _selectedClass = 'all';
   String _selectedStatus = 'all'; // all | active | inactive
+
+  /// 0-based server-side page (REG-P2-042). Reset to 0 whenever the
+  /// filter changes — a later page of the old filter is meaningless.
+  int _page = 0;
+
   final _searchController = TextEditingController();
+
+  /// The filter this screen is showing: chips + committed query + page.
+  StudentRegisterFilter get _filter => StudentRegisterFilter(
+        className: _selectedClass,
+        status: _selectedStatus,
+        query: _committedQuery,
+        page: _page,
+      );
 
   /// Debounce (REG-P3-065): keystrokes update the field immediately,
   /// but the filter commits 300 ms after the last keystroke — typing
@@ -51,7 +66,11 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 300), () {
       if (!mounted) return;
-      setState(() => _committedQuery = value.trim());
+      // A new query starts back at page 0.
+      setState(() {
+        _committedQuery = value.trim();
+        _page = 0;
+      });
     });
   }
 
@@ -79,8 +98,11 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final studentsAsync = ref.watch(allStudentsAdminProvider);
-    final total = studentsAsync.valueOrNull?.length;
+    // Server-paged view: filter in, page out (REG-P2-042). The
+    // AsyncValue drives loading/error/data — the roster is never held
+    // whole in the screen.
+    final viewAsync = ref.watch(studentRegisterViewProvider(_filter));
+    final total = viewAsync.valueOrNull?.total;
 
     return PageContainer(
       // The whole page scrolls: the table's card list is shrink-wrapped and
@@ -97,7 +119,8 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
           M360IconButton(
             icon: Icons.refresh,
             tooltip: 'تازہ کریں',
-            onPressed: () => ref.invalidate(allStudentsAdminProvider),
+            onPressed: () =>
+                ref.invalidate(studentRegisterViewProvider(_filter)),
           ),
           M360PrimaryButton(
             label: 'نیا طالب علم',
@@ -106,21 +129,13 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
           ),
         ]),
       ),
-      child: studentsAsync.when(
+      child: viewAsync.when(
         loading: () => const M360LoadingState(),
         error: (e, _) => M360ErrorState(
           message: 'طلبہ لوڈ کرنے میں خطا ہوئی',
-          onRetry: () => ref.invalidate(allStudentsAdminProvider),
+          onRetry: () => ref.invalidate(studentRegisterViewProvider(_filter)),
         ),
-        data: (_) {
-          // Memoized view: filtering ran in the provider, not here.
-          final view = ref.watch(studentRegisterViewProvider(
-            StudentRegisterFilter(
-              className: _selectedClass,
-              status: _selectedStatus,
-              query: _committedQuery,
-            ),
-          ));
+        data: (view) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -136,19 +151,27 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
                 classNames: view.classNames,
                 selectedClass: _selectedClass,
                 selectedStatus: _selectedStatus,
-                onClassChanged: (v) => setState(() => _selectedClass = v),
-                onStatusChanged: (v) => setState(() => _selectedStatus = v),
+                onClassChanged: (v) => setState(() {
+                  _selectedClass = v;
+                  _page = 0;
+                }),
+                onStatusChanged: (v) => setState(() {
+                  _selectedStatus = v;
+                  _page = 0;
+                }),
                 onClear: () {
                   _searchDebounce?.cancel();
                   setState(() {
                     _selectedClass = 'all';
                     _selectedStatus = 'all';
                     _committedQuery = '';
+                    _page = 0;
                     _searchController.clear();
                   });
                 },
               ),
               _contentBody(view: view),
+              _buildPager(view: view),
             ],
           );
         },
@@ -175,6 +198,38 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
       );
     }
     return _StudentTable(students: filtered);
+  }
+
+  /// Server-side pager (REG-P2-042): the table shows exactly one
+  /// server page (50 rows, no client-side sub-paging), and these
+  /// buttons fetch the previous / next page. Hidden when the whole
+  /// filtered register fits on one page.
+  Widget _buildPager({required StudentRegisterView view}) {
+    if (view.total <= kStudentRegisterPageSize && _page == 0) {
+      return const SizedBox.shrink();
+    }
+    final start = _page * kStudentRegisterPageSize + 1;
+    final end = _page * kStudentRegisterPageSize + view.students.length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          M360TertiaryButton(
+            label: 'پچھلا',
+            onPressed: _page == 0 ? null : () => setState(() => _page -= 1),
+          ),
+          Text(
+            '$start–$end / ${view.total}',
+            style: AppTypography.bodySmall,
+          ),
+          M360TertiaryButton(
+            label: 'اگلا',
+            onPressed: view.hasMore ? () => setState(() => _page += 1) : null,
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -203,7 +258,9 @@ class _StudentTable extends ConsumerWidget {
     return M360ResponsiveTable<Student>(
       rows: students,
       rowId: (s) => s.id,
-      pageSize: 25,
+      // No client-side pageSize: the provider already returns exactly
+      // one server page (REG-P2-042); the screen's pager fetches the
+      // next one. Internal sub-paging would fight it.
       emptyIcon: Icons.person_off,
       emptyTitle: 'کوئی طالب علم نہیں ملا',
       emptyDescription: 'تلاش یا فلٹر تبدیل کر کے دوبارہ کوشش کریں۔',

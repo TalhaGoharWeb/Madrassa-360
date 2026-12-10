@@ -4,17 +4,22 @@
 ///   lib/presentation/screens/reports/reports_hub_screen.dart
 ///   lib/core/reports/report_catalog.dart / report_params.dart
 ///   lib/core/services/tenant_context.dart        (currentTenantIdProvider)
-///   lib/presentation/screens/admin/admin_dashboard_screen.dart
-///        (the REAL permission gate for the reports module card:
-///         `perms.contains(AppPermissions.viewReports) && moduleOk('reports')`)
+///   lib/presentation/screens/dashboards/hostel_dashboard.dart
+///        (a LIVE permission gate for the reports entry:
+///         `can(AppPermissions.viewReports)` guards the 'رپورٹ' quick action)
 ///   lib/core/constants/app_permissions.dart
 ///
 /// IMPORTANT — read before extending: [ReportsHubScreen] itself renders the
 /// full static [ReportCatalog] for the active tab with NO per-report
 /// permission filter (`ReportDefinition` has no permission field). The
-/// permission gate lives one level up, on the admin dashboard's module
-/// grid ('رپورٹس' card). The gating tests below therefore target
-/// [AdminDashboardScreen], the actual fail-closed gate.
+/// permission gate lives one level up, on a dashboard's actions
+/// ('رپورٹ' quick action). The gating tests below therefore target
+/// [HostelDashboardScreen], a live dashboard carrying that gate.
+///
+/// Wave 5D (REG-P2-019): the gate group used to mount the dead
+/// [AdminDashboardScreen] (unreachable in lib/); it was re-pointed here.
+/// The dead screen's gate also required moduleOk('reports'); the live
+/// dashboards gate the reports entry on the permission alone.
 ///
 /// Fakes: [FakeAuthRepository] (auth); `appDatabaseProvider` gets an
 /// in-memory Drift DB for the filter sheet's lookups; dashboard data
@@ -27,12 +32,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:madrasa_360/core/constants/app_permissions.dart';
 import 'package:madrasa_360/core/reports/report_catalog.dart';
 import 'package:madrasa_360/core/reports/report_params.dart';
+import 'package:madrasa_360/core/services/role_service.dart';
 import 'package:madrasa_360/core/services/tenant_context.dart';
 import 'package:madrasa_360/data/local/app_database.dart';
 import 'package:madrasa_360/data/local/database_provider.dart';
-import 'package:madrasa_360/presentation/screens/admin/admin_dashboard_screen.dart';
+import 'package:madrasa_360/presentation/screens/dashboards/hostel_dashboard.dart';
 import 'package:madrasa_360/presentation/screens/reports/reports_hub_screen.dart';
-import 'package:madrasa_360/providers/admin_dashboard_provider.dart';
+import 'package:madrasa_360/providers/announcement_provider.dart';
 import 'package:madrasa_360/providers/auth_provider.dart';
 import 'package:madrasa_360/providers/tenant_branding_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -134,51 +140,71 @@ void main() {
     });
   });
 
-  group('Reports module permission gate (AdminDashboardScreen)', () {
+  group('Reports quick-action permission gate (HostelDashboardScreen)', () {
     Future<ProviderContainer> pumpDashboard(
       WidgetTester tester, {
       required Set<String> permissions,
     }) async {
+      // Same override set as test/widget/dashboard_phase7b_test.dart
+      // (_container): the dashboard reads the current user, role keys,
+      // permissions, tenant modules and announcements — all overridden,
+      // so no Supabase client is ever constructed.
       final container = ProviderContainer(
         overrides: [
           authRepositoryProvider.overrideWithValue(fakeAuth),
+          currentUserProvider.overrideWithValue(const AppUser(
+            id: 'u1',
+            email: 'test@example.com',
+            name: 'ٹیسٹ صارف',
+            role: UserRole.teacher,
+          )),
           userPermissionsProvider.overrideWithValue(permissions),
-          tenantModulesProvider.overrideWith((ref) async => {'reports'}),
-          dashboardStatsProvider
-              .overrideWith((ref) async => const DashboardStats.zero()),
-          tenantBrandingProvider
-              .overrideWith((ref) async => TenantBranding.fallback()),
+          activeRoleKeysProvider.overrideWithValue(const ['warden']),
+          announcementListProvider.overrideWithValue(const []),
+          tenantModulesProvider
+              .overrideWith((ref) async => {'hostel', 'reports'}),
         ],
       );
       addTearDown(container.dispose);
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: const MaterialApp(home: AdminDashboardScreen()),
+          // Scaffold wrapper: the dashboard's quick-action tiles need a
+          // Material ancestor (same pattern as dashboard_phase7b_test).
+          child:
+              const MaterialApp(home: Scaffold(body: HostelDashboardScreen())),
         ),
       );
       await tester.pumpAndSettle();
       return container;
     }
 
-    testWidgets('reports card visible with view_reports permission',
+    testWidgets('reports action visible with view_reports permission',
         (tester) async {
+      // viewHostel + the hostel module switch the quick-actions section
+      // itself on; viewReports then adds the 'رپورٹ' action to it.
       await pumpDashboard(
         tester,
-        permissions: {AppPermissions.viewReports},
+        permissions: {
+          AppPermissions.viewHostel,
+          AppPermissions.viewReports,
+        },
       );
 
-      expect(find.text('رپورٹس'), findsOneWidget);
+      expect(find.text('رپورٹ'), findsOneWidget);
     });
 
-    testWidgets('reports card hidden without view_reports permission',
+    testWidgets('reports action hidden without view_reports permission',
         (tester) async {
       await pumpDashboard(
         tester,
-        permissions: {AppPermissions.viewStudents},
+        permissions: {
+          AppPermissions.viewHostel,
+          AppPermissions.viewStudents,
+        },
       );
 
-      expect(find.text('رپورٹس'), findsNothing);
+      expect(find.text('رپورٹ'), findsNothing);
     });
   });
 }

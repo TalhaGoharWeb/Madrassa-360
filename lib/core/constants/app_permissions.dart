@@ -81,7 +81,6 @@ abstract class AppPermissions {
 
   // ── Transport ──
   static const String viewTransport = 'transport.view';
-  static const String manageTransport = 'transport.manage';
 
   // ── Parents ──
   static const String viewParents = 'parents.view';
@@ -272,7 +271,6 @@ abstract class AppPermissions {
     'hostel.view',
     'hostel.manage',
     'transport.view',
-    'transport.manage',
     'parents.view',
     'notifications.view',
     'notifications.send',
@@ -409,7 +407,6 @@ abstract class AppPermissions {
     'hostel.view': 'دارالاقامہ دیکھنا',
     'hostel.manage': 'دارالاقامہ کا انتظام کرنا',
     'transport.view': 'ٹرانسپورٹ دیکھنا',
-    'transport.manage': 'ٹرانسپورٹ کا انتظام کرنا',
     'parents.view': 'والدین کی معلومات دیکھنا',
     'notifications.view': 'اعلانات دیکھنا',
     'notifications.send': 'اعلان بھیجنا',

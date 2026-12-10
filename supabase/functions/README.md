@@ -53,13 +53,12 @@ cd ~/workspace/madrassa-360            # repo root
 supabase functions deploy provision-tenant
 supabase functions deploy manage-tenant
 supabase functions deploy manage-users
-supabase functions deploy export-tenant
 ```
 
 Or both at once:
 
 ```bash
-supabase functions deploy provision-tenant manage-tenant manage-users export-tenant
+supabase functions deploy provision-tenant manage-tenant manage-users
 ```
 
 ## Type-check

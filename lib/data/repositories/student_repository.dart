@@ -79,6 +79,34 @@ abstract class IStudentRepository {
   /// register where the active/inactive filter chips must actually filter.
   Future<List<Student>> getAllStudentsIncludingInactive(
       {required String tenantId});
+
+  /// Server-side register page (REG-P2-042): SQL WHERE + LIMIT/OFFSET
+  /// over the local Drift store — the register never loads the whole
+  /// roster to filter it in memory.
+  ///
+  /// * [className] — exact class name, or null for all classes.
+  /// * [status] — 'active' | 'inactive' | null (all). 'active' matches
+  ///   the live filter (missing `is_active` counts as active);
+  ///   'inactive' matches rows whose `is_active` is false.
+  /// * [query] — case-insensitive substring match on name, father name
+  ///   or roll number; LIKE wildcards in the text are literal.
+  /// * [total] on the returned page counts ALL matching rows, so the
+  ///   screen can show "more available" ([StudentPage.hasMore]).
+  Future<StudentPage> searchStudentsPage({
+    required String tenantId,
+    String? className,
+    String? status,
+    String? query,
+    required int limit,
+    required int offset,
+  });
+
+  /// Distinct non-empty class names in the tenant's register (all
+  /// non-deleted students, active and inactive) — the class-chip source
+  /// for the paged register, which can no longer derive the chips from
+  /// a loaded roster (REG-P2-042).
+  Future<List<String>> getDistinctClassNames({required String tenantId});
+
   Future<List<Student>> getStudentsByClass(String classId,
       {required String tenantId});
   Future<List<Student>> getStudentsByDarja(String darjaId,
@@ -86,6 +114,28 @@ abstract class IStudentRepository {
   Future<Student?> getStudentById(String id, {required String tenantId});
   Future<Student> upsertStudent(Student student, {required String tenantId});
   Future<void> deleteStudent(String id, {required String tenantId});
+}
+
+/// One page of the admin register (REG-P2-042).
+class StudentPage {
+  const StudentPage({
+    required this.students,
+    required this.total,
+    required this.offset,
+    required this.limit,
+  });
+
+  /// The rows in this page, in roll-number order.
+  final List<Student> students;
+
+  /// Rows matching the filter across ALL pages.
+  final int total;
+
+  final int offset;
+  final int limit;
+
+  /// True when at least one more page exists after this one.
+  bool get hasMore => offset + students.length < total;
 }
 
 // ─────────────────────────────────────────────
@@ -114,13 +164,17 @@ class LocalStudentRepository implements IStudentRepository {
   }
 
   // Darja is reached through the class (normalized): s → c → d.
-  static const _select = 's.data AS data, d.name AS darja_name, '
-      'c.name AS class_name '
-      'FROM students s '
+  // [_from] is shared by the row query and the paged COUNT query
+  // (REG-P2-042) — both must join the same tables.
+  static const _from = 'students s '
       'LEFT JOIN classes c ON c.id = s.class_id '
       'AND c.tenant_id = s.tenant_id AND c.deleted_at IS NULL '
       'LEFT JOIN darjas d ON d.id = c.darja_id '
       'AND d.tenant_id = c.tenant_id AND d.deleted_at IS NULL ';
+
+  static const _select = 's.data AS data, d.name AS darja_name, '
+      'c.name AS class_name '
+      'FROM $_from';
 
   // `is_active` lives in the data JSON (SQLite json_extract maps JSON
   // true → 1, covering both bool and int encodings).
@@ -177,6 +231,98 @@ class LocalStudentRepository implements IStudentRepository {
           Variable.withString(darjaId),
         ],
       );
+
+  /// Escape LIKE wildcards so a search for '%' or '_' matches the
+  /// literal character, never every row.
+  static String _escapeLike(String input) => input
+      .replaceAll(r'\', r'\\')
+      .replaceAll('%', r'\%')
+      .replaceAll('_', r'\_');
+
+  @override
+  Future<StudentPage> searchStudentsPage({
+    required String tenantId,
+    String? className,
+    String? status,
+    String? query,
+    required int limit,
+    required int offset,
+  }) async {
+    if (limit < 1) {
+      throw ArgumentError.value(limit, 'limit', 'must be >= 1');
+    }
+    if (offset < 0) {
+      throw ArgumentError.value(offset, 'offset', 'must be >= 0');
+    }
+    final where = StringBuffer('s.tenant_id = ? AND s.deleted_at IS NULL');
+    final vars = <Variable>[Variable.withString(tenantId)];
+    if (status == 'active') {
+      // Missing is_active counts as active — same rule as [_liveFilter].
+      where.write(
+        " AND (json_extract(s.data, '\$.is_active') IS NULL "
+        "OR json_extract(s.data, '\$.is_active') = 1)",
+      );
+    } else if (status == 'inactive') {
+      where.write(" AND json_extract(s.data, '\$.is_active') = 0");
+    }
+    if (className != null && className.isNotEmpty) {
+      where.write(' AND c.name = ?');
+      vars.add(Variable.withString(className));
+    }
+    final q = query?.trim();
+    if (q != null && q.isNotEmpty) {
+      final pattern = '%${_escapeLike(q)}%';
+      // Name / father name live in the data JSON; roll_no is the
+      // indexed column (also in the JSON). LIKE is case-insensitive
+      // for ASCII via lower() on both sides.
+      where.write(
+        " AND (lower(json_extract(s.data, '\$.name')) "
+        "LIKE lower(?) ESCAPE '\\' "
+        "OR lower(json_extract(s.data, '\$.father_name')) "
+        "LIKE lower(?) ESCAPE '\\' "
+        "OR lower(s.roll_no) LIKE lower(?) ESCAPE '\\')",
+      );
+      vars.addAll([
+        Variable.withString(pattern),
+        Variable.withString(pattern),
+        Variable.withString(pattern),
+      ]);
+    }
+    // Total first: the count and the page share the WHERE, so the
+    // "more available" signal can never disagree with the rows.
+    final countRows = await LocalRows.query(
+      _db,
+      'SELECT COUNT(*) AS n FROM $_from WHERE $where',
+      vars,
+    );
+    final total =
+        countRows.isEmpty ? 0 : (countRows.first['n'] as num?)?.toInt() ?? 0;
+    final rows = await LocalRows.query(
+      _db,
+      'SELECT $_select WHERE $where ORDER BY s.roll_no LIMIT ? OFFSET ?',
+      [...vars, Variable.withInt(limit), Variable.withInt(offset)],
+    );
+    return StudentPage(
+      students: rows.map(_fromRow).toList(),
+      total: total,
+      offset: offset,
+      limit: limit,
+    );
+  }
+
+  @override
+  Future<List<String>> getDistinctClassNames({required String tenantId}) async {
+    final rows = await LocalRows.query(
+      _db,
+      'SELECT DISTINCT c.name AS name FROM students s '
+      'JOIN classes c ON c.id = s.class_id '
+      'AND c.tenant_id = s.tenant_id AND c.deleted_at IS NULL '
+      'WHERE s.tenant_id = ? AND s.deleted_at IS NULL '
+      'AND c.name IS NOT NULL AND length(c.name) > 0 ORDER BY c.name',
+      [Variable.withString(tenantId)],
+    );
+    return rows.map((r) => '${r['name']}').toList();
+  }
 
   @override
   Future<Student?> getStudentById(String id, {required String tenantId}) async {

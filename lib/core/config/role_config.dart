@@ -193,28 +193,6 @@ class NavTab {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Dashboard module card definition
-// ─────────────────────────────────────────────────────────────
-
-class DashboardModule {
-  final String label;
-  final String subtitle;
-  final IconData icon;
-  final Color color;
-  final String requiredPermission;
-  final Widget screen;
-
-  const DashboardModule({
-    required this.label,
-    required this.subtitle,
-    required this.icon,
-    required this.color,
-    required this.requiredPermission,
-    required this.screen,
-  });
-}
-
-// ─────────────────────────────────────────────────────────────
 // Permission → nav-tab builder
 // Builds a priority-ordered list; Dashboard first, Profile last.
 // Middle slots capped at 3 to keep the bar at max 5 items.

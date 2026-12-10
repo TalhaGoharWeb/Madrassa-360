@@ -1,0 +1,412 @@
+/// Admin dashboard "اس ماہ وصولی" (REG-P3-039) + paged fee read
+/// (REG-P2-041).
+///
+/// The old dashboard summed fee-row `amount_paid` where
+/// `month == monthKey` — the exact heuristic Wave 3 removed from the
+/// finance hub (REG-P2-025). The dashboard now computes the month
+/// collection from POSTED `payments` rows only
+/// ([aggregateDashboardFeeTotals]), and both list reads page past
+/// PostgREST's 1,000-row silent truncation with `.range()`.
+///
+/// The fake below is a test double in the repo's established style
+/// (cf. `_FakePagedSupabaseClient` in
+/// `fee_finance_pagination_test.dart`): it implements the REAL
+/// PostgREST contract against in-memory tables — a response WITHOUT
+/// a `Range` is capped at 1,000 rows, WITH a `Range` it returns
+/// exactly that inclusive slice — plus the `gte` / `lt` / `limit`
+/// the dashboard queries use. The REAL `dashboardStatsProvider`
+/// code path is exercised, including its `.range()` paging loops,
+/// without a live database.
+
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:madrasa_360/core/services/tenant_context.dart';
+import 'package:madrasa_360/providers/admin_dashboard_provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+const _tenant = 't1';
+
+String _ymd(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+void main() {
+  group('aggregateDashboardFeeTotals (REG-P3-039)', () {
+    const monthKey = '2026-09';
+
+    /// A fee row paid in September: under the OLD heuristic its
+    /// `amount_paid` counted towards the month. It must not now.
+    Map<String, dynamic> septPaidFee() => {
+          'amount_due': 5000.0,
+          'amount_paid': 5000.0,
+          'status': 'paid',
+          'month': '2026-09',
+          'paid_date': '2026-09-15',
+          'updated_at': '2026-09-15T00:00:00Z',
+          'students': {'name': 'Ahmed'},
+        };
+
+    test('September paidDate fee row + zero payments -> 0', () {
+      final totals = aggregateDashboardFeeTotals(
+        feeRows: [septPaidFee()],
+        paymentRows: const [],
+        monthKey: monthKey,
+      );
+      expect(totals.monthCollected, 0);
+      // The fee row still feeds the target + the activity feed.
+      expect(totals.monthTarget, 5000);
+      expect(totals.paidFees, hasLength(1));
+    });
+
+    test('a posted payment in-month counts once; the fee row adds nothing', () {
+      final totals = aggregateDashboardFeeTotals(
+        feeRows: [septPaidFee()],
+        paymentRows: const [
+          {'status': 'posted', 'payment_date': '2026-09-10', 'amount': 2500.0},
+        ],
+        monthKey: monthKey,
+      );
+      // Not 5000 (fee) + 2500 (payment): the payment counts once.
+      expect(totals.monthCollected, 2500);
+    });
+
+    test('draft payments and other-month posted payments count nothing', () {
+      final totals = aggregateDashboardFeeTotals(
+        feeRows: [septPaidFee()],
+        paymentRows: const [
+          {'status': 'draft', 'payment_date': '2026-09-10', 'amount': 9999.0},
+          {'status': 'posted', 'payment_date': '2026-08-31', 'amount': 7777.0},
+          {'status': 'posted', 'payment_date': '2026-10-01', 'amount': 5555.0},
+        ],
+        monthKey: monthKey,
+      );
+      expect(totals.monthCollected, 0);
+    });
+
+    test('pending balances still come from fee rows', () {
+      final totals = aggregateDashboardFeeTotals(
+        feeRows: [
+          {
+            'amount_due': 1000.0,
+            'amount_paid': 400.0,
+            'status': 'partial',
+            'month': '2026-09',
+            'paid_date': null,
+            'updated_at': '2026-09-01T00:00:00Z',
+          },
+          {
+            'amount_due': 2000.0,
+            'amount_paid': 0.0,
+            'status': 'pending',
+            'month': '2026-10',
+            'paid_date': null,
+            'updated_at': '2026-09-01T00:00:00Z',
+          },
+        ],
+        paymentRows: const [],
+        monthKey: monthKey,
+      );
+      expect(totals.pending, 600 + 2000);
+      // Only this month's dues count towards the target.
+      expect(totals.monthTarget, 1000);
+      expect(totals.monthCollected, 0);
+    });
+  });
+
+  group('dashboardStatsProvider (REG-P3-039 + REG-P2-041)', () {
+    test('1,050 fee rows page in full; collection is payments-only', () async {
+      final now = DateTime.now();
+      final monthKey = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+      final today = _ymd(now);
+      final lastMonth = DateTime(now.year, now.month - 1, 15);
+
+      final fake = _FakeDashboardSupabaseClient();
+      fake.tables['students'] = [
+        {
+          'id': 'stu-1',
+          'tenant_id': _tenant,
+          'is_active': true,
+          'name': 'Ahmed',
+          'created_at': '${today}T00:00:00Z',
+        },
+        {
+          'id': 'stu-2',
+          'tenant_id': _tenant,
+          'is_active': true,
+          'name': 'Bilal',
+          'created_at': '${today}T00:00:00Z',
+        },
+      ];
+      fake.tables['staff'] = [
+        {
+          'id': 'st-1',
+          'tenant_id': _tenant,
+          'is_active': true,
+          'department': 'تعلیمی'
+        },
+      ];
+      fake.tables['darjas'] = [
+        {'id': 'd1', 'tenant_id': _tenant},
+        {'id': 'd2', 'tenant_id': _tenant},
+      ];
+      fake.tables['attendance'] = [
+        {'status': 'present', 'tenant_id': _tenant, 'date': today},
+        {'status': 'absent', 'tenant_id': _tenant, 'date': today},
+      ];
+      // 1,050 pending fee rows — past the 1,000-row cap, so a
+      // range-less read would silently drop 50 of them.
+      fake.tables['fees'] = [
+        for (var i = 0; i < 1050; i++)
+          {
+            'amount_due': 1000.0,
+            'amount_paid': 0.0,
+            'status': 'pending',
+            'month': monthKey,
+            'paid_date': null,
+            'updated_at': '2026-01-01T00:00:00Z',
+            'tenant_id': _tenant,
+            'students': {'name': 'Student $i'},
+          },
+        // A paid fee row in-month: must NOT inflate the collection.
+        {
+          'amount_due': 5000.0,
+          'amount_paid': 5000.0,
+          'status': 'paid',
+          'month': monthKey,
+          'paid_date': today,
+          'updated_at': '${today}T00:00:00Z',
+          'tenant_id': _tenant,
+          'students': {'name': 'Ahmed'},
+        },
+      ];
+      fake.tables['payments'] = [
+        {
+          'amount': 2500.0,
+          'payment_date': today,
+          'status': 'posted',
+          'tenant_id': _tenant,
+        },
+        {
+          'amount': 9999.0,
+          'payment_date': today,
+          'status': 'draft',
+          'tenant_id': _tenant,
+        },
+        {
+          'amount': 7777.0,
+          'payment_date': _ymd(lastMonth),
+          'status': 'posted',
+          'tenant_id': _tenant,
+        },
+      ];
+
+      final container = ProviderContainer(overrides: [
+        currentTenantIdProvider.overrideWithValue(_tenant),
+        dashboardSupabaseClientProvider.overrideWithValue(fake),
+      ]);
+      addTearDown(container.dispose);
+
+      final stats = await container.read(dashboardStatsProvider.future);
+
+      expect(stats.totalStudents, 2);
+      expect(stats.totalTeachers, 1);
+      expect(stats.totalClasses, 2);
+      expect(stats.todayPresent, 1);
+      expect(stats.todayAbsent, 1);
+      // All 1,050 pending rows counted (range-less would give 1,000).
+      expect(stats.pendingFees, 1050 * 1000);
+      expect(stats.monthlyTarget, 1050 * 1000 + 5000);
+      // Only the one posted in-month payment — not the 5,000 paid
+      // fee row, not the draft, not last month's payment.
+      expect(stats.collectedThisMonth, 2500);
+      // Three 500-row ranges: 0-499, 500-999, 1000-1499 (last short).
+      expect(fake.rangesRequested['fees'], [
+        (0, 499),
+        (500, 999),
+        (1000, 1499),
+      ]);
+      expect(fake.rangesRequested['payments'], [
+        (0, 499),
+      ]);
+    });
+  });
+}
+
+// ─────────────────────────────────────────────
+// Fake PostgREST server (REG-P2-041 test double)
+// ─────────────────────────────────────────────
+
+/// In-memory tables + the real PostgREST response contract: a read with
+/// no `Range` is capped at 1,000 rows; a read with a `Range` returns
+/// exactly that inclusive slice (after `eq`/`gte`/`lt` filters,
+/// `order` and `limit`).
+class _FakeDashboardSupabaseClient extends SupabaseClient {
+  _FakeDashboardSupabaseClient() : super('http://localhost:54321', 'test-key');
+
+  /// table -> rows, in server shape.
+  final Map<String, List<Map<String, dynamic>>> tables = {};
+
+  /// Every (from, to) range requested, per table, in call order.
+  final Map<String, List<(int, int)>> rangesRequested = {};
+
+  @override
+  SupabaseQueryBuilder from(String table) => _FakeDashboardQuery(this, table);
+}
+
+class _FakeDashboardQuery extends SupabaseQueryBuilder {
+  _FakeDashboardQuery(this._client, this._table)
+      : super(
+          'http://localhost:54321/rest/v1/$_table',
+          RealtimeClient('ws://localhost:54321/realtime/v1'),
+          schema: 'public',
+          table: _table,
+          incrementId: 1,
+          isolate: null,
+        );
+
+  final _FakeDashboardSupabaseClient _client;
+  final String _table;
+
+  @override
+  PostgrestFilterBuilder<PostgrestList> select([String columns = '*']) =>
+      _FakeDashboardFilter(_client, _table);
+}
+
+/// Records the `eq`/`gte`/`lt` filters, `order` keys, `limit` and
+/// `range`, then answers from the fake's in-memory store — never from
+/// the network. A test double: eq/order/range record state on purpose,
+/// like the real builder records query params.
+// ignore: must_be_immutable
+class _FakeDashboardFilter extends PostgrestFilterBuilder<PostgrestList> {
+  _FakeDashboardFilter(this._client, this._table)
+      : super(PostgrestBuilder<PostgrestList, PostgrestList, PostgrestList>(
+          url: Uri.parse('http://localhost:54321/rest/v1/$_table'),
+          headers: const {},
+        ));
+
+  final _FakeDashboardSupabaseClient _client;
+  final String _table;
+  final Map<String, Object> _filters = {};
+  final Map<String, Object> _gte = {};
+  final Map<String, Object> _lt = {};
+  final List<({String column, bool ascending})> _orders = [];
+  int? _limit;
+  int? _rangeFrom;
+  int? _rangeTo;
+
+  @override
+  PostgrestFilterBuilder<PostgrestList> eq(String column, Object value) {
+    _filters[column] = value;
+    return this;
+  }
+
+  @override
+  PostgrestFilterBuilder<PostgrestList> gte(String column, Object value) {
+    _gte[column] = value;
+    return this;
+  }
+
+  @override
+  PostgrestFilterBuilder<PostgrestList> lt(String column, Object value) {
+    _lt[column] = value;
+    return this;
+  }
+
+  @override
+  PostgrestTransformBuilder<PostgrestList> order(
+    String column, {
+    // Matches postgrest 2.6.0: the default is descending.
+    bool ascending = false,
+    bool nullsFirst = false,
+    String? referencedTable,
+  }) {
+    _orders.add((column: column, ascending: ascending));
+    return this;
+  }
+
+  @override
+  PostgrestTransformBuilder<PostgrestList> limit(
+    int count, {
+    String? referencedTable,
+  }) {
+    _limit = count;
+    return this;
+  }
+
+  @override
+  PostgrestTransformBuilder<PostgrestList> range(
+    int from,
+    int to, {
+    String? referencedTable,
+  }) {
+    _rangeFrom = from;
+    _rangeTo = to;
+    return this;
+  }
+
+  @override
+  Future<U> then<U>(
+    FutureOr<U> Function(PostgrestList value) onValue, {
+    Function? onError,
+  }) =>
+      Future<PostgrestList>.value(_run()).then(onValue, onError: onError);
+
+  PostgrestList _run() {
+    var out =
+        (_client.tables[_table] ?? const <Map<String, dynamic>>[]).where((row) {
+      for (final filter in _filters.entries) {
+        if (row[filter.key] != filter.value) return false;
+      }
+      for (final filter in _gte.entries) {
+        if ('${row[filter.key]}'.compareTo('${filter.value}') < 0) {
+          return false;
+        }
+      }
+      for (final filter in _lt.entries) {
+        if ('${row[filter.key]}'.compareTo('${filter.value}') >= 0) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
+    // PostgREST applies order keys in call order; sorting in reverse
+    // makes the first key dominate.
+    for (final o in _orders.reversed) {
+      out.sort((a, b) {
+        final cmp = _compareValues(a[o.column], b[o.column]);
+        return o.ascending ? cmp : -cmp;
+      });
+    }
+    if (_limit != null && out.length > _limit!) {
+      out = out.sublist(0, _limit);
+    }
+    if (_rangeFrom != null && _rangeTo != null) {
+      _client.rangesRequested
+          .putIfAbsent(_table, () => [])
+          .add((_rangeFrom!, _rangeTo!));
+      if (out.isEmpty || _rangeFrom! >= out.length) {
+        return <Map<String, dynamic>>[];
+      }
+      final from = _rangeFrom!;
+      final to = _rangeTo!.clamp(from, out.length - 1);
+      return out.sublist(from, to + 1);
+    }
+    // No Range: the PostgREST 1,000-row cap.
+    return out.take(1000).toList();
+  }
+}
+
+int _compareValues(Object? a, Object? b) {
+  if (a == null && b == null) return 0;
+  if (a == null) return -1;
+  if (b == null) return 1;
+  if (a is Comparable && b is Comparable) {
+    try {
+      return a.compareTo(b);
+    } catch (_) {
+      return 0;
+    }
+  }
+  return a.toString().compareTo(b.toString());
+}
