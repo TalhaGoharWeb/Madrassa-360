@@ -105,7 +105,10 @@ performs **no OpenType GSUB/GPOS shaping** (upstream
 DavBfr/dart_pdf#1907 confirms: "the library currently maps Unicode →
 glyphs directly without applying GSUB/GPOS shaping").
 
-The bundled Jameel Noori Nastaleeq TTFs were inspected with fontTools:
+The Jameel Noori Nastaleeq TTFs bundled at the time were inspected with
+fontTools (2026-09-25; the Jameel files were removed 2026-12-11,
+REG-P3-019, replaced by Nafees Nastaleeq — the argument below is
+toolchain-level, not font-specific, so it carries over unchanged):
 
 | block | coverage |
 |---|---|
@@ -124,7 +127,7 @@ HarfBuzz-level GSUB/GPOS.
 
 Every Urdu string is shaped by the **Flutter engine** (Skia/HarfBuzz —
 the same pipeline that renders the app's own UI correctly) via
-`TextPainter` (`fontFamily: 'JameelNooriNastaleeq'`, `TextDirection.rtl`),
+`TextPainter` (`fontFamily: 'NafeesNastaleeq'`, `TextDirection.rtl`),
 rasterised to PNG at 3×, and embedded as `pw.MemoryImage`. Latin text
 keeps using the pdf engine's native text (searchable/selectable);
 `PdfBuildScope.auto()` routes each string by script detection
@@ -258,10 +261,12 @@ Rules for new builders:
 ## 8. Validation performed
 
 - **Urdu shaping**: `pdf` 3.12.0 source inspected (`arabic.dart`,
-  `options.dart`, `text.dart`); Jameel Noori Nastaleeq cmap inspected
-  with fontTools → presentation-form path proven broken for this font →
-  `UrduPdf` engine-rasterisation implemented. (Visual proof requires a
-  device/Flutter run — not available here.)
+  `options.dart`, `text.dart`); the then-bundled Jameel Noori Nastaleeq
+  cmap inspected with fontTools → presentation-form path proven broken
+  for this font → `UrduPdf` engine-rasterisation implemented. (The Jameel
+  font has since been replaced by Nafees Nastaleeq, REG-P3-019; the raster
+  approach is unchanged. Visual proof requires a device/Flutter run —
+  not available here.)
 - **Package APIs**: `pdf` 3.12.0, `printing` 5.14.3, `excel` 4.0.6
   sources downloaded; every API used (`pw.MultiPage` header/footer,
   `pw.MemoryImage`, `PdfPageFormat`, `Printing.sharePdf/layoutPdf`,

@@ -9,12 +9,19 @@
 /// DavBfr/dart_pdf#1907: "the library currently maps Unicode → glyphs
 /// directly without applying GSUB/GPOS shaping").
 ///
-/// The bundled Jameel Noori Nastaleeq TTFs were inspected with
-/// fontTools (2026-09-25):
+/// The bundled Nafees Nastaleeq TTF replaced the Jameel Noori Nastaleeq
+/// TTFs (REG-P3-019, 2026-12-11 — Jameel licence unverified, files
+/// removed). The Jameel TTFs had been inspected with fontTools
+/// (2026-09-25):
 ///   • Arabic base block (U+0600–06FF): 127 glyphs present
 ///   • Presentation Forms-A (U+FB50–FDFF): 4 of 688 present
 ///   • Presentation Forms-B (U+FE70–FEFF): 0 of 144 present
 ///   • GSUB: yes, GPOS: yes (full OpenType shaping tables)
+///
+/// That inspection is kept as the record of why the raster approach was
+/// adopted; the argument itself is toolchain-level, not font-specific
+/// (the `pdf` package performs no GSUB/GPOS shaping for ANY font), so
+/// the approach carries over to Nafees unchanged.
 ///
 /// Conclusion: feeding Urdu strings to `pw.Text` with the Nastaleeq
 /// font would address presentation-form codepoints the font DOES NOT
@@ -59,7 +66,7 @@ class UrduPdfImage {
 class UrduPdf {
   UrduPdf({
     this.pixelRatio = 3.0,
-    this.fontFamily = 'JameelNooriNastaleeq',
+    this.fontFamily = 'NafeesNastaleeq',
     this.lineHeight = 1.9,
   });
 

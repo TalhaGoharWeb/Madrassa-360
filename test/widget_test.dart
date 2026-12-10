@@ -32,7 +32,7 @@ TenantBranding _testBranding() => TenantBranding.fromRows(
         'primary_color': '#123456',
         'secondary_color': null,
         'accent_color': 'ZZZ', // invalid → fallback
-        'font': 'JameelNooriNastaleeq',
+        'font': 'NafeesNastaleeq',
       },
     );
 
@@ -72,6 +72,25 @@ void main() {
     test('displayName falls back to name when Urdu name missing', () {
       final b = TenantBranding.fromRows({'name': 'Only English'}, null);
       expect(b.displayName(urdu: true), 'Only English');
+    });
+
+    test('fromRows normalizes legacy Jameel font names (REG-P3-019)', () {
+      // Rows written before the font swap store Jameel family names;
+      // both Jameel TTFs were removed from the bundle, so they must map
+      // to the bundled Nafees family instead of falling back to a
+      // platform system font.
+      TenantBranding fromFont(String? font) => TenantBranding.fromRows(const {
+            'name': 'Test'
+          }, {
+            'font': font,
+          });
+      expect(fromFont('JameelNooriNastaleeq').fontFamily, 'NafeesNastaleeq');
+      expect(fromFont('JameelNooriKasheeda').fontFamily, 'NafeesNastaleeq');
+      expect(fromFont('NafeesNastaleeq').fontFamily, 'NafeesNastaleeq');
+      expect(fromFont(null).fontFamily, 'NafeesNastaleeq');
+      expect(fromFont('').fontFamily, 'NafeesNastaleeq');
+      // Unknown names pass through unchanged (a future bundled family).
+      expect(fromFont('SomeOtherFont').fontFamily, 'SomeOtherFont');
     });
   });
 

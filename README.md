@@ -23,7 +23,7 @@
 **مدرسہ 360** مدارس، جامعات اور اسلامی اسکولوں کے مکمل انتظامی نظام کے لیے بنایا گیا ایک جدید ایپ ہے۔
 یہ **Flutter** میں تیار کیا گیا ہے اور **Supabase** (PostgreSQL) اس کا بیک اینڈ ہے۔
 
-- 🕌 مکمل **اردو** انٹرفیس — **جمیل نوری نستعلیق** فونٹ اور **دائیں سے بائیں (RTL)** لے آؤٹ
+- 🕌 مکمل **اردو** انٹرفیس — **نفیس نستعلیق** فونٹ اور **دائیں سے بائیں (RTL)** لے آؤٹ
 - 🏢 **ملٹی ٹیننٹ**: ایک ہی سسٹم میں متعدد مدارس/برانچز
 - 🔐 **کردار پر مبنی رسائی (RBAC)** — سپر ایڈمن، ایڈمن، پرنسپل، استاد، والدین
 - 📴 **آف لائن فرسٹ**: انٹرنیٹ کے بغیر حاضری/ڈیٹا محفوظ، بعد میں خودکار سنک
@@ -31,7 +31,7 @@
 
 **Madrasa 360** is a modern management app for madrasas and Islamic schools, built with
 **Flutter** and powered by **Supabase** (PostgreSQL). It offers a fully Urdu interface with
-Jameel Noori Nastaleeq typography, complete RTL layout, multi-tenant support, role-based
+Nafees Nastaleeq typography, complete RTL layout, multi-tenant support, role-based
 access control, an offline-first sync engine, and modules for attendance, fees, exams,
 library, hostel and reports.
 
@@ -108,7 +108,7 @@ library, hostel and reports.
 | آف لائن ڈیٹا بیس | **Drift** (SQLite) — آف لائن فرسٹ سنک انجن |
 | رپورٹس | **pdf** / **printing** / **excel** — PDF اور XLSX ایکسپورٹ |
 | پش نوٹیفکیشن | **Firebase Cloud Messaging** (Android/iOS/macOS) |
-| فونٹس | **Jameel Noori Nastaleeq** (سرخیاں)، **Jameel Noori Kasheeda** (نمایاں عنوانات)، **Noto Naskh Arabic** (عام متن) |
+| فونٹس | **Nafees Nastaleeq** (سرخیاں)، **Noto Naskh Arabic** (عام متن) |
 | ماحولیاتی متغیرات | `flutter_dotenv` (`assets/.env`) |
 
 ### ڈیٹا بیس مائیگریشنز | Database Migrations
@@ -269,7 +269,7 @@ supabase/
 ├── migrations/            # 22 ڈیٹا بیس مائیگریشنز (001–022)
 └── functions/             # 5 ایج فنکشنز (Deno)
 assets/
-├── fonts/                 # Jameel Noori + Noto Naskh فونٹس
+├── fonts/                 # Nafees Nastaleeq + Noto Naskh فونٹس
 └── images/                # ایپ آئیکن/لوگو
 .github/workflows/         # CI، Build Windows، Build Android، Release
 ```
@@ -293,13 +293,11 @@ assets/
 
 ## ⚖️ فونٹ لائسنس نوٹ | Font License Note
 
-اس ایپ میں **Jameel Noori Nastaleeq** اور **Jameel Noori Kasheeda** فونٹس شامل ہیں۔
-ان فونٹس کی **دوبارہ تقسیم (redistribution) کی لائسنسنگ کی تصدیق ابھی نہیں ہوئی** —
-عوامی تقسیم سے پہلے لائسنس کی شرائط ضرور واضح کر لیں۔
+اس ایپ میں **Nafees Nastaleeq** (CRULP لائسنس — مفت دوبارہ تقسیم، بڑے پیکج کے حصے کے طور پر فروخت سمیت) اور **Noto Naskh Arabic** فونٹس شامل ہیں۔
+**Jameel Noori Nastaleeq** اور **Jameel Noori Kasheeda** 2026-12-11 کو ہٹا دیے گئے — ان کی دوبارہ تقسیم کی لائسنسنگ کی تصدیق نہیں ہوئی تھی (REG-P3-019)۔
 
-The app bundles **Jameel Noori Nastaleeq** and **Jameel Noori Kasheeda** fonts.
-**Redistribution licensing for these fonts is currently unverified** — please confirm
-the license terms before any public distribution.
+The app bundles **Nafees Nastaleeq** (CRULP licence — free reproduction/distribution, including sale as part of a larger package, with notice) and **Noto Naskh Arabic** fonts.
+**Jameel Noori Nastaleeq** and **Jameel Noori Kasheeda** were removed on 2026-12-11 — their redistribution licensing was unverified (REG-P3-019).
 
 ---
 

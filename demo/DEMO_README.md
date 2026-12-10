@@ -78,7 +78,8 @@ five logins work in **both** — no separate accounts needed.
 ## ڈیمو ڈیٹا میں کیا ہے / What the demo contains
 
 **Tenant:** ڈیمو مدرسہ — Demo Madrassa (`demo-madrassa`), لاہور • Urdu-first settings
-(`Asia/Karachi`, `PKR`, Jameel Noori Nastaleeq receipts)
+(`Asia/Karachi`, `PKR`, Nafees Nastaleeq receipts — the stored
+`JameelNooriNastaleeq` value normalizes to Nafees at read time, REG-P3-019)
 
 - **درجات (6):** ناظرہ قرآن، حفظ قرآن، درجہ اول تا چہارم
 - **جماعتیں (8)** — 2 ناظرہ سیکشن ڈیمو استاد کے تحت

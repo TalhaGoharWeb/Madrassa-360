@@ -144,7 +144,7 @@ void main() {
           primaryColor: primary,
           secondaryColor: primary,
           accentColor: accent,
-          fontFamily: 'JameelNooriNastaleeq',
+          fontFamily: 'NafeesNastaleeq',
           language: 'ur',
         );
 

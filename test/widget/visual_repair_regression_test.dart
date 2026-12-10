@@ -1,9 +1,10 @@
 /// Visual-repair regression tests (2026-09-30 full-app pass).
 ///
 /// Locks in the repair the user asked for — "many elements not using
-/// Jameel Noori Nastaleeq":
+/// Nafees Nastaleeq" (formerly Jameel Noori Nastaleeq, swapped
+/// 2026-12-11, REG-P3-019):
 ///   1. Theme-level: the M3 NavigationBar, all button themes and the chip
-///      theme resolve their Urdu labels to Jameel Noori Nastaleeq.
+///      theme resolve their Urdu labels to Nafees Nastaleeq.
 ///   2. Kasheeda confinement: no lib/ source outside the dashboard
 ///      greeting hero references the Kasheeda family.
 ///   3. Overflow: auth + no-access screens render clean at 360x740,
@@ -34,7 +35,8 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 
 import 'fake_auth_repository.dart';
 
-const _nastaliq = 'JameelNooriNastaleeq';
+const _nastaliq = 'NafeesNastaleeq';
+const _naskh = 'NotoNaskhArabic';
 
 void main() {
   setUpAll(() async {
@@ -96,7 +98,10 @@ void main() {
       expect(theme.textTheme.displayLarge!.fontFamily, _nastaliq);
     });
 
-    test('textTheme body/label slots all resolve to Nastaleeq', () {
+    test('textTheme body/label slots all resolve to Naskh (REG-P4-004)', () {
+      // Resolved policy (2026-12-11): body/label slots render in Noto
+      // Naskh Arabic; only display/nav/short-label slots stay Nastaleeq.
+      // Height stays ≥ 2.0 — kept so the font change shifts no layout.
       final styles = [
         theme.textTheme.bodyLarge,
         theme.textTheme.bodyMedium,
@@ -106,7 +111,7 @@ void main() {
         theme.textTheme.labelSmall,
       ];
       for (final s in styles) {
-        expect(s!.fontFamily, _nastaliq);
+        expect(s!.fontFamily, _naskh);
         expect(s.height, greaterThanOrEqualTo(2.0));
       }
     });

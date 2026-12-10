@@ -36,12 +36,13 @@ indigo `0xFF1A237E` · `₹` → PKR.
 
 ## 2. Typography (RTL-first, Urdu-first)
 
-- **Urdu display/nav/labels:** Jameel Noori Nastaleeq (bundled v4 + Kasheeda
-  subset), `height ≥ 2.0` anti-clipping, ≥15sp legibility floor. Never via
+- **Urdu display/nav/short labels:** Nafees Nastaleeq (bundled, CRULP
+  licence), `height ≥ 2.0` anti-clipping, ≥15sp legibility floor. Never via
   `fontFamily` literals — always `AppTypography` (fallback chain:
   Nastaleeq → Naskh → never system font).
-- **Inputs/body/numbers/technical:** Noto Naskh Arabic; **standard numerals
-  0–9** for money, dates, roll numbers.
+- **Body/labels/inputs/numbers/technical:** Noto Naskh Arabic (sizes
+  unchanged, 15–17sp); **standard numerals 0–9** for money, dates,
+  roll numbers.
 - **Latin/technical:** documented `M360LatinText` LTR helper (replaces scattered
   `TextDirection.ltr` overrides).
 - Hierarchy: Display · H1 · H2 · H3 · Section title · Card title · Body ·

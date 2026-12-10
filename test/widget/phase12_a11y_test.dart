@@ -733,7 +733,7 @@ void main() {
               primaryColor: Color(0xFF0E7C5B),
               secondaryColor: Color(0xFF14532D),
               accentColor: Color(0xFFF59E0B),
-              fontFamily: 'JameelNooriNastaleeq',
+              fontFamily: 'NafeesNastaleeq',
               language: 'ur',
             ),
           ),

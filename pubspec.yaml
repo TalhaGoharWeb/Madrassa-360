@@ -157,30 +157,20 @@ flutter:
     - version.json   # release source of truth; read at runtime by UpdateService
   
   # Fonts
-  # REG-P3-019 (Wave 5, 2026-12-10): Jameel Noori Nastaleeq
-  # redistribution license is UNVERIFIED — the bundled TTFs carry only
-  # the slogan "This Font Is Free Of Charge For Urdu Lovers" (name ID
-  # 13) and "Copyright (c) 2016 by Jameel Nastaleeq Team. All rights
-  # reserved." (name ID 0); no license file ships in the repo and no
-  # authoritative upstream license text was found (third-party sources
-  # conflict: personal-use freeware vs. "not published under a licence
-  # that allows sharing"). The repo LICENSE is MIT for the software
-  # only and does not cover the font. RECOMMENDATION (coordinator
-  # decision required — font NOT changed here): replace with Nafees
-  # Nastaleeq, whose CRULP license (free reproduction/distribution,
-  # including sale as part of a larger package, with notice) is
-  # verified, or obtain written permission from Jameel Publications.
-  # JameelNooriNastaleeq → v4 TTF (display). The family name is kept because
-  # tenant branding rows and PDF rendering reference it.
-  # JameelNooriKasheeda → kasheeda subset TTF (hero moments only).
+  # REG-P3-019 (resolved 2026-12-11, user-approved): Jameel Noori
+  # Nastaleeq + Jameel Noori Kasheeda were REMOVED from the bundle — their
+  # redistribution licence was unverified (bundled TTFs carried only
+  # "Copyright (c) 2016 by Jameel Nastaleeq Team. All rights reserved.",
+  # no licence file, no authoritative upstream licence text). They are
+  # replaced by Nafees Nastaleeq, whose CRULP licence (free
+  # reproduction/distribution, including sale as part of a larger
+  # package, with notice) is verified.
+  # NafeesNastaleeq → display/nav/labels (REG-P4-004 standing policy).
   # NotoNaskhArabic → body and small text.
   fonts:
-    - family: JameelNooriNastaleeq
+    - family: NafeesNastaleeq
       fonts:
-        - asset: assets/fonts/JameelNooriNastaleeq-v4.ttf
-    - family: JameelNooriKasheeda
-      fonts:
-        - asset: assets/fonts/JameelNooriNastaleeqKasheeda-subset.ttf
+        - asset: assets/fonts/NafeesNastaleeq.ttf
     - family: NotoNaskhArabic
       fonts:
         - asset: assets/fonts/NotoNaskhArabic-Regular.ttf

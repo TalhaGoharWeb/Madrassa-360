@@ -12,7 +12,7 @@
 ///                 "phone": "...", "email": "...", "address": "...",
 ///                 "city": "..." },
 ///   "settings": { "primary_color": "#0E7C5B", "secondary_color": "#14532D",
-///                 "accent_color": "#F59E0B", "font": "JameelNooriNastaleeq" }
+///                 "accent_color": "#F59E0B", "font": "NafeesNastaleeq" }
 /// }
 /// ```
 /// The two maps are exactly what [TenantBranding.fromRows] expects, so any

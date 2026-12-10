@@ -108,7 +108,7 @@ Platform admin is **not** a tenant role: resolved via `platform_admins` table
 - **3 `StatCard` implementations**, **2 `LoadingOverlay`s**.
 - Raw usage counts: 275 `Card(`, 37 `ElevatedButton(`, 52 `TextButton(`, 71 raw text fields, 69 raw spinners, 126 raw `SnackBar`s, 27 `showDialog` sites, 8 bottom sheets, 1 `DataTable`, 19 `ListView.builder`.
 - **Palette violations (file:line):** `app_nav_rail.dart:271` old `#009688` teal; `role_config.dart:40-163` per-role rainbow gradients (purple/blue/brown/deep-orange); `Colors.red/green/grey/amber` literals across 8+ screens; login CTA teal (`login_screen.dart:462`) vs theme orange; `finance_screen` hardcoded indigo `0xFF1A237E`; `₹` currency symbol in finance (must be PKR).
-- **Typography bypasses:** 93 hardcoded `fontSize` literals; `fontFamily: 'JameelNooriNastaleeq'` literals in reports_hub, app_nav_rail, notifications_screen (no fallback/line-height guard → clipping risk); `fontFamily: 'monospace'` in crash/modules/platform_users screens.
+- **Typography bypasses:** 93 hardcoded `fontSize` literals; the old `fontFamily: 'JameelNooriNastaleeq'` literals in reports_hub, app_nav_rail, notifications_screen are gone — those screens now go through `AppTypography` (Nafees Nastaleeq display / Noto Naskh body, REG-P3-019 + REG-P4-004, 2026-12-11); `fontFamily: 'monospace'` in crash/modules/platform_users screens.
 - **States:** `M360EmptyState/LoadingState/ErrorState` = 0 usages; 6+ screens show bare `Text('کوئی …')`; 69 ad-hoc full-screen spinners.
 - **Dialogs/feedback:** m360_\* has **no dialog, no snackbar/toast** — the 73 dialogs + 126 snackbars are all ad hoc.
 

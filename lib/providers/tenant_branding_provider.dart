@@ -82,9 +82,29 @@ class TenantBranding {
         primaryColor: AppColors.primary,
         secondaryColor: AppColors.primaryDark,
         accentColor: AppColors.warning,
-        fontFamily: 'JameelNooriNastaleeq',
+        fontFamily: 'NafeesNastaleeq',
         language: 'ur',
       );
+
+  /// Maps a stored font name to a bundled family (REG-P3-019).
+  ///
+  /// Tenant `tenant_settings.font` rows written before the font swap
+  /// store 'JameelNooriNastaleeq' / 'JameelNooriKasheeda'; both Jameel
+  /// TTFs were removed from the bundle, so those values would fall back
+  /// to a platform system font. Normalize them to the bundled Nafees
+  /// family. Unknown names pass through unchanged (a future bundled
+  /// family must still resolve); null/empty means the default.
+  static String normalizeFontFamily(String? raw) {
+    final v = raw?.trim();
+    if (v == null || v.isEmpty) return 'NafeesNastaleeq';
+    switch (v) {
+      case 'JameelNooriNastaleeq':
+      case 'JameelNooriKasheeda':
+        return 'NafeesNastaleeq';
+      default:
+        return v;
+    }
+  }
 
   /// Builds branding from a `tenants` row joined with its `tenant_settings`
   /// row (settings may be null — column defaults then apply).
@@ -109,9 +129,7 @@ class TenantBranding {
       secondaryColor:
           _parseColor(s['secondary_color'] as String?, AppColors.primaryDark),
       accentColor: _parseColor(s['accent_color'] as String?, AppColors.warning),
-      fontFamily: (s['font'] as String?)?.trim().isNotEmpty == true
-          ? s['font'] as String
-          : 'JameelNooriNastaleeq',
+      fontFamily: normalizeFontFamily(s['font'] as String?),
       language: (s['language'] as String?) ?? 'ur',
       useLogoOnReports: (tenant['use_logo_on_reports'] as bool?) ?? true,
     );
@@ -216,7 +234,7 @@ final tenantModulesProvider = FutureProvider<Set<String>>((ref) async {
 ///
 /// Used by the app root so the whole app (app bars, buttons, FABs,
 /// colour scheme) follows the active tenant's branding. Typography is
-/// intentionally untouched — Jameel Noori Nastaleeq stays the UI font.
+/// intentionally untouched — Nafees Nastaleeq stays the UI display font.
 ///
 /// Contrast (REG-P2-004): a tenant colour is arbitrary, so every
 /// foreground paired with it is chosen by luminance

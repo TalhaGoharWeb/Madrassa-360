@@ -13,11 +13,13 @@ class AppTheme {
       useMaterial3: true,
       brightness: Brightness.light,
 
-      // Default font — Jameel Noori Nastaleeq. Every text element that does
+      // Default font — Nafees Nastaleeq. Every text element that does
       // not declare its own family (labels, hints, dialogs, dropdowns,
-      // tooltips, buttons, …) inherits this, so ALL Urdu text in the app
-      // renders in Nastaleeq. The explicit textTheme below keeps its own
-      // families: ThemeData merges, never overwrites, provided styles.
+      // tooltips, buttons, …) inherits this, so Urdu display text in the
+      // app renders in Nastaleeq. Body/label styles declare Naskh
+      // explicitly (AppTypography._bodyBase, REG-P4-004); the explicit
+      // textTheme below keeps its own families: ThemeData merges, never
+      // overwrites, provided styles.
       fontFamily: AppTypography.nastaliqFamily,
 
       // Color Scheme
@@ -84,7 +86,7 @@ class AppTheme {
       // Elevated Button Theme — Warm Action Orange for primary CTAs (10%).
       // accentDark keeps white label text at AA contrast (5.02:1).
       // Labels use buttonNastaliq so every Urdu button renders in
-      // Jameel Noori Nastaleeq (the M360 button language).
+      // Nafees Nastaleeq (the M360 button language).
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.accentDark,
@@ -117,7 +119,7 @@ class AppTheme {
         ),
       ),
 
-      // Chip Theme — short Urdu chip labels in Jameel Noori Nastaleeq.
+      // Chip Theme — short Urdu chip labels in Nafees Nastaleeq.
       chipTheme: ChipThemeData(
         labelStyle: AppTypography.labelNastaliq,
       ),
