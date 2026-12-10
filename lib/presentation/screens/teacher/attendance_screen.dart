@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/services/tenant_context.dart';
@@ -191,6 +192,16 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // REG-P2-008: destination gate — the same permission check the shell
+    // applies to its attendance tab (attendance.mark OR attendance.view).
+    // Without it, any push (MyClasses, dashboard card, deep link) could
+    // reach the marking screen. Denied users see an honest "no access"
+    // state, never the roster or the save bar. Server-side enforcement
+    // of attendance writes is UNVERIFIED live (staging check still owed).
+    final canSeeAttendance =
+        ref.watch(hasPermissionProvider(AppPermissions.viewAttendance)) ||
+            ref.watch(hasPermissionProvider(AppPermissions.markAttendance));
+
     // Auto-select the teacher's class once assignments resolve, and
     // re-resolve if the assignment list changes underneath us.
     // Declarative (not ref.listen): the provider may already hold data
@@ -231,17 +242,21 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
 
     return ShellPageBody(
       actions: [
-        M360IconButton(
-          icon: Icons.refresh,
-          tooltip: AppStrings.refresh,
-          onPressed: _classId == null
-              ? null
-              : () => ref.invalidate(classAttendanceProvider(
-                  AttendanceParams(classId: _classId!, date: _date))),
-        ),
+        if (canSeeAttendance)
+          M360IconButton(
+            icon: Icons.refresh,
+            tooltip: AppStrings.refresh,
+            onPressed: _classId == null
+                ? null
+                : () => ref.invalidate(classAttendanceProvider(
+                    AttendanceParams(classId: _classId!, date: _date))),
+          ),
       ],
       // Sticky bottom bar (counts + save CTA) — thumb-zone, one-handed.
-      bottomNavigationBar: _stickySaveBar(recordsAsync),
+      // Hidden when the permission gate denies: no roster, no save.
+      bottomNavigationBar: canSeeAttendance
+          ? _stickySaveBar(recordsAsync)
+          : const SizedBox.shrink(),
       child: Column(
         children: [
           const Padding(
@@ -251,13 +266,22 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
               description: 'طلبہ کی روزانہ حاضری درج کریں',
             ),
           ),
-          if (pendingCount > 0) _offlineBanner(pendingCount),
           if (_banner != null) _inlineBanner(_banner!),
-          if (tenantId == null)
-            Expanded(child: _failClosed(AppStrings.noActiveTenant))
+          if (!canSeeAttendance)
+            Expanded(
+              child: _failClosed(
+                'رسائی نہیں',
+                description: 'آپ کو حاضری دیکھنے یا درج کرنے کی اجازت نہیں ہے',
+              ),
+            )
           else ...[
-            _classSelector(ref),
-            Expanded(child: _recordsArea(ref, recordsAsync)),
+            if (pendingCount > 0) _offlineBanner(pendingCount),
+            if (tenantId == null)
+              Expanded(child: _failClosed(AppStrings.noActiveTenant))
+            else ...[
+              _classSelector(ref),
+              Expanded(child: _recordsArea(ref, recordsAsync)),
+            ],
           ],
         ],
       ),
@@ -395,11 +419,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   }
 
   /// Fail-closed placeholder: message, no data, no actions.
-  Widget _failClosed(String message) {
+  Widget _failClosed(String message, {String? description}) {
     return M360EmptyState(
       icon: Icons.people_outline,
       title: message,
-      description: '',
+      description: description ?? '',
     );
   }
 

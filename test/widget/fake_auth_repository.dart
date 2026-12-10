@@ -60,6 +60,18 @@ class FakeAuthRepository extends AuthRepository {
     _events.add(sb.AuthState(sb.AuthChangeEvent.signedOut, null));
   }
 
+  /// When set, [updatePassword] delegates to this handler. Otherwise it
+  /// falls through to the base implementation (real Supabase call).
+  Future<void> Function(String newPassword)? updatePasswordHandler;
+
+  @override
+  Future<void> updatePassword({required String newPassword}) async {
+    if (updatePasswordHandler != null) {
+      return updatePasswordHandler!(newPassword);
+    }
+    return super.updatePassword(newPassword: newPassword);
+  }
+
   @override
   Future<void> sendPasswordReset({required String email}) async {}
 

@@ -12,9 +12,10 @@
 ///
 /// Logged-out / null-tenant handling: branding falls back to neutral product
 /// defaults ([TenantBranding.fallback]); modules return an empty set and
-/// [isModuleEnabledProvider] treats "not loaded yet" as enabled so the UI
-/// does not flicker-hide navigation while the tenant is resolving.
-/// Permissions are still enforced independently.
+/// [isModuleEnabledProvider] FAILS CLOSED on "not loaded yet" (REG-P2-009):
+/// a null module set hides the module until it loads, so an unlicensed
+/// module is never shown while the tenant resolves. Permissions are still
+/// enforced independently.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -42,7 +43,12 @@ class TenantBranding {
   final Color secondaryColor;
   final Color accentColor;
   final String fontFamily;
-  final bool darkModeEnabled;
+
+  /// NOTE (REG-P2-001): there is no `darkModeEnabled` field any more. The
+  /// tenant `dark_mode_enabled` setting promised a dark mode that did not
+  /// exist (`AppTheme.darkTheme` just returned the light theme), so the
+  /// setting was removed instead of left in place. The database column
+  /// is untouched — only the client stops reading it.
   final String language;
 
   /// Per-madrassa toggle (migration 024): draw the uploaded logo on
@@ -63,7 +69,6 @@ class TenantBranding {
     required this.secondaryColor,
     required this.accentColor,
     required this.fontFamily,
-    required this.darkModeEnabled,
     required this.language,
     this.useLogoOnReports = true,
   });
@@ -77,7 +82,6 @@ class TenantBranding {
         secondaryColor: AppColors.primaryDark,
         accentColor: AppColors.warning,
         fontFamily: 'JameelNooriNastaleeq',
-        darkModeEnabled: false,
         language: 'ur',
       );
 
@@ -107,7 +111,6 @@ class TenantBranding {
       fontFamily: (s['font'] as String?)?.trim().isNotEmpty == true
           ? s['font'] as String
           : 'JameelNooriNastaleeq',
-      darkModeEnabled: s['dark_mode_enabled'] as bool? ?? false,
       language: (s['language'] as String?) ?? 'ur',
       useLogoOnReports: (tenant['use_logo_on_reports'] as bool?) ?? true,
     );
@@ -166,8 +169,7 @@ final tenantBrandingProvider = FutureProvider<TenantBranding>((ref) async {
         .maybeSingle(),
     client
         .from('tenant_settings')
-        .select(
-            'language, primary_color, secondary_color, accent_color, font, dark_mode_enabled')
+        .select('language, primary_color, secondary_color, accent_color, font')
         .eq('tenant_id', tenantId)
         .maybeSingle(),
   ]).withNetworkTimeout();
@@ -184,9 +186,9 @@ final tenantBrandingProvider = FutureProvider<TenantBranding>((ref) async {
 /// Keys of the modules the active tenant has enabled (from
 /// `tenant_modules`). Empty when logged out. On read failure it also
 /// returns empty, so module-gated navigation fails closed (hides the
-/// module) rather than leaking unlicensed UI — callers distinguish
-/// "still loading" (`valueOrNull == null`, no filtering) from
-/// "loaded/failed" (filtering applies).
+/// module) rather than leaking unlicensed UI — and a still-loading set
+/// (`valueOrNull == null`) fails closed the same way in
+/// [isModuleEnabledProvider] / [buildNavTabs] (REG-P2-009).
 final tenantModulesProvider = FutureProvider<Set<String>>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return <String>{};
@@ -213,27 +215,43 @@ final tenantModulesProvider = FutureProvider<Set<String>>((ref) async {
 /// Used by the app root so the whole app (app bars, buttons, FABs,
 /// colour scheme) follows the active tenant's branding. Typography is
 /// intentionally untouched — Jameel Noori Nastaleeq stays the UI font.
+///
+/// Contrast (REG-P2-004): a tenant colour is arbitrary, so every
+/// foreground paired with it is chosen by luminance
+/// ([AppColors.onColorFor]) instead of assuming white text works.
+/// The app-bar title style and icon theme are overridden too — the base
+/// theme hardcodes them white, which would be unreadable on a light
+/// brand colour.
 extension TenantBrandedTheme on ThemeData {
   ThemeData withTenantBranding(TenantBranding branding) {
+    final onPrimary = AppColors.onColorFor(branding.primaryColor);
+    final onSecondary = AppColors.onColorFor(branding.secondaryColor);
+    final onAccent = AppColors.onColorFor(branding.accentColor);
     return copyWith(
       colorScheme: colorScheme.copyWith(
         primary: branding.primaryColor,
-        onPrimary: Colors.white,
+        onPrimary: onPrimary,
         secondary: branding.secondaryColor,
-        onSecondary: Colors.white,
+        onSecondary: onSecondary,
         tertiary: branding.accentColor,
+        onTertiary: onAccent,
       ),
       appBarTheme: appBarTheme.copyWith(
         backgroundColor: branding.primaryColor,
+        foregroundColor: onPrimary,
+        titleTextStyle: appBarTheme.titleTextStyle?.copyWith(
+          color: onPrimary,
+        ),
+        iconTheme: IconThemeData(color: onPrimary),
       ),
       floatingActionButtonTheme: floatingActionButtonTheme.copyWith(
         backgroundColor: branding.accentColor,
-        foregroundColor: Colors.white,
+        foregroundColor: onAccent,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: branding.primaryColor,
-          foregroundColor: Colors.white,
+          foregroundColor: onPrimary,
         ),
       ),
     );
@@ -242,12 +260,13 @@ extension TenantBrandedTheme on ThemeData {
 
 /// Whether [module] is enabled for the active tenant.
 ///
-/// Returns `true` while the module set is still loading (or the user is
-/// logged out) so navigation does not flicker-hide during tenant
-/// resolution. Pass an explicitly loaded set to [buildNavTabs]-style
-/// helpers instead when a fail-closed decision is required.
+/// FAILS CLOSED (REG-P2-009): while the module set is still loading
+/// (`valueOrNull == null`) this returns `false` — the module stays
+/// hidden until the tenant's set loads, mirroring the dashboards and
+/// [buildNavTabs] (`enabledModules != null && contains`). A loaded
+/// empty set (logged out / no modules) also returns `false`.
 final isModuleEnabledProvider = Provider.family<bool, String>((ref, module) {
   final modules = ref.watch(tenantModulesProvider).valueOrNull;
-  if (modules == null) return true; // still loading — don't hide yet
+  if (modules == null) return false; // still loading — fail closed
   return modules.contains(module);
 });

@@ -12,6 +12,29 @@
 /// "department" scope is NOT server-enforced (020 is fail-closed for it),
 /// so the UI says this honestly and writes no row — it behaves as
 /// whole-madrassa for now, exactly like `all`.
+///
+/// REG-P2-034 (invitations) — DECISION (Wave 4, W4C): no email-invite
+/// flow is built here. A full flow (edge-function invite token + email +
+/// set-your-own-password screen) is a large build; the smaller honest
+/// fix is (a) this wizard documents the out-of-band handover (step-1
+/// note + summary line) and (b) REG-P3-056 forces a password change on
+/// first login (migration 059 `must_change_password`, default true for
+/// new memberships; the tenant picker blocks shell entry until it is
+/// cleared). ROADMAP ITEM (not built here):
+/// Supabase `auth.admin.inviteUserByEmail` + a set-password screen,
+/// replacing the admin-chosen password entirely.
+///
+/// REG-P3-056 (forced password change) — the flag lives server-side in
+/// `tenant_memberships.must_change_password` (migration 059). It is set
+/// by default for every new membership, so wizard-created users are
+/// covered with no edge-function change; it can only be cleared by the
+/// `clear_must_change_password()` RPC after a successful password
+/// change (never by a client-side UPDATE — no such policy exists).
+/// Wiring landed (Wave 4 mop-up): ChangePasswordScreen calls the RPC
+/// after updatePassword and blocks exit in forced mode, and AuthGate +
+/// the login screen apply the same flag check on the single-tenant
+/// direct-to-shell path. Migration 059 may be applied live once this
+/// client build ships.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -524,6 +547,24 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
                 ? 'پاس ورڈ کم از کم 10 حروف کا ہو۔'
                 : null,
           ),
+          const SizedBox(height: 12),
+          // REG-P2-034 / REG-P3-056: no email-invite flow exists — the
+          // admin sets this password and hands it to the new user
+          // out-of-band. Say so plainly, and make the handover safe:
+          // the password must travel by a trusted channel only, and the
+          // user is forced to change it on first login (migration 059
+          // `must_change_password`, default true for new memberships).
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.warning.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              'یہ پاس ورڈ آپ طے کر رہے ہیں — نئے صارف کو یہ پاس ورڈ صرف محفوظ طریقے سے بتائیں (ذاتی طور پر یا قابلِ اعتماد ذریعے سے، گروپ چیٹ یا عوامی جگہ پر نہیں)۔ پہلی لاگ ان پر صارف کو اپنا پاس ورڈ تبدیل کرنا ہوگا۔',
+              style: AppTypography.bodySmall,
+            ),
+          ),
         ],
       ),
     );
@@ -830,6 +871,15 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
                 Text(_email.text.trim(),
                     style: AppTypography.bodySmall
                         .copyWith(color: AppColors.textSecondary)),
+                const SizedBox(height: 4),
+                // REG-P2-034 / REG-P3-056: the out-of-band password is
+                // single-use in practice — first login forces a change.
+                Text(
+                  'پہلی لاگ ان پر پاس ورڈ تبدیل کرنا ضروری ہوگا۔',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.primary,
+                  ),
+                ),
               ],
             ),
           ),

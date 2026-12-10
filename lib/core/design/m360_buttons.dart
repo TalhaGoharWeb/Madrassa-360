@@ -54,10 +54,10 @@ class M360PrimaryButton extends StatelessWidget {
     final button = ElevatedButton(
       onPressed: _disabled ? null : onPressed,
       style: ElevatedButton.styleFrom(
-        // accentDark (not accent): white label text on the lighter accent
-        // orange measures ~2.45:1 contrast — below readable. The darker
-        // orange reaches ~3:1 (WCAG AA for large display text) while
-        // staying the same warm-action-orange brand accent.
+        // accentDark: white label text on `#B45309` measures 5.02:1
+        // contrast (WCAG AA ≥ 4.5:1) while staying the same
+        // warm-action-orange brand accent. (The previous `#D97706`
+        // measured 3.19:1 — below AA for normal text.)
         backgroundColor: AppColors.accentDark,
         foregroundColor: Colors.white,
         disabledBackgroundColor: AppColors.divider,

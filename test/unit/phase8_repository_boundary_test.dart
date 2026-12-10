@@ -10,6 +10,11 @@
 // must throw [BackendUnavailableException] — never return fake rows,
 // never silently succeed. The UI renders its honest unavailable state
 // off this exact signal.
+//
+// REG-P2-026 (Wave 4 mop-up): the certificate issuance repository is
+// gone — the history tab and its throwing calls were removed, so there
+// is no UnavailableCertificateRepository group any more. Only the
+// [CertificateType] map test remains for certificate_repository.dart.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madrasa_360/core/errors/app_exceptions.dart';
@@ -30,15 +35,6 @@ TransportVehicle _vehicle() => const TransportVehicle(
       tenantId: _tenant,
       plateNumber: 'LHR-1',
       vehicleType: 'بس',
-    );
-
-CertificateIssuance _issuance() => CertificateIssuance(
-      id: 'c1',
-      tenantId: _tenant,
-      studentId: 's1',
-      studentName: 'طالب',
-      type: CertificateType.character,
-      issuedAt: DateTime(2026, 1, 1),
     );
 
 void main() {
@@ -172,19 +168,8 @@ void main() {
     });
   });
 
-  group('UnavailableCertificateRepository', () {
-    const repo = UnavailableCertificateRepository();
-
-    test('history/nextSerialNumber/recordIssuance all throw', () {
-      expect(() => repo.history(_tenant),
-          throwsA(isA<BackendUnavailableException>()));
-      expect(() => repo.nextSerialNumber(_tenant, CertificateType.character),
-          throwsA(isA<BackendUnavailableException>()));
-      expect(() => repo.recordIssuance(_issuance()),
-          throwsA(isA<BackendUnavailableException>()));
-    });
-
-    test('CertificateType maps 1:1 to real report ids', () {
+  group('CertificateType', () {
+    test('maps 1:1 to real report ids', () {
       expect(CertificateType.character.reportId, 'character_certificate');
       expect(CertificateType.transfer.reportId, 'transfer_certificate');
       expect(CertificateType.character.labelUr, 'کردار سرٹیفکیٹ');

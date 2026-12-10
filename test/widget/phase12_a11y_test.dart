@@ -734,7 +734,6 @@ void main() {
               secondaryColor: Color(0xFF14532D),
               accentColor: Color(0xFFF59E0B),
               fontFamily: 'JameelNooriNastaleeq',
-              darkModeEnabled: false,
               language: 'ur',
             ),
           ),

@@ -82,7 +82,7 @@ class AppTheme {
       ),
 
       // Elevated Button Theme — Warm Action Orange for primary CTAs (10%).
-      // accentDark keeps white label text at readable contrast (~3:1).
+      // accentDark keeps white label text at AA contrast (5.02:1).
       // Labels use buttonNastaliq so every Urdu button renders in
       // Jameel Noori Nastaleeq (the M360 button language).
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -123,7 +123,7 @@ class AppTheme {
       ),
 
       // Floating Action Button Theme — Warm Action Orange.
-      // accentDark keeps the white icon at readable contrast.
+      // accentDark keeps the white icon at AA contrast (5.02:1).
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: AppColors.accentDark,
         foregroundColor: Colors.white,
@@ -210,9 +210,9 @@ class AppTheme {
     );
   }
 
-  /// Dark Theme (Optional - for future)
-  static ThemeData get darkTheme {
-    // TODO: Implement dark theme in Phase 2
-    return lightTheme;
-  }
+  // NOTE (REG-P2-001): there is NO dark theme — the previous `darkTheme`
+  // getter just returned `lightTheme` while the tenant setting promised
+  // dark mode. The dead getter and the `themeMode` branch in main.dart
+  // were removed rather than leaving the promise in place; a real dark
+  // theme is a separate build, not a remediation fix.
 }

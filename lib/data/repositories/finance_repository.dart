@@ -129,27 +129,14 @@ abstract class IFinanceRepository {
   Future<List<PaymentAllocation>> getAllocationsForPayment(String paymentId,
       {required String tenantId});
 
-  // refunds (draft → approved → posted; posting reverses the ledger)
-  Future<List<Refund>> getRefunds({required String tenantId});
-  Future<Refund> createRefund(Refund r, {required String tenantId});
-  Future<Refund> transitionRefund(String id, DocStatus to,
-      {required String tenantId, String? actorId});
-  Future<void> deleteRefundDraft(String id, {required String tenantId});
-
-  // discounts / scholarships / fee structures
-  Future<List<Discount>> getDiscounts(
-      {required String tenantId, String? invoiceId});
-  Future<Discount> createDiscount(Discount d, {required String tenantId});
-  Future<Discount> applyDiscount(String id, {required String tenantId});
-  Future<void> deleteDiscountDraft(String id, {required String tenantId});
-
-  Future<List<Scholarship>> getScholarships(
-      {required String tenantId, String? studentId});
-  Future<Scholarship> createScholarship(Scholarship s,
-      {required String tenantId});
-  Future<Scholarship> updateScholarship(Scholarship s,
-      {required String tenantId});
-
+  // NOTE (Wave 4, REG-P2-027): the refunds, discounts and scholarships
+  // surface was removed — the repository methods existed but had zero UI
+  // callers, so no discount, refund or scholarship could ever be issued
+  // through the app. The models and local tables stay (they are part of
+  // the finance schema), but the dead repo surface is gone rather than
+  // left advertising a capability the app cannot perform. If a finance
+  // UI for these is built later, re-add the methods here first.
+  // fee structures
   Future<List<FeeStructure>> getFeeStructures({required String tenantId});
   Future<List<FeeItem>> getFeeItems(String structureId,
       {required String tenantId});
@@ -895,134 +882,6 @@ class LocalFinanceRepository implements IFinanceRepository {
     return (res as List)
         .map((r) => PaymentAllocation.fromJson(r as Map<String, dynamic>))
         .toList();
-  }
-
-  // ── refunds (reads: remote) ──
-
-  @override
-  Future<List<Refund>> getRefunds({required String tenantId}) async {
-    final res = await _client
-        .from('refunds')
-        .select()
-        .eq('tenant_id', tenantId)
-        .order('refund_date', ascending: false);
-    return (res as List)
-        .map((r) => Refund.fromJson(r as Map<String, dynamic>))
-        .toList();
-  }
-
-  @override
-  Future<Refund> createRefund(Refund r, {required String tenantId}) async {
-    return _save<Refund>(
-      table: 'refunds',
-      id: _newId(),
-      tenantId: tenantId,
-      data: {...r.toJson(), 'status': DocStatus.draft.dbValue},
-      fromData: Refund.fromJson,
-    );
-  }
-
-  @override
-  Future<Refund> transitionRefund(String id, DocStatus to,
-      {required String tenantId, String? actorId}) async {
-    final extra = to == DocStatus.approved && actorId != null
-        ? {'approved_by': actorId}
-        : null;
-    final row = await _transition(
-      table: 'refunds',
-      id: id,
-      tenantId: tenantId,
-      to: to.dbValue,
-      extra: extra,
-    );
-    return Refund.fromJson(row);
-  }
-
-  @override
-  Future<void> deleteRefundDraft(String id, {required String tenantId}) async {
-    await _deleteDraft(table: 'refunds', id: id, tenantId: tenantId);
-  }
-
-  // ── discounts (reads: remote) ──
-
-  @override
-  Future<List<Discount>> getDiscounts(
-      {required String tenantId, String? invoiceId}) async {
-    var q = _client.from('discounts').select().eq('tenant_id', tenantId);
-    if (invoiceId != null) q = q.eq('invoice_id', invoiceId);
-    final res = await q.order('created_at', ascending: false);
-    return (res as List)
-        .map((r) => Discount.fromJson(r as Map<String, dynamic>))
-        .toList();
-  }
-
-  @override
-  Future<Discount> createDiscount(Discount d,
-      {required String tenantId}) async {
-    return _save<Discount>(
-      table: 'discounts',
-      id: _newId(),
-      tenantId: tenantId,
-      data: {...d.toJson(), 'status': DiscountStatus.draft.dbValue},
-      fromData: Discount.fromJson,
-    );
-  }
-
-  @override
-  Future<Discount> applyDiscount(String id, {required String tenantId}) async {
-    final row = await _transition(
-      table: 'discounts',
-      id: id,
-      tenantId: tenantId,
-      to: DiscountStatus.applied.dbValue,
-    );
-    return Discount.fromJson(row);
-  }
-
-  @override
-  Future<void> deleteDiscountDraft(String id,
-      {required String tenantId}) async {
-    await _deleteDraft(table: 'discounts', id: id, tenantId: tenantId);
-  }
-
-  // ── scholarships (reads: remote) ──
-
-  @override
-  Future<List<Scholarship>> getScholarships(
-      {required String tenantId, String? studentId}) async {
-    var q = _client
-        .from('scholarships')
-        .select('*, students(name)')
-        .eq('tenant_id', tenantId);
-    if (studentId != null) q = q.eq('student_id', studentId);
-    final res = await q.order('created_at', ascending: false);
-    return (res as List)
-        .map((r) => Scholarship.fromJson(r as Map<String, dynamic>))
-        .toList();
-  }
-
-  @override
-  Future<Scholarship> createScholarship(Scholarship s,
-      {required String tenantId}) async {
-    return _save<Scholarship>(
-      table: 'scholarships',
-      id: _newId(),
-      tenantId: tenantId,
-      data: s.toJson(),
-      fromData: Scholarship.fromJson,
-    );
-  }
-
-  @override
-  Future<Scholarship> updateScholarship(Scholarship s,
-      {required String tenantId}) async {
-    return _save<Scholarship>(
-      table: 'scholarships',
-      id: s.id!,
-      tenantId: tenantId,
-      data: s.toJson(),
-      fromData: Scholarship.fromJson,
-    );
   }
 
   // ── fee structures (reads: remote; no local write path in this phase) ──

@@ -288,7 +288,10 @@ class _QuickAction extends StatelessWidget {
           ),
           child: Column(
             children: [
-              Icon(icon, color: AppColors.gold, size: 22),
+              // goldLight, not gold: this tile sits on the teal header
+              // gradient (white 15% over teal), where gold `#C9A227` is
+              // ~2.5:1 — below the 3:1 non-text bar. goldLight is 3.25:1.
+              Icon(icon, color: AppColors.goldLight, size: 22),
               const SizedBox(height: 4),
               Text(
                 label,

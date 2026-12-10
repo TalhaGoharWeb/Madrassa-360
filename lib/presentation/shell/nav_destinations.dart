@@ -41,10 +41,6 @@ import 'package:madrasa_360/presentation/screens/common/about_screen.dart'
     show AboutScreen;
 import 'package:madrasa_360/presentation/screens/common/profile_screen.dart'
     show ProfileScreen;
-import 'package:madrasa_360/presentation/screens/hostel/hostel_screen.dart'
-    show HostelScreen;
-import 'package:madrasa_360/presentation/screens/transport/transport_screen.dart'
-    show TransportScreen;
 import 'package:madrasa_360/presentation/screens/certificates/certificates_screen.dart'
     show CertificatesScreen;
 import 'package:madrasa_360/presentation/screens/common/announcements_screen.dart'
@@ -459,26 +455,6 @@ const List<NavGroup> kNavGroups = [
         ],
       ),
       NavDestination(
-        id: 'hostel',
-        labelUr: 'دارالاقامہ',
-        icon: Icons.hotel_outlined,
-        builder: _hostelBuilder,
-        requiredPermissions: [
-          AppPermissions.viewHostel,
-          AppPermissions.manageHostel,
-        ],
-      ),
-      NavDestination(
-        id: 'transport',
-        labelUr: 'ٹرانسپورٹ',
-        icon: Icons.directions_bus_outlined,
-        builder: _transportBuilder,
-        requiredPermissions: [
-          AppPermissions.viewTransport,
-          AppPermissions.manageTransport,
-        ],
-      ),
-      NavDestination(
         id: 'certificates',
         labelUr: 'اسناد',
         icon: Icons.workspace_premium_outlined,
@@ -573,15 +549,6 @@ Widget _userMgmtBuilder(BuildContext context) =>
 Widget _aboutBuilder(BuildContext context) => const AboutScreen();
 Widget _profileBuilder(BuildContext context) => const ProfileScreen();
 Widget _backupBuilder(BuildContext context) => const BackupScreen();
-
-/// Hostel opens the Phase 8 module hub (buildings → rooms → beds →
-/// allocations). Its data layer is backend-pending, so the hub renders
-/// honest unavailable states until the tables exist.
-Widget _hostelBuilder(BuildContext context) => const HostelScreen();
-
-/// Transport opens the Phase 8 module hub (vehicles, drivers, routes,
-/// assignments) against the isolated repository interface.
-Widget _transportBuilder(BuildContext context) => const TransportScreen();
 
 /// Certificates opens the Phase 8 module: real PDF generation through the
 /// reporting engine + issuance history behind the isolated repository.

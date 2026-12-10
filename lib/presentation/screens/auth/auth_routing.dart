@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/services/supabase_service.dart';
 import '../../../core/widgets/master_admin_guard.dart';
 import '../../../providers/auth_provider.dart';
 import '../master_admin/master_admin_shell.dart';
@@ -7,6 +8,34 @@ import '../../shell/app_shell.dart';
 import 'no_access_screen.dart';
 import 'suspended_screen.dart';
 import 'tenant_picker_screen.dart';
+
+/// REG-P3-056: reads the server-side `must_change_password` flag for the
+/// signed-in user's membership in [tenantId] (migration 059).
+///
+/// Readable under the existing "users read own memberships" policy
+/// (user_id = auth.uid()). False on any failure — unknown column on a
+/// pre-059 server, offline, or no signed-in user — so gates using it are
+/// inert until 059 is applied live and never strand an offline user.
+///
+/// Shared by the tenant picker, [AuthGate] and the login screen so the
+/// single-tenant direct-to-shell path gets the same gate as the
+/// multi-tenant picker path.
+Future<bool> mustChangePassword({
+  required String tenantId,
+  required String userId,
+}) async {
+  try {
+    final row = await SupabaseService.client
+        .from('tenant_memberships')
+        .select('must_change_password')
+        .eq('tenant_id', tenantId)
+        .eq('user_id', userId)
+        .maybeSingle();
+    return row?['must_change_password'] == true;
+  } catch (_) {
+    return false;
+  }
+}
 
 /// Post-authentication destination for a signed-in user.
 ///

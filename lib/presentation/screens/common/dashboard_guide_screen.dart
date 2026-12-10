@@ -256,24 +256,19 @@ const Map<String, DashboardGuide> dashboardGuides = {
   ),
   'hostel': DashboardGuide(
     title: 'دارالاقامہ ڈیش بورڈ کی رہنمائی',
-    intro: 'یہ ڈیش بورڈ ہاسٹل (دارالاقامہ) کے رہائشی طلبہ کے انتظام کے لیے ہے۔',
+    // REG-P1-006: hostel management does not exist in the app — the
+    // dashboard shows an honest empty state, so this guide must not
+    // describe hostel features as if they worked.
+    intro: 'دارالاقامہ (ہاسٹل) کا انتظام اس ایپ میں ابھی دستیاب نہیں ہے — '
+        'یہ ڈیش بورڈ خالی حالت دکھاتا ہے اور کوئی رہائشی ریکارڈ، کمرہ یا '
+        'چھٹی درج نہیں کرتا۔',
     sections: [
       GuideSection(
-        icon: Icons.dashboard_outlined,
-        heading: 'رہائشی خلاصہ',
+        icon: Icons.info_outlined,
+        heading: 'موجودہ حالت',
         points: [
-          'رہائشی طلبہ: ہاسٹل میں مقیم کل طلبہ۔',
-          'آج حاضر: آج حاضری میں موجود طلبہ۔',
-          'غیر حاضر: آج غیر حاضر طلبہ۔',
-          'چھٹی پر: چھٹی پر گئے طلبہ۔',
-        ],
-      ),
-      GuideSection(
-        icon: Icons.bolt_outlined,
-        heading: 'فوری عمل',
-        points: [
-          'حاضری: رہائشی طلبہ کی روزانہ حاضری درج کریں۔',
-          'رپورٹ: ہاسٹل کی حاضری رپورٹ دیکھیں۔',
+          'رہائشی طلبہ، کمرے اور چھٹی کا ریکارڈ ابھی بیک اینڈ سے منسلک نہیں ہے۔',
+          'حاضری اور رپورٹ کے بٹن صرف اس صورت میں نظر آتے ہیں جب آپ کو متعلقہ اجازت حاصل ہو — یہ عام حاضری اور رپورٹ کی اسکرینیں کھولتے ہیں، ہاسٹل کا ریکارڈ نہیں۔',
         ],
       ),
     ],

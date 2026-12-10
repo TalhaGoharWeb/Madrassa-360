@@ -9,7 +9,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/design/m360.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/teacher_portal_provider.dart';
 import '../../shell/shell_page_body.dart';
 import '../teacher/attendance_screen.dart';
@@ -57,12 +60,33 @@ class MyClassesScreen extends ConsumerWidget {
                 if (a.academicYear != null && a.academicYear!.isNotEmpty)
                   a.academicYear!,
               ].join(' • ');
+              // REG-P2-008: the tap used to push AttendanceScreen
+              // unconditionally, bypassing the shell's attendance-permission
+              // filter (nav_destinations.dart: attendance requires
+              // attendance.mark OR attendance.view). Apply the same check
+              // here; without it, show an honest denial and stay put.
+              // AttendanceScreen itself also gates (defence in depth).
+              final canSeeAttendance = ref.watch(
+                      hasPermissionProvider(AppPermissions.markAttendance)) ||
+                  ref.watch(
+                      hasPermissionProvider(AppPermissions.viewAttendance));
               return InkWell(
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => AttendanceScreen(initialClassId: a.classId),
-                  ),
-                ),
+                onTap: () {
+                  if (!canSeeAttendance) {
+                    showM360SnackBar(
+                      context,
+                      'آپ کو حاضری دیکھنے یا درج کرنے کی اجازت نہیں ہے',
+                      isError: true,
+                    );
+                    return;
+                  }
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          AttendanceScreen(initialClassId: a.classId),
+                    ),
+                  );
+                },
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   padding: const EdgeInsets.all(16),

@@ -35,7 +35,6 @@ TenantBranding _branding({bool useLogoOnReports = true, String? logoUrl}) =>
       secondaryColor: const Color(0xFF14532D),
       accentColor: const Color(0xFFF59E0B),
       fontFamily: 'JameelNooriNastaleeq',
-      darkModeEnabled: false,
       language: 'ur',
       useLogoOnReports: useLogoOnReports,
     );

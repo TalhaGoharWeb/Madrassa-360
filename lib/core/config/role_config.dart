@@ -118,13 +118,10 @@ const Map<UserRole, RoleConfig> _configs = {
     gradient: [Color(0xFF6A1B9A), Color(0xFF4A148C)],
     accentColor: Color(0xFFEA80FC),
   ),
-  UserRole.hostelManager: RoleConfig(
-    urduTitle: 'ہاسٹل مینیجر',
-    urduGreeting: 'رہائش انتظام',
-    icon: Icons.home_outlined,
-    gradient: [Color(0xFF4E342E), Color(0xFF3E2723)],
-    accentColor: Color(0xFFBCAAA4),
-  ),
+  // NOTE (Wave 4, REG-P1-006): the hostelManager entry was removed with
+  // the hostel module — no hostel tables exist, so no hostel role surface
+  // ships. `UserRole.config` falls back to the teacher config for any
+  // legacy hostelManager key, so this removal cannot throw.
   UserRole.announcementManager: RoleConfig(
     urduTitle: 'اعلان مینیجر',
     urduGreeting: 'اطلاعات و پیغامات',
@@ -224,8 +221,10 @@ class DashboardModule {
 //
 // Phase 4 — module gating: pass [enabledModules] (from
 // tenantModulesProvider) to hide tabs whose module the tenant has not
-// enabled. A null set means "not loaded yet" — no filtering is applied
-// so navigation does not flicker while the tenant resolves.
+// enabled. A null set means "not loaded yet" — module tabs stay HIDDEN
+// until the set loads (REG-P2-009 fail-closed, mirroring the dashboards:
+// `enabledModules != null && contains`). Dashboard + profile are core
+// tabs and always render, so the shell never goes bare while loading.
 // ─────────────────────────────────────────────────────────────
 
 List<NavTab> buildNavTabs({
@@ -241,9 +240,8 @@ List<NavTab> buildNavTabs({
   Set<String>? enabledModules,
 }) {
   bool moduleOk(String? module) =>
-      enabledModules == null ||
       module == null ||
-      enabledModules.contains(module);
+      (enabledModules != null && enabledModules.contains(module));
 
   final middle = <NavTab>[];
 

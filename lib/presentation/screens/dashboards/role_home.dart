@@ -15,6 +15,8 @@
 ///   principal-level authority (permission-derived) → PrincipalDashboard
 ///   teacher-family role keys                      → TeacherDashboard (single shell)
 ///   parent / student role keys                     → GenericDashboard
+///       (parents additionally get the portal section below — their
+///       children's attendance + results, Wave 4 REG-P2-031)
 ///   any other staff role                           → PrincipalDashboard
 ///       (its sections self-gate on permissions + enabled modules, so an
 ///       unknown staff role still sees only what it may)
@@ -35,6 +37,10 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/services/role_service.dart';
+import '../../../data/models/attendance_status.dart';
+import '../../../data/models/result.dart';
+import '../../../data/models/student.dart';
+import '../../../providers/parent_portal_provider.dart';
 import '../../widgets/dashboard/alert_card.dart';
 import '../../widgets/dashboard/dashboard_scaffold.dart';
 import '../../widgets/dashboard/day_timeline.dart';
@@ -142,12 +148,17 @@ class GenericDashboardScreen extends ConsumerWidget {
     // Display name contract: local profile edit wins; never an email.
     final userName = ref.watch(displayNameProvider('مہمان'));
     final announcements = ref.watch(announcementListProvider).take(5).toList();
+    // Parent portal (Wave 4, REG-P2-031): only parents get the children
+    // section — students / no-role users keep the plain generic dashboard.
+    final roleKeys = ref.watch(activeRoleKeysProvider);
+    final isParent = roleKeys.contains('parent');
 
     return DashboardScaffold(
       greeting: 'السلام علیکم ورحمۃ اللہ',
       userName: userName,
       schedule: const DayTimeline(),
       stats: _RoleInfoCard(),
+      sections: isParent ? const [_ParentPortalSection()] : const [],
       alertsTitle: 'تازہ اعلانات',
       alerts: announcements.isEmpty
           ? const M360EmptyState(
@@ -239,6 +250,151 @@ class _RoleInfoCard extends ConsumerWidget {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// ─────────────────────────────────────────────────────────────
+// Parent portal section (Wave 4, REG-P2-031)
+// ─────────────────────────────────────────────────────────────
+
+/// Parent portal on the generic dashboard: the parent's own linked
+/// children (via `student_guardians`) with their last-30-days attendance
+/// counts and latest results.
+///
+/// This wires the already-real [parentAttendanceProvider] and
+/// [parentResultsProvider] into the UI — before Wave 4 their only
+/// consumer was the fee-history screen, so parents could see fees but
+/// never attendance or results. All reads stay link-scoped + tenant
+/// scoped inside those providers; this widget only renders what they
+/// return. Rendered only for the `parent` role key (see
+/// [GenericDashboardScreen]).
+class _ParentPortalSection extends ConsumerWidget {
+  const _ParentPortalSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final childrenAsync = ref.watch(parentChildrenProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('میرے بچے — حاضری و نتائج',
+            style: AppTypography.titleMedium
+                .copyWith(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        childrenAsync.when(
+          loading: () => const M360Card(
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (_, __) => const M360Card(
+            child: Text('بچوں کی معلومات لوڈ نہیں ہو سکیں۔'),
+          ),
+          data: (children) {
+            if (children.isEmpty) {
+              return const M360Card(
+                child: Text(
+                  'ابھی کوئی بچہ آپ کے اکاؤنٹ سے منسلک نہیں ہے۔ '
+                  'منسلک کرنے کے لیے مدرسے کی انتظامیہ سے رابطہ کریں۔',
+                ),
+              );
+            }
+            return Column(
+              children: [
+                for (final child in children)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _ParentChildCard(child: child),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// One linked child: attendance summary (last 30 days) + latest results.
+class _ParentChildCard extends ConsumerWidget {
+  const _ParentChildCard({required this.child});
+
+  final Student child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final attendanceAsync = ref.watch(
+      parentAttendanceProvider(ParentAttendanceArgs(studentId: child.id)),
+    );
+    final resultsAsync = ref.watch(parentResultsProvider);
+    final results = (resultsAsync.valueOrNull ?? const <SubjectResult>[])
+        .where((r) => r.studentId == child.id)
+        .toList(growable: false);
+
+    final subtitle = [
+      if (child.className.isNotEmpty) child.className,
+      if (child.rollNo.isNotEmpty) 'رول نمبر ${child.rollNo}',
+    ].join(' — ');
+
+    return M360Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(child.name,
+              style: AppTypography.titleSmall
+                  .copyWith(fontWeight: FontWeight.w600)),
+          if (subtitle.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(subtitle,
+                style: AppTypography.bodySmall
+                    .copyWith(color: AppColors.textSecondary)),
+          ],
+          const SizedBox(height: 8),
+          attendanceAsync.when(
+            loading: () => const Text('حاضری لوڈ ہو رہی ہے…'),
+            error: (_, __) => const Text('حاضری لوڈ نہیں ہو سکی۔'),
+            data: (records) {
+              var present = 0;
+              var absent = 0;
+              var leave = 0;
+              var late = 0;
+              for (final r in records) {
+                switch (r.status) {
+                  case AttendanceStatus.present:
+                    present++;
+                  case AttendanceStatus.absent:
+                    absent++;
+                  case AttendanceStatus.leave:
+                    leave++;
+                  case AttendanceStatus.late:
+                    late++;
+                }
+              }
+              return Text(
+                'حاضری (۳۰ دن): حاضر $present  •  تاخیر $late  •  '
+                'غیر حاضر $absent  •  چھٹی $leave',
+                style: AppTypography.bodyMedium,
+              );
+            },
+          ),
+          const SizedBox(height: 6),
+          if (resultsAsync.isLoading)
+            const Text('نتائج لوڈ ہو رہے ہیں…')
+          else if (results.isEmpty)
+            Text('ابھی کوئی نتیجہ درج نہیں ہوا۔',
+                style: AppTypography.bodySmall
+                    .copyWith(color: AppColors.textSecondary))
+          else
+            for (final r in results.take(3))
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  '${r.subject}: ${r.marksObtained.toStringAsFixed(0)} / '
+                  '${r.totalMarks.toStringAsFixed(0)} (${r.grade})',
+                  style: AppTypography.bodyMedium,
+                ),
+              ),
         ],
       ),
     );

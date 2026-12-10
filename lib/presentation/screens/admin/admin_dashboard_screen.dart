@@ -57,11 +57,12 @@ class AdminDashboardScreen extends StatelessWidget {
       final stats = ref.watch(dashboardStatsProvider).valueOrNull ??
           const DashboardStats.zero();
 
-      // Module gating. Null = modules not loaded yet → do not filter, so
-      // cards don't flicker while the tenant resolves.
+      // REG-P2-009: fail closed while the tenant module set is still
+      // loading — a null set means "unknown", never "everything
+      // enabled". Module-gated cards stay hidden until the set resolves.
       final enabledModules = ref.watch(tenantModulesProvider).valueOrNull;
       bool moduleOk(String module) =>
-          enabledModules == null || enabledModules.contains(module);
+          enabledModules != null && enabledModules.contains(module);
 
       final branding = ref.watch(tenantBrandingProvider).valueOrNull;
 

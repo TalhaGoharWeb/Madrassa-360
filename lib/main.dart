@@ -231,20 +231,16 @@ class Madrasa360App extends StatelessWidget {
         final theme = branding == null
             ? AppTheme.lightTheme
             : AppTheme.lightTheme.withTenantBranding(branding);
-        final dark = branding == null
-            ? AppTheme.darkTheme
-            : AppTheme.darkTheme.withTenantBranding(branding);
         return MaterialApp(
           // App Info
           title: AppStrings.appName,
           debugShowCheckedModeBanner: false,
 
-          // Theme — tenant-driven accents
+          // Theme — tenant-driven accents. Light only (REG-P2-001):
+          // there is no dark theme, so no `darkTheme` / `themeMode`
+          // branch — the tenant `dark_mode_enabled` setting was removed
+          // rather than left promising a mode that does not exist.
           theme: theme,
-          darkTheme: dark,
-          themeMode: (branding?.darkModeEnabled ?? false)
-              ? ThemeMode.dark
-              : ThemeMode.light,
 
           // ⭐ FORCE RTL (Right-to-Left) for Urdu
           locale: const Locale('ur', 'PK'),

@@ -109,6 +109,19 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
     super.dispose();
   }
 
+  /// Re-loads plans + catalog after the operator creates a plan in the
+  /// Plans section (see [_planStep]). Resets the loading flags so the
+  /// step shows its skeleton instead of the stale empty state.
+  void _reloadPlans() {
+    setState(() {
+      _plansLoading = true;
+      _catalogLoading = true;
+      _plans = [];
+      _planId = null;
+    });
+    _loadCatalogs();
+  }
+
   Future<void> _loadCatalogs() async {
     try {
       final catalog = await _client
@@ -498,12 +511,27 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
       );
     }
     if (_plans.isEmpty) {
-      return const M360EmptyState(
-        icon: Icons.card_membership_outlined,
-        title: 'کوئی پلان نہیں',
-        description: 'provision-tenant requires a plan_id, so a plan must '
-            'exist before provisioning. Create one first in the Plans '
-            'section, then return here.',
+      // Honest gate (Wave 4, REG-P2-032): provisioning needs a plan_id,
+      // so the wizard cannot proceed until a plan exists. Plans ARE
+      // manageable — full CRUD lives in the master-admin Plans section
+      // (plans_screen.dart) — so this tells the operator exactly where
+      // to create one, in Urdu, and offers a retry instead of dead-ending
+      // on the step with only a snackbar.
+      return Column(
+        children: [
+          const M360EmptyState(
+            icon: Icons.card_membership_outlined,
+            title: 'کوئی پلان نہیں',
+            description: 'مدرسہ بنانے کے لیے پہلے ایک پلان ہونا ضروری ہے۔ '
+                'پلیٹ فارم کے «پلانز» سیکشن میں جا کر پلان بنائیں، پھر یہاں '
+                'واپس آ کر دوبارہ لوڈ کریں۔',
+          ),
+          M360SecondaryButton(
+            label: 'دوبارہ لوڈ کریں',
+            icon: Icons.refresh,
+            onPressed: _reloadPlans,
+          ),
+        ],
       );
     }
     return RadioGroup<String>(

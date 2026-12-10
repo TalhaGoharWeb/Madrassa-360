@@ -192,7 +192,10 @@ class _BrandingHeader extends StatelessWidget {
                       width: 28,
                       height: 2,
                       decoration: BoxDecoration(
-                        color: AppColors.gold,
+                        // goldLight, not gold: the rail header sits on the
+                        // teal gradient, where gold `#C9A227` is 2.63:1 —
+                        // below the 3:1 non-text bar. goldLight is 4.24:1.
+                        color: AppColors.goldLight,
                         borderRadius: BorderRadius.circular(1),
                       ),
                     ),
@@ -434,7 +437,9 @@ class _NavItemState extends ConsumerState<_NavItem> {
                     width: 3,
                     height: 22,
                     decoration: BoxDecoration(
-                      color: AppColors.gold,
+                      // goldLight, not gold: the selected-item bar sits on
+                      // the teal rail, where gold is 2.63:1 — below 3:1.
+                      color: AppColors.goldLight,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),

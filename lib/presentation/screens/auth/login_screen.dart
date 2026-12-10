@@ -20,10 +20,12 @@ import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/services/storage_service.dart';
+import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../providers/auth_provider.dart';
 import 'auth_routing.dart';
+import 'change_password_screen.dart';
 import 'forgot_password_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -118,9 +120,63 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     final destination = postAuthDestination(ref.read(authProvider));
     if (destination == null || !mounted) return;
 
+    // REG-P3-056: single-tenant direct-to-shell path — the same
+    // forced-change gate AuthGate applies on cold start. A flagged user
+    // goes to the change screen in forced mode instead of the shell.
+    final auth = ref.read(authProvider);
+    if (!auth.isPlatformAdmin &&
+        auth.route == AuthRoute.home &&
+        await _mustChangePassword()) {
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => ChangePasswordScreen(
+            forced: true,
+            onDone: (ctx) async {
+              // The change screen already called
+              // clear_must_change_password(); enter the shell only when
+              // the flag is actually clear.
+              if (await _mustChangePassword()) {
+                if (ctx.mounted) {
+                  showM360SnackBar(
+                    ctx,
+                    'پاس ورڈ کی تبدیلی کی تصدیق نہیں ہو سکی — دوبارہ کوشش کریں',
+                    isError: true,
+                  );
+                }
+                return false;
+              }
+              if (!mounted) return false;
+              final shellDestination =
+                  postAuthDestination(ref.read(authProvider));
+              if (shellDestination == null) return false;
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(builder: (_) => shellDestination),
+                (route) => false,
+              );
+              return false;
+            },
+          ),
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
+
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => destination),
     );
+  }
+
+  /// REG-P3-056: reads the server-side `must_change_password` flag for
+  /// the signed-in user's membership in the active tenant (migration
+  /// 059). False when there is no active tenant/user yet, or on any read
+  /// failure — the gate is inert until 059 is applied live.
+  Future<bool> _mustChangePassword() async {
+    final tenantId = ref.read(currentTenantIdProvider);
+    final userId = ref.read(currentUserProvider)?.id;
+    if (tenantId == null || userId == null) return false;
+    return mustChangePassword(tenantId: tenantId, userId: userId);
   }
 
   void _openForgotPassword() {

@@ -437,8 +437,14 @@ void main() {
       expect(find.text('بلال حسین'), findsOneWidget);
       expect(find.text('فعال'), findsOneWidget);
       expect(find.text('غیر فعال'), findsOneWidget);
-      expect(find.text('صارفین'), findsOneWidget);
-      expect(find.text('ذمہ داریاں'), findsOneWidget);
+      // Wave 4 (REG-P2-029): the hub is users-only now, so the old
+      // 'صارفین' tab label is gone — the new-user FAB proves the hub
+      // rendered.
+      expect(find.text('نیا صارف'), findsOneWidget);
+      // Wave 4 (REG-P2-029): the read-only roles tab was removed — the
+      // hub is users-only now; role assignment still lives in the bulk
+      // action + wizard.
+      expect(find.text('ذمہ داریاں'), findsNothing);
     });
 
     testWidgets('search filters by name', (tester) async {
@@ -541,7 +547,7 @@ void main() {
       expect(find.textContaining('واحد مالک'), findsOneWidget);
     });
 
-    testWidgets('roles tab: member counts and check/cross permission preview',
+    testWidgets('roles tab removed (REG-P2-029): users list only, no tab',
         (tester) async {
       final repo = StubRoleUxRepository(
         users: _users(),
@@ -554,32 +560,13 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      // switch to the roles tab
-      await tester.tap(find.text('ذمہ داریاں'));
-      await tester.pumpAndSettle();
-
-      // real list: Urdu name, description, permission + member counts —
-      // no "coming soon" placeholder anywhere
-      expect(find.text('استاد'), findsOneWidget);
-      expect(find.text('جماعت کا مدرس'), findsOneWidget);
-      expect(find.text('2 اختیارات'), findsOneWidget);
-      expect(find.text('1 ارکان'), findsOneWidget);
+      // Users still render; the read-only roles tab (and its preview
+      // sheet, which promised editing that could not happen) is gone.
+      expect(find.text('محمد احمد'), findsOneWidget);
+      expect(find.text('بلال حسین'), findsOneWidget);
+      expect(find.text('ذمہ داریاں'), findsNothing);
+      expect(find.text('اختیارات کا جائزہ'), findsNothing);
       expect(find.textContaining('جلد'), findsNothing);
-
-      // preview sheet: granted and not-granted across the whole catalog
-      await tester.tap(find.text('استاد'));
-      await tester.pumpAndSettle();
-      expect(find.text('اختیارات کا جائزہ (2/6)'), findsOneWidget);
-      expect(find.text('حاضری درج کر سکتا ہے'), findsOneWidget);
-      expect(find.text('فیس دیکھ سکتا ہے'), findsOneWidget);
-      expect(
-          find.byWidgetPredicate(
-              (w) => w is Icon && w.icon == Icons.check_circle_outline),
-          findsWidgets);
-      expect(
-          find.byWidgetPredicate(
-              (w) => w is Icon && w.icon == Icons.cancel_outlined),
-          findsWidgets);
     });
   });
 

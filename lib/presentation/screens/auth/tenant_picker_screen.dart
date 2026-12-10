@@ -15,6 +15,8 @@ import '../../../core/design/m360.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../providers/auth_provider.dart';
 import '../../shell/app_shell.dart';
+import 'auth_routing.dart';
+import 'change_password_screen.dart';
 import 'login_screen.dart';
 import 'suspended_screen.dart';
 
@@ -58,14 +60,62 @@ class _TenantPickerScreenState extends ConsumerState<TenantPickerScreen> {
       final entered =
           await ref.read(authProvider.notifier).selectTenant(tenantId);
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => entered ? const AppShell() : const SuspendedScreen(),
-        ),
+      if (!entered) {
+        // REG-P2-007: replace the WHOLE stack (see below).
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const SuspendedScreen()),
+          (route) => false,
+        );
+        return;
+      }
+      // REG-P3-056: forced first-login password change. When the
+      // server-side flag is set, the user must change their password
+      // before entering the shell — push the change screen in forced
+      // mode (no exit until changed) and only enter the shell once the
+      // flag clears (re-checked on return). The change screen calls
+      // clear_must_change_password() after a successful change
+      // (migration 059). Until 059 is applied live the flag read below
+      // returns false (unknown column), so the gate is inert and no
+      // user is forced.
+      if (await _mustChangePassword(tenantId)) {
+        if (!mounted) return;
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => const ChangePasswordScreen(forced: true),
+          ),
+        );
+        if (!mounted) return;
+        if (await _mustChangePassword(tenantId)) {
+          if (!mounted) return;
+          showM360SnackBar(
+            context,
+            'پہلے اپنا پاس ورڈ تبدیل کریں، پھر دوبارہ ادارہ منتخب کریں',
+            isError: true,
+          );
+          return;
+        }
+      }
+      if (!mounted) return;
+      // REG-P2-007: replace the WHOLE stack. pushReplacement layered a
+      // second AppShell on top of the one that pushed this picker, so
+      // Back returned to the previous tenant's shell (tenant-context
+      // confusion). pushAndRemoveUntil leaves exactly one route.
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const AppShell()),
+        (route) => false,
       );
     } finally {
       if (mounted) setState(() => _switchingId = null);
     }
+  }
+
+  /// REG-P3-056: reads the server-side `must_change_password` flag for
+  /// the signed-in user's membership in [tenantId] (migration 059).
+  /// Shared helper — see [mustChangePassword] in auth_routing.dart.
+  Future<bool> _mustChangePassword(String tenantId) async {
+    final userId = ref.read(currentUserProvider)?.id;
+    if (userId == null) return false;
+    return mustChangePassword(tenantId: tenantId, userId: userId);
   }
 
   Future<void> _signOut() async {

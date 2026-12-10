@@ -77,10 +77,17 @@ class PrincipalDashboardScreen extends ConsumerWidget {
     final roleService = ref.watch(roleServiceProvider);
     final roleKeys = ref.watch(activeRoleKeysProvider);
 
-    // Module gating: null (still loading) → don't hide, avoid flicker.
-    final enabledModules = ref.watch(tenantModulesProvider).valueOrNull;
+    // REG-P2-009: fail closed while the tenant module set is still
+    // loading. A null set means "unknown", never "everything enabled":
+    // module-gated tiles stay hidden until the set resolves (a loaded
+    // empty set hides them too). While loading, the two widgets below
+    // show a skeleton instead of an empty/denied state, so the UI never
+    // claims "no access" for a module that simply hasn't resolved yet.
+    final modulesAsync = ref.watch(tenantModulesProvider);
+    final modulesLoading = modulesAsync.isLoading;
+    final enabledModules = modulesAsync.valueOrNull;
     bool moduleOk(String module) =>
-        enabledModules == null || enabledModules.contains(module);
+        enabledModules != null && enabledModules.contains(module);
 
     bool can(String permission) => ref.watch(hasPermissionProvider(permission));
 
@@ -101,9 +108,11 @@ class PrincipalDashboardScreen extends ConsumerWidget {
           const DashboardGuideButton(roleKey: 'principal'),
         ],
         schedule: ScheduleSlot(scheduleProvider: principalDayScheduleProvider),
-        stats: _KeyMetrics(can: can, moduleOk: moduleOk),
+        stats: _KeyMetrics(
+            can: can, moduleOk: moduleOk, modulesLoading: modulesLoading),
         alertsTitle: 'آج کیا کرنا ہے؟',
-        alerts: _TodayTasks(can: can, moduleOk: moduleOk),
+        alerts: _TodayTasks(
+            can: can, moduleOk: moduleOk, modulesLoading: modulesLoading),
         sections: [
           _ResponsiveSections(can: can, moduleOk: moduleOk),
           _DepartmentsSection(can: can, moduleOk: moduleOk),
@@ -130,7 +139,15 @@ class _KeyMetrics extends ConsumerWidget {
   final bool Function(String) can;
   final bool Function(String) moduleOk;
 
-  const _KeyMetrics({required this.can, required this.moduleOk});
+  /// True while the tenant module set is still loading: the empty state
+  /// below becomes a skeleton instead of "رسائی نہیں" (REG-P2-009).
+  final bool modulesLoading;
+
+  const _KeyMetrics({
+    required this.can,
+    required this.moduleOk,
+    required this.modulesLoading,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -216,11 +233,13 @@ class _KeyMetrics extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         if (cards.isEmpty)
-          const M360EmptyState(
-            icon: Icons.visibility_off_outlined,
-            title: 'رسائی نہیں',
-            description: 'اس حصے کو دیکھنے کی اجازت نہیں ہے',
-          ),
+          modulesLoading
+              ? const M360LoadingState(itemCount: 3)
+              : const M360EmptyState(
+                  icon: Icons.visibility_off_outlined,
+                  title: 'رسائی نہیں',
+                  description: 'اس حصے کو دیکھنے کی اجازت نہیں ہے',
+                ),
         if (cards.isNotEmpty)
           LayoutBuilder(
             builder: (context, constraints) {
@@ -326,7 +345,15 @@ class _TodayTasks extends ConsumerWidget {
   final bool Function(String) can;
   final bool Function(String) moduleOk;
 
-  const _TodayTasks({required this.can, required this.moduleOk});
+  /// True while the tenant module set is still loading: the empty state
+  /// below becomes a skeleton instead of "سب امور مکمل" (REG-P2-009).
+  final bool modulesLoading;
+
+  const _TodayTasks({
+    required this.can,
+    required this.moduleOk,
+    required this.modulesLoading,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -406,6 +433,9 @@ class _TodayTasks extends ConsumerWidget {
     }
 
     if (tasks.isEmpty) {
+      // REG-P2-009: while modules are still loading, an empty task list
+      // proves nothing — show a skeleton, never "all done".
+      if (modulesLoading) return const M360LoadingState(itemCount: 3);
       return const M360EmptyState(
         icon: Icons.check_circle_outline,
         title: 'سب امور مکمل',

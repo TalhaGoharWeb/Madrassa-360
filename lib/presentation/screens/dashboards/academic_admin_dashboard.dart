@@ -42,9 +42,12 @@ class AcademicAdminDashboardScreen extends ConsumerWidget {
     final roleService = ref.watch(roleServiceProvider);
     final roleKeys = ref.watch(activeRoleKeysProvider);
 
+    // REG-P2-009: fail closed while the tenant module set is still
+    // loading — a null set means "unknown", never "everything enabled".
+    // Module-gated tiles stay hidden until the set resolves.
     final enabledModules = ref.watch(tenantModulesProvider).valueOrNull;
     bool moduleOk(String module) =>
-        enabledModules == null || enabledModules.contains(module);
+        enabledModules != null && enabledModules.contains(module);
 
     bool can(String permission) => ref.watch(hasPermissionProvider(permission));
 

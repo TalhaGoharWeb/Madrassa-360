@@ -4,6 +4,19 @@
 /// Unlike the forgot-password recovery flow, this works with the current
 /// session: the user enters a new password (twice) and it is applied via
 /// [AuthRepository.updatePassword]. Accessible from Profile → Account.
+///
+/// FORCED MODE (REG-P3-056, migration 059): when [forced] is true the
+/// screen blocks exit until the password is changed — no back navigation
+/// (system or app-bar) while the form shows. After a successful change
+/// it calls the `clear_must_change_password()` RPC for the current
+/// tenant, which clears the server-side flag for the caller's own
+/// membership row. If the RPC fails, the done view says so plainly and
+/// offers a retry instead of pretending the flag cleared; the caller
+/// ([AuthGate]/login/picker) re-checks the flag on exit either way.
+/// [onDone] runs instead of popping when the user taps the done button:
+/// it returns true when the screen may pop itself (callers that navigate
+/// themselves return false). Password floor stays 10 characters
+/// ([Validators.password]).
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +24,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/services/supabase_service.dart';
+import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/loading_widget.dart';
@@ -18,7 +33,20 @@ import '../../../data/repositories/auth_repository.dart';
 import '../../../providers/auth_provider.dart';
 
 class ChangePasswordScreen extends ConsumerStatefulWidget {
-  const ChangePasswordScreen({super.key});
+  const ChangePasswordScreen({
+    super.key,
+    this.forced = false,
+    this.onDone,
+  });
+
+  /// True when the user must change their password before entering the
+  /// app (first login / admin-set password). Blocks exit until changed.
+  final bool forced;
+
+  /// Runs instead of popping when the done button is tapped. Returns
+  /// true when the screen may pop itself; callers that navigate
+  /// themselves (AuthGate, login) return false.
+  final Future<bool> Function(BuildContext context)? onDone;
 
   @override
   ConsumerState<ChangePasswordScreen> createState() =>
@@ -35,11 +63,41 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   bool _obscureNew = true;
   bool _obscureConfirm = true;
 
+  /// True when the password changed but the flag-clear RPC failed.
+  /// The done view surfaces this with a retry instead of claiming the
+  /// flag cleared.
+  bool _rpcFailed = false;
+
   @override
   void dispose() {
     _passwordController.dispose();
     _confirmController.dispose();
     super.dispose();
+  }
+
+  /// REG-P3-056: clears the server-side `must_change_password` flag for
+  /// the caller's own membership row in the current tenant (migration
+  /// 059 `clear_must_change_password()` — SECURITY DEFINER, own row
+  /// only). Returns true when the flag was cleared, or when there is no
+  /// tenant to clear it for. False on any failure — never throws.
+  Future<bool> _clearMustChangePassword() async {
+    final tenantId = ref.read(currentTenantIdProvider);
+    if (tenantId == null) return true;
+    try {
+      final cleared = await SupabaseService.client.rpc(
+        'clear_must_change_password',
+        params: {'p_tenant_id': tenantId},
+      );
+      return cleared == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _retryClearFlag() async {
+    final ok = await _clearMustChangePassword();
+    if (!mounted) return;
+    setState(() => _rpcFailed = !ok);
   }
 
   Future<void> _changePassword() async {
@@ -50,9 +108,15 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
             newPassword: _passwordController.text,
           );
       if (!mounted) return;
+      // The password changed — now clear the forced-change flag. A
+      // failed RPC does not undo the password change; the done view
+      // reports it with a retry.
+      final rpcCleared = await _clearMustChangePassword();
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
         _done = true;
+        _rpcFailed = !rpcCleared;
       });
     } on AppException catch (e) {
       if (!mounted) return;
@@ -68,15 +132,22 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: const M360AppBar(title: 'پاس ورڈ تبدیل کریں'),
-      backgroundColor: AppColors.background,
-      body: LoadingOverlay(
-        isLoading: _isLoading,
-        message: 'پاس ورڈ تبدیل کیا جا رہا ہے...',
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: _done ? _buildDone() : _buildForm(),
+    return PopScope(
+      // Forced mode: block exit until the password is changed.
+      canPop: !widget.forced || _done,
+      child: Scaffold(
+        appBar: M360AppBar(
+          title: 'پاس ورڈ تبدیل کریں',
+          showBack: !widget.forced || _done,
+        ),
+        backgroundColor: AppColors.background,
+        body: LoadingOverlay(
+          isLoading: _isLoading,
+          message: 'پاس ورڈ تبدیل کیا جا رہا ہے...',
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: _done ? _buildDone() : _buildForm(),
+          ),
         ),
       ),
     );
@@ -94,7 +165,9 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
             const Icon(Icons.lock_outline, size: 72, color: AppColors.primary),
             const SizedBox(height: 24),
             Text(
-              'اپنا نیا پاس ورڈ درج کریں۔ کم از کم 10 حروف ہونا ضروری ہے۔',
+              widget.forced
+                  ? 'پہلی بار لاگ ان پر پاس ورڈ تبدیل کرنا ضروری ہے۔ اپنا نیا پاس ورڈ درج کریں۔ کم از کم 10 حروف ہونا ضروری ہے۔'
+                  : 'اپنا نیا پاس ورڈ درج کریں۔ کم از کم 10 حروف ہونا ضروری ہے۔',
               style: AppTypography.bodyLarge,
               textAlign: TextAlign.center,
             ),
@@ -201,12 +274,37 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
             style: AppTypography.bodyMedium,
             textAlign: TextAlign.center,
           ),
+          if (_rpcFailed) ...[
+            const SizedBox(height: 16),
+            Text(
+              'پاس ورڈ تبدیل ہو گیا، لیکن تبدیلی کی تصدیق سرور تک نہیں پہنچ سکی — '
+              'براہ کرم دوبارہ کوشش کریں۔',
+              style: AppTypography.bodyMedium.copyWith(color: AppColors.error),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            M360SecondaryButton(
+              label: 'دوبارہ کوشش کریں',
+              icon: Icons.refresh,
+              fullWidth: true,
+              onPressed: _retryClearFlag,
+            ),
+          ],
           const SizedBox(height: 32),
           M360SecondaryButton(
-            label: 'واپس جائیں',
+            label: widget.forced ? 'جاری رکھیں' : 'واپس جائیں',
             icon: Icons.arrow_forward,
             fullWidth: true,
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () async {
+              var allow = true;
+              if (widget.onDone != null) {
+                allow = await widget.onDone!(context);
+              }
+              if (!mounted) return;
+              if (allow && Navigator.of(context).canPop()) {
+                Navigator.of(context).pop();
+              }
+            },
           ),
         ],
       ),

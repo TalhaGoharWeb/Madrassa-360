@@ -48,9 +48,15 @@ class AnnouncementState {
 }
 
 class AnnouncementNotifier extends StateNotifier<AnnouncementState> {
-  AnnouncementNotifier(this._ref) : super(const AnnouncementState());
+  AnnouncementNotifier(this._ref, {SupabaseClient? client})
+      : _client = client ?? SupabaseService.client,
+        super(const AnnouncementState());
   final Ref _ref;
-  final _client = SupabaseService.client;
+
+  /// Supabase client, injectable so tests can pass a throwing client
+  /// (see test/unit/wave4_ui_honesty_contrast_test.dart). Production
+  /// always uses the shared [SupabaseService.client].
+  final SupabaseClient _client;
 
   /// [madrasaId] is DEPRECATED (kept for signature compatibility; Phase 8
   /// removes it). Tenant scoping is mandatory via [currentTenantIdProvider].
@@ -70,11 +76,30 @@ class AnnouncementNotifier extends StateNotifier<AnnouncementState> {
         isLoading: false,
         announcements:
             rows.map<Announcement>((r) => Announcement.fromJson(r)).toList(),
+        // REG-P2-006: a retry that succeeds must clear the previous
+        // error — otherwise an empty list after a successful reload
+        // would still render the error state.
+        clearError: true,
       );
-    } on PostgrestException {
-      state = state.copyWith(isLoading: false);
-    } catch (_) {
-      state = state.copyWith(isLoading: false);
+    } on PostgrestException catch (e) {
+      // REG-P2-006: a failed load used to vanish silently (empty list,
+      // no error, no log) — the screen showed «کوئی اعلان نہیں» as if
+      // there were none. Surface a real error state and log it; the
+      // screen can offer a retry via load() (see the follow-up note in
+      // the wave report — the retry button lives in
+      // announcements_screen.dart, outside this wave's file list).
+      AppLogger().error('[Announcements] load failed', error: e);
+      state = state.copyWith(
+        isLoading: false,
+        error: 'اعلانات لوڈ نہیں ہو سکے۔ دوبارہ کوشش کریں۔',
+      );
+    } catch (e, st) {
+      AppLogger()
+          .error('[Announcements] load failed', error: e, stackTrace: st);
+      state = state.copyWith(
+        isLoading: false,
+        error: 'اعلانات لوڈ نہیں ہو سکے۔ دوبارہ کوشش کریں۔',
+      );
     }
   }
 

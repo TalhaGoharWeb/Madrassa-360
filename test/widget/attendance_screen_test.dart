@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:madrasa_360/core/constants/app_permissions.dart';
 import 'package:madrasa_360/core/constants/app_strings.dart';
 import 'package:madrasa_360/core/services/tenant_context.dart';
 import 'package:madrasa_360/core/sync/sync_providers.dart';
@@ -122,6 +123,14 @@ void main() {
       overrides: [
         authRepositoryProvider.overrideWithValue(fakeAuth),
         currentTenantIdProvider.overrideWithValue('t1'),
+        // REG-P2-008: AttendanceScreen now gates on the same permission
+        // check as the shell tab (attendance.view OR attendance.mark).
+        // Roster tests run as a permitted teacher; the denied case is
+        // covered in w4c_navigation_invitations_test.dart.
+        userPermissionsProvider.overrideWithValue({
+          AppPermissions.viewAttendance,
+          AppPermissions.markAttendance,
+        }),
         if (signedIn) currentUserProvider.overrideWithValue(fakeTeacherUser()),
         teacherAssignedClassesProvider.overrideWith(
           (ref) async => classes,

@@ -33,7 +33,6 @@ TenantBranding _testBranding() => TenantBranding.fromRows(
         'secondary_color': null,
         'accent_color': 'ZZZ', // invalid → fallback
         'font': 'JameelNooriNastaleeq',
-        'dark_mode_enabled': false,
       },
     );
 
@@ -111,9 +110,12 @@ void main() {
       }
     });
 
-    test('null module set does not filter (still resolving)', () {
+    test('null module set hides module tabs (fail closed while loading)', () {
       final got = tabs({AppPermissions.viewStudents}, null);
-      expect(labels(got), contains('طلباء'));
+      expect(labels(got), isNot(contains('طلباء')));
+      // dashboard + profile are core tabs — always present
+      expect(labels(got), contains('ڈیش بورڈ'));
+      expect(labels(got), contains('پروفائل'));
     });
 
     test('disabled module hides its tab even when permitted', () {

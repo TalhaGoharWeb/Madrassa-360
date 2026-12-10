@@ -19,7 +19,11 @@ import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/notifications/notification_models.dart';
+import '../../../core/notifications/notification_providers.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/role_service.dart';
+import '../../../core/services/tenant_context.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/tenant_branding_provider.dart';
 import '../../shell/shell_page_body.dart';
@@ -118,15 +122,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   _SettingsTile(
                     icon: Icons.notifications_outlined,
                     label: 'اطلاعات',
-                    subtitle: 'پش نوٹیفکیشن کنٹرول کریں',
+                    subtitle: 'کون سی اطلاعات ملیں، کنٹرول کریں',
                     onTap: () => _showNotificationSettings(context),
-                  ),
-                  _SettingsTile(
-                    icon: Icons.language_outlined,
-                    label: 'زبان',
-                    subtitle: 'اردو / English',
-                    onTap: () => _showLanguageSettings(context),
-                    isLast: false,
                   ),
                   _SettingsTile(
                     icon: Icons.lock_outline,
@@ -597,18 +594,44 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   void _showNotificationSettings(BuildContext context) {
+    // Real toggles (REG-P1-002): the three channels the dispatcher can
+    // actually send through, bound to notification_preferences (local
+    // Drift table + server row, migration 017). The four old category
+    // rows (class / exams / fee / divisions) were fake — no such
+    // dimension exists in the preferences table — and are gone, not
+    // relabelled. Toggling writes through [_setNotificationChannel];
+    // the stream below re-renders the switch from the stored row, so a
+    // reload shows the saved value.
     showM360Dialog<void>(
       context,
       title: 'اطلاعات کی ترتیبات',
       icon: Icons.notifications_outlined,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildSwitchRow('کلاس کی اطلاعات', true),
-          _buildSwitchRow('امتحانات کی اطلاعات', true),
-          _buildSwitchRow('فیس کی اطلاعات', true),
-          _buildSwitchRow('تقسیمات کی اطلاعات', false),
-        ],
+      content: Consumer(
+        builder: (context, ref, _) {
+          final prefsAsync = ref.watch(notificationPreferencesProvider);
+          return prefsAsync.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (_, __) => Text(
+              'ترجیحات لوڈ نہیں ہو سکیں۔',
+              style: AppTypography.bodyMedium,
+            ),
+            data: (prefs) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final channel in NotificationChannelId.implemented)
+                  _buildChannelSwitchRow(
+                    channel: channel,
+                    label: _channelLabel(channel),
+                    subtitle: _channelSubtitle(channel),
+                    enabled: prefs[channel] ?? true,
+                  ),
+              ],
+            ),
+          );
+        },
       ),
       actions: [
         M360TertiaryButton(
@@ -619,24 +642,93 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  void _showLanguageSettings(BuildContext context) {
-    showM360Dialog<void>(
-      context,
-      title: 'زبان منتخب کریں',
-      icon: Icons.language_outlined,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildLanguageOption('اردو', true),
-          _buildLanguageOption('انگریزی', false),
-        ],
-      ),
-      actions: [
-        M360TertiaryButton(
-          label: 'بند کریں',
-          onPressed: () => Navigator.of(context).pop(),
+  /// Writes one channel toggle: local row first (the dispatcher's source
+  /// of truth — works offline, honoured at the next drain), then the
+  /// server row (migration 017) so the choice follows the user across
+  /// devices. A server failure is reported honestly — the local row
+  /// still stands and the toggle stays as the user set it.
+  Future<void> _setNotificationChannel(String channel, bool enabled) async {
+    final userId = ref.read(currentUserProvider)?.id;
+    final tenantId = ref.read(currentTenantIdProvider);
+    if (userId == null || tenantId == null) {
+      if (!mounted) return;
+      showM360SnackBar(context, 'ترجیح محفوظ نہیں ہو سکی — دوبارہ لاگ ان کریں');
+      return;
+    }
+    final prefs = ref.read(notificationPreferencesWriterProvider);
+    await prefs.setEnabled(
+      userId: userId,
+      tenantId: tenantId,
+      channel: channel,
+      enabled: enabled,
+    );
+    try {
+      await prefs.setEnabledRemote(
+        userId: userId,
+        tenantId: tenantId,
+        channel: channel,
+        enabled: enabled,
+      );
+    } catch (e) {
+      // Local row already saved and honoured; only the server mirror
+      // failed (offline / unreachable) — say so, don't pretend it synced.
+      AppLogger().warning(
+        '[Profile] notification preference server sync failed',
+        error: e,
+      );
+      if (!mounted) return;
+      showM360SnackBar(
+        context,
+        'ترجیح اس ڈیوائس پر محفوظ ہو گئی؛ سرور سے رابطہ نہیں ہو سکا',
+      );
+    }
+  }
+
+  static String _channelLabel(String channel) {
+    switch (channel) {
+      case NotificationChannelId.inApp:
+        return 'درونِ ایپ اطلاعات';
+      case NotificationChannelId.push:
+        return 'پش اطلاعات';
+      case NotificationChannelId.email:
+        return 'ای میل اطلاعات';
+      default:
+        return channel;
+    }
+  }
+
+  static String _channelSubtitle(String channel) {
+    switch (channel) {
+      case NotificationChannelId.inApp:
+        return 'ایپ کے اندر اطلاعات کی فہرست میں دکھائیں';
+      case NotificationChannelId.push:
+        return 'فون پر فوری اطلاع بھیجیں';
+      case NotificationChannelId.email:
+        return 'ای میل کے ذریعے اطلاع بھیجیں';
+      default:
+        return '';
+    }
+  }
+
+  Widget _buildChannelSwitchRow({
+    required String channel,
+    required String label,
+    required String subtitle,
+    required bool enabled,
+  }) {
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(label, style: AppTypography.labelNastaliq),
+      subtitle: Text(
+        subtitle,
+        style: AppTypography.labelNastaliq.copyWith(
+          fontSize: 14,
+          color: AppColors.textSecondary,
         ),
-      ],
+      ),
+      value: enabled,
+      onChanged: (value) => _setNotificationChannel(channel, value),
+      activeThumbColor: AppColors.primary,
     );
   }
 
@@ -716,34 +808,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     });
   }
 
-  Widget _buildSwitchRow(String label, bool initialValue) {
-    return StatefulBuilder(
-      builder: (context, setState) {
-        bool value = initialValue;
-        return SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(label, style: AppTypography.labelNastaliq),
-          value: value,
-          onChanged: (newValue) => setState(() => value = newValue),
-          activeThumbColor: AppColors.primary,
-        );
-      },
-    );
-  }
-
-  Widget _buildLanguageOption(String language, bool isSelected) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(language,
-          style: AppTypography.isUrduText(language)
-              ? AppTypography.labelNastaliq
-                  .copyWith(fontSize: 17, fontWeight: FontWeight.normal)
-              : AppTypography.bodyLarge),
-      trailing:
-          isSelected ? const Icon(Icons.check, color: AppColors.primary) : null,
-      onTap: () => showM360SnackBar(context, '$language منتخب کی گئی'),
-    );
-  }
+  // NOTE (REG-P1-001): the language switcher lived here — a dialog whose
+  // English option only showed a «منتخب کی گئی» snackbar while main.dart
+  // hardcodes Locale('ur', 'PK'). The app is Urdu-only; the switcher was
+  // removed rather than left promising a language that does not exist.
+  // There is no `_showLanguageSettings` / `_buildLanguageOption` any more.
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

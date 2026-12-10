@@ -7,10 +7,12 @@
 /// Success is reported only after [ReportsService.generatePdf] actually
 /// returns bytes.
 ///
-/// ISSUANCE TRACKING IS BACKEND-PENDING: there is no issuance/serial/
+/// ISSUANCE HISTORY REMOVED (REG-P2-026): there is no issuance/serial/
 /// verification table (docs/audit-backend-capabilities.md), so the
-/// history tab goes through the isolated [CertificateRepository], whose
-/// current implementation surfaces the honest unavailable state.
+/// history tab and its repository calls were removed instead of left
+/// throwing — the screen generates PDFs only and keeps no issuance
+/// record. When a backend table lands, history can be re-added against
+/// it; until then no history UI is shown.
 ///
 /// Renders inside the single [AppShell] via [ShellPageBody].
 
@@ -21,7 +23,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
@@ -36,53 +37,18 @@ import '../../../core/services/tenant_context.dart';
 import '../../../data/local/database_provider.dart';
 import '../../../data/repositories/certificate_repository.dart';
 import '../../../providers/auth_provider.dart';
-import '../../../providers/certificate_provider.dart';
 import '../../shell/shell_page_body.dart';
 
-const _uuid = Uuid();
-
 /// اسناد — the certificates module entry screen (nav destination).
-class CertificatesScreen extends ConsumerStatefulWidget {
+class CertificatesScreen extends ConsumerWidget {
   const CertificatesScreen({super.key});
 
   @override
-  ConsumerState<CertificatesScreen> createState() => _CertificatesScreenState();
-}
-
-class _CertificatesScreenState extends ConsumerState<CertificatesScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabs;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabs = TabController(length: 2, vsync: this);
-    Future.microtask(
-        () => ref.read(certificateProvider.notifier).loadHistory());
-  }
-
-  @override
-  void dispose() {
-    _tabs.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final canIssue =
         ref.watch(hasPermissionProvider(AppPermissions.issueCertificates));
 
     return ShellPageBody(
-      tabBar: TabBar(
-        controller: _tabs,
-        indicatorColor: AppColors.primary,
-        labelColor: AppColors.primaryDark,
-        unselectedLabelColor: AppColors.textSecondary,
-        tabs: const [
-          Tab(text: 'سند جاری کریں'),
-          Tab(text: 'جاری شدہ اسناد'),
-        ],
-      ),
       child: Column(
         children: [
           const Padding(
@@ -93,13 +59,7 @@ class _CertificatesScreenState extends ConsumerState<CertificatesScreen>
             ),
           ),
           Expanded(
-            child: TabBarView(
-              controller: _tabs,
-              children: [
-                _IssueTab(canIssue: canIssue),
-                const _HistoryTab(),
-              ],
-            ),
+            child: _IssueTab(canIssue: canIssue),
           ),
         ],
       ),
@@ -108,7 +68,7 @@ class _CertificatesScreenState extends ConsumerState<CertificatesScreen>
 }
 
 // ─────────────────────────────────────────────
-// Tab 1: issue a certificate (REAL pipeline)
+// Issue a certificate (REAL pipeline)
 // ─────────────────────────────────────────────
 
 class _IssueTab extends ConsumerStatefulWidget {
@@ -199,50 +159,20 @@ class _IssueTabState extends ConsumerState<_IssueTab> {
   String _fileName(String ext) =>
       '${_type.reportId}_${DateTime.now().millisecondsSinceEpoch}.$ext';
 
-  /// Attempts to log the issuance. With no backend this returns false —
-  /// the PDF itself was already produced, so this is surfaced as an
-  /// honest warning, never as a generation failure.
-  Future<void> _logIssuance() async {
-    final tenantId = ref.read(currentTenantIdProvider);
-    final student = _student;
-    if (tenantId == null || student == null) return;
-    final user = ref.read(currentUserProvider);
-    // Issuer attribution: the user's chosen display name (never an email
-    // address); the login email only as a last resort for traceability.
-    final displayName = ref.read(displayNameProvider(''));
-    final issuedBy = displayName.isNotEmpty ? displayName : user?.email;
-    final ok = await ref
-        .read(certificateProvider.notifier)
-        .recordIssuance(CertificateIssuance(
-          id: _uuid.v4(),
-          tenantId: tenantId,
-          studentId: student.id,
-          studentName: student.name,
-          type: _type,
-          issuedAt: DateTime.now(),
-          issuedBy: issuedBy,
-        ));
+  /// Honest success notice: the PDF itself is real and was produced.
+  /// No issuance record is kept (REG-P2-026 — no backend table).
+  void _setSuccessNotice() {
     if (!mounted) return;
-    if (ok) {
-      setState(() {
-        _notice = 'سند تیار ہو گئی اور اجراء ریکارڈ میں درج ہو گیا۔';
-        _noticeIsError = false;
-      });
-    } else {
-      setState(() {
-        _notice =
-            'سند کی PDF تیار ہو گئی، لیکن اجراء کا ریکارڈ محفوظ نہیں ہو سکا — '
-            'ریکارڈ کا بیک اینڈ ابھی دستیاب نہیں ہے۔';
-        _noticeIsError = true;
-      });
-      ref.read(certificateProvider.notifier).clearError();
-    }
+    setState(() {
+      _notice = 'سند تیار ہو گئی۔';
+      _noticeIsError = false;
+    });
   }
 
   Future<void> _preview() async {
     final bytes = await _generate();
     if (bytes == null || !mounted) return;
-    await _logIssuance();
+    _setSuccessNotice();
     if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -259,7 +189,7 @@ class _IssueTabState extends ConsumerState<_IssueTab> {
     if (bytes == null) return;
     try {
       await Printing.layoutPdf(onLayout: (_) async => bytes);
-      await _logIssuance();
+      _setSuccessNotice();
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -275,7 +205,7 @@ class _IssueTabState extends ConsumerState<_IssueTab> {
     if (bytes == null) return;
     try {
       await Printing.sharePdf(bytes: bytes, filename: _fileName('pdf'));
-      await _logIssuance();
+      _setSuccessNotice();
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -293,10 +223,7 @@ class _IssueTabState extends ConsumerState<_IssueTab> {
       final dir = await getApplicationDocumentsDirectory();
       final file = File('${dir.path}/${_fileName('pdf')}');
       await file.writeAsBytes(bytes);
-      // _logIssuance already set the notice: a plain success when the
-      // record was stored, or the honest warning when the backend is
-      // pending. Nothing more to add — the PDF itself is real.
-      await _logIssuance();
+      _setSuccessNotice();
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -508,96 +435,6 @@ class _TypeCard extends StatelessWidget {
           if (selected) const Icon(Icons.check_circle, color: AppColors.accent),
         ],
       ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// Tab 2: issuance history (backend-pending)
-// ─────────────────────────────────────────────
-
-class _HistoryTab extends ConsumerWidget {
-  const _HistoryTab();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(certificateProvider);
-    if (state.isLoading || state.status == CertificateLoadStatus.initial) {
-      return const M360LoadingState();
-    }
-    if (state.backendUnavailable) {
-      return ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const M360EmptyState(
-            icon: Icons.cloud_off_outlined,
-            title: 'اجراء کا ریکارڈ دستیاب نہیں',
-            description:
-                'جاری شدہ اسناد کی فہرست (سند نمبر، طالب علم، تاریخ) ابھی بیک اینڈ سے منسلک نہیں ہے۔ '
-                'بیک اینڈ دستیاب ہوتے ہی ہر جاری شدہ سند یہاں درج نظر آئے گی۔ '
-                'سندیں بنانا (پچھلا ٹیب) مکمل طور پر کام کرتا ہے۔',
-          ),
-          const SizedBox(height: 8),
-          Center(
-            child: M360SecondaryButton(
-              label: 'دوبارہ کوشش کریں',
-              icon: Icons.refresh,
-              onPressed: () =>
-                  ref.read(certificateProvider.notifier).loadHistory(),
-            ),
-          ),
-        ],
-      );
-    }
-    if (state.status == CertificateLoadStatus.error) {
-      return M360ErrorState(
-        message: state.error ?? 'خرابی ہوئی۔',
-        onRetry: () => ref.read(certificateProvider.notifier).loadHistory(),
-      );
-    }
-    if (state.history.isEmpty) {
-      return const M360EmptyState(
-        icon: Icons.workspace_premium_outlined,
-        title: 'ابھی کوئی سند جاری نہیں ہوئی',
-        description:
-            'پچھلے ٹیب سے پہلی سند تیار کریں — وہ یہاں درج ہو جائے گی۔',
-      );
-    }
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: state.history.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (_, i) {
-        final h = state.history[i];
-        return M360Card(
-          child: Row(
-            children: [
-              const Icon(Icons.workspace_premium_outlined,
-                  color: AppColors.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      h.studentName,
-                      textDirection: TextDirection.rtl,
-                      style: AppTypography.titleSmall
-                          .copyWith(fontWeight: FontWeight.w600),
-                    ),
-                    Text(
-                      '${h.type.labelUr}${h.serialNumber == null ? '' : ' — نمبر: ${h.serialNumber}'}',
-                      textDirection: TextDirection.rtl,
-                      style: const TextStyle(color: AppColors.textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-              M360StatusChip(status: M360Status.complete),
-            ],
-          ),
-        );
-      },
     );
   }
 }

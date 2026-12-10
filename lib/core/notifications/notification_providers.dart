@@ -10,6 +10,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/app_database.dart' hide NotificationPreferences;
+import '../../providers/auth_provider.dart';
 import '../services/supabase_service.dart';
 import '../services/tenant_context.dart';
 import '../sync/sync_engine.dart';
@@ -74,15 +75,33 @@ final inboxNotificationsProvider =
 });
 
 /// Live channel → enabled map for the preferences UI (missing = true).
+///
+/// The user id comes from [currentUserProvider] — the SAME source the
+/// profile screen's write path uses — so the dialog can never read one
+/// user's rows and write another's. (The dispatcher / inbox providers
+/// below keep the Supabase-auth-derived [_currentUserIdProvider]; the
+/// two agree in production — [AppUser.id] is the Supabase user id —
+/// but only the app-session user is overridable in tests and is the
+/// identity the UI actually acts as.)
 final notificationPreferencesProvider =
     StreamProvider<Map<String, bool>>((ref) {
   final AppDatabase db = ref.watch(appDatabaseProvider);
   final String? tenantId = ref.watch(currentTenantIdProvider);
-  final String? userId = ref.watch(_currentUserIdProvider);
+  final String? userId = ref.watch(currentUserProvider)?.id;
   if (tenantId == null || userId == null) {
     return Stream.value(
         {for (final c in NotificationChannelId.implemented) c: true});
   }
   return NotificationPreferences(db)
       .watchAll(userId: userId, tenantId: tenantId);
+});
+
+/// Write handle for the preferences UI (REG-P1-002): the local
+/// [NotificationPreferences] service bound to the shared database.
+/// The screen writes the local row via [NotificationPreferences.setEnabled]
+/// (the dispatcher's source of truth) and then mirrors it to the server
+/// row via [NotificationPreferences.setEnabledRemote].
+final notificationPreferencesWriterProvider =
+    Provider<NotificationPreferences>((ref) {
+  return NotificationPreferences(ref.watch(appDatabaseProvider));
 });

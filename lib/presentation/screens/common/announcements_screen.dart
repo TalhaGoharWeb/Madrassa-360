@@ -72,38 +72,50 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
           Expanded(
             child: state.isLoading
                 ? const M360LoadingState()
-                : state.announcements.isEmpty
-                    ? M360EmptyState(
-                        icon: Icons.campaign_outlined,
-                        title: 'کوئی اعلان نہیں',
-                        description: 'ابھی تک کوئی اعلان شائع نہیں ہوا۔',
-                        actionLabel: isAdmin ? 'نیا اعلان' : null,
-                        onAction: isAdmin
-                            ? () => _showCreateDialog(context, user)
-                            : null,
+                // REG-P2-006: a failed load used to render as the empty
+                // state («کوئی اعلان نہیں») as if there were none. Show
+                // the real error with a retry that re-calls load() — but
+                // only when the list is empty: a failed delete/pin sets
+                // state.error too, and must not wipe a loaded list.
+                : state.error != null && state.announcements.isEmpty
+                    ? M360ErrorState(
+                        message: state.error!,
+                        onRetry: () => ref
+                            .read(announcementProvider.notifier)
+                            .load(madrasaId: widget.madrasaId),
                       )
-                    : ListView(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                        children: [
-                          if (pinned.isNotEmpty) ...[
-                            const M360SectionHeader(title: 'اہم اعلانات'),
-                            ...pinned.map((a) => _AnnouncementCard(
-                                  announcement: a,
-                                  isAdmin: isAdmin,
-                                  ref: ref,
-                                )),
-                            const SizedBox(height: 8),
-                          ],
-                          if (rest.isNotEmpty) ...[
-                            const M360SectionHeader(title: 'تمام اعلانات'),
-                            ...rest.map((a) => _AnnouncementCard(
-                                  announcement: a,
-                                  isAdmin: isAdmin,
-                                  ref: ref,
-                                )),
-                          ],
-                        ],
-                      ),
+                    : state.announcements.isEmpty
+                        ? M360EmptyState(
+                            icon: Icons.campaign_outlined,
+                            title: 'کوئی اعلان نہیں',
+                            description: 'ابھی تک کوئی اعلان شائع نہیں ہوا۔',
+                            actionLabel: isAdmin ? 'نیا اعلان' : null,
+                            onAction: isAdmin
+                                ? () => _showCreateDialog(context, user)
+                                : null,
+                          )
+                        : ListView(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                            children: [
+                              if (pinned.isNotEmpty) ...[
+                                const M360SectionHeader(title: 'اہم اعلانات'),
+                                ...pinned.map((a) => _AnnouncementCard(
+                                      announcement: a,
+                                      isAdmin: isAdmin,
+                                      ref: ref,
+                                    )),
+                                const SizedBox(height: 8),
+                              ],
+                              if (rest.isNotEmpty) ...[
+                                const M360SectionHeader(title: 'تمام اعلانات'),
+                                ...rest.map((a) => _AnnouncementCard(
+                                      announcement: a,
+                                      isAdmin: isAdmin,
+                                      ref: ref,
+                                    )),
+                              ],
+                            ],
+                          ),
           ),
         ],
       ),

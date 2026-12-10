@@ -1,12 +1,23 @@
 /// صارفین اور ذمہ داریاں — مرکزی اسکرین (Phase 8a)
-/// 8a user-management hub: tabs for `صارفین` and `ذمہ داریاں`.
+/// 8a user-management hub: the users list (search, bulk role change,
+/// bulk activate/deactivate, new-user wizard).
+///
+/// NOTE (Wave 4, REG-P2-029): the read-only «ذمہ داریاں» (roles) tab was
+/// REMOVED. It previewed each role's permissions but could not edit them,
+/// and no server write path for a role's permission set exists
+/// (role_ux_repository only offers `assign_tenant_role` per user,
+/// `set_user_permission` per user, and `permission_scopes`) — a real role
+/// editor needs a new RPC + migration, which is a roadmap item, not a
+/// remediation fix. Role ASSIGNMENT still works here (bulk «ذمہ داری
+/// تبدیل کریں» in the users tab + the wizard's role step); only the
+/// read-only preview tab is gone, so nothing promises editing that
+/// cannot happen.
 ///
 /// Permission-gated: the settings entry only routes here when effective
 /// `users.view` is granted; `roles.assign` additionally gates the bulk
 /// role-change action. The detail FAB routes to the wizard.
 ///
-/// Write paths: assign_tenant_role / set_active via [RoleUxController];
-/// roles tab is read-only preview (full editing ships in 8b).
+/// Write paths: assign_tenant_role / set_active via [RoleUxController].
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,9 +36,7 @@ import 'user_wizard_screen.dart';
 import '../../shell/shell_page_body.dart';
 
 class UserManagementHubScreen extends ConsumerStatefulWidget {
-  const UserManagementHubScreen({super.key, this.initialTab = 0});
-
-  final int initialTab;
+  const UserManagementHubScreen({super.key});
 
   @override
   ConsumerState<UserManagementHubScreen> createState() =>
@@ -35,25 +44,10 @@ class UserManagementHubScreen extends ConsumerStatefulWidget {
 }
 
 class _UserManagementHubScreenState
-    extends ConsumerState<UserManagementHubScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabs;
+    extends ConsumerState<UserManagementHubScreen> {
   String _search = '';
 
   bool _bulkActive = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabs = TabController(
-        length: 2, vsync: this, initialIndex: widget.initialTab.clamp(0, 1));
-  }
-
-  @override
-  void dispose() {
-    _tabs.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,48 +75,27 @@ class _UserManagementHubScreenState
           },
         ),
       ],
-      tabBar: TabBar(
-        controller: _tabs,
-        labelColor: AppColors.primary,
-        unselectedLabelColor: AppColors.textSecondary,
-        indicatorColor: AppColors.primary,
-        tabs: const [
-          Tab(text: 'صارفین', icon: Icon(Icons.people_outline)),
-          Tab(text: 'ذمہ داریاں', icon: Icon(Icons.badge_outlined)),
-        ],
-      ),
-      floatingActionButton: AnimatedBuilder(
-        animation: _tabs,
-        // Hide the FAB while the bulk-action bar is up: it would float
-        // over the bar's activate/deactivate menu.
-        builder: (context, _) => _tabs.index == 0 && !_bulkActive
-            ? FloatingActionButton.extended(
-                onPressed: () async {
-                  final created = await Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const UserWizardScreen()),
-                  );
-                  if (created == true && context.mounted) {
-                    showUxSnack(context, 'نیا صارف کامیابی سے بن گیا');
-                  }
-                },
-                icon: const Icon(Icons.person_add_alt),
-                label: Text('نیا صارف',
-                    style: AppTypography.labelNastaliq
-                        .copyWith(color: Colors.white)),
-              )
-            : const SizedBox.shrink(),
-      ),
-      child: TabBarView(
-        controller: _tabs,
-        children: [
-          _UsersTab(
-            search: _search,
-            onSearch: (v) => setState(() => _search = v),
-            onBulkActive: (v) => setState(() => _bulkActive = v),
-          ),
-          const _RolesTab(),
-        ],
+      floatingActionButton: !_bulkActive
+          ? FloatingActionButton.extended(
+              onPressed: () async {
+                final created = await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const UserWizardScreen()),
+                );
+                if (created == true && context.mounted) {
+                  showUxSnack(context, 'نیا صارف کامیابی سے بن گیا');
+                }
+              },
+              icon: const Icon(Icons.person_add_alt),
+              label: Text('نیا صارف',
+                  style: AppTypography.labelNastaliq
+                      .copyWith(color: Colors.white)),
+            )
+          : const SizedBox.shrink(),
+      child: _UsersTab(
+        search: _search,
+        onSearch: (v) => setState(() => _search = v),
+        onBulkActive: (v) => setState(() => _bulkActive = v),
       ),
     );
   }
@@ -458,212 +431,6 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
       for (final r in roles)
         if (r.permissionCodes.contains('roles.assign')) r.key,
     };
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// Roles tab — real working list + read-only permission preview.
-// (The permission editor ships in Phase 8b.)
-// ─────────────────────────────────────────────────────────────
-
-class _RolesTab extends ConsumerWidget {
-  const _RolesTab();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final rolesAsync = ref.watch(tenantRolesUxProvider);
-    final catalogAsync = ref.watch(permissionCatalogProvider);
-    final countsAsync = ref.watch(roleMemberCountsProvider);
-    return rolesAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => UxEmptyState(
-        icon: Icons.error_outline,
-        title: roleUxErrorMessage(e),
-      ),
-      data: (roles) {
-        if (roles.isEmpty) {
-          return const UxEmptyState(
-            icon: Icons.badge_outlined,
-            title: 'ابھی کوئی ذمہ داری درج نہیں',
-          );
-        }
-        final counts = countsAsync.valueOrNull ?? const {};
-        return RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(tenantRolesUxProvider);
-            ref.invalidate(roleMemberCountsProvider);
-          },
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-            itemCount: roles.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 8),
-            itemBuilder: (context, i) => _roleCard(
-              context,
-              roles[i],
-              catalogAsync,
-              counts[roles[i].key],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _roleCard(
-    BuildContext context,
-    TenantRoleInfo role,
-    AsyncValue<List<PermissionInfo>> catalogAsync,
-    int? memberCount,
-  ) {
-    return UxCard(
-      onTap: () => _showRolePreview(context, role, catalogAsync),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(role.displayUrdu, style: AppTypography.titleSmall),
-              ),
-              _chip('${role.permissionCodes.length} اختیارات'),
-              // Only show the member chip when the count is actually
-              // readable (RLS may hide memberships) — never fabricate.
-              if (memberCount != null) ...[
-                const SizedBox(width: 6),
-                _chip('$memberCount ارکان'),
-              ],
-            ],
-          ),
-          if (role.description != null && role.description!.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              role.description!,
-              style: AppTypography.bodySmall
-                  .copyWith(color: AppColors.textSecondary),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  /// One permission row: granted (✓) or not granted (✗).
-  Widget _previewRow(PermissionInfo p, TenantRoleInfo role) {
-    final granted = role.permissionCodes.contains(p.code);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          Icon(
-            granted ? Icons.check_circle_outline : Icons.cancel_outlined,
-            size: 18,
-            color: granted
-                ? AppColors.success
-                : AppColors.textSecondary.withValues(alpha: 0.5),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              p.labelUrdu,
-              style: AppTypography.bodyMedium.copyWith(
-                color:
-                    granted ? AppColors.textPrimary : AppColors.textSecondary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _chip(String label) {
-    return M360Badge.custom(label: label, color: AppColors.primary);
-  }
-
-  /// Full permission preview: every catalog permission with ✓ granted /
-  /// ✗ not granted, grouped by category. Read-only.
-  void _showRolePreview(
-    BuildContext context,
-    TenantRoleInfo role,
-    AsyncValue<List<PermissionInfo>> catalogAsync,
-  ) {
-    final catalog = catalogAsync.valueOrNull ?? const [];
-    final grouped = <String, List<PermissionInfo>>{};
-    for (final p in catalog) {
-      grouped.putIfAbsent(p.categoryUrdu, () => []).add(p);
-    }
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.7,
-        minChildSize: 0.4,
-        maxChildSize: 0.95,
-        builder: (ctx, scroll) => SafeArea(
-          child: ListView(
-            controller: scroll,
-            padding: const EdgeInsets.all(16),
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.divider,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(role.displayUrdu,
-                  style: AppTypography.titleLarge
-                      .copyWith(color: AppColors.primary)),
-              if (role.description != null && role.description!.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(role.description!,
-                    style: AppTypography.bodySmall
-                        .copyWith(color: AppColors.textSecondary)),
-              ],
-              const SizedBox(height: 12),
-              UxSectionTitle(
-                  'اختیارات کا جائزہ (${role.permissionCodes.length}/${catalog.length})',
-                  icon: Icons.key_outlined),
-              const SizedBox(height: 4),
-              Text(
-                '✓ حاصل ہے — ✗ حاصل نہیں ہے',
-                style: AppTypography.bodySmall
-                    .copyWith(color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 8),
-              if (grouped.isEmpty)
-                const Text('اختیارات کی فہرست لوڈ نہیں ہو سکی۔'),
-              for (final entry in grouped.entries) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 4),
-                  child: Text(entry.key,
-                      style: AppTypography.labelSmall.copyWith(
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.bold)),
-                ),
-                for (final p in entry.value) _previewRow(p, role),
-              ],
-              const SizedBox(height: 16),
-              Text(
-                'اختیارات کی ترمیم اگلے مرحلے میں شامل کی جائے گی۔',
-                style: AppTypography.bodySmall
-                    .copyWith(color: AppColors.textSecondary),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }
 

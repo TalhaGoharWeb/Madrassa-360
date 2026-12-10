@@ -6,14 +6,20 @@
 /// The dispatcher evaluates [isEnabled] at DRAIN time, so toggling a
 /// channel takes effect immediately — even for rows already queued.
 ///
-/// The local table mirrors `public.notification_preferences` (017).
-/// DEFERRED: server sync of preferences (so one user's choice follows
-/// them across devices). The server table + RLS already exist; the
-/// client write path is intentionally not built yet — preferences are
-/// per-device until then.
+/// Two stores, one toggle: [setEnabled] writes the local Drift table
+/// (the dispatcher's source of truth — works offline), and
+/// [setEnabledRemote] upserts the matching row in
+/// `public.notification_preferences` (migration 017; RLS
+/// `notification_preferences_write_own` allows a user their own rows)
+/// so the choice follows the user across devices. The UI writes local
+/// first, then attempts the server write; a server failure is surfaced
+/// to the user, never silently swallowed — the local row still stands.
+/// There is no server→local pull yet: a choice made on another device
+/// does not appear here until that pull is built.
 
 import 'package:drift/drift.dart';
 
+import '../../core/services/supabase_service.dart';
 import '../../data/local/app_database.dart';
 import 'notification_models.dart';
 
@@ -51,6 +57,30 @@ class NotificationPreferences {
         enabled: Value(enabled ? 1 : 0),
         updatedAt: _nowMs(),
       ),
+    );
+  }
+
+  /// Mirror one channel choice to the server row
+  /// (`public.notification_preferences`, migration 017) so the choice
+  /// follows the user across devices. Idempotent upsert on the
+  /// `(user_id, tenant_id, channel)` key. Throws on network / RLS
+  /// failure — callers must surface that (the local row written by
+  /// [setEnabled] still stands).
+  Future<void> setEnabledRemote({
+    required String userId,
+    required String tenantId,
+    required String channel,
+    required bool enabled,
+  }) async {
+    await SupabaseService.client.from('notification_preferences').upsert(
+      {
+        'user_id': userId,
+        'tenant_id': tenantId,
+        'channel': channel,
+        'enabled': enabled,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      onConflict: 'user_id,tenant_id,channel',
     );
   }
 
