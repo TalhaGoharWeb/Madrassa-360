@@ -97,12 +97,16 @@ abstract class IFeeRepository {
   /// does `amount_paid = amount_paid + amount` in one statement — two
   /// concurrent collectors converge instead of erasing each other.
   ///
-  /// [idempotencyKey] is generated (UUID v4) when omitted. Persist it
-  /// across retries: a retry with the same key returns the original
-  /// payment (`wasDuplicate: true`), never a second charge.
+  /// [idempotencyKey] MUST be minted once per collection attempt by the
+  /// caller and reused across every retry of that attempt (REG-P1-005):
+  /// a retry with the same key returns the original payment
+  /// (`wasDuplicate: true`), never a second charge. When omitted a fresh
+  /// UUID v4 is generated — safe only for one-shot callers, never for a
+  /// flow the user can retry.
   ///
-  /// When offline, the payment is queued (entity `payments`, op `insert`,
-  /// carrying `fee_id` + the idempotency key). The server trigger
+  /// When offline, the payment is queued (entity `payments`, op `create`
+  /// — the engine maps it to the RPC's `insert` at drain time — carrying
+  /// `fee_id` + the idempotency key). The server trigger
   /// `trg_payments_fee_apply` mints the receipt and applies the atomic
   /// increment when the queue drains. Returns `pending: true`.
   Future<FeePaymentResult> applyPayment({
@@ -119,7 +123,11 @@ abstract class IFeeRepository {
 // ─────────────────────────────────────────────
 
 class LocalFeeRepository implements IFeeRepository {
-  LocalFeeRepository(this._db, this._engine);
+  /// [client] is a test seam: production passes nothing and the global
+  /// [SupabaseService.client] is used. Unit tests inject a fake client
+  /// to prove the idempotency contract without a live database.
+  LocalFeeRepository(this._db, this._engine, {SupabaseClient? client})
+      : _clientOverride = client;
 
   final AppDatabase _db;
 
@@ -127,7 +135,9 @@ class LocalFeeRepository implements IFeeRepository {
   /// locally and sync later; the opportunistic trigger is skipped.
   final SyncEngine? _engine;
 
-  SupabaseClient get _client => SupabaseService.client;
+  final SupabaseClient? _clientOverride;
+
+  SupabaseClient get _client => _clientOverride ?? SupabaseService.client;
 
   static const _select = '*, students(name, roll_no)';
 
@@ -231,6 +241,11 @@ class LocalFeeRepository implements IFeeRepository {
     if (amountPaisa <= 0) {
       throw ArgumentError('amountPaisa must be positive');
     }
+    // One key for the whole call: the online RPC attempt, the
+    // timeout-ambiguity probe, and the offline queue entry all share it,
+    // so a retried sync converges instead of double-charging. Callers
+    // pass an attempt-stable key (REG-P1-005); the fresh UUID here is
+    // only the fallback for one-shot callers.
     final key = idempotencyKey ?? const Uuid().v4();
     final userId = _client.auth.currentUser?.id;
 
@@ -257,7 +272,10 @@ class LocalFeeRepository implements IFeeRepository {
       );
     } on TimeoutException catch (_) {
       // Ambiguous: the RPC may have applied. Check by key before queuing.
-      final existing = await _findPaymentByKey(key, tenantId);
+      // The probe is scoped by fee as well as key (REG-P3-022): the
+      // shared dedupe contract is (tenant_id, idempotency_key, fee_id),
+      // so a key seen for another fee must NOT return that fee's payment.
+      final existing = await _findPaymentByKey(key, tenantId, feeId);
       if (existing != null) return existing;
       return _enqueuePayment(
         feeId: feeId,
@@ -281,15 +299,18 @@ class LocalFeeRepository implements IFeeRepository {
   }
 
   /// Looks up a payment by idempotency key (timeout-ambiguity probe).
-  /// Returns null when offline or not found.
+  /// Scoped by (tenant_id, idempotency_key, fee_id) — the shared dedupe
+  /// contract (REG-P3-022): the same key must never resolve to another
+  /// fee's payment. Returns null when offline or not found.
   Future<FeePaymentResult?> _findPaymentByKey(
-      String key, String tenantId) async {
+      String key, String tenantId, String feeId) async {
     try {
       final row = await _client
           .from('payments')
           .select('id, receipt_number, amount')
           .eq('tenant_id', tenantId)
           .eq('idempotency_key', key)
+          .eq('fee_id', feeId)
           .maybeSingle()
           .timeout(const Duration(seconds: 15));
       if (row == null) return null;
@@ -313,6 +334,13 @@ class LocalFeeRepository implements IFeeRepository {
   /// the atomic fee increment. The unique index ux_payments_idem makes a
   /// double-enqueue converge (second insert fails closed; the payment
   /// already exists).
+  ///
+  /// The queued op is 'create', NOT 'insert': the sync_queue CHECK
+  /// constraint only allows ('create','update','delete') and the engine
+  /// maps create→insert at drain time (`QueueEntry.rpcOp`). Enqueuing
+  /// 'insert' throws SqliteException(275) and the offline payment is
+  /// lost instead of returning pending:true (found by the REG-P1-005
+  /// offline test, 2026-12-10).
   Future<FeePaymentResult> _enqueuePayment({
     required String feeId,
     required String studentId,
@@ -333,7 +361,7 @@ class LocalFeeRepository implements IFeeRepository {
       tenantId: tenantId,
       entity: 'payments',
       entityId: paymentId,
-      operation: 'insert',
+      operation: 'create',
       payload: {
         'id': paymentId,
         'tenant_id': tenantId,

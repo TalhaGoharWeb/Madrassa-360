@@ -24,6 +24,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/design/m360.dart';
@@ -72,9 +73,17 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
   /// True when the payment was queued offline (receipt minted on sync).
   bool _pendingSync = false;
 
+  /// Idempotency key for THIS collection attempt (REG-P1-005): minted
+  /// once when the flow opens and reused on every retry of the confirm
+  /// step (tap-again after a timeout or error). A fresh key per tap
+  /// would defeat the server dedupe and double-charge. A new screen
+  /// instance — i.e. a new collection — mints a new key.
+  late final String _idempotencyKey;
+
   @override
   void initState() {
     super.initState();
+    _idempotencyKey = const Uuid().v4();
     // Pre-fill with the full outstanding balance — the common case.
     _amountController = TextEditingController(
       text: widget.fee.remaining.toString(),
@@ -110,6 +119,9 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
   /// [IFeeRepository.applyPayment] calls `fee_apply_payment` — the server
   /// does the increment, guards overpayment, and mints the receipt number.
   /// No client-side read-modify-write, no client-side receipt numbers.
+  /// [_idempotencyKey] is minted once per attempt (see the field) and
+  /// passed explicitly, so a retry after a timeout returns the original
+  /// payment instead of charging again (REG-P1-005).
   Future<void> _confirmPayment() async {
     final error = _validateAmount(_amountController.text);
     if (error != null) {
@@ -132,6 +144,7 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
         studentId: widget.fee.studentId,
         amountPaisa: amountPaisa,
         tenantId: tenantId,
+        idempotencyKey: _idempotencyKey,
       );
       if (!mounted) return;
       // Refresh the fee from the server-applied totals.

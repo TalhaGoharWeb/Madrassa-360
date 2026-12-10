@@ -11,9 +11,27 @@
 /// cross-tenant isolation, trigger atomicity) are verified by
 /// `test/db/08_fee_payment_hardening.sql` against a live database —
 /// they cannot be meaningfully mocked, and this repo bans mock data.
+///
+/// The idempotency CONTRACT itself (REG-P1-005 / REG-P3-022) IS covered
+/// here, against a hand-written fake Supabase client with an in-memory
+/// `payments` store that implements the shared dedupe scope
+/// (tenant_id, idempotency_key, fee_id): a retry with the same triple
+/// returns the ORIGINAL payment (`duplicate=true`) with exactly ONE
+/// payment row — never a second charge. The fake is a test double in the
+/// repo's established style (cf. `_ThrowingSupabaseClient` in
+/// `madrasa_provider_error_test.dart`), not mock data: it exercises the
+/// REAL `LocalFeeRepository.applyPayment` code path, including the
+/// timeout-ambiguity probe and the offline queue entry.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madrasa_360/core/utils/money_format.dart';
+import 'package:madrasa_360/data/local/app_database.dart';
 import 'package:madrasa_360/data/repositories/fee_repository.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Mirrors the server's receipt format from 048 (mint_fee_receipt).
 final _receiptPattern = RegExp(r'^FEE-\d{4}-\d{6}$');
@@ -160,4 +178,386 @@ void main() {
       expect(500.0 <= remaining, isTrue);
     });
   });
+
+  group('applyPayment idempotency (REG-P1-005 / REG-P3-022)', () {
+    const tenantId = 'tenant-1';
+    const studentId = 'student-1';
+    const feeA = 'fee-a';
+    const feeB = 'fee-b';
+    const key = '11111111-1111-4111-8111-111111111111';
+    const otherKey = '22222222-2222-4222-8222-222222222222';
+    const amountPaisa = 150000;
+
+    AppDatabase openDb() {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      return db;
+    }
+
+    LocalFeeRepository repo(_FakeFeeSupabaseClient fake, AppDatabase db) =>
+        LocalFeeRepository(db, null, client: fake);
+
+    Future<FeePaymentResult> pay(
+      LocalFeeRepository r, {
+      String feeId = feeA,
+      String idempotencyKey = key,
+    }) =>
+        r.applyPayment(
+          feeId: feeId,
+          studentId: studentId,
+          amountPaisa: amountPaisa,
+          tenantId: tenantId,
+          idempotencyKey: idempotencyKey,
+        );
+
+    Future<List<Map<String, dynamic>>> queuedPayloads(AppDatabase db) async {
+      final rows = await db
+          .customSelect(
+            "SELECT payload_json FROM sync_queue WHERE entity = 'payments'",
+          )
+          .get();
+      return rows
+          .map((r) => jsonDecode(r.data['payload_json'] as String)
+              as Map<String, dynamic>)
+          .toList();
+    }
+
+    test('second call with the same key returns duplicate=true, one row',
+        () async {
+      final fake = _FakeFeeSupabaseClient();
+      final r = repo(fake, openDb());
+
+      final first = await pay(r);
+      final second = await pay(r);
+
+      expect(first.wasDuplicate, isFalse);
+      expect(second.wasDuplicate, isTrue);
+      expect(second.paymentId, first.paymentId);
+      expect(second.receiptNumber, first.receiptNumber);
+      // Exactly ONE payment row was created by the two calls.
+      expect(fake.payments, hasLength(1));
+      // The repository forwarded the caller's key verbatim on both
+      // calls — it did not mint a fresh UUID per call (the REG-P1-005
+      // defect: a regenerated key would have created a second row).
+      expect(fake.rpcKeysSeen, [key, key]);
+    });
+
+    test('a different key is a different attempt (second row)', () async {
+      final fake = _FakeFeeSupabaseClient();
+      final r = repo(fake, openDb());
+
+      await pay(r);
+      final second = await pay(r, idempotencyKey: otherKey);
+
+      expect(second.wasDuplicate, isFalse);
+      expect(second.paymentId, isNot(fake.payments.first['id']));
+      expect(fake.payments, hasLength(2));
+      expect(fake.rpcKeysSeen, [key, otherKey]);
+    });
+
+    test('timeout after apply resolves via the probe (duplicate, no queue)',
+        () async {
+      final fake = _FakeFeeSupabaseClient()
+        ..throwOnRpcCall = 1
+        ..throwError = TimeoutException(
+          'simulated RPC timeout',
+          Duration(seconds: 30),
+        )
+        ..insertBeforeThrow = true;
+      final db = openDb();
+      final r = repo(fake, db);
+
+      // The RPC applied the payment but the response was lost. The
+      // timeout-ambiguity probe must find it by key and return it as a
+      // duplicate — not enqueue a second payment.
+      final result = await pay(r);
+
+      expect(result.wasDuplicate, isTrue);
+      expect(result.paymentId, fake.payments.single['id']);
+      expect(fake.payments, hasLength(1));
+      expect(await queuedPayloads(db), isEmpty);
+    });
+
+    test(
+        'timeout probe is scoped by fee_id: same key, other fee → no false duplicate',
+        () async {
+      final fake = _FakeFeeSupabaseClient();
+      final db = openDb();
+      final r = repo(fake, db);
+
+      // Fee A paid online with key K.
+      await pay(r, feeId: feeA);
+      expect(fake.payments, hasLength(1));
+
+      // Fee B with the SAME key, RPC times out before applying anything.
+      // (Synthetic cross-fee key reuse: probes the lookup scope, not a
+      // production flow — the screen mints one key per attempt.)
+      fake
+        ..throwOnRpcCall = 2
+        ..throwError = TimeoutException(
+          'simulated RPC timeout',
+          Duration(seconds: 30),
+        )
+        ..insertBeforeThrow = false;
+      final result = await pay(r, feeId: feeB);
+
+      // REG-P3-022: the probe must NOT return fee A's payment for fee B.
+      // It returns null, so the repo queues fee B's payment (pending)
+      // instead of reporting a false duplicate.
+      expect(result.pending, isTrue);
+      expect(result.wasDuplicate, isFalse);
+      expect(fake.payments, hasLength(1));
+      final queued = await queuedPayloads(db);
+      expect(queued, hasLength(1));
+      expect(queued.single['fee_id'], feeB);
+      expect(queued.single['idempotency_key'], key);
+    });
+
+    test('offline enqueue carries the attempt key; retry reuses it', () async {
+      final fake = _FakeFeeSupabaseClient()
+        ..throwSocketAlways = true
+        ..throwError = const SocketException('simulated offline');
+      final db = openDb();
+      final r = repo(fake, db);
+
+      // First attempt while offline → queued.
+      final first = await pay(r);
+      expect(first.pending, isTrue);
+      // User taps confirm again while still offline → queued again.
+      final second = await pay(r);
+      expect(second.pending, isTrue);
+
+      // Both queue entries carry the SAME attempt key (and fee): when
+      // the queue drains, the server unique index on
+      // (tenant_id, idempotency_key[, fee_id]) converges them instead
+      // of charging twice. A regenerated key per call would defeat it.
+      final queued = await queuedPayloads(db);
+      expect(queued, hasLength(2));
+      for (final payload in queued) {
+        expect(payload['idempotency_key'], key);
+        expect(payload['fee_id'], feeA);
+        expect(payload['tenant_id'], tenantId);
+      }
+      expect(fake.rpcKeysSeen, [key, key]);
+    });
+  });
+}
+
+// ─────────────────────────────────────────────
+// Fake Supabase client for the idempotency tests above.
+//
+// Hand-written test double in the repo's established style (cf.
+// `_ThrowingSupabaseClient` in `madrasa_provider_error_test.dart`):
+// no generated mocks, no mock data. It implements the SHARED dedupe
+// contract (tenant_id, idempotency_key, fee_id) against an in-memory
+// `payments` store, so the REAL `LocalFeeRepository.applyPayment` code
+// path is exercised — RPC call, timeout-ambiguity probe, offline queue
+// entry — without a live database.
+// ─────────────────────────────────────────────
+
+/// In-memory stand-in for `fee_apply_payment` + the `payments` table.
+class _FakeFeeSupabaseClient extends SupabaseClient {
+  _FakeFeeSupabaseClient() : super('http://localhost:54321', 'test-key');
+
+  /// Payment rows, in server shape.
+  final List<Map<String, dynamic>> payments = [];
+
+  /// Every idempotency key the RPC received, in call order.
+  final List<String?> rpcKeysSeen = [];
+
+  /// When > 0, the Nth RPC call throws [throwError] instead of applying.
+  int throwOnRpcCall = 0;
+
+  /// When true, EVERY RPC call throws [throwError] (offline retries).
+  bool throwSocketAlways = false;
+
+  /// Error to throw; null means "never throw".
+  Object? throwError;
+
+  /// When throwing a [TimeoutException], insert the payment first:
+  /// the server applied it, then the response was lost (ambiguous).
+  /// When false, the request never reached the server (not applied).
+  bool insertBeforeThrow = false;
+
+  int _rpcCalls = 0;
+
+  @override
+  PostgrestFilterBuilder<T> rpc<T>(
+    String fn, {
+    Map<String, dynamic>? params,
+    // ignore: avoid_annotating_with_dynamic — must match SupabaseClient.rpc.
+    dynamic get = false,
+  }) {
+    return _FakeRpcResult(() => _runRpc(fn, params))
+        as PostgrestFilterBuilder<T>;
+  }
+
+  @override
+  SupabaseQueryBuilder from(String table) {
+    if (table != 'payments') {
+      throw StateError('fake client only serves the payments table: $table');
+    }
+    return _FakePaymentsQuery(this, table);
+  }
+
+  Future<dynamic> _runRpc(String fn, Map<String, dynamic>? params) async {
+    if (fn != 'fee_apply_payment') {
+      throw StateError('unexpected RPC: $fn');
+    }
+    _rpcCalls++;
+    final p = params!;
+    rpcKeysSeen.add(p['p_idempotency_key'] as String?);
+    if (throwError != null &&
+        (throwSocketAlways || _rpcCalls == throwOnRpcCall)) {
+      if (throwError is TimeoutException && insertBeforeThrow) {
+        _insertPayment(p);
+      }
+      throw throwError!;
+    }
+    return _applyPayment(p);
+  }
+
+  /// The RPC's dedupe, scoped by (tenant_id, idempotency_key, fee_id):
+  /// a retried attempt returns the ORIGINAL payment, never a second row.
+  Map<String, dynamic> _applyPayment(Map<String, dynamic> p) {
+    final tenantId = p['p_tenant_id'] as String;
+    final feeId = p['p_fee_id'] as String;
+    final key = p['p_idempotency_key'] as String?;
+    if (key != null) {
+      for (final row in payments) {
+        if (row['tenant_id'] == tenantId &&
+            row['idempotency_key'] == key &&
+            row['fee_id'] == feeId) {
+          return {
+            'payment_id': row['id'],
+            'receipt_number': row['receipt_number'],
+            'new_amount_paid': row['amount'],
+            'new_balance': 0.0,
+            'duplicate': true,
+          };
+        }
+      }
+    }
+    return _insertPayment(p);
+  }
+
+  Map<String, dynamic> _insertPayment(Map<String, dynamic> p) {
+    final n = payments.length + 1;
+    final id = 'pay-$n';
+    final receipt = 'FEE-2026-${n.toString().padLeft(6, '0')}';
+    final amount = (p['p_amount_paisa'] as num) / 100;
+    payments.add({
+      'id': id,
+      'tenant_id': p['p_tenant_id'],
+      'fee_id': p['p_fee_id'],
+      'idempotency_key': p['p_idempotency_key'],
+      'receipt_number': receipt,
+      'amount': amount,
+    });
+    return {
+      'payment_id': id,
+      'receipt_number': receipt,
+      'new_amount_paid': amount,
+      'new_balance': 0.0,
+      'duplicate': false,
+    };
+  }
+
+  /// The timeout-ambiguity probe: find the payment matching the recorded
+  /// `eq` filters, or null. The repository must scope it by fee_id as
+  /// well as key (REG-P3-022).
+  Map<String, dynamic>? findPayment(Map<String, Object> filters) {
+    for (final row in payments) {
+      var match = true;
+      for (final filter in filters.entries) {
+        if (row[filter.key] != filter.value) {
+          match = false;
+          break;
+        }
+      }
+      if (match) return row;
+    }
+    return null;
+  }
+}
+
+/// A postgrest builder that never touches the network: awaiting it runs
+/// the canned [_run] instead. `PostgrestBuilder.timeout` delegates to
+/// `then`, so overriding `then` covers both `await` and `.timeout(...)`.
+class _FakeRpcResult extends PostgrestFilterBuilder<dynamic> {
+  _FakeRpcResult(this._run)
+      : super(PostgrestBuilder<dynamic, dynamic, dynamic>(
+          url:
+              Uri.parse('http://localhost:54321/rest/v1/rpc/fee_apply_payment'),
+          headers: const {},
+        ));
+
+  final Future<dynamic> Function() _run;
+
+  @override
+  Future<U> then<U>(
+    FutureOr<U> Function(dynamic value) onValue, {
+    Function? onError,
+  }) =>
+      _run().then(onValue, onError: onError);
+}
+
+class _FakePaymentsQuery extends SupabaseQueryBuilder {
+  _FakePaymentsQuery(this._client, String table)
+      : super(
+          'http://localhost:54321/rest/v1/$table',
+          RealtimeClient('ws://localhost:54321/realtime/v1'),
+          schema: 'public',
+          table: table,
+          incrementId: 1,
+          isolate: null,
+        );
+
+  final _FakeFeeSupabaseClient _client;
+
+  @override
+  PostgrestFilterBuilder<PostgrestList> select([String columns = '*']) =>
+      _FakePaymentsFilter(_client);
+}
+
+/// Records the `eq` filters and answers `maybeSingle()` from the fake's
+/// in-memory store — never from the network.
+class _FakePaymentsFilter extends PostgrestFilterBuilder<PostgrestList> {
+  _FakePaymentsFilter(this._client)
+      : super(PostgrestBuilder<PostgrestList, PostgrestList, PostgrestList>(
+          url: Uri.parse('http://localhost:54321/rest/v1/payments'),
+          headers: const {},
+        ));
+
+  final _FakeFeeSupabaseClient _client;
+  final Map<String, Object> _filters = {};
+
+  @override
+  PostgrestFilterBuilder<PostgrestList> eq(String column, Object value) {
+    _filters[column] = value;
+    return this;
+  }
+
+  @override
+  PostgrestTransformBuilder<PostgrestMap?> maybeSingle() =>
+      _FakeSingleResult(_client, _filters);
+}
+
+class _FakeSingleResult extends PostgrestTransformBuilder<PostgrestMap?> {
+  _FakeSingleResult(this._client, this._filters)
+      : super(PostgrestBuilder<PostgrestMap?, PostgrestMap?, PostgrestMap?>(
+          url: Uri.parse('http://localhost:54321/rest/v1/payments'),
+          headers: const {},
+        ));
+
+  final _FakeFeeSupabaseClient _client;
+  final Map<String, Object> _filters;
+
+  @override
+  Future<U> then<U>(
+    FutureOr<U> Function(PostgrestMap? value) onValue, {
+    Function? onError,
+  }) =>
+      Future<PostgrestMap?>.value(_client.findPayment(_filters))
+          .then(onValue, onError: onError);
 }
