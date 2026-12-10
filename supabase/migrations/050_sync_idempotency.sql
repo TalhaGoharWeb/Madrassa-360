@@ -43,6 +43,13 @@ CREATE POLICY sync_applied_ops_insert ON public.sync_applied_ops
   FOR INSERT TO authenticated
   WITH CHECK (public.is_tenant_member(tenant_id));
 
+-- 2026-10-30: Supabase no longer auto-grants table privileges on NEW
+-- public tables (existing projects). Without these, the Data API
+-- returns "permission denied" for authenticated reads/inserts even
+-- though the RLS policies above allow them. Grants mirror the
+-- policies exactly: SELECT + INSERT only, authenticated only.
+GRANT SELECT, INSERT ON public.sync_applied_ops TO authenticated;
+
 -- Service role (used by the wrapper, SECURITY DEFINER) bypasses RLS.
 
 -- ── 2) idempotent wrapper ─────────────────────────────────────
