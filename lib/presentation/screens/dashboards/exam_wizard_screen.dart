@@ -12,9 +12,20 @@
 /// the existing result notifier; steps 4–6 are computed from the real
 /// saved rows.
 ///
-/// Honesty note: the `exams` table has no publish flag, so step 7 does
-/// NOT fake one — "شائع" means the entered results are live on the
-/// نتائج screen, and the wizard says exactly that.
+/// Publish state (REG-P2-030, migration 058): exams are created
+/// `draft`; step 7 really publishes (`draft → published`) through the
+/// repository, which enqueues the status for `sync_apply`, and the
+/// server trigger enforces the transition plus the `results.publish`
+/// permission. Results stay hidden from viewers until published, and
+/// step 7 can then lock the exam (`published → locked`), after which
+/// marks cannot change. Steps 4–6 read through [_draftExamResultsProvider]
+/// because the viewer read path hides draft results by design.
+///
+/// Marks validation (REG-P2-005): every marks field is validated by
+/// [validateExamMark] — numeric, finite, `0 ≤ mark ≤ max` — and shows
+/// its error inline. A bad value is never stored, never clamped, and
+/// blocks the subject save until it is fixed; the repository and the
+/// server CHECK enforce the same rule again underneath.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -42,6 +53,44 @@ const _stepTitles = [
   'منظوری',
   'شائع کریں',
 ];
+
+/// Marks-field validator (REG-P2-005). Returns the Urdu error to show
+/// inline, or `null` when the input is acceptable.
+///
+/// An empty field is NOT an error — it means "not entered yet" (the
+/// review step shows `—` for it). Anything else must parse as a finite
+/// number inside `0 ≤ mark ≤ max`. The previous behaviour silently
+/// dropped unparseable input and silently clamped out-of-range input;
+/// both are rejected here instead, and [_saveSubjectMarks] refuses to
+/// save a subject while any of its fields carries an error.
+String? validateExamMark(String raw, double max) {
+  final v = raw.trim();
+  if (v.isEmpty) return null;
+  final parsed = double.tryParse(v);
+  if (parsed == null || !parsed.isFinite) return 'صحیح نمبر لکھیں';
+  if (parsed < 0 || parsed > max) {
+    final maxStr =
+        max % 1 == 0 ? max.toStringAsFixed(0) : max.toStringAsFixed(1);
+    return 'نمبر 0 سے $maxStr تک ہونا چاہیے';
+  }
+  return null;
+}
+
+/// Draft results for the wizard's own entry/review steps (REG-P2-030).
+///
+/// The viewer read path ([examResultsProvider]) hides a draft exam's
+/// results by design, so the wizard — which IS the draft-review
+/// surface — reads through this provider instead, with
+/// `includeUnpublished: true`. Steps 4–6 and the step-3 prefill all
+/// use it; it is invalidated after every subject save.
+final _draftExamResultsProvider =
+    FutureProvider.family<List<StudentResult>, String>((ref, examId) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  if (tenantId == null) return <StudentResult>[];
+  final repo = ref.watch(resultRepositoryProvider);
+  return repo.getExamResults(examId,
+      tenantId: tenantId, includeUnpublished: true);
+});
 
 /// One wizard subject row (step 1): name + total marks.
 class _SubjectRow {
@@ -88,6 +137,16 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
   final Set<String> _savedSubjects = {};
   int _subjectIndex = 0;
   bool _approved = false;
+
+  /// Step 3 validation state (REG-P2-005): studentId → subject → Urdu
+  /// error text, or absent when the field is valid / not yet entered.
+  /// A subject with any error here cannot be saved.
+  final Map<String, Map<String, String>> _markErrors = {};
+
+  /// Publish state of the exam being built (REG-P2-030). Tracked
+  /// locally through this flow (created `draft`, published / locked on
+  /// step 7) and refreshed from the repository when step 7 is reached.
+  ExamStatus _examStatus = ExamStatus.draft;
 
   @override
   void dispose() {
@@ -149,6 +208,12 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
         await _loadExistingMarks();
         setState(() => _step++);
         break;
+      case 6:
+        // Step 7 shows the real publish state — refresh it from the
+        // repository in case the exam changed elsewhere.
+        await _refreshExamStatus();
+        setState(() => _step++);
+        break;
       case 7:
         if (mounted) Navigator.of(context).pop();
         break;
@@ -178,6 +243,7 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
           );
       setState(() {
         _examId = exam.id;
+        _examStatus = ExamStatus.draft;
         _step = 1;
       });
     } catch (e) {
@@ -187,14 +253,85 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
     }
   }
 
+  /// Refreshes [_examStatus] from the repository (step 7 entry).
+  /// Keeps the locally tracked state on failure — publishing re-checks
+  /// the transition server-side, so a stale read cannot publish twice.
+  Future<void> _refreshExamStatus() async {
+    final examId = _examId;
+    final tenantId = ref.read(currentTenantIdProvider);
+    if (examId == null || tenantId == null) return;
+    try {
+      final exam = await ref
+          .read(resultRepositoryProvider)
+          .getExamById(examId, tenantId: tenantId);
+      if (exam != null && mounted) {
+        setState(() => _examStatus = exam.status);
+      }
+    } catch (_) {
+      // Best-effort refresh; step 7 still renders from _examStatus.
+    }
+  }
+
+  /// Step 7: `draft → published` (REG-P2-030). Requires step-6
+  /// approval plus the `results.publish` permission (the button is
+  /// only rendered when both hold); the repository + server trigger
+  /// enforce the transition and the permission again underneath.
+  Future<void> _publishExam() async {
+    final examId = _examId;
+    final tenantId = ref.read(currentTenantIdProvider);
+    if (examId == null || tenantId == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(resultRepositoryProvider)
+          .publishExam(examId, tenantId: tenantId);
+      ref.invalidate(allExamsProvider);
+      ref.invalidate(examResultsProvider(examId));
+      setState(() => _examStatus = ExamStatus.published);
+      _snack('نتائج شائع ہو گئے');
+    } on StateError {
+      _snack('امتحان کی حالت شائع کرنے کے لیے درست نہیں');
+    } catch (_) {
+      _snack('شائع کرنے میں خرابی ہوئی');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Step 7: `published → locked` (REG-P2-030). After locking, marks
+  /// cannot change anywhere (repository + server trigger).
+  Future<void> _lockExam() async {
+    final examId = _examId;
+    final tenantId = ref.read(currentTenantIdProvider);
+    if (examId == null || tenantId == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(resultRepositoryProvider)
+          .lockExam(examId, tenantId: tenantId);
+      ref.invalidate(allExamsProvider);
+      ref.invalidate(examResultsProvider(examId));
+      setState(() => _examStatus = ExamStatus.locked);
+      _snack('نتائج لاک ہو گئے — اب نمبر تبدیل نہیں ہو سکتے');
+    } on StateError {
+      _snack('امتحان کی حالت لاک کرنے کے لیے درست نہیں');
+    } catch (_) {
+      _snack('لاک کرنے میں خرابی ہوئی');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   /// Prefills [_marks] (and [_resultIds]) with whatever is already saved
   /// for this exam — re-entering the wizard never loses entered marks,
   /// and re-saving updates the same rows instead of duplicating them.
+  /// Reads through the draft provider: the exam is still unpublished
+  /// at this point, so the viewer read path would return nothing.
   Future<void> _loadExistingMarks() async {
     final examId = _examId;
     if (examId == null) return;
     try {
-      final existing = await ref.read(examResultsProvider(examId).future);
+      final existing = await ref.read(_draftExamResultsProvider(examId).future);
       final map = <String, Map<String, double>>{};
       final ids = <String, Map<String, String>>{};
       for (final sr in existing) {
@@ -232,6 +369,15 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
       _snack('لاگ اِن درکار ہے');
       return;
     }
+    // REG-P2-005: never save a subject while any of its fields carries
+    // a validation error — saving the rest would silently drop the
+    // errored student's mark. The teacher fixes the field first.
+    final hasErrors = _markErrors.values
+        .any((perSubject) => perSubject[subject.name] != null);
+    if (hasErrors) {
+      _snack('کچھ نمبروں میں غلطی ہے — پہلے درست کریں');
+      return;
+    }
     final notifier = ref.read(resultNotifierProvider.notifier);
     setState(() => _busy = true);
     var saved = 0;
@@ -256,9 +402,17 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
         saved++;
       }
       setState(() => _savedSubjects.add(subject.name));
+      ref.invalidate(_draftExamResultsProvider(examId));
       _snack(saved == 0
           ? 'کوئی نمبر درج نہیں — پہلے نمبر لکھیں'
           : '$saved طلبہ کے نمبر محفوظ ہو گئے');
+    } on ArgumentError {
+      // Repository marks validation (REG-P2-023) — belt and braces
+      // under the field validator above.
+      _snack('نمبر 0 سے کل نمبر تک ہونا چاہیے');
+    } on StateError {
+      // Locked exam (REG-P2-030).
+      _snack('امتحان لاک ہے — نمبر تبدیل نہیں ہو سکتے');
     } catch (_) {
       _snack('محفوظ کرنے میں خرابی ہوئی');
     } finally {
@@ -337,7 +491,7 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
       case 6:
         return _buildApproval(canPublish);
       case 7:
-        return _buildPublish();
+        return _buildPublish(canPublish);
       default:
         return const SizedBox.shrink();
     }
@@ -610,6 +764,7 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
         const SizedBox(height: 12),
         ...selected.map((s) {
           final current = _marks[s.id]?[subject.name];
+          final fieldError = _markErrors[s.id]?[subject.name];
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Row(
@@ -635,15 +790,31 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
                       labelText: 'نمبر',
                       labelStyle: AppTypography.labelNastaliq,
                       border: const OutlineInputBorder(),
+                      // REG-P2-005: the error is shown inline; a bad
+                      // value is never stored, clamped, or dropped.
+                      errorText: fieldError,
                     ),
                     onChanged: (v) {
-                      final parsed = double.tryParse(v.trim());
+                      final error = validateExamMark(v, subject.total);
                       setState(() {
-                        if (parsed == null) {
+                        if (error != null) {
+                          // Invalid input: keep the error visible and
+                          // do NOT store the value (and never clamp
+                          // it into range silently).
+                          (_markErrors[s.id] ??= {})[subject.name] = error;
                           _marks[s.id]?.remove(subject.name);
                         } else {
-                          (_marks[s.id] ??= {})[subject.name] =
-                              parsed.clamp(0, subject.total);
+                          _markErrors[s.id]?.remove(subject.name);
+                          if (_markErrors[s.id]?.isEmpty == true) {
+                            _markErrors.remove(s.id);
+                          }
+                          final parsed = double.tryParse(v.trim());
+                          if (parsed == null) {
+                            // Cleared field: "not entered yet".
+                            _marks[s.id]?.remove(subject.name);
+                          } else {
+                            (_marks[s.id] ??= {})[subject.name] = parsed;
+                          }
                         }
                         _savedSubjects.remove(subject.name);
                       });
@@ -675,7 +846,7 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
     if (examId == null) {
       return const _EmptyNote('امتحان نہیں بنا');
     }
-    final resultsAsync = ref.watch(examResultsProvider(examId));
+    final resultsAsync = ref.watch(_draftExamResultsProvider(examId));
     final subjects = _validSubjects;
 
     return resultsAsync.when(
@@ -785,7 +956,7 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
     if (examId == null) {
       return const _EmptyNote('امتحان نہیں بنا');
     }
-    final resultsAsync = ref.watch(examResultsProvider(examId));
+    final resultsAsync = ref.watch(_draftExamResultsProvider(examId));
     final subjects = _validSubjects;
     final grandTotal = subjects.fold<double>(0, (s, e) => s + e.total);
 
@@ -853,7 +1024,7 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
     if (examId == null) {
       return const _EmptyNote('امتحان نہیں بنا');
     }
-    final resultsAsync = ref.watch(examResultsProvider(examId));
+    final resultsAsync = ref.watch(_draftExamResultsProvider(examId));
 
     return resultsAsync.when(
       data: (results) {
@@ -901,25 +1072,102 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
   }
 
   // ── Step 7: publish ───────────────────────────────────────────
+  //
+  // Real publish state (REG-P2-030), not the old cosmetic note:
+  //   draft     → results hidden from viewers; "شائع کریں" publishes
+  //               (needs step-6 approval + `results.publish`).
+  //   published → results visible; "لاک کریں" freezes the marks.
+  //   locked    → marks frozen; no further transitions exist.
+  // The buttons call the repository, which enqueues the status for
+  // `sync_apply`; the server trigger enforces the transition and the
+  // permission on every path.
 
-  Widget _buildPublish() {
+  Widget _buildPublish(bool canPublish) {
+    final isDraft = _examStatus == ExamStatus.draft;
+    final isPublished = _examStatus == ExamStatus.published;
+    final isLocked = _examStatus == ExamStatus.locked;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _StatusLine(
-          ok: true,
-          text: 'نمبر درج ہو گئے ہیں — نتائج اب نتائج کی اسکرین پر '
-              'دیکھے جا سکتے ہیں',
-        ),
+        if (isDraft)
+          const _StatusLine(
+            ok: false,
+            text: 'نتائج ابھی شائع نہیں ہوئے — صرف آپ دیکھ سکتے ہیں، '
+                'طلبہ اور والدین نہیں',
+          ),
+        if (isPublished)
+          const _StatusLine(
+            ok: true,
+            text: 'نتائج شائع ہو گئے ہیں — اب نتائج کی اسکرین پر '
+                'دیکھے جا سکتے ہیں',
+          ),
+        if (isLocked)
+          const _StatusLine(
+            ok: true,
+            text: 'نتائج شائع اور لاک ہو گئے — نمبر اب تبدیل نہیں '
+                'ہو سکتے',
+          ),
         const SizedBox(height: 12),
-        if (!_approved)
+        if (isDraft && !_approved)
           Text(
-            'نوٹ: منظوری ابھی باقی ہے — نتائج پھر بھی درج شدہ حالت میں '
-            'دستیاب ہیں',
+            'نوٹ: منظوری ابھی باقی ہے — پہلے پچھلے مرحلے پر جا کر '
+            'نتائج منظور کریں',
             style: AppTypography.labelNastaliq.copyWith(
               color: AppColors.warning,
             ),
           ),
+        if (isDraft && _approved && !canPublish)
+          Text(
+            'منظوری کا اختیار ناظم تعلیم کے پاس ہے — براہ کرم ان سے '
+            'رابطہ کریں',
+            style: AppTypography.labelNastaliq.copyWith(
+              color: AppColors.warning,
+            ),
+          ),
+        if (isDraft && _approved && canPublish) ...[
+          const SizedBox(height: 4),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: _busy ? null : _publishExam,
+              icon: const Icon(Icons.publish_outlined),
+              label: Text('نتائج شائع کریں',
+                  style: AppTypography.labelNastaliq.copyWith(
+                    color: Colors.white,
+                  )),
+            ),
+          ),
+        ],
+        if (isPublished) ...[
+          Text(
+            'لاک کرنے کے بعد نمبر تبدیل نہیں ہو سکیں گے — پہلے جانچ '
+            'مکمل کر لیں',
+            style: AppTypography.labelNastaliq.copyWith(
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: _busy || !canPublish ? null : _lockExam,
+              icon: const Icon(Icons.lock_outlined),
+              label: Text('نتائج لاک کریں',
+                  style: AppTypography.labelNastaliq.copyWith(
+                    color: Colors.white,
+                  )),
+            ),
+          ),
+          if (!canPublish) ...[
+            const SizedBox(height: 8),
+            Text(
+              'لاک کرنے کا اختیار ناظم تعلیم کے پاس ہے',
+              style: AppTypography.labelNastaliq.copyWith(
+                color: AppColors.warning,
+              ),
+            ),
+          ],
+        ],
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,

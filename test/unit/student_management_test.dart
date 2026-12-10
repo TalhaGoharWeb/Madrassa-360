@@ -18,6 +18,8 @@
 //   * Darja/class rows are written with the same SyncEngine.writeLocalRow
 //     envelope helper the app uses.
 
+import 'dart:convert';
+
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -92,6 +94,29 @@ Student _admission({
     className: darjaName,
     section: section,
   );
+}
+
+/// The queued sync payload for the latest op on [entityId].
+/// The payload is what the server sees (sync_apply): the local row's
+/// data JSON is NOT the contract — the queue is. [operation] narrows
+/// to the latest create/update op when the entity has several queued.
+Future<Map<String, dynamic>> _queuePayload(
+  adb.AppDatabase db,
+  String entityId, {
+  String? operation,
+}) async {
+  final rows = await db.customSelect(
+    'SELECT payload_json FROM sync_queue WHERE entity_id = ? '
+    '${operation == null ? '' : "AND operation = ? "}'
+    'ORDER BY rowid DESC LIMIT 1',
+    variables: [
+      Variable.withString(entityId),
+      if (operation != null) Variable.withString(operation),
+    ],
+  ).get();
+  expect(rows.length, 1, reason: 'expected a queued op for $entityId');
+  return jsonDecode(rows.first.data['payload_json'] as String)
+      as Map<String, dynamic>;
 }
 
 void main() {
@@ -230,6 +255,132 @@ void main() {
     });
   });
 
+  group(
+      'LocalStudentRepository — server-side roll-number contract (REG-P2-036)',
+      () {
+    test(
+        'auto-assigned admission queues a BLANK roll_no for the server to mint',
+        () async {
+      final db = _openTestDb();
+      final repo = LocalStudentRepository(db, null);
+      final darja = await _writeDarja(db, _tenant, 'ناظرہ');
+      await _writeClass(db, _tenant, darja, 'ناظرہ (الف)');
+
+      final saved = await repo.upsertStudent(
+        _admission(
+            tenantId: _tenant,
+            name: 'احمد',
+            fatherName: 'محمد',
+            darjaId: darja,
+            darjaName: 'ناظرہ'),
+        tenantId: _tenant,
+      );
+
+      // Local row keeps the provisional number (display/sort before
+      // the first sync); the server number overwrites it on pull.
+      expect(saved.rollNo, '1');
+      final reread = await repo.getStudentById(saved.id, tenantId: _tenant);
+      expect(reread!.rollNo, '1');
+
+      // But the queued CREATE defers to the server sequence
+      // (migration 057 trigger mints on blank roll_no): two devices
+      // admitting at once can never mint the same number, because
+      // neither device mints at all.
+      final payload = await _queuePayload(db, saved.id);
+      expect(payload['roll_no'], '');
+    });
+
+    test('two auto admissions both defer to the server sequence', () async {
+      final db = _openTestDb();
+      final repo = LocalStudentRepository(db, null);
+      final darja = await _writeDarja(db, _tenant, 'ناظرہ');
+      await _writeClass(db, _tenant, darja, 'ناظرہ (الف)');
+
+      final s1 = await repo.upsertStudent(
+        _admission(
+            tenantId: _tenant,
+            name: 'احمد',
+            fatherName: 'محمد',
+            darjaId: darja,
+            darjaName: 'ناظرہ'),
+        tenantId: _tenant,
+      );
+      final s2 = await repo.upsertStudent(
+        _admission(
+            tenantId: _tenant,
+            name: 'بلال',
+            fatherName: 'کریم',
+            darjaId: darja,
+            darjaName: 'ناظرہ'),
+        tenantId: _tenant,
+      );
+
+      // Provisional local numbers stay distinct (max+1), and BOTH
+      // queued payloads are blank — the race is decided server-side
+      // by the 057 sequence, not by these numbers. True concurrent
+      // minting cannot be exercised in this harness (no server); the
+      // live two-device proof is a staging step — see
+      // test/db/10_student_roll_no_and_duplicates.sql.
+      expect(s1.rollNo, '1');
+      expect(s2.rollNo, '2');
+      expect((await _queuePayload(db, s1.id))['roll_no'], '');
+      expect((await _queuePayload(db, s2.id))['roll_no'], '');
+    });
+
+    test('explicit roll number is queued verbatim (server enforces it)',
+        () async {
+      final db = _openTestDb();
+      final repo = LocalStudentRepository(db, null);
+      final darja = await _writeDarja(db, _tenant, 'ناظرہ');
+      await _writeClass(db, _tenant, darja, 'ناظرہ (الف)');
+
+      final saved = await repo.upsertStudent(
+        _admission(
+                tenantId: _tenant,
+                name: 'احمد',
+                fatherName: 'محمد',
+                darjaId: darja,
+                darjaName: 'ناظرہ')
+            .copyWith(rollNo: '42'),
+        tenantId: _tenant,
+      );
+      expect(saved.rollNo, '42');
+      // A typed number is the user's intent: it is sent as-is, and a
+      // taken one comes back from sync_apply (057) as a visible
+      // roll_no_taken conflict — never silently replaced.
+      expect((await _queuePayload(db, saved.id))['roll_no'], '42');
+    });
+
+    test('update keeps the stored roll number in its payload', () async {
+      final db = _openTestDb();
+      final repo = LocalStudentRepository(db, null);
+      final darja = await _writeDarja(db, _tenant, 'ناظرہ');
+      await _writeClass(db, _tenant, darja, 'ناظرہ (الف)');
+
+      final created = await repo.upsertStudent(
+        _admission(
+            tenantId: _tenant,
+            name: 'احمد',
+            fatherName: 'محمد',
+            darjaId: darja,
+            darjaName: 'ناظرہ'),
+        tenantId: _tenant,
+      );
+      // Simulate the post-pull state: the server minted '9', which
+      // overwrote the provisional '1' locally.
+      final edited = await repo.upsertStudent(
+        created.copyWith(rollNo: '9', name: 'احمد رضا'),
+        tenantId: _tenant,
+      );
+      expect(edited.rollNo, '9');
+      // The UPDATE payload must carry the stored number — the server
+      // never renumbers an existing student.
+      expect(
+          (await _queuePayload(db, edited.id, operation: 'update'))['roll_no'],
+          '9');
+    });
+  });
+
   group('LocalStudentRepository — section persistence', () {
     test('section survives save → read round-trip', () async {
       final db = _openTestDb();
@@ -330,6 +481,43 @@ void main() {
       // Exactly one live student — the duplicate never landed.
       final all = await repo.getAllStudents(tenantId: _tenant);
       expect(all.length, 1);
+    });
+
+    test(
+        'blank father name on both sides still collides (REG-P2-054 NULL-safe mirror)',
+        () async {
+      final db = _openTestDb();
+      final repo = LocalStudentRepository(db, null);
+      final darja = await _writeDarja(db, _tenant, 'ناظرہ');
+      await _writeClass(db, _tenant, darja, 'ناظرہ (الف)');
+
+      await repo.upsertStudent(
+        _admission(
+            tenantId: _tenant,
+            name: 'احمد',
+            fatherName: '',
+            darjaId: darja,
+            darjaName: 'ناظرہ'),
+        tenantId: _tenant,
+      );
+
+      // Mirrors the 054 NULL-safe server index (COALESCE name /
+      // father_name to ''): two admissions with no father name are
+      // the same identity, not two distinct ones. The server index
+      // is the cross-device backstop; this pins the local half.
+      expect(
+        () => repo.upsertStudent(
+          _admission(
+              tenantId: _tenant,
+              name: 'احمد',
+              fatherName: '',
+              darjaId: darja,
+              darjaName: 'ناظرہ'),
+          tenantId: _tenant,
+        ),
+        throwsA(isA<DuplicateStudentException>()),
+      );
+      expect((await repo.getAllStudents(tenantId: _tenant)).length, 1);
     });
 
     test('same name but different father is allowed', () async {

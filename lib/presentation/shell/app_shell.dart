@@ -29,6 +29,8 @@ import 'package:madrasa_360/core/notifications/notification_providers.dart'
 import 'package:madrasa_360/core/services/role_service.dart';
 import 'package:madrasa_360/core/services/tenant_context.dart'
     show tenantMembershipsProvider;
+import 'package:madrasa_360/core/sync/conflict_review_screen.dart';
+import 'package:madrasa_360/core/sync/sync_providers.dart';
 import 'package:madrasa_360/providers/auth_provider.dart';
 import 'package:madrasa_360/providers/tenant_branding_provider.dart';
 import 'package:madrasa_360/presentation/screens/auth/tenant_picker_screen.dart'
@@ -173,6 +175,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                     onSelect: _select,
                     onOpenSearch: () => _openSearch(visible),
                   ),
+                  // REG-P1-004 / REG-P2-035: sync pause banners (re-login /
+                  // server maintenance) sit above every destination so a
+                  // paused queue is never silent.
+                  const _SyncPauseBanners(),
                   Expanded(
                     child: PageStorage(
                       bucket: _bucket,
@@ -279,6 +285,7 @@ class _ShellAppBar extends ConsumerWidget {
               ),
             ),
             _SearchTrigger(onOpen: onOpenSearch, compact: compact),
+            _SyncStatusButton(),
             _NotificationsBell(onSelect: onSelect),
             _ProfileChip(onSelect: onSelect, compact: compact),
           ],
@@ -470,6 +477,176 @@ class _NotificationsBell extends ConsumerWidget {
         label: Text('$unread'),
         backgroundColor: AppColors.error,
         child: const Icon(Icons.notifications_outlined, color: Colors.white),
+      ),
+    );
+  }
+}
+
+// ── Sync status button with conflict / dead-letter badge ───────────────
+
+/// REG-P1-003 — the reachable entry point for the sync conflict review
+/// screen.
+///
+/// Badge = unresolved `sync_conflicts` + dead letters for the active
+/// tenant. The button is always visible (even at zero — the review screen
+/// itself shows the honest empty state); the badge appears only when
+/// there is something to review, so parked conflicts can never be
+/// invisible again. Tapping opens [ConflictReviewScreen].
+class _SyncStatusButton extends ConsumerWidget {
+  const _SyncStatusButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final conflicts = ref.watch(syncConflictsProvider).valueOrNull ?? const [];
+    final deadLetters =
+        ref.watch(syncDeadLettersProvider).valueOrNull ?? const [];
+    final count = conflicts.length + deadLetters.length;
+    return IconButton(
+      tooltip: 'سنک تنازعات',
+      onPressed: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => const ConflictReviewScreen(),
+          ),
+        );
+      },
+      icon: Badge(
+        isLabelVisible: count > 0,
+        label: Text('$count'),
+        backgroundColor: AppColors.error,
+        child: const Icon(Icons.sync_problem, color: Colors.white),
+      ),
+    );
+  }
+}
+
+// ── Sync pause banners ──────────────────────────────────────────────────
+
+/// REG-P1-004 / REG-P2-035 — banners shown above every destination while
+/// sync is paused, so a paused queue is never silent.
+///
+/// * Session expired (401/403): "dobara login karein" — the button first
+///   tries a token refresh; on success it calls
+///   `engine.clearAuthPaused()` and sync resumes; on failure (refresh
+///   token dead) it signs out to the login screen.
+/// * Server outdated (missing `sync_apply_idempotent`, migration 050):
+///   maintenance message with a retry button that calls
+///   `engine.clearServerOutdated()`; if the RPC is still missing the
+///   engine re-pauses and the banner returns — the retry never pretends
+///   success.
+class _SyncPauseBanners extends ConsumerWidget {
+  const _SyncPauseBanners();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final authRequired =
+        ref.watch(syncAuthRequiredProvider).valueOrNull ?? false;
+    final serverOutdated =
+        ref.watch(syncServerOutdatedProvider).valueOrNull ?? false;
+    if (!authRequired && !serverOutdated) return const SizedBox.shrink();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (authRequired)
+          _SyncBanner(
+            icon: Icons.lock_outline,
+            background: AppColors.error,
+            message: 'سیشن ختم ہو گیا — سنک رکا ہوا ہے۔ دوبارہ لاگ ان کریں '
+                'تاکہ سنک دوبارہ شروع ہو۔',
+            actionLabel: 'دوبارہ لاگ ان کریں',
+            onAction: () => _reauth(ref),
+          ),
+        if (serverOutdated)
+          _SyncBanner(
+            icon: Icons.construction_outlined,
+            background: AppColors.warning,
+            message: 'سرور اپ ڈیٹ درکار ہے — سنک عارضی طور پر رکا ہوا ہے۔ '
+                'اپ ڈیٹ کے بعد دوبارہ کوشش کریں۔',
+            actionLabel: 'دوبارہ کوشش کریں',
+            onAction: () => ref.read(syncEngineProvider)?.clearServerOutdated(),
+          ),
+      ],
+    );
+  }
+
+  /// Re-authenticate, then resume the paused queue. Refresh first (the
+  /// common case — a transient 401); if the refresh token is dead, sign
+  /// out so the user lands on the login screen, where a fresh sign-in
+  /// recreates the engine with a live session.
+  Future<void> _reauth(WidgetRef ref) async {
+    final engine = ref.read(syncEngineProvider);
+    final auth = ref.read(authProvider.notifier);
+    final repo = ref.read(authRepositoryProvider);
+    try {
+      await repo.refreshSession();
+    } catch (_) {
+      await auth.logout();
+      return;
+    }
+    engine?.clearAuthPaused();
+  }
+}
+
+class _SyncBanner extends StatelessWidget {
+  const _SyncBanner({
+    required this.icon,
+    required this.background,
+    required this.message,
+    required this.actionLabel,
+    required this.onAction,
+  });
+
+  final IconData icon;
+  final Color background;
+  final String message;
+  final String actionLabel;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    // Layout: message row on top, action on its own row below. A side-by-side
+    // button overflows at 360px — the Nastaleeq action label is wide and the
+    // message would be squeezed to a sliver (verified by widget test).
+    return Material(
+      color: background,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Icon(icon, color: Colors.white),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    message,
+                    style: AppTypography.bodyMedium
+                        .copyWith(color: Colors.white, fontSize: 15),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton(
+                onPressed: onAction,
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: background,
+                ),
+                child: Text(actionLabel, style: AppTypography.labelNastaliq),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

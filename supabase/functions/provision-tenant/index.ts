@@ -467,7 +467,7 @@ function validate(
       problems.push("admin.name: required, 2–100 chars");
     }
     if (!isEmail(ae)) problems.push("admin.email: must be a valid email");
-    if (ap.length < 6) problems.push("admin.password: minimum 6 characters");
+    if (ap.length < 10) problems.push("admin.password: minimum 10 characters");
     if (problems.length === 0) adminOut = { name: an!, email: ae, password: ap };
   }
 

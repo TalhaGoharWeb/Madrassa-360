@@ -143,7 +143,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
   // ── Password strength ───────────────────────────────────────────────
   int _passwordStrength(String v) {
     var s = 0;
-    if (v.length >= 8) s++;
+    if (v.length >= 10) s++;
     if (RegExp(r'[A-Z]').hasMatch(v)) s++;
     if (RegExp(r'[a-z]').hasMatch(v)) s++;
     if (RegExp(r'[0-9]').hasMatch(v)) s++;
@@ -610,7 +610,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
           onChanged: (_) => setState(() {}),
           validator: (v) {
             if (v == null || v.isEmpty) return 'یہ خانہ ضروری ہے';
-            if (v.length < 8) return 'کم از کم 8 حروف';
+            if (v.length < 10) return 'کم از کم 10 حروف';
             if (_passwordStrength(v) < 3) {
               return 'مزید مضبوط پاس ورڈ رکھیں (بڑے/چھوٹے حروف، ہندسے)';
             }

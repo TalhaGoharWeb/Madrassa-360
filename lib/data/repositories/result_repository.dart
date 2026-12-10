@@ -11,13 +11,29 @@
 /// `exams(id, tenant_id, name, class_id, revision, server_revision,
 /// updated_at, deleted_at, data)` and `results(id, tenant_id, exam_id,
 /// student_id, marks, revision, server_revision, updated_at, deleted_at,
-/// data)`. `exam_date`/`total_marks`/`subject` live ONLY in `data`/payloads
-/// (and on the server) — the `data` JSON is authoritative.
+/// data)`. `exam_date`/`total_marks`/`subject`/`status` live ONLY in
+/// `data`/payloads (and on the server) — the `data` JSON is authoritative.
 ///
 /// Remote reads kept: NONE.
 ///
+/// Marks validation (REG-P2-023): [upsertResult] rejects — never
+/// clamps, never drops — any mark outside `0 ≤ obtained ≤ total`
+/// (or a non-finite / non-positive total). The server enforces the
+/// same rule with `chk_results_marks_sane` (042, strengthened by 058
+/// to also reject NULL marks), so a bad row can never land through
+/// any path; the client check fails fast with a clear error instead
+/// of queueing a row the server will refuse.
+///
+/// Publish state (REG-P2-030): [Exam.status] is `draft → published →
+/// locked` (migration 058). [getExamResults] / [getStudentSubjectResults]
+/// hide a draft exam's results unless [includeUnpublished] is true —
+/// the wizard's entry/review steps are the only draft readers. A
+/// locked exam refuses [upsertResult]; the server enforces both rules
+/// too (status-transition trigger + locked-exam results trigger, 058).
+///
 /// Public method signatures are IDENTICAL to the previous Supabase
-/// implementation.
+/// implementation, except for the additive [includeUnpublished] flag
+/// and the new [publishExam]/[lockExam] transitions.
 
 import 'dart:async';
 
@@ -34,23 +50,47 @@ import '../models/result.dart';
 abstract class IResultRepository {
   Future<List<Exam>> getExams({required String tenantId});
   Future<Exam?> getExamById(String id, {required String tenantId});
+
+  /// Results for an exam, visible to viewers only once the exam is
+  /// `published`/`locked`. Draft exams return `[]` unless
+  /// [includeUnpublished] is true (exam wizard entry/review only).
+  /// An exam whose header cannot be read (deleted / never synced)
+  /// also returns `[]` — fail closed, never show unreviewed marks.
   Future<List<StudentResult>> getExamResults(String examId,
-      {required String tenantId});
+      {required String tenantId, bool includeUnpublished = false});
 
   /// Exams that have zero (non-deleted) result rows — single query.
   /// Powers the "نتائج باقی" dashboard alert without one query per exam.
   Future<List<Exam>> getExamsWithoutResults({required String tenantId});
+
+  /// One student's subject results for an exam. Same publish rule as
+  /// [getExamResults]: draft exams return `[]` unless
+  /// [includeUnpublished] is true.
   Future<List<SubjectResult>> getStudentSubjectResults({
     required String studentId,
     required String examId,
     required String tenantId,
+    bool includeUnpublished = false,
   });
   Future<SubjectResult> upsertResult(SubjectResult result,
       {required String tenantId});
 
   /// Creates a new exam header row (used by the step-by-step exam wizard).
   /// Local-first: writes the envelope + sync_queue row in one transaction.
+  /// Always creates the exam as `draft`, whatever status the [Exam]
+  /// carries — publish is a separate, permission-checked transition.
   Future<Exam> createExam(Exam exam, {required String tenantId});
+
+  /// Publishes a draft exam (`draft → published`). Results become
+  /// visible to viewers. Throws [StateError] unless the exam is
+  /// currently `draft`. The server trigger enforces the same
+  /// transition and requires `results.publish` for the change.
+  Future<Exam> publishExam(String examId, {required String tenantId});
+
+  /// Locks a published exam (`published → locked`). After locking,
+  /// marks cannot change anywhere (repository + server trigger).
+  /// Throws [StateError] unless the exam is currently `published`.
+  Future<Exam> lockExam(String examId, {required String tenantId});
 
   /// Soft-deletes an exam header row (teacher results screen).
   /// Local-first: sets `deleted_at` + sync_queue row in one transaction,
@@ -118,8 +158,16 @@ class LocalResultRepository implements IResultRepository {
 
   @override
   Future<List<StudentResult>> getExamResults(String examId,
-      {required String tenantId}) async {
+      {required String tenantId, bool includeUnpublished = false}) async {
     final exam = await getExamById(examId, tenantId: tenantId);
+    // Publish gate (REG-P2-030): a draft exam's results are not
+    // readable through the viewer path. Only the wizard's entry/review
+    // steps pass includeUnpublished: true. A missing header (deleted
+    // or never synced) fails closed the same way.
+    if (!includeUnpublished &&
+        (exam == null || exam.status == ExamStatus.draft)) {
+      return <StudentResult>[];
+    }
     // Names come from the indexed envelope columns (fast); the marks
     // themselves from each result's data JSON.
     final rows = await LocalRows.query(
@@ -167,7 +215,15 @@ class LocalResultRepository implements IResultRepository {
     required String studentId,
     required String examId,
     required String tenantId,
+    bool includeUnpublished = false,
   }) async {
+    // Publish gate (REG-P2-030) — see getExamResults.
+    if (!includeUnpublished) {
+      final exam = await getExamById(examId, tenantId: tenantId);
+      if (exam == null || exam.status == ExamStatus.draft) {
+        return <SubjectResult>[];
+      }
+    }
     final rows = await LocalRows.query(
       _db,
       'SELECT data FROM results WHERE tenant_id = ? AND student_id = ? '
@@ -186,9 +242,37 @@ class LocalResultRepository implements IResultRepository {
 
   // ── Writes (local + queue, same transaction) ─────────────────
 
+  /// Marks rule (REG-P2-023): `0 ≤ obtained ≤ total`, both finite,
+  /// `total > 0`. Throws [ArgumentError] — never clamps, never drops.
+  /// Mirrors the server CHECK `chk_results_marks_sane` (042/058);
+  /// the client check fails fast instead of queueing a row the
+  /// server will refuse at sync time.
+  static void _validateResult(SubjectResult result) {
+    if (!result.marksObtained.isFinite || !result.totalMarks.isFinite) {
+      throw ArgumentError('Marks must be finite numbers');
+    }
+    if (result.totalMarks <= 0) {
+      throw ArgumentError('totalMarks must be > 0');
+    }
+    if (result.marksObtained < 0 || result.marksObtained > result.totalMarks) {
+      throw ArgumentError(
+        'marksObtained must be between 0 and totalMarks '
+        '(${result.marksObtained} of ${result.totalMarks})',
+      );
+    }
+  }
+
   @override
   Future<SubjectResult> upsertResult(SubjectResult result,
       {required String tenantId}) async {
+    _validateResult(result);
+    // Lock gate (REG-P2-030): a locked exam's marks are frozen. A
+    // missing local header (exam never synced to this device) cannot
+    // be checked here — the server trigger is the backstop there.
+    final exam = await getExamById(result.examId, tenantId: tenantId);
+    if (exam != null && exam.status == ExamStatus.locked) {
+      throw StateError('Exam ${result.examId} is locked; marks cannot change');
+    }
     final nowIso = DateTime.now().toUtc().toIso8601String();
     final exists =
         await SyncQueue.rowExists(_db, 'results', tenantId, result.id);
@@ -237,16 +321,102 @@ class LocalResultRepository implements IResultRepository {
 
   @override
   Future<Exam> createExam(Exam exam, {required String tenantId}) async {
+    if (exam.totalMarks <= 0) {
+      throw ArgumentError('Exam totalMarks must be > 0');
+    }
+    // New exams are always draft — publish is a separate,
+    // permission-checked transition (REG-P2-030). The server trigger
+    // rejects any other initial status, so the local row must agree.
+    final draftExam = exam.copyWith(status: ExamStatus.draft);
     final nowIso = DateTime.now().toUtc().toIso8601String();
 
     // Server-shaped payload kept in the envelope's data JSON and queued.
-    // exam_date / total_marks live in data (and on the server); the
-    // envelope's indexed columns are name + class_id (see file header).
+    // exam_date / total_marks / status live in data (and on the server);
+    // the envelope's indexed columns are name + class_id (see file header).
     final data = {
+      ...draftExam.toJson(),
+      'id': draftExam.id,
+      'tenant_id': tenantId,
+    };
+
+    await _db.transaction(() async {
+      await SyncEngine.writeLocalRow(
+        _db,
+        table: 'exams',
+        id: draftExam.id,
+        tenantId: tenantId,
+        indexed: {
+          'name': draftExam.name,
+          'class_id': draftExam.classId,
+        },
+        data: data,
+      );
+
+      await SyncQueue.enqueue(
+        _db,
+        tenantId: tenantId,
+        entity: 'exams',
+        entityId: draftExam.id,
+        operation: 'create',
+        payload: {...data, 'updated_at': nowIso},
+        baseRevision: 0,
+      );
+    });
+
+    _engine?.notifyLocalChange();
+    unawaited(_engine?.syncNow() ?? Future.value());
+    return draftExam;
+  }
+
+  // ── Publish / lock transitions (REG-P2-030) ────────────────────
+
+  @override
+  Future<Exam> publishExam(String examId, {required String tenantId}) async {
+    final exam = await getExamById(examId, tenantId: tenantId);
+    if (exam == null) throw StateError('Exam not found: $examId');
+    if (exam.status != ExamStatus.draft) {
+      throw StateError(
+        'Only a draft exam can be published (current: ${exam.status.value})',
+      );
+    }
+    return _transitionExamStatus(exam, ExamStatus.published,
+        tenantId: tenantId);
+  }
+
+  @override
+  Future<Exam> lockExam(String examId, {required String tenantId}) async {
+    final exam = await getExamById(examId, tenantId: tenantId);
+    if (exam == null) throw StateError('Exam not found: $examId');
+    if (exam.status != ExamStatus.published) {
+      throw StateError(
+        'Only a published exam can be locked (current: ${exam.status.value})',
+      );
+    }
+    return _transitionExamStatus(exam, ExamStatus.locked, tenantId: tenantId);
+  }
+
+  /// Status transition: merge the new status into the existing local
+  /// row's data JSON and enqueue the update, so `sync_apply` writes
+  /// it to the server `exams.status` column (generic payload columns,
+  /// 016). The server trigger re-checks the transition and the
+  /// `results.publish` permission on every path.
+  Future<Exam> _transitionExamStatus(
+    Exam exam,
+    ExamStatus to, {
+    required String tenantId,
+  }) async {
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final existing = await LocalRows.byId(_db, 'exams', tenantId, exam.id);
+    final previous = (existing?['_data'] as Map<String, dynamic>?) ?? const {};
+    final row = <String, dynamic>{
+      ...previous,
       ...exam.toJson(),
       'id': exam.id,
       'tenant_id': tenantId,
+      'status': to.value,
     };
+    final baseRev =
+        await SyncQueue.currentRevision(_db, 'exams', tenantId, exam.id);
 
     await _db.transaction(() async {
       await SyncEngine.writeLocalRow(
@@ -258,7 +428,7 @@ class LocalResultRepository implements IResultRepository {
           'name': exam.name,
           'class_id': exam.classId,
         },
-        data: data,
+        data: row,
       );
 
       await SyncQueue.enqueue(
@@ -266,15 +436,15 @@ class LocalResultRepository implements IResultRepository {
         tenantId: tenantId,
         entity: 'exams',
         entityId: exam.id,
-        operation: 'create',
-        payload: {...data, 'updated_at': nowIso},
-        baseRevision: 0,
+        operation: 'update',
+        payload: {...row, 'updated_at': nowIso},
+        baseRevision: baseRev,
       );
     });
 
     _engine?.notifyLocalChange();
     unawaited(_engine?.syncNow() ?? Future.value());
-    return exam;
+    return Exam.fromJson(row);
   }
 
   // ── Exam deletion (teacher results screen) ─────────────────────────

@@ -149,8 +149,10 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
       if (!mounted) return;
       // Refresh the fee from the server-applied totals.
       final refreshed = widget.fee.copyWith(
+        // FeePaymentResult is integer paisa (REG-P2-022); Fee stays
+        // rupees doubles, so convert at this boundary.
         amountPaid:
-            result.pending ? widget.fee.amountPaid : result.newAmountPaid,
+            result.pending ? widget.fee.amountPaid : result.newAmountPaid / 100,
         paidDate: result.pending
             ? widget.fee.paidDate
             : DateTime.now().toIso8601String().substring(0, 10),

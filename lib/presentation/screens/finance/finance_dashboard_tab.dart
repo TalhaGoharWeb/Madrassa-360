@@ -68,31 +68,31 @@ class FinanceDashboardTab extends ConsumerWidget {
     final cards = [
       _Stat(
         label: 'حتمی آمدن (روپے)',
-        value: formatPK(o.postedIncome),
+        value: formatPK(o.postedIncome / 100),
         icon: Icons.trending_up,
         color: AppColors.success,
       ),
       _Stat(
         label: 'حتمی اخراجات (روپے)',
-        value: formatPK(o.postedExpense),
+        value: formatPK(o.postedExpense / 100),
         icon: Icons.trending_down,
         color: AppColors.error,
       ),
       _Stat(
         label: 'خالص بیلنس (روپے)',
-        value: formatPK(o.balance),
+        value: formatPK(o.balance / 100),
         icon: Icons.account_balance_wallet_outlined,
         color: AppColors.primary,
       ),
       _Stat(
         label: 'کل بقایا (روپے)',
-        value: formatPK(o.totalOutstanding),
+        value: formatPK(o.totalOutstanding / 100),
         icon: Icons.pending_actions_outlined,
         color: AppColors.warning,
       ),
       _Stat(
         label: 'اس ماہ وصول شدہ (روپے)',
-        value: formatPK(o.monthCollected),
+        value: formatPK(o.monthCollected / 100),
         icon: Icons.calendar_month_outlined,
         color: AppColors.primary,
       ),

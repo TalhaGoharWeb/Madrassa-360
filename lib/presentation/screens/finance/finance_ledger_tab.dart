@@ -158,10 +158,10 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
     }
     final income = filtered
         .where((e) => e.isIncome && e.status == DocStatus.posted)
-        .fold<double>(0, (s, e) => s + e.amount);
+        .fold<int>(0, (s, e) => s + e.amount);
     final expense = filtered
         .where((e) => !e.isIncome && e.status == DocStatus.posted)
-        .fold<double>(0, (s, e) => s + e.amount);
+        .fold<int>(0, (s, e) => s + e.amount);
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
       itemCount: filtered.length + 1,
@@ -173,7 +173,7 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
               children: [
                 Expanded(
                   child: M360StatCard(
-                    value: formatPK(income),
+                    value: formatPK(income / 100),
                     label: 'آمدن (روپے)',
                     icon: Icons.trending_up,
                     valueColor: AppColors.success,
@@ -182,7 +182,7 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: M360StatCard(
-                    value: formatPK(expense),
+                    value: formatPK(expense / 100),
                     label: 'اخراجات (روپے)',
                     icon: Icons.trending_down,
                     valueColor: AppColors.error,
@@ -274,7 +274,7 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
           const SizedBox(height: 12),
           _kv('قسم', entry.kind.urduLabel),
           _kv('زمرہ', entry.category.urduLabel),
-          _kv('رقم', formatPK(entry.amount)),
+          _kv('رقم', formatPK(entry.amount / 100)),
           _kv('تاریخ', app_date.DateUtils.formatDateUrdu(entry.entryDate)),
           _kv('تفصیل', view.title),
           if (entry.status == DocStatus.posted)
@@ -460,11 +460,11 @@ class _LedgerFormState extends ConsumerState<_LedgerForm> {
   }
 
   Future<void> _create() async {
-    final amount = double.tryParse(_amountController.text.trim());
+    final amountRupees = double.tryParse(_amountController.text.trim());
     final category = _kind == LedgerKind.income
         ? _incomeCategory.urduLabel
         : _categoryController.text.trim();
-    if (amount == null || amount <= 0 || category.isEmpty) {
+    if (amountRupees == null || amountRupees <= 0 || category.isEmpty) {
       showM360SnackBar(context, 'مد اور درست رقم درج کریں');
       return;
     }
@@ -472,10 +472,12 @@ class _LedgerFormState extends ConsumerState<_LedgerForm> {
       context,
       title: 'حتمی اندراج',
       message:
-          '${formatPK(amount)} کا ${_kind.urduLabel} اندراج حتمی ہو جائے گا۔ جاری رکھیں؟',
+          '${formatPK(amountRupees)} کا ${_kind.urduLabel} اندراج حتمی ہو جائے گا۔ جاری رکھیں؟',
       confirmLabel: 'جی ہاں، درج کریں',
     );
     if (confirmed != true || !mounted) return;
+    // Integer paisa at the call boundary — no double rounding in transit.
+    final amountPaisa = (amountRupees * 100).round();
     setState(() => _saving = true);
     final notifier = ref.read(financeProvider.notifier);
     final person = _personController.text.trim().isEmpty
@@ -489,14 +491,14 @@ class _LedgerFormState extends ConsumerState<_LedgerForm> {
       err = await notifier.recordIncome(
         sourceType: _incomeCategory,
         donorName: person,
-        amount: amount,
+        amountPaisa: amountPaisa,
         description: desc,
       );
     } else {
       err = await notifier.recordExpense(
         category: category,
         recipient: person,
-        amount: amount,
+        amountPaisa: amountPaisa,
         description: desc,
       );
     }

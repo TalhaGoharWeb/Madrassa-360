@@ -255,11 +255,11 @@ class _FinanceInvoicesTabState extends ConsumerState<FinanceInvoicesTab> {
               app_date.DateUtils.formatDateUrdu(invoice.issueDate)),
           _kv('آخری تاریخ', app_date.DateUtils.formatDateUrdu(invoice.dueDate)),
           const Divider(),
-          _kv('ذیلی کل', formatPK(invoice.subtotal)),
-          _kv('رعایت', formatPK(invoice.discountTotal)),
-          _kv('کل رقم', formatPK(invoice.total)),
-          _kv('ادا شدہ', formatPK(invoice.amountPaid)),
-          _kv('بقایا', formatPK(invoice.balanceDue)),
+          _kv('ذیلی کل', formatPK(invoice.subtotal / 100)),
+          _kv('رعایت', formatPK(invoice.discountTotal / 100)),
+          _kv('کل رقم', formatPK(invoice.total / 100)),
+          _kv('ادا شدہ', formatPK(invoice.amountPaid / 100)),
+          _kv('بقایا', formatPK(invoice.balanceDue / 100)),
           if ((invoice.notes ?? '').isNotEmpty) _kv('نوٹس', invoice.notes!),
         ],
       ),
@@ -575,13 +575,15 @@ class _InvoiceFormState extends ConsumerState<_InvoiceForm> {
     final items = <InvoiceItem>[];
     for (final row in _items) {
       final desc = row.desc.text.trim();
-      final amt = double.tryParse(row.amount.text.trim());
-      if (desc.isEmpty || amt == null || amt <= 0) continue;
+      final amtRupees = double.tryParse(row.amount.text.trim());
+      if (desc.isEmpty || amtRupees == null || amtRupees <= 0) continue;
+      // Integer paisa at the call boundary — no double rounding in transit.
+      // REG-P3-038: NO placeholder invoiceId — the repository stamps the
+      // real invoice id when it creates the invoice (056 / local txn).
       items.add(InvoiceItem(
         tenantId: tenantId,
-        invoiceId: '',
         description: desc,
-        unitAmount: amt,
+        unitAmount: (amtRupees * 100).round(),
       ));
     }
     if (_studentId == null || items.isEmpty) {

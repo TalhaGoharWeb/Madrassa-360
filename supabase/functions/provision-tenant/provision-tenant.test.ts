@@ -155,6 +155,27 @@ fnTest(
 );
 
 fnTest(
+  "9-char admin password returns 400 (floor is 10)",
+  "provision-tenant",
+  adminStub(),
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      {
+        ...VALID_BODY,
+        admin: {
+          name: "Admin",
+          email: "admin@test.local",
+          password: "secret123",
+        },
+      },
+      ADMIN_TOKEN,
+    );
+    assertError(r, 400, "invalid_input");
+  },
+);
+
+fnTest(
   "unknown plan_id returns 400 unknown_plan",
   "provision-tenant",
   adminStub(),

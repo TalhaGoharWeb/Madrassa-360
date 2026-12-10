@@ -1,3 +1,5 @@
+import '../../../data/models/grade_bands.dart';
+
 /// رپورٹ ڈیٹا ماڈلز
 /// Plain data holders for the reporting engine. All populated from the
 /// local Drift database — see report_data.dart.
@@ -262,14 +264,15 @@ class MoneyEntry {
 }
 
 /// Shared grading scale (documented in docs/REPORTING.md).
-String gradeFor(double? percentage) {
-  if (percentage == null) return '—';
-  if (percentage >= 90) return 'A+';
-  if (percentage >= 80) return 'A';
-  if (percentage >= 70) return 'B';
-  if (percentage >= 60) return 'C';
-  if (percentage >= 50) return 'D';
-  return 'F';
-}
+///
+/// REG-P2-023: this used to carry its OWN copy of the scale (Latin
+/// A+ … F) while `result.dart` carried another (Urdu الف+ … فیل), so
+/// the same percentage graded differently in the app and in reports.
+/// Both readers now use the single source in `grade_bands.dart`:
+/// [GradeBands.defaults] (Urdu scale) unless the caller's tenant
+/// bands are passed. The tenant override lives in
+/// `tenant_settings.grade_bands` (migration 058).
+String gradeFor(double? percentage, [GradeBands? bands]) =>
+    (bands ?? GradeBands.defaults).gradeFor(percentage);
 
 String fmtMoney(double v) => v.toStringAsFixed(v % 1 == 0 ? 0 : 2);

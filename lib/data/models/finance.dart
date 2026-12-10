@@ -4,6 +4,21 @@
 /// log) are replaced: new writes go to invoices/payments/income/expenses
 /// and the canonical `transactions` ledger.
 
+/// Money is integer paisa end-to-end (REG-P2-022). The DB stores
+/// NUMERIC(14,2) rupees, so the boundary converts: [_paisa] reads a
+/// NUMERIC rupees value as int paisa, [_rs] writes int paisa back as a
+/// rupees number. Never do money math in doubles.
+/// [_d] is kept ONLY for non-money doubles: [InvoiceItem.quantity]
+/// (a count, e.g. 1.5 units), [Discount.value] (rupees when fixed,
+/// percent when percentage — see below) and
+/// [Scholarship.discountPercent] (a percent, not money).
+int _paisa(dynamic v) => v == null ? 0 : ((v as num) * 100).round();
+
+/// Integer paisa -> NUMERIC rupees for the wire. Exact for 2-decimal
+/// values: Dart prints the shortest round-trip decimal, which Postgres
+/// parses exactly as NUMERIC.
+double _rs(int paisa) => paisa / 100;
+
 double _d(dynamic v) => (v as num?)?.toDouble() ?? 0.0;
 DateTime? _dt(dynamic v) => v == null ? null : DateTime.parse(v as String);
 String? _s(dynamic v) => v as String?;
@@ -360,7 +375,7 @@ class Account {
   final AccountType accountType;
   final String? parentId;
   final bool isActive;
-  final double openingBalance;
+  final int openingBalance;
   final String? createdBy;
   final String? updatedBy;
   final DateTime? createdAt;
@@ -391,7 +406,7 @@ class Account {
         accountType: AccountType.fromDb(_s(j['account_type'])),
         parentId: _s(j['parent_id']),
         isActive: (j['is_active'] as bool?) ?? true,
-        openingBalance: _d(j['opening_balance']),
+        openingBalance: _paisa(j['opening_balance']),
         createdBy: _s(j['created_by']),
         updatedBy: _s(j['updated_by']),
         createdAt: _dt(j['created_at']),
@@ -407,7 +422,7 @@ class Account {
         'account_type': accountType.dbValue,
         'parent_id': parentId,
         'is_active': isActive,
-        'opening_balance': openingBalance,
+        'opening_balance': _rs(openingBalance),
         'created_by': createdBy,
         'updated_by': updatedBy,
       });
@@ -423,7 +438,7 @@ class LedgerTransaction {
   final DateTime entryDate;
   final LedgerKind kind;
   final TransactionCategory category;
-  final double amount;
+  final int amount;
   final String? accountId;
   final String? description;
   final String? referenceType;
@@ -465,7 +480,7 @@ class LedgerTransaction {
         entryDate: _dt(j['entry_date']) ?? DateTime.now(),
         kind: LedgerKind.fromDb(_s(j['kind'])),
         category: TransactionCategory.fromDb(_s(j['category'])),
-        amount: _d(j['amount']),
+        amount: _paisa(j['amount']),
         accountId: _s(j['account_id']),
         description: _s(j['description']),
         referenceType: _s(j['reference_type']),
@@ -485,7 +500,7 @@ class LedgerTransaction {
         'entry_date': entryDate.toIso8601String().substring(0, 10),
         'kind': kind.dbValue,
         'category': category.dbValue,
-        'amount': amount,
+        'amount': _rs(amount),
         'account_id': accountId,
         'description': description,
         'reference_type': referenceType,
@@ -506,7 +521,7 @@ class IncomeEntry {
   final String tenantId;
   final TransactionCategory sourceType;
   final String? donorName;
-  final double amount;
+  final int amount;
   final String? accountId;
   final DateTime receivedDate;
   final String? receiptNumber;
@@ -543,7 +558,7 @@ class IncomeEntry {
         tenantId: (_s(j['tenant_id']) ?? ''),
         sourceType: TransactionCategory.fromDb(_s(j['source_type'])),
         donorName: _s(j['donor_name']),
-        amount: _d(j['amount']),
+        amount: _paisa(j['amount']),
         accountId: _s(j['account_id']),
         receivedDate: _dt(j['received_date']) ?? DateTime.now(),
         receiptNumber: _s(j['receipt_number']),
@@ -562,7 +577,7 @@ class IncomeEntry {
         'tenant_id': tenantId,
         'source_type': sourceType.dbValue,
         'donor_name': donorName,
-        'amount': amount,
+        'amount': _rs(amount),
         'account_id': accountId,
         'received_date': receivedDate.toIso8601String().substring(0, 10),
         'receipt_number': receiptNumber,
@@ -579,7 +594,7 @@ class ExpenseEntry {
   final String tenantId;
   final String category;
   final String? recipient;
-  final double amount;
+  final int amount;
   final String? accountId;
   final DateTime expenseDate;
   final String? receiptUrl;
@@ -616,7 +631,7 @@ class ExpenseEntry {
         tenantId: (_s(j['tenant_id']) ?? ''),
         category: (_s(j['category']) ?? ''),
         recipient: _s(j['recipient']),
-        amount: _d(j['amount']),
+        amount: _paisa(j['amount']),
         accountId: _s(j['account_id']),
         expenseDate: _dt(j['expense_date']) ?? DateTime.now(),
         receiptUrl: _s(j['receipt_url']),
@@ -635,7 +650,7 @@ class ExpenseEntry {
         'tenant_id': tenantId,
         'category': category,
         'recipient': recipient,
-        'amount': amount,
+        'amount': _rs(amount),
         'account_id': accountId,
         'expense_date': expenseDate.toIso8601String().substring(0, 10),
         'receipt_url': receiptUrl,
@@ -711,7 +726,7 @@ class FeeItem {
   final String feeStructureId;
   final String name;
   final String? nameUrdu;
-  final double amount;
+  final int amount;
   final FeeFrequency frequency;
   final bool isActive;
   final String? createdBy;
@@ -740,7 +755,7 @@ class FeeItem {
         feeStructureId: (_s(j['fee_structure_id']) ?? ''),
         name: (_s(j['name']) ?? ''),
         nameUrdu: _s(j['name_urdu']),
-        amount: _d(j['amount']),
+        amount: _paisa(j['amount']),
         frequency: FeeFrequency.fromDb(_s(j['frequency'])),
         isActive: (j['is_active'] as bool?) ?? true,
         createdBy: _s(j['created_by']),
@@ -755,7 +770,7 @@ class FeeItem {
         'fee_structure_id': feeStructureId,
         'name': name,
         'name_urdu': nameUrdu,
-        'amount': amount,
+        'amount': _rs(amount),
         'frequency': frequency.dbValue,
         'is_active': isActive,
         'created_by': createdBy,
@@ -777,12 +792,12 @@ class Invoice {
   final String? billingMonth;
   final DateTime issueDate;
   final DateTime dueDate;
-  final double subtotal;
-  final double discountTotal;
-  final double taxTotal;
-  final double total;
-  final double amountPaid;
-  final double balanceDue;
+  final int subtotal;
+  final int discountTotal;
+  final int taxTotal;
+  final int total;
+  final int amountPaid;
+  final int balanceDue;
   final InvoiceStatus status;
   final String? reversedById;
   final String? notes;
@@ -831,12 +846,12 @@ class Invoice {
       billingMonth: _s(j['billing_month']),
       issueDate: _dt(j['issue_date']) ?? DateTime.now(),
       dueDate: _dt(j['due_date']) ?? DateTime.now(),
-      subtotal: _d(j['subtotal']),
-      discountTotal: _d(j['discount_total']),
-      taxTotal: _d(j['tax_total']),
-      total: _d(j['total']),
-      amountPaid: _d(j['amount_paid']),
-      balanceDue: _d(j['balance_due']),
+      subtotal: _paisa(j['subtotal']),
+      discountTotal: _paisa(j['discount_total']),
+      taxTotal: _paisa(j['tax_total']),
+      total: _paisa(j['total']),
+      amountPaid: _paisa(j['amount_paid']),
+      balanceDue: _paisa(j['balance_due']),
       status: InvoiceStatus.fromDb(_s(j['status'])),
       reversedById: _s(j['reversed_by_id']),
       notes: _s(j['notes']),
@@ -857,7 +872,7 @@ class Invoice {
         'billing_month': billingMonth,
         'issue_date': issueDate.toIso8601String().substring(0, 10),
         'due_date': dueDate.toIso8601String().substring(0, 10),
-        'tax_total': taxTotal,
+        'tax_total': _rs(taxTotal),
         'status': status.dbValue,
         'notes': notes,
         'created_by': createdBy,
@@ -869,19 +884,28 @@ class Invoice {
 class InvoiceItem {
   final String? id;
   final String tenantId;
-  final String invoiceId;
+
+  /// Null until the invoice exists: the UI builds items WITHOUT an
+  /// invoice id (REG-P3-038 — no placeholder `''`), and the repository
+  /// stamps the real invoice id when it creates the invoice (locally
+  /// in the atomic transaction, or server-side in `finance_create_invoice`
+  /// / 056). Never construct an item with a fake id.
+  final String? invoiceId;
   final String? feeItemId;
   final String description;
+
+  /// Count, not money (e.g. 1.5 units) — deliberately stays double
+  /// (REG-P2-022: only money fields migrate to integer paisa).
   final double quantity;
-  final double unitAmount;
-  final double lineTotal;
+  final int unitAmount;
+  final int lineTotal;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
   const InvoiceItem({
     this.id,
     required this.tenantId,
-    required this.invoiceId,
+    this.invoiceId,
     this.feeItemId,
     required this.description,
     this.quantity = 1,
@@ -894,12 +918,12 @@ class InvoiceItem {
   factory InvoiceItem.fromJson(Map<String, dynamic> j) => InvoiceItem(
         id: _s(j['id']),
         tenantId: (_s(j['tenant_id']) ?? ''),
-        invoiceId: (_s(j['invoice_id']) ?? ''),
+        invoiceId: _s(j['invoice_id']),
         feeItemId: _s(j['fee_item_id']),
         description: (_s(j['description']) ?? ''),
         quantity: _d(j['quantity']),
-        unitAmount: _d(j['unit_amount']),
-        lineTotal: _d(j['line_total']),
+        unitAmount: _paisa(j['unit_amount']),
+        lineTotal: _paisa(j['line_total']),
         createdAt: _dt(j['created_at']),
         updatedAt: _dt(j['updated_at']),
       );
@@ -911,7 +935,7 @@ class InvoiceItem {
         'fee_item_id': feeItemId,
         'description': description,
         'quantity': quantity,
-        'unit_amount': unitAmount,
+        'unit_amount': _rs(unitAmount),
       });
 }
 
@@ -926,7 +950,7 @@ class Payment {
   final String? studentName; // joined
   final String? invoiceId;
   final String? accountId;
-  final double amount;
+  final int amount;
   final DateTime paymentDate;
   final PaymentMethod method;
   final String? receiptNumber;
@@ -968,7 +992,7 @@ class Payment {
           student != null ? _s(student['name']) : _s(j['student_name']),
       invoiceId: _s(j['invoice_id']),
       accountId: _s(j['account_id']),
-      amount: _d(j['amount']),
+      amount: _paisa(j['amount']),
       paymentDate: _dt(j['payment_date']) ?? DateTime.now(),
       method: PaymentMethod.fromDb(_s(j['method'])),
       receiptNumber: _s(j['receipt_number']),
@@ -988,7 +1012,7 @@ class Payment {
         'student_id': studentId,
         'invoice_id': invoiceId,
         'account_id': accountId,
-        'amount': amount,
+        'amount': _rs(amount),
         'payment_date': paymentDate.toIso8601String().substring(0, 10),
         'method': method.dbValue,
         'receipt_number': receiptNumber,
@@ -1004,7 +1028,7 @@ class PaymentAllocation {
   final String tenantId;
   final String paymentId;
   final String invoiceId;
-  final double amount;
+  final int amount;
   final DateTime? createdAt;
 
   const PaymentAllocation({
@@ -1022,7 +1046,7 @@ class PaymentAllocation {
         tenantId: (_s(j['tenant_id']) ?? ''),
         paymentId: (_s(j['payment_id']) ?? ''),
         invoiceId: (_s(j['invoice_id']) ?? ''),
-        amount: _d(j['amount']),
+        amount: _paisa(j['amount']),
         createdAt: _dt(j['created_at']),
       );
 
@@ -1031,7 +1055,7 @@ class PaymentAllocation {
         'tenant_id': tenantId,
         'payment_id': paymentId,
         'invoice_id': invoiceId,
-        'amount': amount,
+        'amount': _rs(amount),
       });
 }
 
@@ -1044,7 +1068,7 @@ class Refund {
   final String tenantId;
   final String paymentId;
   final String? studentId;
-  final double amount;
+  final int amount;
   final String reason;
   final DateTime refundDate;
   final DocStatus status;
@@ -1077,7 +1101,7 @@ class Refund {
         tenantId: (_s(j['tenant_id']) ?? ''),
         paymentId: (_s(j['payment_id']) ?? ''),
         studentId: _s(j['student_id']),
-        amount: _d(j['amount']),
+        amount: _paisa(j['amount']),
         reason: (_s(j['reason']) ?? ''),
         refundDate: _dt(j['refund_date']) ?? DateTime.now(),
         status: DocStatus.fromDb(_s(j['status'])),
@@ -1094,7 +1118,7 @@ class Refund {
         'tenant_id': tenantId,
         'payment_id': paymentId,
         'student_id': studentId,
-        'amount': amount,
+        'amount': _rs(amount),
         'reason': reason,
         'refund_date': refundDate.toIso8601String().substring(0, 10),
         'status': status.dbValue,
@@ -1110,6 +1134,12 @@ class Discount {
   final String? studentId;
   final String? invoiceId;
   final DiscountKind discountType;
+
+  /// Dual-purpose by [discountType] — rupees when fixed, PERCENT when
+  /// percentage (server-side `finance_recalc_invoice` computes
+  /// `subtotal * value / 100` for percentage rows). It cannot be integer
+  /// paisa without splitting the column, so it deliberately stays double
+  /// (REG-P2-022 documented exception — not a money field when percentage).
   final double value;
   final String? reason;
   final DiscountStatus status;
@@ -1175,6 +1205,9 @@ class Scholarship {
   final String studentId;
   final String? studentName; // joined
   final String name;
+
+  /// A percent (e.g. 50 = 50% off), not money — deliberately stays
+  /// double (REG-P2-022 documented exception).
   final double discountPercent;
   final DateTime startDate;
   final DateTime? endDate;

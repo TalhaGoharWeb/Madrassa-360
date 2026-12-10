@@ -144,10 +144,10 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
     }
     final posted = filtered
         .where((e) => e.status == DocStatus.posted)
-        .fold<double>(0, (s, e) => s + e.amount);
+        .fold<int>(0, (s, e) => s + e.amount);
     final pending = filtered
         .where((e) => !e.status.isFinal)
-        .fold<double>(0, (s, e) => s + e.amount);
+        .fold<int>(0, (s, e) => s + e.amount);
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
       itemCount: filtered.length + 1,
@@ -159,7 +159,7 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
               children: [
                 Expanded(
                   child: M360StatCard(
-                    value: formatPK(posted),
+                    value: formatPK(posted / 100),
                     label: 'حتمی اخراجات (روپے)',
                     icon: Icons.shopping_cart_outlined,
                     valueColor: AppColors.error,
@@ -168,7 +168,7 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: M360StatCard(
-                    value: formatPK(pending),
+                    value: formatPK(pending / 100),
                     label: 'زیر التواء (روپے)',
                     icon: Icons.pending_outlined,
                     valueColor: AppColors.warning,
@@ -254,7 +254,7 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
           Center(child: financeChip(view.chipKind)),
           const SizedBox(height: 12),
           _kv('مد', view.categoryLabel),
-          _kv('رقم', formatPK(expense.amount)),
+          _kv('رقم', formatPK(expense.amount / 100)),
           _kv('وصول کنندہ', view.recipientLabel),
           _kv('تاریخ', app_date.DateUtils.formatDateUrdu(expense.expenseDate)),
           if ((expense.description ?? '').isNotEmpty)
@@ -442,18 +442,20 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
 
   Future<void> _create() async {
     final category = _categoryController.text.trim();
-    final amount = double.tryParse(_amountController.text.trim());
-    if (category.isEmpty || amount == null || amount <= 0) {
+    final amountRupees = double.tryParse(_amountController.text.trim());
+    if (category.isEmpty || amountRupees == null || amountRupees <= 0) {
       showM360SnackBar(context, 'مد اور درست رقم درج کریں');
       return;
     }
+    // Integer paisa at the call boundary — no double rounding in transit.
+    final amountPaisa = (amountRupees * 100).round();
     setState(() => _saving = true);
     final err = await ref.read(financeProvider.notifier).createExpenseDraft(
           category: category,
           recipient: _recipientController.text.trim().isEmpty
               ? null
               : _recipientController.text.trim(),
-          amount: amount,
+          amountPaisa: amountPaisa,
           description: _descController.text.trim().isEmpty
               ? null
               : _descController.text.trim(),

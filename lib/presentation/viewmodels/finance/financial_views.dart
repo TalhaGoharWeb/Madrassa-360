@@ -2,19 +2,37 @@
 /// Financial views — the READ-ONLY adapter boundary for the unified
 /// finance experience (Phase 9).
 ///
-/// The underlying databases are NOT merged: student fees live in the
-/// `fees` table ([fee_repository.dart]) and the invoice → payment →
-/// receipt → ledger flow lives in the finance tables
-/// ([finance_repository.dart]). These views adapt both into one coherent
-/// UI language — [FeeRecordView], [InvoiceView], [PaymentView],
-/// [LedgerEntryView], [OutstandingBalanceView] and the aggregated
-/// [FinanceHubOverview] — without changing any persistence schema or
-/// money behavior.
+/// MONEY-STACK BOUNDARY (REG-P2-021 — documented, not silently merged):
+/// two backends still exist, and they reconcile only at the points below —
+/// there is no cross-posting between them.
+///  * Fee stack: the legacy `fees` table ([fee_repository.dart]) — one row
+///    per student per month. Settled ONLY by `fee_apply_payment` (048),
+///    which writes its payment into the SAME `payments` table the finance
+///    stack uses, so fee collections DO appear in the finance payment
+///    list and in "اس ماہ وصولی".
+///  * Finance stack: invoices → payments → receipts → ledger
+///    ([finance_repository.dart], tables `invoices`/`invoice_items`/
+///    `payments`/`payment_allocations`/`transactions`). A finance payment
+///    settles an invoice ONLY when it carries `invoice_id` (REG-P2-024):
+///    on posting, `finance_post_payment` (014) allocates
+///    `LEAST(amount, balance_due)` into `payment_allocations` and flips
+///    the invoice status. A payment with no `invoice_id` is a general
+///    receipt (donation / unallocated) — it still posts a ledger entry,
+///    but settles no invoice. The payments UI therefore always offers
+///    the student's open invoices to link.
+///  * Money units: finance models are integer paisa end-to-end
+///    (REG-P2-022); the legacy [Fee] model is still rupees doubles (its
+///    file is outside this wave) — fee-side amounts are converted to
+///    paisa with `(rupees * 100).round()` exactly at the overview
+///    boundary below, never carried as doubles into finance math.
 ///
 /// Pure Dart (no Flutter imports) so the aggregation logic is unit
 /// testable. The UI layer maps [FinancialChipKind] onto
 /// [M360StatusChip]; currency always goes through [formatPK] (Pakistani
 /// grouping, whole rupees) — one format on every financial surface.
+/// Finance-model amounts are integer paisa: call sites pass
+/// `paisa / 100` (display rupees) to [formatPK] — the conversion lives
+/// at this presentation boundary only.
 
 import '../../../core/utils/money_format.dart';
 import '../../../data/models/fee.dart';
@@ -91,6 +109,12 @@ extension FinancialChipKindX on FinancialChipKind {
 }
 
 /// Presentation view over one [Fee] row (the `fees` table).
+///
+/// NOTE (REG-P2-022 boundary): [Fee] is still rupees doubles — its model
+/// file is outside this wave — so this view formats fee amounts as
+/// rupees directly. Finance-stack views ([InvoiceView], [PaymentView],
+/// [LedgerEntryView], [ExpenseView]) use integer paisa and divide by 100
+/// at the display boundary. The two units never mix inside one view.
 class FeeRecordView {
   const FeeRecordView(this.fee);
 
@@ -207,8 +231,8 @@ class InvoiceView {
   String get monthLabel => invoice.billingMonth == null
       ? '—'
       : monthLabelUrdu(invoice.billingMonth!);
-  String get totalLabel => formatPK(invoice.total);
-  String get balanceLabel => formatPK(invoice.balanceDue);
+  String get totalLabel => formatPK(invoice.total / 100);
+  String get balanceLabel => formatPK(invoice.balanceDue / 100);
 
   FinancialChipKind get chipKind {
     switch (invoice.status) {
@@ -247,7 +271,7 @@ class PaymentView {
   String get receiptLabel => payment.receiptNumber ?? '—';
   String get studentLabel =>
       (payment.studentName?.isNotEmpty ?? false) ? payment.studentName! : '—';
-  String get amountLabel => formatPK(payment.amount);
+  String get amountLabel => formatPK(payment.amount / 100);
 
   FinancialChipKind get chipKind {
     switch (payment.status) {
@@ -273,7 +297,7 @@ class LedgerEntryView {
   final LedgerTransaction entry;
 
   bool get isIncome => entry.isIncome;
-  String get amountLabel => formatPK(entry.amount);
+  String get amountLabel => formatPK(entry.amount / 100);
 
   /// Falls back to the category label when there is no description.
   String get title {
@@ -306,7 +330,7 @@ class ExpenseView {
 
   final ExpenseEntry expense;
 
-  String get amountLabel => formatPK(expense.amount);
+  String get amountLabel => formatPK(expense.amount / 100);
   String get categoryLabel =>
       expense.category.isNotEmpty ? expense.category : 'دیگر';
   String get recipientLabel => expense.recipient ?? '—';
@@ -328,14 +352,25 @@ class ExpenseView {
 /// The finance dashboard's numbers — computed from the two existing
 /// backends, never invented.
 ///
-/// * Fee-side numbers come from the `fees` table rows.
+/// All money fields are INTEGER PAISA (REG-P2-022).
+///
+/// * Fee-side numbers come from the `fees` table rows ([Fee] is still
+///   rupees doubles — its model is outside this wave — so they are
+///   converted to paisa with `(rupees * 100).round()` here, at the
+///   boundary, and nowhere else).
 /// * Ledger-side numbers come from posted finance ledger rows.
 ///
-/// "اس ماہ وصولی" uses the same honest heuristic the collection screen
-/// has always used: fee rows whose `paid_date` falls in the current
-/// month. The [Fee] row only stores the cumulative paid amount and the
-/// last paid date, so per-day attribution inside the month is not
-/// knowable from the row — the card counts whole rows, exactly as before.
+/// "اس ماہ وصولی" (REG-P2-025) is computed from POSTED payment rows in
+/// the current month — the sum of `payments` with status `posted` whose
+/// `payment_date` falls in the month. It is traceable to ledger rows:
+/// every posted payment has a matching canonical `transactions` entry
+/// written by `finance_post_payment` (014), and fee collections land in
+/// the same `payments` table via `fee_apply_payment` (048), so both
+/// stacks' collections are counted exactly once. Draft payments and
+/// payments from other months contribute nothing, and a partial payment
+/// contributes only what was actually paid — the old heuristic (whole
+/// fee rows whose `paid_date` fell in the month, overcounting partials)
+/// is gone.
 class FinanceHubOverview {
   const FinanceHubOverview({
     required this.totalOutstanding,
@@ -348,11 +383,12 @@ class FinanceHubOverview {
     required this.recentPayments,
   });
 
-  /// Sum of remaining balances over all unpaid fee rows.
-  final double totalOutstanding;
+  /// Sum of remaining balances over all unpaid fee rows, in paisa.
+  final int totalOutstanding;
 
-  /// Fee-register collections whose paid date falls in the current month.
-  final double monthCollected;
+  /// Posted payments received in the current month, in paisa — see the
+  /// class doc. Traceable to posted `payments` / `transactions` rows.
+  final int monthCollected;
 
   /// Fee rows with any remaining balance.
   final int pendingRecords;
@@ -360,13 +396,13 @@ class FinanceHubOverview {
   /// Fee rows past due (by status or due date).
   final int overdueRecords;
 
-  /// Posted ledger income (real money in).
-  final double postedIncome;
+  /// Posted ledger income (real money in), in paisa.
+  final int postedIncome;
 
-  /// Posted ledger expenses (real money out).
-  final double postedExpense;
+  /// Posted ledger expenses (real money out), in paisa.
+  final int postedExpense;
 
-  double get balance => postedIncome - postedExpense;
+  int get balance => postedIncome - postedExpense;
 
   /// Largest outstanding balances, for the "فوری توجہ" list.
   final List<OutstandingBalanceView> topDues;
@@ -377,8 +413,8 @@ class FinanceHubOverview {
   static FinanceHubOverview compute({
     required List<Fee> fees,
     required List<Payment> payments,
-    required double postedIncome,
-    required double postedExpense,
+    required int postedIncome,
+    required int postedExpense,
     DateTime? now,
     int topDuesCount = 5,
     int recentPaymentsCount = 5,
@@ -387,20 +423,26 @@ class FinanceHubOverview {
     final monthPrefix =
         '${current.year}-${current.month.toString().padLeft(2, '0')}';
 
-    double outstanding = 0;
-    double collected = 0;
+    int outstanding = 0;
     int pending = 0;
     int overdue = 0;
     for (final f in fees) {
       final view = FeeRecordView(f);
       if (f.remaining > 0) {
-        outstanding += f.remaining;
+        // Fee-side rupees doubles -> paisa, exactly at this boundary.
+        outstanding += (f.remaining * 100).round();
         pending++;
         if (view.isOverdue) overdue++;
       }
-      if ((f.paidDate ?? '').startsWith(monthPrefix)) {
-        collected += f.amountPaid;
-      }
+    }
+
+    // REG-P2-025: posted payment rows only — never fee-row heuristics.
+    int collected = 0;
+    for (final p in payments) {
+      if (p.status != DocStatus.posted) continue;
+      final d = p.paymentDate;
+      final prefix = '${d.year}-${d.month.toString().padLeft(2, '0')}';
+      if (prefix == monthPrefix) collected += p.amount;
     }
 
     final dues = OutstandingBalanceView.aggregate(fees);

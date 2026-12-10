@@ -168,7 +168,7 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
     }
     final total = filtered
         .where((p) => p.status == DocStatus.posted)
-        .fold<double>(0, (s, p) => s + p.amount);
+        .fold<int>(0, (s, p) => s + p.amount);
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
       itemCount: filtered.length + 1,
@@ -177,7 +177,7 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: M360StatCard(
-              value: formatPK(total),
+              value: formatPK(total / 100),
               label: 'حتمی وصول شدہ (روپے)',
               icon: Icons.payments_outlined,
               valueColor: AppColors.success,
@@ -257,6 +257,16 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
 
   void _showDetail(Payment payment, bool canManage) {
     final view = PaymentView(payment);
+    // Linked invoice, if the payment settled one (REG-P2-024).
+    final linkedInvoice = payment.invoiceId == null
+        ? null
+        : ref
+            .read(financeProvider)
+            .invoices
+            .where(
+              (i) => i.id == payment.invoiceId,
+            )
+            .firstOrNull;
     showM360Dialog(
       context,
       title: 'ادائیگی ${view.receiptLabel}',
@@ -267,7 +277,9 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
           Center(child: financeChip(view.chipKind)),
           const SizedBox(height: 12),
           _kv('طالب علم', view.studentLabel),
-          _kv('رقم', formatPK(payment.amount)),
+          _kv('رقم', formatPK(payment.amount / 100)),
+          if (payment.invoiceId != null)
+            _kv('انوائس', linkedInvoice?.invoiceNumber ?? payment.invoiceId!),
           _kv('طریقہ', view.methodLabel),
           _kv('تاریخ', app_date.DateUtils.formatDateUrdu(payment.paymentDate)),
           if ((payment.notes ?? '').isNotEmpty) _kv('نوٹس', payment.notes!),
@@ -341,6 +353,13 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
 /// general receipts); the method dropdown uses the backend's real
 /// [PaymentMethod] values. Receipt number, ledger entry and invoice
 /// allocation are filled by DB triggers — never invented here.
+///
+/// REG-P2-024: when a student is picked, the form offers that student's
+/// OPEN invoices (issued / partially paid / overdue). Picking one passes
+/// its `invoiceId` through, and `finance_post_payment` (014) allocates
+/// the payment against it on posting — without it the invoice would stay
+/// "unpaid" while the money was collected. Leaving it blank records a
+/// general (unallocated) receipt, which still posts a ledger entry.
 class _PaymentForm extends ConsumerStatefulWidget {
   const _PaymentForm();
 
@@ -350,6 +369,7 @@ class _PaymentForm extends ConsumerStatefulWidget {
 
 class _PaymentFormState extends ConsumerState<_PaymentForm> {
   String? _studentId;
+  String? _invoiceId;
   PaymentMethod _method = PaymentMethod.cash;
   final _amountController = TextEditingController();
   final _notesController = TextEditingController();
@@ -366,6 +386,19 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
   Widget build(BuildContext context) {
     final studentsAsync = ref.watch(allStudentsProvider);
     final students = studentsAsync.valueOrNull ?? [];
+    // Open invoices of the picked student, for REG-P2-024 linking.
+    final openInvoices = _studentId == null
+        ? const <Invoice>[]
+        : ref
+            .watch(financeProvider)
+            .invoices
+            .where((i) =>
+                i.id != null &&
+                i.studentId == _studentId &&
+                (i.status == InvoiceStatus.issued ||
+                    i.status == InvoiceStatus.partiallyPaid ||
+                    i.status == InvoiceStatus.overdue))
+            .toList();
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -383,9 +416,32 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
                 M360DropdownItem(
                     value: s.id, label: '${s.name} (${s.className})'),
             ],
-            onChanged: (v) => setState(() => _studentId = v),
+            onChanged: (v) => setState(() {
+              _studentId = v;
+              // A new student means a new invoice list.
+              _invoiceId = null;
+            }),
           ),
           const SizedBox(height: 12),
+          if (_studentId != null && openInvoices.isNotEmpty) ...[
+            M360Dropdown<String>(
+              label:
+                  'انوائس (اختیاری — منتخب کریں تو ادائیگی اس سے منسلک ہو گی)',
+              hint: 'بغیر انوائس (عام رسید)',
+              value: _invoiceId,
+              items: [
+                for (final inv in openInvoices)
+                  M360DropdownItem(
+                    // Null ids filtered out of openInvoices above.
+                    value: inv.id!,
+                    label:
+                        '${inv.invoiceNumber ?? 'انوائس'} • بقایا ${formatPK(inv.balanceDue / 100)}',
+                  ),
+              ],
+              onChanged: (v) => setState(() => _invoiceId = v),
+            ),
+            const SizedBox(height: 12),
+          ],
           M360TextField(
             label: 'رقم',
             hint: 'مثلاً 1000',
@@ -435,15 +491,18 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
   }
 
   Future<void> _record() async {
-    final amount = double.tryParse(_amountController.text.trim());
-    if (amount == null || amount <= 0) {
+    final amountRupees = double.tryParse(_amountController.text.trim());
+    if (amountRupees == null || amountRupees <= 0) {
       showM360SnackBar(context, 'درست رقم درج کریں');
       return;
     }
+    // Integer paisa at the call boundary — no double rounding in transit.
+    final amountPaisa = (amountRupees * 100).round();
     setState(() => _saving = true);
     final err = await ref.read(financeProvider.notifier).recordPayment(
           studentId: _studentId,
-          amount: amount,
+          invoiceId: _invoiceId,
+          amountPaisa: amountPaisa,
           method: _method,
           notes: _notesController.text.trim().isEmpty
               ? null

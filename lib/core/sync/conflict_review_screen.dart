@@ -426,6 +426,21 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
               _reasonText(c.reason),
               style: AppTypography.bodyMedium,
             ),
+            // REG-P2-055: a parked attendance conflict means the automatic
+            // merge could not converge (the rebase retry still conflicted).
+            // Tell the reviewer the merge rule so the choice below is an
+            // informed one, not a guess.
+            if (c.entity == 'attendance') ...[
+              const SizedBox(height: 6),
+              Text(
+                'حاضری تنازع: تازہ ترین نشان جیتتا ہے۔ یہ تنازع اس لیے رکا '
+                'ہے کہ خودکار ضم کے بعد بھی سرور سے اختلاف رہا — نیچے سے '
+                'صحیح نشان منتخب کریں۔',
+                style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
             // ── local vs server summary ──
             TextButton.icon(
               onPressed: () => setState(() => _expanded = !_expanded),
@@ -642,6 +657,8 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
   String _reasonText(String reason) {
     switch (reason) {
       case 'conflict':
+        return 'سنک تنازع: سرور پر نئی ریویژن موجود — جائزے کے لیے روک دیا گیا';
+      case 'server_newer':
         return 'سنک تنازع: سرور پر نئی ریویژن موجود — جائزے کے لیے روک دیا گیا';
       case 'already_exists':
         return 'سرور پر یہ ریکارڈ پہلے سے موجود ہے';

@@ -28,6 +28,14 @@
 ///  * Multi-step flows mirror the server sequence as separate local+queue
 ///    ops (FIFO per entity preserves order; server triggers fire
 ///    identically when the ops land).
+///  * DOCUMENTED EXCEPTION (REG-P2-043, migration 056): [createInvoice]
+///    cannot be expressed as separate queue ops without risking an orphan
+///    draft header, so its ONLINE path calls the `finance_create_invoice`
+///    RPC directly (header + items in one server transaction, idempotent
+///    on the client-generated invoice id) — the same exception the fee
+///    flow already takes for `fee_apply_payment` (048). Offline it falls
+///    back to one local transaction (header + items + queue rows), so a
+///    crash mid-loop still rolls everything back.
 ///  * Posted financial rows converge via sync; server-computed fields
 ///    (receipt_number, invoice totals, ledger auto-entries, allocations)
 ///    only appear AFTER the row syncs — the local model returned by a
@@ -41,6 +49,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -151,7 +160,12 @@ abstract class IFinanceRepository {
 // ─────────────────────────────────────────────
 
 class LocalFinanceRepository implements IFinanceRepository {
-  LocalFinanceRepository(this._db, this._engine);
+  /// [client] is a test seam: production passes nothing and the global
+  /// [SupabaseService.client] is used. Unit tests inject a fake client
+  /// to prove the atomic-createInvoice contract without a live database
+  /// (same pattern as [LocalFeeRepository]).
+  LocalFinanceRepository(this._db, this._engine, {SupabaseClient? client})
+      : _clientOverride = client;
 
   final AppDatabase _db;
 
@@ -159,8 +173,10 @@ class LocalFinanceRepository implements IFinanceRepository {
   /// locally and sync later; the opportunistic trigger is skipped.
   final SyncEngine? _engine;
 
+  final SupabaseClient? _clientOverride;
+
   /// Reads stay on the server until pull is enabled (see file doc).
-  SupabaseClient get _client => SupabaseService.client;
+  SupabaseClient get _client => _clientOverride ?? SupabaseService.client;
 
   String get _nowIso => DateTime.now().toUtc().toIso8601String();
 
@@ -168,10 +184,23 @@ class LocalFinanceRepository implements IFinanceRepository {
 
   /// Indexed envelope columns per finance table (matches the sibling's
   /// Drift schema; everything not listed keeps an empty map).
+  ///
+  /// NOTE: the local `invoices` table requires `student_id` NOT NULL with
+  /// no default — the envelope insert MUST carry it (the old
+  /// `createInvoice` passed `{}` here, so its local header write always
+  /// failed with `NOT NULL constraint failed: invoices.student_id`).
+  /// `status` is carried too (the table defaults it to 'unpaid', which
+  /// would mislabel a draft); `total` keeps its 0.0 default until the
+  /// server recomputes it on sync.
   Map<String, Object?> _indexedFor(String table, Map<String, dynamic> row) {
     switch (table) {
       case 'accounts':
         return {'code': row['code']};
+      case 'invoices':
+        return {
+          'student_id': row['student_id'],
+          'status': row['status'],
+        };
       case 'discounts':
       case 'invoice_items':
         return {'invoice_id': row['invoice_id']};
@@ -554,45 +583,187 @@ class LocalFinanceRepository implements IFinanceRepository {
     return Invoice.fromJson(res);
   }
 
+  /// Creates an invoice (draft) with its line items, ATOMICALLY
+  /// (REG-P2-043).
+  ///
+  /// Online path: a single `finance_create_invoice` RPC (migration 056)
+  /// inserts the header + all items in ONE server transaction — a crash
+  /// or a rejected item can never leave an orphan draft header. The
+  /// call is idempotent on the client-generated invoice id: a retry
+  /// (e.g. after a timeout) returns the already-created invoice instead
+  /// of minting a second one. Like `fee_apply_payment` (048) this is a
+  /// documented exception to the "sync engine is the only writer" rule:
+  /// no generic queue op can express header+items atomically.
+  ///
+  /// Offline path: the header + every item + every queue row are written
+  /// in ONE local Drift transaction, so a crash mid-loop rolls the whole
+  /// invoice back — again, no orphan header. The queue then drains in
+  /// FIFO order (header before items) exactly as before.
+  ///
+  /// On a timeout the RPC may have applied: the invoice is probed by id
+  /// before falling back to the queue, so an applied invoice is returned
+  /// instead of queued twice.
   @override
   Future<Invoice> createInvoice(Invoice inv, List<InvoiceItem> items,
       {required String tenantId}) async {
-    // 1. invoice header (client-generated UUID — the RPC requires valid
-    //    UUID or empty; totals recompute server-side via triggers).
-    final invoiceId = _newId();
-    final invoice = await _save<Invoice>(
-      table: 'invoices',
-      id: invoiceId,
-      tenantId: tenantId,
-      data: {
-        ...inv.toJson(),
-        'status': InvoiceStatus.draft.dbValue,
-      },
-      fromData: Invoice.fromJson,
-    );
-    // 2. line items, each its own local+queue op (FIFO per entity keeps
-    //    header-before-items order on the wire).
-    for (final item in items) {
-      await _save<InvoiceItem>(
-        table: 'invoice_items',
-        id: _newId(),
-        tenantId: tenantId,
-        data: {
-          ...item.toJson(),
-          'invoice_id': invoiceId,
-        },
-        fromData: InvoiceItem.fromJson,
-      );
+    if (items.isEmpty) {
+      throw ArgumentError('createInvoice requires at least one item');
     }
-    // Local-first notification — best-effort: a notification failure must
-    // never fail the financial write.
+    // One id for the whole attempt: the RPC, the timeout probe and the
+    // offline queue entry all share it, so a retried attempt converges
+    // instead of creating a second invoice.
+    final invoiceId = _newId();
+    try {
+      final res = await _client.rpc('finance_create_invoice', params: {
+        'p_tenant_id': tenantId,
+        'p_invoice_id': invoiceId,
+        'p_student_id': inv.studentId,
+        'p_fee_structure_id': inv.feeStructureId,
+        'p_billing_month': inv.billingMonth,
+        'p_issue_date': inv.issueDate.toIso8601String().substring(0, 10),
+        'p_due_date': inv.dueDate.toIso8601String().substring(0, 10),
+        'p_tax_total_paisa': inv.taxTotal,
+        'p_notes': inv.notes,
+        'p_created_by': inv.createdBy,
+        'p_items': [
+          for (final item in items)
+            {
+              'id': _newId(),
+              'fee_item_id': item.feeItemId,
+              'description': item.description,
+              'quantity': item.quantity,
+              // Integer paisa in; the RPC converts to NUMERIC rupees.
+              'unit_amount_paisa': item.unitAmount,
+            },
+        ],
+      }).timeout(const Duration(seconds: 30));
+      final invoice = Invoice.fromJson(res as Map<String, dynamic>);
+      await _notifyInvoiceCreated(
+        tenantId: tenantId,
+        invoiceId: invoice.id ?? invoiceId,
+        studentId: inv.studentId,
+        totalPaisa: invoice.total,
+      );
+      return invoice;
+    } on SocketException catch (_) {
+      // Definitely offline: queue atomically (below).
+      return _createInvoiceOffline(inv, items,
+          tenantId: tenantId, invoiceId: invoiceId);
+    } on TimeoutException catch (_) {
+      // Ambiguous: the RPC may have applied. Probe by id first.
+      try {
+        final existing = await _client
+            .from('invoices')
+            .select(_invoiceSelect)
+            .eq('tenant_id', tenantId)
+            .eq('id', invoiceId)
+            .maybeSingle()
+            .timeout(const Duration(seconds: 15));
+        if (existing != null) {
+          return Invoice.fromJson(existing);
+        }
+      } catch (_) {
+        // Probe failed (offline) — fall through to the queue.
+      }
+      return _createInvoiceOffline(inv, items,
+          tenantId: tenantId, invoiceId: invoiceId);
+    }
+  }
+
+  /// Offline createInvoice: header + items + queue rows in ONE local
+  /// transaction. Any failure rolls everything back — no orphan header,
+  /// no half-queued items.
+  Future<Invoice> _createInvoiceOffline(
+    Invoice inv,
+    List<InvoiceItem> items, {
+    required String tenantId,
+    required String invoiceId,
+  }) async {
+    final nowIso = _nowIso;
+    final header = <String, dynamic>{
+      ...inv.toJson(),
+      'id': invoiceId,
+      'tenant_id': tenantId,
+      'status': InvoiceStatus.draft.dbValue,
+    };
+    final itemRows = <Map<String, dynamic>>[];
+    for (final item in items) {
+      itemRows.add({
+        ...item.toJson(),
+        'id': _newId(),
+        'tenant_id': tenantId,
+        'invoice_id': invoiceId,
+      });
+    }
+    final headerRev =
+        await SyncQueue.currentRevision(_db, 'invoices', tenantId, invoiceId);
+    await _db.transaction(() async {
+      await SyncEngine.writeLocalRow(
+        _db,
+        table: 'invoices',
+        id: invoiceId,
+        tenantId: tenantId,
+        indexed: _indexedFor('invoices', header),
+        data: header,
+      );
+      await SyncQueue.enqueue(
+        _db,
+        tenantId: tenantId,
+        entity: 'invoices',
+        entityId: invoiceId,
+        operation: 'create',
+        payload: {...header, 'updated_at': nowIso},
+        baseRevision: headerRev,
+      );
+      for (final row in itemRows) {
+        final itemId = row['id'] as String;
+        await SyncEngine.writeLocalRow(
+          _db,
+          table: 'invoice_items',
+          id: itemId,
+          tenantId: tenantId,
+          indexed: _indexedFor('invoice_items', row),
+          data: row,
+        );
+        await SyncQueue.enqueue(
+          _db,
+          tenantId: tenantId,
+          entity: 'invoice_items',
+          entityId: itemId,
+          operation: 'create',
+          payload: {...row, 'updated_at': nowIso},
+          baseRevision: 0,
+        );
+      }
+    });
+    _notify();
+    final invoice = Invoice.fromJson(header);
+    await _notifyInvoiceCreated(
+      tenantId: tenantId,
+      invoiceId: invoiceId,
+      studentId: inv.studentId,
+      totalPaisa: invoice.total,
+    );
+    return invoice;
+  }
+
+  /// Local-first notification — best-effort: a notification failure must
+  /// never fail the financial write.
+  Future<void> _notifyInvoiceCreated({
+    required String tenantId,
+    required String invoiceId,
+    required String studentId,
+    required int totalPaisa,
+  }) async {
     try {
       await NotificationTriggers.onFeeInvoiceCreated(
         _db,
         tenantId: tenantId,
         invoiceId: invoiceId,
-        studentId: inv.studentId,
-        amount: invoice.total,
+        studentId: studentId,
+        // Notifications take display rupees (double); paisa converts at
+        // this boundary only.
+        amount: totalPaisa / 100,
       );
     } catch (e) {
       // Best-effort only — the financial write already succeeded, but the
@@ -602,7 +773,6 @@ class LocalFinanceRepository implements IFinanceRepository {
         error: e,
       );
     }
-    return invoice;
   }
 
   @override
@@ -694,7 +864,9 @@ class LocalFinanceRepository implements IFinanceRepository {
         invoiceId: p.invoiceId,
         studentId: p.studentId ?? '',
         studentName: p.studentName,
-        amount: p.amount,
+        // Notifications take display rupees (double); paisa converts at
+        // this boundary only.
+        amount: p.amount / 100,
       );
     } catch (e) {
       // Best-effort only — the financial write already succeeded, but the

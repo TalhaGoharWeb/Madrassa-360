@@ -55,13 +55,14 @@ class FinanceState {
   Iterable<LedgerTransaction> get _posted =>
       ledger.where((e) => e.status == DocStatus.posted);
 
-  double get totalIncome =>
+  /// Integer paisa (REG-P2-022): ledger amounts are int paisa end to end.
+  int get totalIncome =>
       _posted.where((e) => e.isIncome).fold(0, (s, e) => s + e.amount);
 
-  double get totalExpense =>
+  int get totalExpense =>
       _posted.where((e) => !e.isIncome).fold(0, (s, e) => s + e.amount);
 
-  double get balance => totalIncome - totalExpense;
+  int get balance => totalIncome - totalExpense;
 
   List<LedgerTransaction> byKind(LedgerKind kind) =>
       ledger.where((e) => e.kind == kind).toList();
@@ -113,7 +114,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
   Future<String?> recordIncome({
     required TransactionCategory sourceType,
     String? donorName,
-    required double amount,
+    required int amountPaisa,
     String? accountId,
     String? description,
   }) async {
@@ -128,7 +129,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
           tenantId: tenantId,
           sourceType: sourceType,
           donorName: donorName,
-          amount: amount,
+          amount: amountPaisa,
           accountId: accountId ?? _defaultAccountId(),
           receivedDate: DateTime.now(),
           description: description,
@@ -149,7 +150,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
   Future<String?> recordExpense({
     required String category,
     String? recipient,
-    required double amount,
+    required int amountPaisa,
     String? accountId,
     String? description,
   }) async {
@@ -164,7 +165,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
           tenantId: tenantId,
           category: category,
           recipient: recipient,
-          amount: amount,
+          amount: amountPaisa,
           accountId: accountId ?? _defaultAccountId(),
           expenseDate: DateTime.now(),
           description: description,
@@ -183,11 +184,14 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
 
   /// Records a fee payment: draft → posted. The DB trigger fills the
   /// receipt number and creates the ledger entry + invoice allocation.
+  /// [invoiceId] links the payment to an invoice (REG-P2-024): on
+  /// posting, `finance_post_payment` (014) allocates it against that
+  /// invoice. Null means a general (unallocated) receipt.
   Future<String?> recordPayment({
     String? studentId,
     String? invoiceId,
     String? accountId,
-    required double amount,
+    required int amountPaisa,
     PaymentMethod method = PaymentMethod.cash,
     String? notes,
   }) async {
@@ -203,7 +207,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
           studentId: studentId,
           invoiceId: invoiceId,
           accountId: accountId ?? _defaultAccountId(),
-          amount: amount,
+          amount: amountPaisa,
           paymentDate: DateTime.now(),
           method: method,
           notes: notes,
@@ -333,7 +337,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
   Future<String?> createExpenseDraft({
     required String category,
     String? recipient,
-    required double amount,
+    required int amountPaisa,
     String? accountId,
     String? description,
   }) async {
@@ -348,7 +352,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
           tenantId: tenantId,
           category: category,
           recipient: recipient,
-          amount: amount,
+          amount: amountPaisa,
           accountId: accountId ?? _defaultAccountId(),
           expenseDate: DateTime.now(),
           description: description,

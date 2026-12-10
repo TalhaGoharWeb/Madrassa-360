@@ -169,6 +169,9 @@ final syncAuthRequiredProvider = StreamProvider<bool>((ref) async* {
     try {
       if (event == SyncEvent.authExpired) {
         ref.state = const AsyncData(true);
+      } else if (event == SyncEvent.authResumed) {
+        // REG-P1-004: clearAuthPaused() after re-auth hides the banner.
+        ref.state = const AsyncData(false);
       }
     } catch (_) {/* provider already disposed */}
   });
@@ -191,6 +194,10 @@ final syncServerOutdatedProvider = StreamProvider<bool>((ref) async* {
     try {
       if (event == SyncEvent.serverOutdated) {
         ref.state = const AsyncData(true);
+      } else if (event == SyncEvent.serverReady) {
+        // REG-P2-035: clearServerOutdated() after migration 050 hides the
+        // maintenance banner.
+        ref.state = const AsyncData(false);
       }
     } catch (_) {/* provider already disposed */}
   });

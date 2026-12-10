@@ -47,17 +47,18 @@ import '../models/fee.dart';
 
 /// Result of [IFeeRepository.applyPayment].
 ///
-/// Amounts are in rupees (from the server's NUMERIC ledger). The server
-/// accepts integer paisa to avoid double rounding; conversion happens at
-/// the call boundary.
+/// Amounts are INTEGER PAISA (REG-P2-022): the server returns NUMERIC
+/// rupees and the repository converts at this boundary
+/// (`(rupees * 100).round()` — exact for 2-decimal values). No double
+/// money crosses this class.
 class FeePaymentResult {
   final String paymentId;
   final String receiptNumber;
 
   /// Server-minted, per-payment, tenant-scoped (FEE-YYYY-NNNNNN).
   /// Empty when [pending] — the receipt is minted on sync.
-  final double newAmountPaid;
-  final double newBalance;
+  final int newAmountPaid;
+  final int newBalance;
 
   /// True when the idempotency key was already seen: the returned payment
   /// is the ORIGINAL, not a second charge.
@@ -292,8 +293,10 @@ class LocalFeeRepository implements IFeeRepository {
     return FeePaymentResult(
       paymentId: json['payment_id'] as String,
       receiptNumber: json['receipt_number'] as String,
-      newAmountPaid: (json['new_amount_paid'] as num).toDouble(),
-      newBalance: (json['new_balance'] as num).toDouble(),
+      // Server NUMERIC rupees -> integer paisa (exact for 2-decimal
+      // values; never keep the double).
+      newAmountPaid: ((json['new_amount_paid'] as num) * 100).round(),
+      newBalance: ((json['new_balance'] as num) * 100).round(),
       wasDuplicate: json['duplicate'] as bool? ?? false,
     );
   }

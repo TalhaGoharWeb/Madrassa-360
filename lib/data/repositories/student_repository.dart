@@ -22,11 +22,21 @@
 ///   the darja has none), so the write model matches the read model's
 ///   `students → classes → darjas` join.
 /// * Empty `rollNo` is auto-assigned the next tenant-scoped roll number.
+///   The number minted locally is PROVISIONAL (display/sort only): the
+///   queued create payload carries a blank `roll_no` so the server
+///   sequence (migration 057, REG-P2-036) mints the authoritative
+///   number at apply time — two devices admitting at once can never
+///   mint the same number. The server number overwrites the
+///   provisional one on pull. Explicit (typed) numbers are queued
+///   verbatim; a taken one comes back from sync_apply as a visible
+///   `roll_no_taken` conflict (057) instead of a silent retry.
 /// * Duplicate admissions (same name + father name + class, live rows) are
 ///   rejected with [DuplicateStudentException] — checked inside the same
 ///   transaction as the insert, so double-tap races cannot slip through.
-///   The server-side unique index `ux_students_identity` (migration 052)
-///   is the final backstop.
+///   The server-side unique index `ux_students_identity` (052, NULL-safe
+///   in 054) is the cross-device backstop: a duplicate admitted on
+///   another device is rejected by sync_apply (057) as a visible
+///   `duplicate_student` conflict, not a silent sync failure.
 ///
 /// Remote reads kept: NONE. (The old SharedPreferences JSON cache is gone —
 /// Drift is the cache now.)
@@ -271,6 +281,12 @@ class LocalStudentRepository implements IStudentRepository {
   /// Next tenant-scoped roll number: max numeric live roll_no + 1.
   /// Non-numeric legacy values are ignored. Must run inside the
   /// caller's transaction.
+  ///
+  /// PROVISIONAL only (REG-P2-036): the server sequence (migration 057)
+  /// is the minting authority — the queued create payload carries a
+  /// blank roll_no and the server mints at apply time. This local
+  /// number exists so the roster can display/sort the student before
+  /// the first sync; the server number overwrites it on pull.
   Future<String> _nextRollNo(String tenantId) async {
     final rows = await LocalRows.query(
       _db,
@@ -334,9 +350,13 @@ class LocalStudentRepository implements IStudentRepository {
         normalized.darjaName,
       );
       // 2) Auto-assign a tenant-scoped roll number when missing.
-      final rollNo = normalized.rollNo.trim().isEmpty
-          ? await _nextRollNo(tenantId)
-          : normalized.rollNo.trim();
+      // Provisional (REG-P2-036): the queued payload below blanks it
+      // so the server sequence (migration 057) mints the
+      // authoritative number; the local row keeps this number for
+      // display until the server number arrives on pull.
+      final autoRollNo = normalized.rollNo.trim().isEmpty;
+      final rollNo =
+          autoRollNo ? await _nextRollNo(tenantId) : normalized.rollNo.trim();
       // 3) Duplicate guard on create (atomic with the insert below).
       if (!exists) {
         final dupe = await _findDuplicate(
@@ -365,13 +385,22 @@ class LocalStudentRepository implements IStudentRepository {
         data: data,
       );
 
+      // Blank roll_no in a queued CREATE means "server, mint one"
+      // (migration 057 trigger — REG-P2-036). Updates keep the stored
+      // number: the server never renumbers an existing student, and
+      // an explicit (typed) number is queued verbatim so a taken one
+      // surfaces as a roll_no_taken conflict instead of being
+      // silently replaced.
+      final queuePayload = {...data, 'updated_at': nowIso};
+      if (!exists && autoRollNo) queuePayload['roll_no'] = '';
+
       await SyncQueue.enqueue(
         _db,
         tenantId: tenantId,
         entity: 'students',
         entityId: normalized.id,
         operation: exists ? 'update' : 'create',
-        payload: {...data, 'updated_at': nowIso},
+        payload: queuePayload,
         baseRevision: baseRev,
       );
     });

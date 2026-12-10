@@ -19,6 +19,9 @@ database actually enforces them.
 | `07_redteam_guards.sql` | RT-01, RT-03, RT-04 | 046: `trg_<table>_server_timestamps` present on all dual-timestamp sync tables + behavioral (hostile 2001 timestamps overwritten; `app.preserve_timestamps` hatch honored); 045: `edge_rate_limits` present/indexed/RLS-on with zero policies + window-count query; 040 helpers parse the upload-image deterministic path convention |
 | `08_fee_payment_hardening.sql` | REG-P0-001, REG-P1-010 | 048/053/054 `fee_apply_payment`: sequential convergence, idempotent retry, overpayment rejection, receipt sequence, cross-tenant key isolation, draft-then-post trigger path + canonical ledger row (SKIPs if 048/053/054 not deployed; the true-concurrency two-session check is a documented manual staging step, not an in-script assertion) |
 | `09_suspension_edge_permissions.sql` | REG-P1-008, REG-P3-027 | 055: `user_effective_permission` returns FALSE for suspended/expired tenants (role grant + explicit grant), platform-admin bypass preserved via `tenant_has_permission`, delegation ceiling blocked in suspended tenants, `tenant_roles` system keys (`tenant_owner`/`tenant_admin`) cannot be renamed/deactivated/deleted (SKIPs if 055 not deployed) |
+| `10_student_roll_no_and_duplicates.sql` | REG-P2-036, REG-P2-054 | 057: `mint_student_roll_no` sequential + first-mint seeding from MAX live roll_no, blank/NULL roll_no trigger minting, explicit numbers preserved, direct duplicate roll_no / identity / NULL-father inserts raise 23505 on the 052 indexes, `sync_apply` duplicate identity → `{reason:'conflict', conflict_kind:'duplicate_student'}` with the existing row, taken roll_no → `conflict_kind:'roll_no_taken'`, blank roll_no via `sync_apply` mints and matches the sequence, cross-tenant isolation (SKIPs if 057 not deployed; the true-concurrency two-session check is a documented manual staging step, not an in-script assertion) |
+| `11_finance_create_invoice_056.sql` | REG-P2-043 | 056: `finance_create_invoice` happy path (header + items, totals recomputed server-side, invoice_number minted, status 'draft'), atomicity (invalid item leaves NO header), empty items raises, idempotent retry (same id → one header, items not duplicated), cross-tenant id takeover raises, non-member raises, member without `finance.create` raises (SKIPs if 056 not deployed) |
+| `12_exam_publish_guards.sql` | REG-P2-023, REG-P2-030 | 058: `exams.status` CHECK + transition trigger (draft→published→locked only, `results.publish` required), locked-exam results guard (INSERT/UPDATE/soft-delete/DELETE raise; published still editable), strengthened marks CHECK incl. NULL guards, `grade_bands` shape CHECK, publish-aware `results_select_tenant` RLS (viewer/parent see 0 draft rows, marker sees drafts; after publish/lock viewer + parent see published/locked only) (SKIPs if 058 not deployed; results-row sections SKIP with a notice if the legacy results/students columns are incomplete) |
 
 ## How to run
 
@@ -30,7 +33,7 @@ psql "postgresql://postgres:<password>@<staging-host>:5432/postgres" \
   -f test/db/01_sync_apply_role_boundaries.sql
 ```
 
-Repeat for `02_`–`09_`. Each script:
+Repeat for `02_`–`12_`. Each script:
 
 - wraps everything in `BEGIN; … ROLLBACK;` — staging data is untouched;
 - prints `PASS` / `SKIP` / `CANARY` notices;

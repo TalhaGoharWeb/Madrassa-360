@@ -146,8 +146,10 @@ final financeOverviewProvider = FutureProvider<FinanceOverview>((ref) async {
   await ref.watch(financeProvider.notifier).load();
   final state = ref.read(financeProvider);
 
-  var expenses = 0.0;
-  var income = 0.0;
+  // Ledger amounts are integer paisa (REG-P2-022); FinanceOverview
+  // stays display rupees (double), so convert at this boundary.
+  var expenses = 0;
+  var income = 0;
   for (final t in state.ledger) {
     if (t.status != DocStatus.posted) continue;
     if (!_isSameDay(t.entryDate)) continue;
@@ -158,7 +160,7 @@ final financeOverviewProvider = FutureProvider<FinanceOverview>((ref) async {
     }
   }
 
-  var cash = 0.0;
+  var cash = 0;
   for (final a in state.accounts) {
     if (!a.isActive || a.id == null) continue;
     final name = '${a.nameUrdu ?? ''} ${a.name}'.toLowerCase();
@@ -172,9 +174,9 @@ final financeOverviewProvider = FutureProvider<FinanceOverview>((ref) async {
   }
 
   return FinanceOverview(
-    todayExpenses: expenses,
-    todayIncome: income,
-    cashBalance: cash,
+    todayExpenses: expenses / 100,
+    todayIncome: income / 100,
+    cashBalance: cash / 100,
   );
 });
 

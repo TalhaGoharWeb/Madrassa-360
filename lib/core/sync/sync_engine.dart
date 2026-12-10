@@ -228,6 +228,48 @@ NormalConflictDecision decideNormalConflict({
   return NormalConflictDecision.rebaseAndRetry;
 }
 
+/// REG-P2-055 — deterministic merge rule for conflicting attendance marks.
+///
+/// An attendance mark is a single enum value (`present` | `absent` |
+/// `leave` | `late`) for one (student, class, date) — no free text and no
+/// money at stake — so unlike every other entity it does NOT park for
+/// manual review on a plain conflict. The merge is:
+///
+///   * same status on both sides → [AttendanceMergeDecision.sameMark]:
+///     both devices agree; converge with no conflict record;
+///   * different status → the latest `updated_at` wins; a tie (or an
+///     unknown server time) goes to the local mark, mirroring
+///     [decideNormalConflict]'s local-wins-ties rule; an unknown local
+///     time (or both unknown) fails toward the server;
+///   * the local-wins case still goes through the normal rebase+retry
+///     once — only a retry that STILL conflicts parks in `sync_conflicts`
+///     for the review UI (see [SyncEngine._handleConflict]).
+///
+/// This is a deliberate, documented exception to the d1 rule ("never
+/// silently overwrite the user's local edit"): the only thing a merge can
+/// discard is one enum value, and the discarded mark is logged (both
+/// statuses + both timestamps) so the merge stays auditable.
+enum AttendanceMergeDecision { sameMark, takeServer, takeLocal }
+
+/// Pure merge rule for attendance conflicts. Mirrors the branch inside
+/// [SyncEngine._handleConflict]; extracted for unit testing.
+@visibleForTesting
+AttendanceMergeDecision decideAttendanceMerge({
+  required String localStatus,
+  required String serverStatus,
+  required DateTime? localUpdatedAt,
+  required DateTime? serverUpdatedAt,
+}) {
+  if (localStatus.trim().toLowerCase() == serverStatus.trim().toLowerCase()) {
+    return AttendanceMergeDecision.sameMark;
+  }
+  if (localUpdatedAt == null ||
+      (serverUpdatedAt != null && serverUpdatedAt.isAfter(localUpdatedAt))) {
+    return AttendanceMergeDecision.takeServer;
+  }
+  return AttendanceMergeDecision.takeLocal;
+}
+
 /// Queue ops that count as conflicts from the RPC.
 const Set<String> _conflictReasons = {
   'conflict',
@@ -477,6 +519,14 @@ enum SyncEvent {
   /// should show a maintenance message ("server update required"), not
   /// a retry spinner. Pull still runs — reads do not need the RPC.
   serverOutdated,
+
+  /// The auth pause was cleared after re-authentication — the queue
+  /// resumes; the UI re-login banner should hide (REG-P1-004).
+  authResumed,
+
+  /// The server-outdated pause was cleared (migration 050 applied) —
+  /// push resumes; the UI maintenance banner should hide (REG-P2-035).
+  serverReady,
 }
 
 /// One row of `sync_conflicts` (unresolved items for review).
@@ -947,6 +997,7 @@ class SyncEngine {
   void clearAuthPaused() {
     if (!_authPaused || _disposed) return;
     _authPaused = false;
+    _events.add(SyncEvent.authResumed);
     _fireAndForget(syncNow(), 'syncNow');
   }
 
@@ -970,6 +1021,7 @@ class SyncEngine {
   void clearServerOutdated() {
     if (!_serverOutdated || _disposed) return;
     _serverOutdated = false;
+    _events.add(SyncEvent.serverReady);
     _fireAndForget(syncNow(), 'syncNow');
   }
 
@@ -1559,6 +1611,47 @@ class SyncEngine {
     final serverUpdatedAt = _parseTime(effectiveServerRow['updated_at']);
     final localUpdatedAt = _parseTime(row.payload['updated_at']) ??
         DateTime.fromMillisecondsSinceEpoch(row.createdAtMs, isUtc: true);
+
+    // REG-P2-055: attendance marks merge deterministically (a single enum
+    // value — see [decideAttendanceMerge]) instead of parking for review.
+    // Only the local-wins case falls through to the generic rebase+retry
+    // below; a retry that still conflicts parks for review as usual.
+    if (row.entity == 'attendance') {
+      final merge = decideAttendanceMerge(
+        localStatus: '${row.payload['status'] ?? ''}',
+        serverStatus: '${effectiveServerRow['status'] ?? ''}',
+        localUpdatedAt: localUpdatedAt,
+        serverUpdatedAt: serverUpdatedAt,
+      );
+      switch (merge) {
+        case AttendanceMergeDecision.sameMark:
+          // Both devices agree on the mark — converge, no conflict record.
+          await _markDone(
+              row, serverRevision > 0 ? serverRevision : row.baseRevision);
+          return;
+        case AttendanceMergeDecision.takeServer:
+          // Server mark wins — apply it locally, complete the queued op.
+          // The discarded local mark is logged (audit trail for the merge).
+          AppLogger().info(
+            'sync: attendance merge — server mark wins',
+            context: {
+              'tenant_id': _tenantId,
+              'entity_id': row.entityId,
+              'local_status': row.payload['status'],
+              'server_status': effectiveServerRow['status'],
+              'local_updated_at': row.payload['updated_at'],
+              'server_updated_at': effectiveServerRow['updated_at'],
+            },
+          );
+          await _db.transaction(() async {
+            await _applyServerRow('attendance', effectiveServerRow);
+            await _completeQueueRow(row.operationId);
+          });
+          return;
+        case AttendanceMergeDecision.takeLocal:
+          break; // fall through to the generic rebase+retry below
+      }
+    }
 
     final decision = decideNormalConflict(
         serverUpdatedAt: serverUpdatedAt, localUpdatedAt: localUpdatedAt);

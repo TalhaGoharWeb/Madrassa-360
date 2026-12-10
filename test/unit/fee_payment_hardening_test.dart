@@ -83,17 +83,19 @@ void main() {
         'duplicate': false,
       };
       // Parsed via the same field mapping as the repository.
+      // Same field mapping as the repository: server NUMERIC rupees ->
+      // integer paisa.
       final r = FeePaymentResult(
         paymentId: json['payment_id']! as String,
         receiptNumber: json['receipt_number']! as String,
-        newAmountPaid: (json['new_amount_paid']! as num).toDouble(),
-        newBalance: (json['new_balance']! as num).toDouble(),
+        newAmountPaid: ((json['new_amount_paid']! as num) * 100).round(),
+        newBalance: ((json['new_balance']! as num) * 100).round(),
         wasDuplicate: json['duplicate']! as bool,
       );
       expect(r.paymentId, '11111111-1111-4111-8111-111111111111');
       expect(r.receiptNumber, 'FEE-2026-000001');
-      expect(r.newAmountPaid, 1500.0);
-      expect(r.newBalance, 500.0);
+      expect(r.newAmountPaid, 150000);
+      expect(r.newBalance, 50000);
       expect(r.wasDuplicate, isFalse);
       expect(r.pending, isFalse);
     });
@@ -102,8 +104,8 @@ void main() {
       final r = FeePaymentResult(
         paymentId: 'p1',
         receiptNumber: 'FEE-2026-000001',
-        newAmountPaid: 1500.0,
-        newBalance: 500.0,
+        newAmountPaid: 150000,
+        newBalance: 50000,
         wasDuplicate: true,
       );
       expect(r.wasDuplicate, isTrue);

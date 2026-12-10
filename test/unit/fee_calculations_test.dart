@@ -25,7 +25,7 @@ import 'package:madrasa_360/providers/finance_provider.dart';
 
 LedgerTransaction _entry({
   required LedgerKind kind,
-  required double amount,
+  required int amount,
   DocStatus status = DocStatus.posted,
 }) =>
     LedgerTransaction(
@@ -40,31 +40,31 @@ void main() {
   group('FinanceState ledger aggregation (posted-only)', () {
     test('totalIncome sums posted income entries', () {
       final state = FinanceState(ledger: [
-        _entry(kind: LedgerKind.income, amount: 1000),
-        _entry(kind: LedgerKind.income, amount: 2500),
-        _entry(kind: LedgerKind.expense, amount: 400),
+        _entry(kind: LedgerKind.income, amount: 100000),
+        _entry(kind: LedgerKind.income, amount: 250000),
+        _entry(kind: LedgerKind.expense, amount: 40000),
       ]);
-      expect(state.totalIncome, 3500);
+      expect(state.totalIncome, 350000);
     });
 
     test('drafts are excluded; transfers count as non-income', () {
       final state = FinanceState(ledger: [
-        _entry(kind: LedgerKind.income, amount: 1000),
+        _entry(kind: LedgerKind.income, amount: 100000),
         _entry(
             kind: LedgerKind.income,
-            amount: 500,
+            amount: 50000,
             status: DocStatus.draft), // not real money yet
-        _entry(kind: LedgerKind.expense, amount: 300),
+        _entry(kind: LedgerKind.expense, amount: 30000),
         _entry(
             kind: LedgerKind.expense,
-            amount: 700,
+            amount: 70000,
             status: DocStatus.voided), // void is final but not posted
-        _entry(kind: LedgerKind.transfer, amount: 200),
+        _entry(kind: LedgerKind.transfer, amount: 20000),
       ]);
-      expect(state.totalIncome, 1000);
+      expect(state.totalIncome, 100000);
       // transfer is not income, so it lands in totalExpense
-      expect(state.totalExpense, 500);
-      expect(state.balance, 500);
+      expect(state.totalExpense, 50000);
+      expect(state.balance, 50000);
     });
 
     test('empty ledger yields zero totals', () {
@@ -76,17 +76,17 @@ void main() {
 
     test('balance can go negative (more expense than income)', () {
       final state = FinanceState(ledger: [
-        _entry(kind: LedgerKind.income, amount: 100),
-        _entry(kind: LedgerKind.expense, amount: 250),
+        _entry(kind: LedgerKind.income, amount: 10000),
+        _entry(kind: LedgerKind.expense, amount: 25000),
       ]);
-      expect(state.balance, -150);
+      expect(state.balance, -15000);
     });
 
     test('byKind partitions the full ledger (including drafts)', () {
       final state = FinanceState(ledger: [
-        _entry(kind: LedgerKind.income, amount: 100),
-        _entry(kind: LedgerKind.income, amount: 200, status: DocStatus.draft),
-        _entry(kind: LedgerKind.expense, amount: 50),
+        _entry(kind: LedgerKind.income, amount: 10000),
+        _entry(kind: LedgerKind.income, amount: 20000, status: DocStatus.draft),
+        _entry(kind: LedgerKind.expense, amount: 5000),
       ]);
       expect(state.byKind(LedgerKind.income).length, 2);
       expect(state.byKind(LedgerKind.expense).length, 1);
@@ -144,11 +144,12 @@ void main() {
         'balance_due': 2500,
         'status': 'partially_paid',
       });
-      expect(inv.subtotal, 5000);
-      expect(inv.discountTotal, 500);
-      expect(inv.total, 4500);
-      expect(inv.amountPaid, 2000);
-      expect(inv.balanceDue, 2500);
+      // Server NUMERIC rupees in -> integer paisa out.
+      expect(inv.subtotal, 500000);
+      expect(inv.discountTotal, 50000);
+      expect(inv.total, 450000);
+      expect(inv.amountPaid, 200000);
+      expect(inv.balanceDue, 250000);
       expect(inv.status, InvoiceStatus.partiallyPaid);
     });
 

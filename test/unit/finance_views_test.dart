@@ -53,7 +53,7 @@ Fee _fee({
 
 LedgerTransaction _ledger({
   required LedgerKind kind,
-  required double amount,
+  required int amount,
   DocStatus status = DocStatus.posted,
   String? description,
 }) =>
@@ -68,7 +68,7 @@ LedgerTransaction _ledger({
 
 ExpenseEntry _expense({
   String category = 'بجلی',
-  double amount = 5000,
+  int amount = 500000,
   String? description = 'بجلی کا بل',
   DocStatus status = DocStatus.draft,
 }) =>
@@ -83,7 +83,7 @@ ExpenseEntry _expense({
 
 Invoice _invoice({
   InvoiceStatus status = InvoiceStatus.draft,
-  double total = 2000,
+  int total = 200000,
   String? invoiceNumber = 'INV-1',
 }) =>
     Invoice(
@@ -100,16 +100,17 @@ Invoice _invoice({
     );
 
 Payment _payment({
-  double amount = 1000,
+  int amount = 100000,
   DocStatus status = DocStatus.posted,
   String? receiptNumber = 'RCPT-1',
+  DateTime? paymentDate,
 }) =>
     Payment(
       tenantId: 'tenant-1',
       studentId: 's1',
       studentName: 'احمد خان',
       amount: amount,
-      paymentDate: DateTime(2026, 9, 4),
+      paymentDate: paymentDate ?? DateTime(2026, 9, 4),
       status: status,
       receiptNumber: receiptNumber,
     );
@@ -262,7 +263,7 @@ void main() {
     });
 
     test('surfaces real backend fields only', () {
-      final view = InvoiceView(_invoice(total: 2500));
+      final view = InvoiceView(_invoice(total: 250000));
       expect(view.numberLabel, 'INV-1');
       expect(view.studentLabel, 'احمد خان');
       expect(view.totalLabel, '2,500 روپے');
@@ -278,7 +279,7 @@ void main() {
     });
 
     test('posted payment maps to posted chip with real fields', () {
-      final view = PaymentView(_payment(amount: 2500));
+      final view = PaymentView(_payment(amount: 250000));
       expect(view.chipKind, FinancialChipKind.posted);
       expect(view.amountLabel, '2,500 روپے');
       expect(view.methodLabel, isNotEmpty);
@@ -291,7 +292,7 @@ void main() {
     test('blank description falls back to category label', () {
       final view = LedgerEntryView(_ledger(
         kind: LedgerKind.income,
-        amount: 1000,
+        amount: 100000,
         description: '  ',
       ));
       expect(view.title, isNotEmpty);
@@ -300,7 +301,7 @@ void main() {
     test('real description is used as title', () {
       final view = LedgerEntryView(_ledger(
         kind: LedgerKind.expense,
-        amount: 500,
+        amount: 50000,
         description: 'چاک بورڈ',
       ));
       expect(view.title, 'چاک بورڈ');
@@ -308,13 +309,14 @@ void main() {
 
     test('draft deletion only; posted rows immutable', () {
       expect(
-        LedgerEntryView(_ledger(kind: LedgerKind.income, amount: 1)).canDelete,
+        LedgerEntryView(_ledger(kind: LedgerKind.income, amount: 100))
+            .canDelete,
         isFalse,
       );
       expect(
         LedgerEntryView(_ledger(
           kind: LedgerKind.income,
-          amount: 1,
+          amount: 100,
           status: DocStatus.draft,
         )).canDelete,
         isTrue,
@@ -357,17 +359,18 @@ void main() {
               status: FeeStatus.pending),
         ],
         payments: [_payment()],
-        postedIncome: 2000,
-        postedExpense: 800,
+        postedIncome: 200000,
+        postedExpense: 80000,
         now: DateTime(2026, 9, 15),
       );
       // outstanding: only the unpaid f2
-      expect(overview.totalOutstanding, 1000);
-      // month collection: f1 paid in September
-      expect(overview.monthCollected, 1000);
-      expect(overview.postedIncome, 2000);
-      expect(overview.postedExpense, 800);
-      expect(overview.balance, 1200);
+      expect(overview.totalOutstanding, 100000);
+      // month collection: the posted September payment (Rs 1,000) —
+      // the fee row's paidDate plays no part any more (REG-P2-025).
+      expect(overview.monthCollected, 100000);
+      expect(overview.postedIncome, 200000);
+      expect(overview.postedExpense, 80000);
+      expect(overview.balance, 120000);
       expect(overview.pendingRecords, 1);
       expect(overview.topDues.length, 1);
       expect(overview.recentPayments.length, 1);
@@ -386,6 +389,60 @@ void main() {
       expect(overview.balance, 0);
       expect(overview.topDues, isEmpty);
       expect(overview.recentPayments, isEmpty);
+    });
+
+    test('month collected counts posted payments only (REG-P2-025)', () {
+      // A fee row paid in full in September must NOT contribute its
+      // whole amount: only posted payment rows count, and only what
+      // was actually paid. The draft and the August payment are
+      // invisible to the card; the partial September payment counts
+      // at its real Rs 400, not the fee row's Rs 1,000.
+      final overview = FinanceHubOverview.compute(
+        fees: [
+          _fee(
+            id: 'f1',
+            studentId: 's1',
+            amountPaid: 1000,
+            paidDate: '2026-09-05',
+            status: FeeStatus.paid,
+          ),
+        ],
+        payments: [
+          _payment(amount: 40000, paymentDate: DateTime(2026, 9, 10)),
+          _payment(
+              amount: 999999,
+              status: DocStatus.draft,
+              paymentDate: DateTime(2026, 9, 11)),
+          _payment(amount: 888888, paymentDate: DateTime(2026, 8, 28)),
+        ],
+        postedIncome: 0,
+        postedExpense: 0,
+        now: DateTime(2026, 9, 15),
+      );
+      expect(overview.monthCollected, 40000);
+    });
+
+    test('fee-row paidDate alone never counts (REG-P2-025)', () {
+      // The old heuristic counted this row's whole Rs 1,000. The new
+      // computation reads payment rows: with no payments at all the
+      // card reads zero even though a fee row claims a September
+      // paid date.
+      final overview = FinanceHubOverview.compute(
+        fees: [
+          _fee(
+            id: 'f1',
+            studentId: 's1',
+            amountPaid: 1000,
+            paidDate: '2026-09-05',
+            status: FeeStatus.paid,
+          ),
+        ],
+        payments: [],
+        postedIncome: 0,
+        postedExpense: 0,
+        now: DateTime(2026, 9, 15),
+      );
+      expect(overview.monthCollected, 0);
     });
 
     test('top dues are capped at five and sorted by amount', () {
