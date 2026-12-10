@@ -37,6 +37,115 @@ final allStudentsProvider = FutureProvider<List<Student>>((ref) async {
 });
 
 // ─────────────────────────────────────────────
+// Admin Register (all students, including inactive)
+// ─────────────────────────────────────────────
+
+/// Admin register including inactive students, so the active/inactive
+/// filter chips actually filter. (The plain [allStudentsProvider] is
+/// live-only; fee/exam/hostel flows depend on that.)
+final allStudentsAdminProvider = FutureProvider<List<Student>>((ref) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  if (tenantId == null) return <Student>[];
+  final repo = ref.watch(studentRepositoryProvider);
+  return repo.getAllStudentsIncludingInactive(tenantId: tenantId);
+});
+
+// ─────────────────────────────────────────────
+// Admin Register filtering (REG-P3-065)
+// ─────────────────────────────────────────────
+
+/// The admin register's committed filter state.
+///
+/// Built from the screen's debounced search text + chips. [query] is
+/// the COMMITTED value — the screen debounces keystrokes for 300 ms
+/// before rebuilding this filter, so typing never refilters.
+class StudentRegisterFilter {
+  const StudentRegisterFilter({
+    this.className = 'all',
+    this.status = 'all',
+    this.query = '',
+  });
+
+  /// 'all' or an exact class name.
+  final String className;
+
+  /// 'all' | 'active' | 'inactive'.
+  final String status;
+
+  /// Committed (debounced) search text, already trimmed.
+  final String query;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StudentRegisterFilter &&
+      other.className == className &&
+      other.status == status &&
+      other.query == query;
+
+  @override
+  int get hashCode => Object.hash(className, status, query);
+}
+
+/// The filtered register + the chip list.
+class StudentRegisterView {
+  const StudentRegisterView({
+    required this.students,
+    required this.classNames,
+  });
+
+  /// The roster after class/status/search filtering.
+  final List<Student> students;
+
+  /// Distinct non-empty class names in the FULL roster — the chip list
+  /// must not collapse when a class is selected, so it is derived
+  /// before filtering.
+  final List<String> classNames;
+}
+
+/// Memoized register view (REG-P3-065): class/status/search filtering
+/// runs here — once per filter or roster change — never in a widget
+/// `build`. The screen only watches this provider.
+///
+/// NOTE (REG-P2-042, still open): the roster itself still arrives via
+/// [allStudentsAdminProvider], which loads the whole register from the
+/// local store. True server-side filtering needs a paged repository
+/// query (`IStudentRepository.searchStudentsPage`, SQL WHERE + LIMIT /
+/// OFFSET in `student_repository.dart`) — that method lives outside
+/// this wave's file scope. Until it exists, this provider filters the
+/// loaded roster, but exactly once per change instead of on every
+/// build; the screen + this filter object are already shaped for the
+/// paged query (filter in, page out).
+final studentRegisterViewProvider =
+    Provider.family<StudentRegisterView, StudentRegisterFilter>((ref, filter) {
+  final students =
+      ref.watch(allStudentsAdminProvider).valueOrNull ?? const <Student>[];
+  final classNames = students
+      .map((s) => s.className)
+      .where((c) => c.isNotEmpty)
+      .toSet()
+      .toList()
+    ..sort();
+  var list = students;
+  if (filter.className != 'all') {
+    list = list.where((s) => s.className == filter.className).toList();
+  }
+  if (filter.status == 'active') {
+    list = list.where((s) => s.isActive).toList();
+  } else if (filter.status == 'inactive') {
+    list = list.where((s) => !s.isActive).toList();
+  }
+  final q = filter.query.toLowerCase();
+  if (q.isNotEmpty) {
+    list = list.where((s) {
+      return s.name.toLowerCase().contains(q) ||
+          s.fatherName.toLowerCase().contains(q) ||
+          s.rollNo.toLowerCase().contains(q);
+    }).toList();
+  }
+  return StudentRegisterView(students: list, classNames: classNames);
+});
+
+// ─────────────────────────────────────────────
 // Students by Class (family provider keyed by classId)
 // ─────────────────────────────────────────────
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,7 +7,6 @@ import 'package:madrasa_360/core/design/m360.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
-import '../../../core/services/tenant_context.dart';
 import '../../../data/models/fee.dart';
 import '../../../data/models/student.dart';
 import '../../../providers/auth_provider.dart';
@@ -15,22 +16,16 @@ import '../students/student_dialogs.dart';
 import '../students/student_profile_screen.dart';
 import '../students/student_widgets.dart';
 
-/// Admin register including inactive students, so the active/inactive
-/// filter chips actually filter. (The plain [allStudentsProvider] is
-/// live-only; fee/exam/hostel flows depend on that.)
-final allStudentsAdminProvider = FutureProvider<List<Student>>((ref) async {
-  final tenantId = ref.watch(currentTenantIdProvider);
-  if (tenantId == null) return <Student>[];
-  final repo = ref.watch(studentRepositoryProvider);
-  return repo.getAllStudentsIncludingInactive(tenantId: tenantId);
-});
-
 /// طلبہ کی فہرست — m360 redesign (Phase 10)
 ///
 /// Same providers, same filter dimensions, same create/edit/fee dialogs.
 /// Row actions open the student profile hub, the edit dialog, or the fee
 /// collection flow. Rendered as an [AppShell] destination: no Scaffold,
 /// no AppBar — [PageContainer]/[PageHeader] only.
+///
+/// Filtering lives in [studentRegisterViewProvider] (memoized, never in
+/// `build`) and the search text commits 300 ms after the last keystroke
+/// (REG-P3-065); the screen only holds the chips + the committed query.
 class StudentListScreen extends ConsumerStatefulWidget {
   const StudentListScreen({super.key});
 
@@ -43,8 +38,26 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
   String _selectedStatus = 'all'; // all | active | inactive
   final _searchController = TextEditingController();
 
+  /// Debounce (REG-P3-065): keystrokes update the field immediately,
+  /// but the filter commits 300 ms after the last keystroke — typing
+  /// never refilters (or rebuilds the table) per character.
+  Timer? _searchDebounce;
+
+  /// The search text the filter actually uses; only updated by the
+  /// debounce timer or the clear action.
+  String _committedQuery = '';
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      setState(() => _committedQuery = value.trim());
+    });
+  }
+
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -99,60 +112,52 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
           message: 'طلبہ لوڈ کرنے میں خطا ہوئی',
           onRetry: () => ref.invalidate(allStudentsAdminProvider),
         ),
-        data: (students) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: M360SearchField(
-                controller: _searchController,
-                hint: 'نام، والد کا نام یا رول نمبر تلاش کریں…',
-                onChanged: (_) => setState(() {}),
+        data: (_) {
+          // Memoized view: filtering ran in the provider, not here.
+          final view = ref.watch(studentRegisterViewProvider(
+            StudentRegisterFilter(
+              className: _selectedClass,
+              status: _selectedStatus,
+              query: _committedQuery,
+            ),
+          ));
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: M360SearchField(
+                  controller: _searchController,
+                  hint: 'نام، والد کا نام یا رول نمبر تلاش کریں…',
+                  onChanged: _onSearchChanged,
+                ),
               ),
-            ),
-            _FilterChips(
-              students: students,
-              selectedClass: _selectedClass,
-              selectedStatus: _selectedStatus,
-              onClassChanged: (v) => setState(() => _selectedClass = v),
-              onStatusChanged: (v) => setState(() => _selectedStatus = v),
-              onClear: () => setState(() {
-                _selectedClass = 'all';
-                _selectedStatus = 'all';
-                _searchController.clear();
-              }),
-            ),
-            _contentBody(students: students),
-          ],
-        ),
+              _FilterChips(
+                classNames: view.classNames,
+                selectedClass: _selectedClass,
+                selectedStatus: _selectedStatus,
+                onClassChanged: (v) => setState(() => _selectedClass = v),
+                onStatusChanged: (v) => setState(() => _selectedStatus = v),
+                onClear: () {
+                  _searchDebounce?.cancel();
+                  setState(() {
+                    _selectedClass = 'all';
+                    _selectedStatus = 'all';
+                    _committedQuery = '';
+                    _searchController.clear();
+                  });
+                },
+              ),
+              _contentBody(view: view),
+            ],
+          );
+        },
       ),
     );
   }
 
-  /// Shared client-side filtering: class chip + status chip + search.
-  List<Student> _applyFilters(List<Student> students) {
-    var list = students;
-    if (_selectedClass != 'all') {
-      list = list.where((s) => s.className == _selectedClass).toList();
-    }
-    if (_selectedStatus == 'active') {
-      list = list.where((s) => s.isActive).toList();
-    } else if (_selectedStatus == 'inactive') {
-      list = list.where((s) => !s.isActive).toList();
-    }
-    final q = _searchController.text.trim().toLowerCase();
-    if (q.isNotEmpty) {
-      list = list.where((s) {
-        return s.name.toLowerCase().contains(q) ||
-            s.fatherName.toLowerCase().contains(q) ||
-            s.rollNo.toLowerCase().contains(q);
-      }).toList();
-    }
-    return list;
-  }
-
-  Widget _contentBody({required List<Student> students}) {
-    final filtered = _applyFilters(students);
+  Widget _contentBody({required StudentRegisterView view}) {
+    final filtered = view.students;
     if (filtered.isEmpty) {
       final searching = _searchController.text.trim().isNotEmpty ||
           _selectedClass != 'all' ||
@@ -293,7 +298,7 @@ class _StudentTable extends ConsumerWidget {
 // ─────────────────────────────────────────────────────────────
 
 class _FilterChips extends StatelessWidget {
-  final List<Student> students;
+  final List<String> classNames;
   final String selectedClass;
   final String selectedStatus;
   final ValueChanged<String> onClassChanged;
@@ -301,7 +306,7 @@ class _FilterChips extends StatelessWidget {
   final VoidCallback onClear;
 
   const _FilterChips({
-    required this.students,
+    required this.classNames,
     required this.selectedClass,
     required this.selectedStatus,
     required this.onClassChanged,
@@ -311,14 +316,10 @@ class _FilterChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Class chips from the ACTUAL loaded register — the old hardcoded
+    // Class chips from the ACTUAL register — the old hardcoded
     // display-string list never matched real darja/class names.
-    final classNames = students
-        .map((s) => s.className)
-        .where((c) => c.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
+    // (Derived in [studentRegisterViewProvider] so the chip list does
+    // not collapse when a class is selected.)
     final classChips = <Map<String, String>>[
       {'id': 'all', 'label': 'سب جماعتیں'},
       for (final c in classNames) {'id': c, 'label': _shortClassLabel(c)},

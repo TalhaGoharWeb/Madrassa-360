@@ -1,0 +1,378 @@
+part of 'sync_engine.dart';
+
+// W5B split (REG-P2-045/046/047): moved verbatim from sync_engine.dart; behaviour unchanged.
+
+extension SyncEngineConflicts on SyncEngine {
+  // ── conflict handling (mission §23, per 016_sync.sql) ─────────
+  /// Conflict-resolution rules (mission §23, per 016_sync.sql):
+  ///
+  /// The RPC conflict payload is `{ok:false, reason, server_revision,
+  /// server_row, financial}` where `financial` is authoritative (the
+  /// server's own entity list). `server_revision` is the server row's
+  /// current optimistic-concurrency `revision` (NOT `server_version`).
+  ///
+  /// FINANCIAL entities — on ANY conflict: write a `sync_conflicts` row
+  /// and NEVER overwrite server data. The local row is left untouched
+  /// (dirty-flagged for review via the conflict record); the queue row is
+  /// parked as `dead_letter` so push never retries it automatically.
+  ///
+  /// NORMAL entities — d1: NEVER silently overwrite the user's local edit.
+  ///   1. If the server row is confirmed gone (`deleted` reason, or a
+  ///      confirmed-absent fetch) → converge: drop the local row, done.
+  ///   2. If the server fetch FAILED (transient) → backoff and retry later;
+  ///      the local row is NEVER deleted on a failed fetch (d2).
+  ///   3. Otherwise (server newer, local newer, or tie) → park in
+  ///      `sync_conflicts` for explicit user review ("Keep server" /
+  ///      "Retry local"). The old auto-take-server path is removed: it
+  ///      destroyed user edits with no record.
+  ///   4. Local-newer rebase: one automatic rebase+retry is still attempted
+  ///      (cheap, preserves the common "I edited right after you" case);
+  ///      if it still conflicts → park for review.
+  Future<void> _handleConflict(_QueueRow row, Map<String, dynamic> rpc) async {
+    final reason = '${rpc['reason'] ?? 'conflict'}';
+    final serverFinancial = rpc['financial'] == true;
+    final isFinancial = isFinancialConflict(
+        serverFinancialFlag: serverFinancial, entity: row.entity);
+    Map<String, dynamic>? serverRow = rpc['server_row'] is Map
+        ? Map<String, dynamic>.from(rpc['server_row'] as Map)
+        : null;
+    final serverRevision = (rpc['server_revision'] as num?)?.toInt() ?? 0;
+
+    if (isFinancial) {
+      await _db.transaction(() async {
+        await _insertConflict(row, serverRow, serverRevision,
+            reason: reason, financial: true);
+        await _parkQueueRow(
+            row.operationId, 'financial conflict — held for review');
+      });
+      return;
+    }
+
+    // ── normal entity ──
+    // d2: the RPC's `deleted` reason is an EXPLICIT server statement.
+    // A null server_row from the RPC is AMBIGUOUS — fetch to confirm.
+    if (reason == 'deleted') {
+      await _convergeRowDeleted(row);
+      return;
+    }
+    // Resolve the effective server row: RPC-provided, or fetched.
+    // (The `deleted`/absent/failed branches above all returned.)
+    final Map<String, dynamic> effectiveServerRow;
+    if (serverRow != null) {
+      effectiveServerRow = serverRow;
+    } else {
+      switch (await _fetchServerRow(row)) {
+        case ServerRowFound(:final row):
+          effectiveServerRow = row;
+        case ServerRowAbsent():
+          // Server confirmed the row is gone → converge on deleted.
+          await _convergeRowDeleted(row);
+          return;
+        case ServerRowFetchFailed():
+          // d2: transient failure — backoff and retry later. NEVER delete
+          // the local row on a failed fetch.
+          await _recordFailure(row, 'conflict row fetch failed — retrying');
+          return;
+      }
+    }
+
+    final serverUpdatedAt = _parseTime(effectiveServerRow['updated_at']);
+    final localUpdatedAt = _parseTime(row.payload['updated_at']) ??
+        DateTime.fromMillisecondsSinceEpoch(row.createdAtMs, isUtc: true);
+
+    // REG-P2-055: attendance marks merge deterministically (a single enum
+    // value — see [decideAttendanceMerge]) instead of parking for review.
+    // Only the local-wins case falls through to the generic rebase+retry
+    // below; a retry that still conflicts parks for review as usual.
+    if (row.entity == 'attendance') {
+      final merge = decideAttendanceMerge(
+        localStatus: '${row.payload['status'] ?? ''}',
+        serverStatus: '${effectiveServerRow['status'] ?? ''}',
+        localUpdatedAt: localUpdatedAt,
+        serverUpdatedAt: serverUpdatedAt,
+      );
+      switch (merge) {
+        case AttendanceMergeDecision.sameMark:
+          // Both devices agree on the mark — converge, no conflict record.
+          await _markDone(
+              row, serverRevision > 0 ? serverRevision : row.baseRevision);
+          return;
+        case AttendanceMergeDecision.takeServer:
+          // Server mark wins — apply it locally, complete the queued op.
+          // The discarded local mark is logged (audit trail for the merge).
+          AppLogger().info(
+            'sync: attendance merge — server mark wins',
+            context: {
+              'tenant_id': _tenantId,
+              'entity_id': row.entityId,
+              'local_status': row.payload['status'],
+              'server_status': effectiveServerRow['status'],
+              'local_updated_at': row.payload['updated_at'],
+              'server_updated_at': effectiveServerRow['updated_at'],
+            },
+          );
+          await _db.transaction(() async {
+            await _applyServerRow('attendance', effectiveServerRow);
+            await _completeQueueRow(row.operationId);
+          });
+          return;
+        case AttendanceMergeDecision.takeLocal:
+          break; // fall through to the generic rebase+retry below
+      }
+    }
+
+    final decision = decideNormalConflict(
+        serverUpdatedAt: serverUpdatedAt, localUpdatedAt: localUpdatedAt);
+    if (decision == NormalConflictDecision.takeServer) {
+      // d1: server is newer — but the user's local edit is still real work.
+      // Park for explicit review instead of silently overwriting.
+      await _db.transaction(() async {
+        await _insertConflict(row, effectiveServerRow, serverRevision,
+            reason: 'server_newer', financial: false);
+        await _parkQueueRow(
+            row.operationId, 'server has a newer revision — held for review');
+      });
+      return;
+    }
+
+    // Local is newer (or tie) → rebase onto the fresh base_revision and
+    // retry the RPC exactly once.
+    Map<String, dynamic>? retry;
+    try {
+      retry = await _callSyncApply(
+        operationId: row.operationId,
+        entity: row.entity,
+        entityId: row.entityId,
+        baseRevision: serverRevision,
+        payload: SyncEngine._rpcPayload(row),
+        op: row.rpcOp,
+      );
+    } on SyncAuthException {
+      _onAuthExpired();
+      return;
+    }
+    if (retry != null && retry['ok'] == true) {
+      final newRev = (retry['new_revision'] as num?)?.toInt() ?? serverRevision;
+      await _markDone(row, newRev);
+      return;
+    }
+    if (retry == null) {
+      await _recordFailure(row, 'rebase transport error');
+      return;
+    }
+    // Retry still rejected → park for human review.
+    Map<String, dynamic>? latest = retry['server_row'] is Map
+        ? Map<String, dynamic>.from(retry['server_row'] as Map)
+        : null;
+    if (latest == null) {
+      switch (await _fetchServerRow(row)) {
+        case ServerRowFound(:final row):
+          latest = row;
+        case ServerRowAbsent():
+        case ServerRowFetchFailed():
+          break; // park with a null server row; user still decides
+      }
+    }
+    final latestRev =
+        (retry['server_revision'] as num?)?.toInt() ?? serverRevision;
+    await _db.transaction(() async {
+      await _insertConflict(row, latest, latestRev,
+          reason: 'conflict_after_rebase', financial: false);
+      await _parkQueueRow(
+          row.operationId, 'conflict persisted after rebase — held for review');
+    });
+  }
+
+  /// Fetch the authoritative server row for a conflicted entity
+  /// (fallback when the RPC omits `server_row`). Tri-state (d2): failures
+  /// are distinguishable from confirmed absence.
+  Future<ServerRowFetch> _fetchServerRow(_QueueRow row) async {
+    final serverTable = _serverTables[row.entity];
+    if (serverTable == null) return const ServerRowAbsent();
+    return _transport.fetchRow(serverTable, row.tenantId, row.entityId);
+  }
+
+  /// Park a conflict for human review. Review metadata (`_op`, `_reason`,
+  /// `_financial`, `_operation_id`) is encoded inside `local_payload_json` —
+  /// the sibling's table has no dedicated columns for it. `_operation_id`
+  /// lets "Keep server" complete exactly the conflicted op (d3).
+  Future<void> _insertConflict(
+    _QueueRow row,
+    Map<String, dynamic>? serverRow,
+    int serverRevision, {
+    required String reason,
+    required bool financial,
+  }) async {
+    final localWithMeta = {
+      ...row.payload,
+      '_op': row.operation,
+      '_reason': reason,
+      '_financial': financial,
+      '_operation_id': row.operationId,
+    };
+    final cs = _ColSet()
+      ..add('tenant_id', row.tenantId)
+      ..add('entity', row.entity)
+      ..add('entity_id', row.entityId)
+      ..add('local_payload_json', jsonEncode(localWithMeta))
+      ..add(
+          'server_payload_json', serverRow == null ? '' : jsonEncode(serverRow))
+      ..add('server_revision', serverRevision)
+      ..add('created_at', _nowMs())
+      ..add('resolved', 0);
+    await _db.customInsert(
+      'INSERT INTO sync_conflicts (${cs.colList}) VALUES (${cs.holderList})',
+      variables: cs.vars,
+    );
+  }
+
+  // ── conflict review actions (used by conflict_review_screen.dart) ──
+
+  Future<SyncConflict?> _getConflict(int id) async {
+    final rows = await _db.customSelect(
+      'SELECT * FROM sync_conflicts WHERE id = ? AND tenant_id = ? '
+      'LIMIT 1',
+      variables: [
+        Variable.withInt(id),
+        Variable.withString(_tenantId),
+      ],
+    ).get();
+    if (rows.isEmpty) return null;
+    return SyncConflict.fromRow(rows.first.data);
+  }
+
+  /// "Keep server": discard the local change, apply the fresh server row
+  /// locally, resolve the conflict and complete the parked queue row.
+  ///
+  /// d3: completes ONLY the conflicted `operation_id` (stored as
+  /// `_operation_id` in the conflict record). The old code marked every
+  /// non-done queue row for the entity done, silently dropping newer user
+  /// work queued after the conflict was parked.
+  Future<void> resolveConflictKeepServer(int conflictId) async {
+    final conflict = await _getConflict(conflictId);
+    if (conflict == null || conflict.resolved) return;
+    final serverTable = _serverTables[conflict.entity] ?? conflict.entity;
+    Map<String, dynamic>? serverRow;
+    try {
+      switch (await _transport.fetchRow(
+          serverTable, _tenantId, conflict.entityId)) {
+        case ServerRowFound(:final row):
+          serverRow = row;
+        case ServerRowAbsent():
+        case ServerRowFetchFailed():
+          break; // treat as deleted below
+      }
+    } on SyncAuthException {
+      _onAuthExpired();
+      return;
+    }
+    final table = _localTables[conflict.entity];
+    await _db.transaction(() async {
+      if (table != null) {
+        if (serverRow != null) {
+          await _applyServerRow(conflict.entity, serverRow);
+        } else {
+          // Server row deleted remotely → drop the local row too.
+          // customStatement takes raw values, not Variables.
+          await _db.customStatement(
+            'DELETE FROM $table WHERE id = ? AND tenant_id = ?',
+            [conflict.entityId, _tenantId],
+          );
+        }
+      }
+      await _completeConflictQueueRow(conflict);
+      await _markConflictResolved(conflict, 'kept_server');
+    });
+    notifyLocalChange();
+  }
+
+  /// Complete the queue row(s) parked for [conflict] — and ONLY those.
+  /// Prefers the exact `_operation_id` stored at park time; legacy rows
+  /// without it fall back to `dead_letter` rows for the same entity_id
+  /// (never pending/failed/in_progress — those are newer user work).
+  Future<void> _completeConflictQueueRow(SyncConflict conflict) async {
+    final opId = conflict.localPayload['_operation_id'];
+    if (opId is String && opId.isNotEmpty) {
+      await _db.customUpdate(
+        "UPDATE sync_queue SET sync_status = 'done', last_error = NULL, "
+        'next_retry_at = NULL WHERE operation_id = ? AND tenant_id = ?',
+        variables: [
+          Variable.withString(opId),
+          Variable.withString(_tenantId),
+        ],
+      );
+      return;
+    }
+    await _db.customUpdate(
+      "UPDATE sync_queue SET sync_status = 'done', last_error = NULL, "
+      'next_retry_at = NULL '
+      'WHERE tenant_id = ? AND entity = ? AND entity_id = ? '
+      "AND sync_status = 'dead_letter'",
+      variables: [
+        Variable.withString(_tenantId),
+        Variable.withString(conflict.entity),
+        Variable.withString(conflict.entityId),
+      ],
+    );
+  }
+
+  /// "Retry local as new revision": re-enqueue the local payload with a
+  /// fresh base_revision. NON-FINANCIAL entities only — financial conflicts
+  /// must be corrected through the finance reversal flow.
+  Future<void> resolveConflictRetryLocal(int conflictId) async {
+    final conflict = await _getConflict(conflictId);
+    if (conflict == null || conflict.resolved) return;
+    if (conflict.isFinancial) {
+      throw StateError(
+          'Financial entity ${conflict.entity}: corrections must go '
+          'through the finance reversal flow, not sync retry.');
+    }
+    int freshBase = conflict.serverRevision;
+    if (freshBase == 0) {
+      final serverTable = _serverTables[conflict.entity] ?? conflict.entity;
+      try {
+        switch (await _transport.fetchRow(
+            serverTable, _tenantId, conflict.entityId)) {
+          case ServerRowFound(:final row):
+            freshBase = (row['revision'] as num?)?.toInt() ?? 0;
+          case ServerRowAbsent():
+          case ServerRowFetchFailed():
+            break; // keep 0
+        }
+      } on SyncAuthException {
+        _onAuthExpired();
+        return;
+      }
+    }
+    await _db.transaction(() async {
+      await SyncQueue.enqueue(
+        _db,
+        tenantId: _tenantId,
+        entity: conflict.entity,
+        entityId: conflict.entityId,
+        operation: conflict.operation,
+        payload: conflict.cleanLocalPayload,
+        baseRevision: freshBase,
+      );
+      await _markConflictResolved(conflict, 'retried_local');
+    });
+    notifyLocalChange();
+    _fireAndForget(syncNow(), 'syncNow');
+  }
+
+  Future<void> _markConflictResolved(
+      SyncConflict conflict, String resolution) async {
+    final local = Map<String, dynamic>.from(conflict.localPayload)
+      ..['_resolution'] = resolution
+      ..['_resolved_at'] = _nowMs();
+    await _db.customUpdate(
+      'UPDATE sync_conflicts SET resolved = 1, local_payload_json = ? '
+      'WHERE id = ? AND tenant_id = ?',
+      variables: [
+        Variable.withString(jsonEncode(local)),
+        Variable.withInt(conflict.id),
+        Variable.withString(_tenantId),
+      ],
+    );
+  }
+}

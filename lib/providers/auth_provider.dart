@@ -18,6 +18,9 @@ import '../core/services/tenant_context.dart';
 // Re-export for convenience so screens don't need a separate import.
 // (Directives must precede all declarations in this file.)
 export '../data/repositories/auth_repository.dart' show AppUser, UserRole;
+part 'auth_state.dart';
+part 'auth_backoff.dart';
+part 'auth_permissions.dart';
 
 // ─────────────────────────────────────────────────────────────
 // "Remember me" contract (login screen ⇄ auth gate ⇄ cold start)
@@ -59,159 +62,6 @@ const kLoginFailAtKey = 'auth_login_fail_at_ms';
 /// Session expiry surfaces as SIGNED_OUT → route falls back to login.
 
 // ─────────────────────────────────────────────────────────────
-// AuthRoute — post-login routing decision
-// ─────────────────────────────────────────────────────────────
-
-enum AuthRoute {
-  /// Not signed in — show the login screen.
-  login,
-
-  /// Signed in but the account has no institution access.
-  noAccess,
-
-  /// Signed in with several institutions — let the user pick one.
-  tenantPicker,
-
-  /// Signed in with an active tenant (or platform admin) — go to the app.
-  home,
-
-  /// Signed in, but the tenant the user would enter is suspended/expired
-  /// (or otherwise denied by `check_tenant_access`) — show the
-  /// suspended-state screen instead of entering the shell (REG-P2-016).
-  suspended,
-}
-
-// ─────────────────────────────────────────────────────────────
-// AuthState
-// ─────────────────────────────────────────────────────────────
-
-class AuthState {
-  final AppUser? user;
-  final bool isLoading;
-  final String? errorMessage;
-  final bool isAuthenticated;
-
-  /// The resolved permission codes for the ACTIVE tenant.
-  /// Populated at sign-in and reloaded on every tenant switch by
-  /// [AuthorizationService] (via `get_my_permissions_detailed`).
-  final Set<String> permissions;
-
-  /// Where the UI should navigate after the auth state settles.
-  final AuthRoute route;
-
-  /// True when the user has a row in `platform_admins` or `super_admins`.
-  /// Platform admins with zero tenant memberships still get [AuthRoute.home]
-  /// (master admin area) instead of [AuthRoute.noAccess].
-  final bool isPlatformAdmin;
-
-  /// The `check_tenant_access` answer that blocked entry (REG-P2-016).
-  /// Non-null only when [route] is [AuthRoute.suspended]; the suspended
-  /// screen renders its reason / admin message / expiry from this.
-  final TenantAccess? suspension;
-
-  /// Display name of the suspended tenant, when known (from the
-  /// membership list). Null when the name could not be resolved.
-  final String? suspendedTenantName;
-
-  /// True when the user holds other memberships besides the suspended
-  /// tenant — the suspended screen then offers "choose another
-  /// institution" instead of only signing out.
-  final bool suspendedHasAlternatives;
-
-  const AuthState({
-    this.user,
-    this.isLoading = false,
-    this.errorMessage,
-    this.isAuthenticated = false,
-    this.permissions = const {},
-    this.route = AuthRoute.login,
-    this.isPlatformAdmin = false,
-    this.suspension,
-    this.suspendedTenantName,
-    this.suspendedHasAlternatives = false,
-  });
-
-  AuthState copyWith({
-    AppUser? user,
-    bool? isLoading,
-    String? errorMessage,
-    bool? isAuthenticated,
-    Set<String>? permissions,
-    AuthRoute? route,
-    bool? isPlatformAdmin,
-    TenantAccess? suspension,
-    String? suspendedTenantName,
-    bool? suspendedHasAlternatives,
-  }) {
-    return AuthState(
-      user: user ?? this.user,
-      isLoading: isLoading ?? this.isLoading,
-      errorMessage: errorMessage,
-      isAuthenticated: isAuthenticated ?? this.isAuthenticated,
-      permissions: permissions ?? this.permissions,
-      route: route ?? this.route,
-      isPlatformAdmin: isPlatformAdmin ?? this.isPlatformAdmin,
-      suspension: suspension ?? this.suspension,
-      suspendedTenantName: suspendedTenantName ?? this.suspendedTenantName,
-      suspendedHasAlternatives:
-          suspendedHasAlternatives ?? this.suspendedHasAlternatives,
-    );
-  }
-
-  factory AuthState.initial() => const AuthState();
-
-  factory AuthState.authenticated(
-    AppUser user,
-    Set<String> perms, {
-    AuthRoute route = AuthRoute.home,
-    bool isPlatformAdmin = false,
-  }) =>
-      AuthState(
-        user: user,
-        isAuthenticated: true,
-        permissions: perms,
-        route: route,
-        isPlatformAdmin: isPlatformAdmin,
-      );
-
-  /// Authenticated, but the tenant the user would enter is denied by
-  /// `check_tenant_access` (suspended / expired / not found / forbidden).
-  /// The user stays signed in — the suspended screen offers another
-  /// institution or sign-out; the shell is never entered (REG-P2-016).
-  factory AuthState.suspended(
-    AppUser user,
-    Set<String> perms, {
-    required TenantAccess access,
-    String? tenantName,
-    bool hasAlternatives = false,
-  }) =>
-      AuthState(
-        user: user,
-        isAuthenticated: true,
-        permissions: perms,
-        route: AuthRoute.suspended,
-        suspension: access,
-        suspendedTenantName: tenantName,
-        suspendedHasAlternatives: hasAlternatives,
-      );
-
-  factory AuthState.unauthenticated() =>
-      const AuthState(isAuthenticated: false, route: AuthRoute.login);
-
-  factory AuthState.loading() =>
-      const AuthState(isLoading: true, route: AuthRoute.login);
-
-  factory AuthState.error(String message) => AuthState(
-        errorMessage: message,
-        isAuthenticated: false,
-        route: AuthRoute.login,
-      );
-
-  /// Convenience: test a permission without a provider.
-  bool can(String permission) => permissions.contains(permission);
-}
-
-// ─────────────────────────────────────────────────────────────
 // AuthNotifier
 // ─────────────────────────────────────────────────────────────
 
@@ -229,58 +79,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
   void dispose() {
     _authSub?.cancel();
     super.dispose();
-  }
-
-  /// Listen to Supabase auth state.
-  /// Handles: cold-start session restore (SIGNED_IN fires on restore),
-  /// token refresh, and session expiry (failed refresh → SIGNED_OUT).
-  ///
-  /// The stream can also carry ERRORS: gotrue reports a failed background
-  /// token refresh (e.g. no DNS / no internet at launch) via
-  /// [Stream.addError] on its broadcast auth-state stream. Without an
-  /// [onError] handler such an error becomes an unhandled async error and
-  /// crashes the app to the CrashScreen — even though the persisted
-  /// session is still perfectly usable offline. The handler below logs
-  /// the failure and keeps the existing state; a truly dead session
-  /// still arrives as a SIGNED_OUT event.
-  void _init() {
-    _authSub = _repo.authStateChanges.listen(
-      (event) async {
-        switch (event.event) {
-          case sb.AuthChangeEvent.signedIn:
-            // Full post-login wiring (idempotent — safe if login() also ran it).
-            await _handleSignedIn();
-            break;
-          case sb.AuthChangeEvent.passwordRecovery:
-            // Recovery link opened: the SDK established a recovery session.
-            // Show the set-new-password screen instead of normal post-login
-            // routing (SEC-H13).
-            _ref.read(passwordRecoveryModeProvider.notifier).state = true;
-            break;
-          case sb.AuthChangeEvent.tokenRefreshed:
-          case sb.AuthChangeEvent.userUpdated:
-            // Session still valid — just refresh the user/permissions.
-            await _refreshSessionUser();
-            break;
-          case sb.AuthChangeEvent.signedOut:
-            // Includes expired/revoked refresh tokens.
-            await _handleSignedOut();
-            break;
-          default:
-            break;
-        }
-      },
-      onError: (Object error, StackTrace stackTrace) {
-        // Transient auth-infrastructure failure (DNS down, captive portal,
-        // failed background token refresh). Must not sign the user out and
-        // must not crash: the SDK retries the refresh on its next tick.
-        ErrorBoundary.handleErrorSimple(
-          error,
-          stackTrace,
-          tag: 'auth/state-stream',
-        );
-      },
-    );
   }
 
   // ── Cold-start session restore ───────────────────────────────
@@ -363,45 +161,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
     var delay = 1 << (failures - 1); // 2, 4, 8, 16, 32
     if (delay > 30) delay = 30;
     return delay;
-  }
-
-  /// Returns the remaining wait before another attempt is allowed, or
-  /// [Duration.zero] when the user may try immediately.
-  Future<Duration> _loginBackoffDelay() async {
-    try {
-      final failures = StorageService.getInt(kLoginFailCountKey) ?? 0;
-      final delaySecs = backoffSecondsForFailures(failures);
-      if (delaySecs <= 0) return Duration.zero;
-      final lastAt = StorageService.getInt(kLoginFailAtKey) ?? 0;
-      final elapsed = DateTime.now().millisecondsSinceEpoch - lastAt;
-      final remaining = delaySecs * 1000 - elapsed;
-      return remaining > 0 ? Duration(milliseconds: remaining) : Duration.zero;
-    } catch (e) {
-      AppLogger().warning('AuthNotifier._loginBackoffDelay failed', error: e);
-      return Duration.zero;
-    }
-  }
-
-  Future<void> _recordLoginFailure() async {
-    try {
-      final failures = (StorageService.getInt(kLoginFailCountKey) ?? 0) + 1;
-      await StorageService.saveInt(kLoginFailCountKey, failures);
-      await StorageService.saveInt(
-          kLoginFailAtKey, DateTime.now().millisecondsSinceEpoch);
-    } catch (e) {
-      AppLogger().warning('AuthNotifier._recordLoginFailure failed',
-          error: e); /* best effort */
-    }
-  }
-
-  Future<void> _recordLoginSuccess() async {
-    try {
-      await StorageService.remove(kLoginFailCountKey);
-      await StorageService.remove(kLoginFailAtKey);
-    } catch (e) {
-      AppLogger().warning('AuthNotifier._recordLoginSuccess failed',
-          error: e); /* best effort */
-    }
   }
 
   // ── Sign out ─────────────────────────────────────────────────
@@ -494,26 +253,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
     return true;
   }
 
-  /// The membership display name for [tenantId], or null when unknown.
-  String? _tenantNameFor(List<TenantMembership> memberships, String tenantId) {
-    for (final m in memberships) {
-      if (m.tenantId == tenantId) return m.tenantName;
-    }
-    return null;
-  }
-
-  /// REG-P2-016: `check_tenant_access` for [tenantId] via the repository.
-  /// Returns null when the check itself fails (offline/RLS) so callers can
-  /// keep the session (offline tolerance) — only a definitive answer gates.
-  Future<TenantAccess?> _checkTenantAccess(String tenantId) async {
-    try {
-      return await _repo.checkTenantAccess(tenantId: tenantId);
-    } catch (e, st) {
-      ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/tenant-access-check');
-      return null;
-    }
-  }
-
   /// Re-loads the effective permission set for the current active tenant
   /// into [AuthState.permissions]. Called after tenant switches and on
   /// session refreshes. No-op when signed out or when no tenant is active.
@@ -545,6 +284,86 @@ class AuthNotifier extends StateNotifier<AuthState> {
   void clearError() => state = state.copyWith(errorMessage: null);
 
   // ── Internals ────────────────────────────────────────────────
+
+  /// Routing decision per the multi-tenant spec.
+  AuthRoute _resolveRoute({
+    required List<TenantMembership> memberships,
+    required bool isPlatformAdmin,
+    required bool tenantLoadOk,
+  }) {
+    if (memberships.isEmpty) {
+      if (isPlatformAdmin) return AuthRoute.home; // master admin route
+      if (!tenantLoadOk) {
+        // Tenant list failed to load (e.g. offline): if a tenant was
+        // previously restored, let the user in rather than locking them out.
+        final restored = _ref.read(activeTenantIdProvider);
+        if (restored != null) return AuthRoute.home;
+      }
+      return AuthRoute.noAccess;
+    }
+    if (memberships.length == 1) {
+      return AuthRoute.home; // auto-selected by init()
+    }
+    return AuthRoute.tenantPicker;
+  }
+
+  /// Leaves password-recovery mode (after the new password is set or the
+  /// flow is abandoned) so the auth gate returns to normal routing.
+  void completePasswordRecovery() {
+    _ref.read(passwordRecoveryModeProvider.notifier).state = false;
+  }
+
+  /// Listen to Supabase auth state.
+  /// Handles: cold-start session restore (SIGNED_IN fires on restore),
+  /// token refresh, and session expiry (failed refresh → SIGNED_OUT).
+  ///
+  /// The stream can also carry ERRORS: gotrue reports a failed background
+  /// token refresh (e.g. no DNS / no internet at launch) via
+  /// [Stream.addError] on its broadcast auth-state stream. Without an
+  /// [onError] handler such an error becomes an unhandled async error and
+  /// crashes the app to the CrashScreen — even though the persisted
+  /// session is still perfectly usable offline. The handler below logs
+  /// the failure and keeps the existing state; a truly dead session
+  /// still arrives as a SIGNED_OUT event.
+  void _init() {
+    _authSub = _repo.authStateChanges.listen(
+      (event) async {
+        switch (event.event) {
+          case sb.AuthChangeEvent.signedIn:
+            // Full post-login wiring (idempotent — safe if login() also ran it).
+            await _handleSignedIn();
+            break;
+          case sb.AuthChangeEvent.passwordRecovery:
+            // Recovery link opened: the SDK established a recovery session.
+            // Show the set-new-password screen instead of normal post-login
+            // routing (SEC-H13).
+            _ref.read(passwordRecoveryModeProvider.notifier).state = true;
+            break;
+          case sb.AuthChangeEvent.tokenRefreshed:
+          case sb.AuthChangeEvent.userUpdated:
+            // Session still valid — just refresh the user/permissions.
+            await _refreshSessionUser();
+            break;
+          case sb.AuthChangeEvent.signedOut:
+            // Includes expired/revoked refresh tokens.
+            await _handleSignedOut();
+            break;
+          default:
+            break;
+        }
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        // Transient auth-infrastructure failure (DNS down, captive portal,
+        // failed background token refresh). Must not sign the user out and
+        // must not crash: the SDK retries the refresh on its next tick.
+        ErrorBoundary.handleErrorSimple(
+          error,
+          stackTrace,
+          tag: 'auth/state-stream',
+        );
+      },
+    );
+  }
 
   /// Full post-sign-in wiring: user → tenant context → permissions →
   /// memberships → platform-admin check → routing decision.
@@ -660,40 +479,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  /// Loads the effective permission set for [tenantId] via
-  /// [AuthorizationService] (server RPC → offline cache → static fallback).
-  /// Returns an empty set when no tenant is active.
-  Future<Set<String>> _loadPermissionsForActiveTenant({
-    required String? tenantId,
-    required List<TenantMembership> memberships,
-    required bool isPlatformAdmin,
-  }) async {
-    if (tenantId == null) return <String>{};
-    final roleKey = _roleKeyForTenant(
-      memberships: memberships,
-      tenantId: tenantId,
-      isPlatformAdmin: isPlatformAdmin,
-    );
-    return _ref
-        .read(authorizationServiceProvider)
-        .ensureLoaded(tenantId, roleKey: roleKey);
-  }
-
-  /// The `tenant_memberships.role` key for [tenantId]. Used ONLY to pick the
-  /// static offline fallback — it is never sent to the server as authority.
-  String _roleKeyForTenant({
-    required List<TenantMembership> memberships,
-    required String tenantId,
-    required bool isPlatformAdmin,
-  }) {
-    for (final m in memberships) {
-      if (m.tenantId == tenantId && m.isActive) return m.role;
-    }
-    // Platform admins may operate without a membership row.
-    if (isPlatformAdmin) return 'platform_owner';
-    return '';
-  }
-
   /// Lightweight refresh on TOKEN_REFRESHED / USER_UPDATED:
   /// update user + permissions, keep the current route.
   ///
@@ -753,85 +538,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
       ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/signout-wipe');
     }
     state = AuthState.unauthenticated();
-  }
-
-  /// Routing decision per the multi-tenant spec.
-  AuthRoute _resolveRoute({
-    required List<TenantMembership> memberships,
-    required bool isPlatformAdmin,
-    required bool tenantLoadOk,
-  }) {
-    if (memberships.isEmpty) {
-      if (isPlatformAdmin) return AuthRoute.home; // master admin route
-      if (!tenantLoadOk) {
-        // Tenant list failed to load (e.g. offline): if a tenant was
-        // previously restored, let the user in rather than locking them out.
-        final restored = _ref.read(activeTenantIdProvider);
-        if (restored != null) return AuthRoute.home;
-      }
-      return AuthRoute.noAccess;
-    }
-    if (memberships.length == 1) {
-      return AuthRoute.home; // auto-selected by init()
-    }
-    return AuthRoute.tenantPicker;
-  }
-
-  /// True when the user has a row in `platform_admins` or `super_admins`.
-  /// Any failure (incl. RLS denial) is treated as "not a platform admin".
-  Future<bool> _checkPlatformAdmin(String userId) async {
-    return (await _checkPlatformAdminTriState(userId)) ?? false;
-  }
-
-  /// Tri-state platform-admin check: true/false on a definitive answer,
-  /// null when the check itself failed (network/RLS) so callers can keep
-  /// the previous value instead of demoting offline users (SEC-L34).
-  Future<bool?> _checkPlatformAdminTriState(String userId) async {
-    try {
-      final adminRow = await SupabaseService.client
-          .from('platform_admins')
-          .select('role')
-          .eq('user_id', userId)
-          .maybeSingle();
-      if (adminRow != null) return true;
-      // Super admins (public.super_admins, migration 023) are platform
-      // admins even without a platform_admins row — the old query missed
-      // them, so a super admin silently landed on a tenant dashboard.
-      final superRow = await SupabaseService.client
-          .from('super_admins')
-          .select('user_id')
-          .eq('user_id', userId)
-          .maybeSingle();
-      return superRow != null;
-    } catch (e, st) {
-      ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/platform-admin-check');
-      return null;
-    }
-  }
-
-  /// SEC-M26: is this account still active? Reads `user_accounts.is_active`
-  /// (the row the `set_active` Edge Function action maintains). Returns
-  /// null when the check cannot be performed (offline/RLS) — callers keep
-  /// the session in that case; only a definitive `false` signs out.
-  Future<bool?> _checkAccountActive(String userId) async {
-    try {
-      final row = await SupabaseService.client
-          .from('user_accounts')
-          .select('is_active')
-          .eq('id', userId)
-          .maybeSingle();
-      if (row == null) return null; // no row yet — not our call to judge
-      return (row['is_active'] as bool?) ?? true;
-    } catch (e, st) {
-      ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/account-active-check');
-      return null;
-    }
-  }
-
-  /// Leaves password-recovery mode (after the new password is set or the
-  /// flow is abandoned) so the auth gate returns to normal routing.
-  void completePasswordRecovery() {
-    _ref.read(passwordRecoveryModeProvider.notifier).state = false;
   }
 }
 

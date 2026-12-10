@@ -1,0 +1,398 @@
+part of 'sync_engine.dart';
+
+// W5B split (REG-P2-045/046/047): moved verbatim from sync_engine.dart; behaviour unchanged.
+
+extension SyncEnginePush on SyncEngine {
+  // ── PUSH ───────────────────────────────────────────────────
+
+  /// Push all due queue rows for the active tenant, FIFO per entity.
+  ///
+  /// Connectivity is checked once per entity batch (not per row): the
+  /// platform-channel check is expensive, and per-row failures already
+  /// back off through the queue. Row push order is unchanged.
+  Future<void> pushOnce() async {
+    if (_authPaused) return; // d6: session dead — wait for re-login
+    if (_serverOutdated) {
+      return; // REG-P2-035: RPC missing — wait for migration 050
+    }
+    if (!await _isOnline()) return;
+    final entities = await _pendingEntities();
+    for (final entity in entities) {
+      if (!await _isOnline()) return; // went offline mid-push
+      await _claimBatch(entity);
+      final rows = await _claimedRows(entity);
+      for (final row in rows) {
+        await _pushRow(row);
+      }
+    }
+    if (!_disposed) _events.add(SyncEvent.pushCompleted);
+  }
+
+  /// Entities with due work, oldest-first (drives FIFO-per-entity order).
+  /// Includes `failed` rows whose backoff has expired (they re-enter the
+  /// queue); `dead_letter` rows are never auto-retried.
+  Future<List<String>> _pendingEntities() async {
+    final now = _nowMs();
+    final rows = await _db.customSelect(
+      'SELECT entity FROM sync_queue '
+      "WHERE tenant_id = ? AND sync_status IN ('pending','failed') "
+      'AND (next_retry_at IS NULL OR next_retry_at <= ?) '
+      'GROUP BY entity ORDER BY MIN(created_at)',
+      variables: [
+        Variable.withString(_tenantId),
+        Variable.withInt(now),
+      ],
+    ).get();
+    return rows.map((r) => (r.data['entity'] ?? '') as String).toList();
+  }
+
+  /// Atomically claim up to [_claimBatchSize] due rows for [entity]
+  /// (`pending`, plus `failed` rows whose backoff expired), stamping a
+  /// 10-minute lease in `next_retry_at` (crash-safety, see [start]).
+  Future<void> _claimBatch(String entity) async {
+    final now = _nowMs();
+    final leaseUntil = now + _claimLeaseMs;
+    await _db.customUpdate(
+      'UPDATE sync_queue SET sync_status = ?, next_retry_at = ? '
+      'WHERE operation_id IN ('
+      '  SELECT operation_id FROM sync_queue '
+      '  WHERE tenant_id = ? AND entity = ? '
+      "  AND sync_status IN ('pending','failed') "
+      '  AND (next_retry_at IS NULL OR next_retry_at <= ?) '
+      '  ORDER BY created_at LIMIT ?'
+      ')',
+      variables: [
+        Variable.withString('in_progress'),
+        Variable.withInt(leaseUntil),
+        Variable.withString(_tenantId),
+        Variable.withString(entity),
+        Variable.withInt(now),
+        Variable.withInt(_claimBatchSize),
+      ],
+    );
+  }
+
+  Future<List<_QueueRow>> _claimedRows(String entity) async {
+    final rows = await _db.customSelect(
+      'SELECT * FROM sync_queue '
+      "WHERE tenant_id = ? AND entity = ? AND sync_status = 'in_progress' "
+      'ORDER BY created_at',
+      variables: [
+        Variable.withString(_tenantId),
+        Variable.withString(entity),
+      ],
+    ).get();
+    return rows.map((r) => _QueueRow.fromData(r.data)).toList();
+  }
+
+  /// Reclaim rows whose claim lease expired (previous process died mid-push).
+  Future<void> _reclaimStaleClaims() async {
+    final now = _nowMs();
+    await _db.customUpdate(
+      'UPDATE sync_queue SET sync_status = ?, next_retry_at = NULL '
+      "WHERE tenant_id = ? AND sync_status = 'in_progress' "
+      'AND next_retry_at IS NOT NULL AND next_retry_at < ?',
+      variables: [
+        Variable.withString('pending'),
+        Variable.withString(_tenantId),
+        Variable.withInt(now),
+      ],
+    );
+  }
+
+  /// Push one claimed row through the `sync_apply` RPC.
+  ///
+  /// ORDERING RULE: file bytes must reach the bucket BEFORE any DB row
+  /// referencing the future public URL is pushed. A queue row carrying a
+  /// `_pending_upload_id` payload key is not releasable until its upload
+  /// is done — the RPC must never see a URL the server cannot resolve yet.
+  Future<void> _pushRow(_QueueRow row) async {
+    final uploadId = row.payload['_pending_upload_id'];
+    if (uploadId is String && uploadId.isNotEmpty) {
+      if (!await _ensureUploadDone(uploadId)) {
+        // Upload not complete: keep the row queued with backoff.
+        await _recordFailure(row, 'pending upload not complete');
+        return;
+      }
+    }
+    Map<String, dynamic>? result;
+    try {
+      result = await _callSyncApply(
+        operationId: row.operationId,
+        entity: row.entity,
+        entityId: row.entityId,
+        baseRevision: row.baseRevision,
+        payload: SyncEngine._rpcPayload(row),
+        op: row.rpcOp,
+      );
+    } on SyncAuthException {
+      // d6: 401/403 — the session is dead. Release the claim (don't leave
+      // it in_progress), pause the queue, surface re-login; do NOT burn a
+      // retry or dead-letter the row.
+      await _releaseClaim(row);
+      _onAuthExpired();
+      return;
+    } on SyncRpcMissingException {
+      // REG-P2-035: migration 050 not applied — the RPC does not exist.
+      // Release the claim (don't leave it in_progress), pause push,
+      // surface maintenance; do NOT burn a retry or dead-letter the row.
+      await _releaseClaim(row);
+      _onServerOutdated();
+      return;
+    }
+    if (result == null) {
+      // Transport / timeout / went-offline: backoff, keep queued.
+      await _recordFailure(row, 'transport error');
+      return;
+    }
+
+    if (result['ok'] == true) {
+      final newRev =
+          (result['new_revision'] as num?)?.toInt() ?? row.baseRevision;
+      await _markDone(row, newRev);
+      return;
+    }
+    final reason = '${result['reason'] ?? 'unknown'}';
+    if (reason == 'not_found' || reason == 'already_deleted') {
+      // Row is gone remotely (deleted, or an update/delete for a missing
+      // or already-tombstoned row): converge by dropping the local row
+      // and completing the op.
+      await _convergeRowDeleted(row);
+      return;
+    }
+    if (_conflictReasons.contains(reason)) {
+      await _handleConflict(row, result);
+      return;
+    }
+    await _recordFailure(row, 'server: $reason');
+  }
+
+  /// Call the RPC via the injected transport. Returns the decoded JSONB
+  /// map, or null on transport/timeout failure. Throws [SyncAuthException]
+  /// on 401/403 (callers must NOT burn retries — see d6) and
+  /// [SyncRpcMissingException] when the RPC does not exist server-side
+  /// (migration 050 not applied — REG-P2-035; callers must NOT burn
+  /// retries either).
+  ///
+  /// d5: the queue's `operation_id` is sent as `p_operation_id`; the
+  /// server's `sync_apply_idempotent` (migration 050) dedupes on it and
+  /// returns `already_applied: true` instead of re-applying a retried op.
+  Future<Map<String, dynamic>?> _callSyncApply({
+    required String operationId,
+    required String entity,
+    required String entityId,
+    required int baseRevision,
+    required Map<String, dynamic> payload,
+    required String op, // insert | update | delete
+  }) {
+    return _transport.applyOp({
+      'p_entity': entity,
+      'p_entity_id': entityId,
+      'p_base_revision': baseRevision,
+      'p_payload': payload,
+      'p_op': op,
+      'p_operation_id': operationId,
+    });
+  }
+
+  /// Release a claim without recording a failure (d6: auth expired —
+  /// the row goes back to `pending` untouched, retry count preserved).
+  Future<void> _releaseClaim(_QueueRow row) async {
+    await _db.customUpdate(
+      "UPDATE sync_queue SET sync_status = 'pending', next_retry_at = NULL "
+      'WHERE operation_id = ? AND tenant_id = ?',
+      variables: [
+        Variable.withString(row.operationId),
+        Variable.withString(row.tenantId),
+      ],
+    );
+  }
+
+  /// d6: the server rejected us with 401/403. Pause the queue (no retry
+  /// burn), notify the UI to prompt re-login. Idempotent.
+  void _onAuthExpired() {
+    if (_authPaused || _disposed) return;
+    _authPaused = true;
+    AppLogger().error('sync: auth expired — queue paused, re-login required',
+        context: {'tenant_id': _tenantId});
+    _events.add(SyncEvent.authExpired);
+  }
+
+  /// REG-P2-035: the server has no `sync_apply_idempotent` (404/PGRST202).
+  /// Pause push (no retry burn), notify the UI to show a maintenance
+  /// message. Idempotent.
+  void _onServerOutdated() {
+    if (_serverOutdated || _disposed) return;
+    _serverOutdated = true;
+    AppLogger().error(
+        'sync: sync_apply_idempotent missing — migration 050 not applied, push paused',
+        context: {'tenant_id': _tenantId});
+    _events.add(SyncEvent.serverOutdated);
+  }
+
+  /// Ensures the storage upload behind [uploadId] has completed.
+  ///
+  /// Returns true when the `pending_uploads` row is missing or already
+  /// `done` (nothing to wait for); performs the storage op
+  /// (`upload`: `uploadBinary` with upsert; `delete`: `remove`) and marks
+  /// the row `done` on success; on any error marks it `failed` with
+  /// `retry_count + 1` and returns false.
+  Future<bool> _ensureUploadDone(String uploadId) async {
+    final rows = await _db.customSelect(
+      'SELECT * FROM pending_uploads WHERE id = ? LIMIT 1',
+      variables: [Variable.withString(uploadId)],
+    ).get();
+    if (rows.isEmpty) return true; // unknown upload: nothing to wait for
+    final data = rows.first.data;
+    if ('${data['status']}' == 'done') return true;
+
+    final op = '${data['op']}';
+    final bucket = '${data['bucket']}';
+    final destPath = '${data['dest_path']}';
+    final localPath = data['local_path'] as String?;
+    try {
+      if (op == 'upload') {
+        if (localPath == null || localPath.isEmpty) {
+          throw StateError('pending upload $uploadId has no local_path');
+        }
+        final bytes = await File(localPath).readAsBytes();
+        await SupabaseService.client.storage.from(bucket).uploadBinary(
+              destPath,
+              bytes,
+              fileOptions: const FileOptions(upsert: true),
+            );
+      } else if (op == 'delete') {
+        await SupabaseService.client.storage.from(bucket).remove([destPath]);
+      } else {
+        throw StateError('unknown pending upload op: $op');
+      }
+      await _db.customUpdate(
+        "UPDATE pending_uploads SET status = 'done', error = NULL "
+        'WHERE id = ?',
+        variables: [Variable.withString(uploadId)],
+      );
+      return true;
+    } catch (e) {
+      AppLogger().warning('SyncEngine._ensureUploadDone failed', error: e);
+      final attempts = ((data['retry_count'] as num?)?.toInt() ?? 0) + 1;
+      await _db.customUpdate(
+        'UPDATE pending_uploads SET status = ?, retry_count = ?, error = ? '
+        'WHERE id = ?',
+        variables: [
+          Variable.withString('failed'),
+          Variable.withInt(attempts),
+          Variable.withString('$e'),
+          Variable.withString(uploadId),
+        ],
+      );
+      return false;
+    }
+  }
+
+  /// Success: mark the queue row done AND stamp the local envelope's
+  /// `server_revision` in the SAME transaction (crash safety).
+  Future<void> _markDone(_QueueRow row, int newRevision) async {
+    final table = _localTables[row.entity];
+    await _db.transaction(() async {
+      await _completeQueueRow(row.operationId);
+      if (table != null) {
+        // Entities without a local table (e.g. 'fees') skip this step.
+        await _db.customUpdate(
+          'UPDATE $table SET server_revision = ? '
+          'WHERE id = ? AND tenant_id = ?',
+          variables: [
+            Variable.withInt(newRevision),
+            Variable.withString(row.entityId),
+            Variable.withString(row.tenantId),
+          ],
+        );
+      }
+    });
+  }
+
+  Future<void> _completeQueueRow(String operationId) async {
+    await _db.customUpdate(
+      "UPDATE sync_queue SET sync_status = 'done', last_error = NULL, "
+      'next_retry_at = NULL WHERE operation_id = ?',
+      variables: [Variable.withString(operationId)],
+    );
+  }
+
+  Future<void> _parkQueueRow(String operationId, String message) async {
+    await _db.customUpdate(
+      "UPDATE sync_queue SET sync_status = 'dead_letter', last_error = ?, "
+      'next_retry_at = NULL WHERE operation_id = ?',
+      variables: [
+        Variable.withString(message),
+        Variable.withString(operationId),
+      ],
+    );
+  }
+
+  /// Server reports the row gone: drop the local envelope row (if any)
+  /// and complete the queue op — both sides converge on "deleted".
+  Future<void> _convergeRowDeleted(_QueueRow row) async {
+    final table = _localTables[row.entity];
+    await _db.transaction(() async {
+      if (table != null) {
+        // customStatement takes raw values, not Variables.
+        await _db.customStatement(
+          'DELETE FROM $table WHERE id = ? AND tenant_id = ?',
+          [row.entityId, row.tenantId],
+        );
+      }
+      await _completeQueueRow(row.operationId);
+    });
+  }
+
+  /// Failure: exponential backoff — 5s, 10s, 20s, 40s — then dead_letter
+  /// after the 5th failure. Dead letters are surfaced via
+  /// `pendingSyncCountProvider`.
+  Future<void> _recordFailure(_QueueRow row, String error) async {
+    final failures = row.retryCount + 1;
+    if (failures >= _maxRetries) {
+      await _db.customUpdate(
+        "UPDATE sync_queue SET sync_status = 'dead_letter', "
+        'retry_count = ?, last_error = ?, next_retry_at = NULL '
+        'WHERE operation_id = ?',
+        variables: [
+          Variable.withInt(failures),
+          Variable.withString(error),
+          Variable.withString(row.operationId),
+        ],
+      );
+      return;
+    }
+    final delayMs = _baseBackoffMs * (1 << (failures - 1)); // 5s,10s,20s,40s
+    final nextRetry = _nowMs() + delayMs;
+    await _db.customUpdate(
+      "UPDATE sync_queue SET sync_status = 'failed', retry_count = ?, "
+      'last_error = ?, next_retry_at = ? WHERE operation_id = ?',
+      variables: [
+        Variable.withInt(failures),
+        Variable.withString(error),
+        Variable.withInt(nextRetry),
+        Variable.withString(row.operationId),
+      ],
+    );
+  }
+
+  /// d4: bounded outbox — delete `done` queue rows older than 7 days.
+  /// Dead letters are NEVER auto-purged (they need explicit user action
+  /// via the dead-letter review UI). Hygiene must not fail the sync.
+  Future<void> _purgeDoneQueue() async {
+    try {
+      final cutoff = _nowMs() - const Duration(days: 7).inMilliseconds;
+      await _db.customUpdate(
+        'DELETE FROM sync_queue WHERE tenant_id = ? '
+        "AND sync_status = 'done' AND created_at < ?",
+        variables: [
+          Variable.withString(_tenantId),
+          Variable.withInt(cutoff),
+        ],
+      );
+    } catch (e, st) {
+      ErrorBoundary.logOnly(e, st, tag: 'sync/purgeDone');
+    }
+  }
+}

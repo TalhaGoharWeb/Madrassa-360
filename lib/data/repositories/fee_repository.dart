@@ -144,45 +144,63 @@ class LocalFeeRepository implements IFeeRepository {
   static const _select = '*, students(name, roll_no)';
 
   // ── Reads: REMOTE (documented exception — no local fees table) ──
+  //
+  // REG-P2-041: PostgREST caps any single response at 1,000 rows and
+  // truncates SILENTLY. Every list read below pages through with
+  // `.range()` (500-row pages) and returns the FULL list — a roster
+  // larger than the cap is never truncated without the caller knowing.
+  // The loop stops on a short page, so a total that is an exact multiple
+  // of the page size costs one extra (empty) request, never a lost row.
+  static const _pageSize = 500;
+
+  Future<List<Fee>> _fetchAllFees(
+    Future<List<dynamic>> Function(int from, int to) fetchPage,
+  ) async {
+    final out = <Fee>[];
+    var offset = 0;
+    while (true) {
+      final page = await fetchPage(offset, offset + _pageSize - 1);
+      out.addAll(
+        page.map((row) => Fee.fromJson(row as Map<String, dynamic>)),
+      );
+      if (page.length < _pageSize) break;
+      offset += _pageSize;
+    }
+    return out;
+  }
 
   @override
   Future<List<Fee>> getAllFees({required String tenantId}) async {
-    final response = await _client
+    return _fetchAllFees((from, to) => _client
         .from('fees')
         .select(_select)
         .eq('tenant_id', tenantId)
-        .order('due_date', ascending: false);
-    return (response as List)
-        .map((row) => Fee.fromJson(row as Map<String, dynamic>))
-        .toList();
+        .order('due_date', ascending: false)
+        .range(from, to));
   }
 
   @override
   Future<List<Fee>> getFeesByStudent(String studentId,
       {required String tenantId}) async {
-    final response = await _client
+    return _fetchAllFees((from, to) => _client
         .from('fees')
         .select(_select)
         .eq('tenant_id', tenantId)
         .eq('student_id', studentId)
-        .order('due_date', ascending: false);
-    return (response as List)
-        .map((row) => Fee.fromJson(row as Map<String, dynamic>))
-        .toList();
+        .order('due_date', ascending: false)
+        .range(from, to));
   }
 
   @override
   Future<List<Fee>> getFeesByMonth(String month,
       {required String tenantId}) async {
-    final response = await _client
+    return _fetchAllFees((from, to) => _client
         .from('fees')
         .select(_select)
         .eq('tenant_id', tenantId)
         .eq('month', month)
-        .order('due_date', ascending: false);
-    return (response as List)
-        .map((row) => Fee.fromJson(row as Map<String, dynamic>))
-        .toList();
+        .order('due_date', ascending: false)
+        .range(from, to));
   }
 
   // ── Writes: enqueue only (offline-safe), engine pushes ────────

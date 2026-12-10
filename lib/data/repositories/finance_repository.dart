@@ -203,6 +203,41 @@ class LocalFinanceRepository implements IFinanceRepository {
     unawaited(_engine?.syncNow() ?? Future.value());
   }
 
+  /// REG-P2-041: PostgREST caps any single response at 1,000 rows and
+  /// truncates SILENTLY. Every list read below pages through with
+  /// `.range()` (500-row pages) and returns the FULL list — a ledger
+  /// larger than the cap is never truncated without the caller knowing.
+  /// The loop stops on a short page, so a total that is an exact
+  /// multiple of the page size costs one extra (empty) request, never a
+  /// lost row.
+  ///
+  /// [maxRows] is an EXPLICIT caller cap (only [getLedger] uses it):
+  /// paging stops at the cap, so the cap itself is honest — the caller
+  /// asked for at most [maxRows] rows. A cap above 1,000 still returns
+  /// every row up to the cap instead of silently stopping at 1,000.
+  static const _pageSize = 500;
+
+  Future<List<T>> _fetchAll<T>(
+    Future<List<dynamic>> Function(int from, int to) fetchPage,
+    T Function(Map<String, dynamic>) fromJson, {
+    int? maxRows,
+  }) async {
+    final out = <T>[];
+    var offset = 0;
+    while (maxRows == null || out.length < maxRows) {
+      final want = maxRows == null
+          ? _pageSize
+          : (maxRows - out.length).clamp(0, _pageSize);
+      final page = await fetchPage(offset, offset + want - 1);
+      out.addAll(
+        page.map((r) => fromJson(r as Map<String, dynamic>)),
+      );
+      if (page.length < want) break;
+      offset += want;
+    }
+    return out;
+  }
+
   /// Finds a locally-queued payment by idempotency key (retry dedupe).
   /// Scans unsynced queue payloads — the source of truth for payments that
   /// have not reached the server yet.
@@ -356,14 +391,15 @@ class LocalFinanceRepository implements IFinanceRepository {
 
   @override
   Future<List<Account>> getAccounts({required String tenantId}) async {
-    final res = await _client
-        .from('accounts')
-        .select()
-        .eq('tenant_id', tenantId)
-        .order('code');
-    return (res as List)
-        .map((r) => Account.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return _fetchAll<Account>(
+      (from, to) => _client
+          .from('accounts')
+          .select()
+          .eq('tenant_id', tenantId)
+          .order('code')
+          .range(from, to),
+      Account.fromJson,
+    );
   }
 
   @override
@@ -397,16 +433,17 @@ class LocalFinanceRepository implements IFinanceRepository {
   @override
   Future<List<LedgerTransaction>> getLedger(
       {required String tenantId, int limit = 200}) async {
-    final res = await _client
-        .from('transactions')
-        .select()
-        .eq('tenant_id', tenantId)
-        .order('entry_date', ascending: false)
-        .order('created_at', ascending: false)
-        .limit(limit);
-    return (res as List)
-        .map((r) => LedgerTransaction.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return _fetchAll<LedgerTransaction>(
+      (from, to) => _client
+          .from('transactions')
+          .select()
+          .eq('tenant_id', tenantId)
+          .order('entry_date', ascending: false)
+          .order('created_at', ascending: false)
+          .range(from, to),
+      LedgerTransaction.fromJson,
+      maxRows: limit,
+    );
   }
 
   @override
@@ -442,14 +479,15 @@ class LocalFinanceRepository implements IFinanceRepository {
 
   @override
   Future<List<IncomeEntry>> getIncome({required String tenantId}) async {
-    final res = await _client
-        .from('income')
-        .select()
-        .eq('tenant_id', tenantId)
-        .order('received_date', ascending: false);
-    return (res as List)
-        .map((r) => IncomeEntry.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return _fetchAll<IncomeEntry>(
+      (from, to) => _client
+          .from('income')
+          .select()
+          .eq('tenant_id', tenantId)
+          .order('received_date', ascending: false)
+          .range(from, to),
+      IncomeEntry.fromJson,
+    );
   }
 
   @override
@@ -496,14 +534,15 @@ class LocalFinanceRepository implements IFinanceRepository {
 
   @override
   Future<List<ExpenseEntry>> getExpenses({required String tenantId}) async {
-    final res = await _client
-        .from('expenses')
-        .select()
-        .eq('tenant_id', tenantId)
-        .order('expense_date', ascending: false);
-    return (res as List)
-        .map((r) => ExpenseEntry.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return _fetchAll<ExpenseEntry>(
+      (from, to) => _client
+          .from('expenses')
+          .select()
+          .eq('tenant_id', tenantId)
+          .order('expense_date', ascending: false)
+          .range(from, to),
+      ExpenseEntry.fromJson,
+    );
   }
 
   @override
@@ -554,16 +593,18 @@ class LocalFinanceRepository implements IFinanceRepository {
       {required String tenantId,
       String? studentId,
       InvoiceStatus? status}) async {
-    var q = _client
-        .from('invoices')
-        .select(_invoiceSelect)
-        .eq('tenant_id', tenantId);
-    if (studentId != null) q = q.eq('student_id', studentId);
-    if (status != null) q = q.eq('status', status.dbValue);
-    final res = await q.order('issue_date', ascending: false);
-    return (res as List)
-        .map((r) => Invoice.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return _fetchAll<Invoice>(
+      (from, to) {
+        var q = _client
+            .from('invoices')
+            .select(_invoiceSelect)
+            .eq('tenant_id', tenantId);
+        if (studentId != null) q = q.eq('student_id', studentId);
+        if (status != null) q = q.eq('status', status.dbValue);
+        return q.order('issue_date', ascending: false).range(from, to);
+      },
+      Invoice.fromJson,
+    );
   }
 
   @override
@@ -799,15 +840,17 @@ class LocalFinanceRepository implements IFinanceRepository {
   @override
   Future<List<Payment>> getPayments(
       {required String tenantId, String? studentId}) async {
-    var q = _client
-        .from('payments')
-        .select(_paymentSelect)
-        .eq('tenant_id', tenantId);
-    if (studentId != null) q = q.eq('student_id', studentId);
-    final res = await q.order('payment_date', ascending: false);
-    return (res as List)
-        .map((r) => Payment.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return _fetchAll<Payment>(
+      (from, to) {
+        var q = _client
+            .from('payments')
+            .select(_paymentSelect)
+            .eq('tenant_id', tenantId);
+        if (studentId != null) q = q.eq('student_id', studentId);
+        return q.order('payment_date', ascending: false).range(from, to);
+      },
+      Payment.fromJson,
+    );
   }
 
   @override
@@ -887,14 +930,15 @@ class LocalFinanceRepository implements IFinanceRepository {
   @override
   Future<List<PaymentAllocation>> getAllocationsForPayment(String paymentId,
       {required String tenantId}) async {
-    final res = await _client
-        .from('payment_allocations')
-        .select()
-        .eq('tenant_id', tenantId)
-        .eq('payment_id', paymentId);
-    return (res as List)
-        .map((r) => PaymentAllocation.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return _fetchAll<PaymentAllocation>(
+      (from, to) => _client
+          .from('payment_allocations')
+          .select()
+          .eq('tenant_id', tenantId)
+          .eq('payment_id', paymentId)
+          .range(from, to),
+      PaymentAllocation.fromJson,
+    );
   }
 
   // ── fee structures (reads: remote; no local write path in this phase) ──
@@ -902,27 +946,29 @@ class LocalFinanceRepository implements IFinanceRepository {
   @override
   Future<List<FeeStructure>> getFeeStructures(
       {required String tenantId}) async {
-    final res = await _client
-        .from('fee_structures')
-        .select()
-        .eq('tenant_id', tenantId)
-        .order('name');
-    return (res as List)
-        .map((r) => FeeStructure.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return _fetchAll<FeeStructure>(
+      (from, to) => _client
+          .from('fee_structures')
+          .select()
+          .eq('tenant_id', tenantId)
+          .order('name')
+          .range(from, to),
+      FeeStructure.fromJson,
+    );
   }
 
   @override
   Future<List<FeeItem>> getFeeItems(String structureId,
       {required String tenantId}) async {
-    final res = await _client
-        .from('fee_items')
-        .select()
-        .eq('tenant_id', tenantId)
-        .eq('fee_structure_id', structureId)
-        .order('name');
-    return (res as List)
-        .map((r) => FeeItem.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return _fetchAll<FeeItem>(
+      (from, to) => _client
+          .from('fee_items')
+          .select()
+          .eq('tenant_id', tenantId)
+          .eq('fee_structure_id', structureId)
+          .order('name')
+          .range(from, to),
+      FeeItem.fromJson,
+    );
   }
 }
