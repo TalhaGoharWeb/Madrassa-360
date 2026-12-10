@@ -121,7 +121,7 @@ class StudentDialogs {
             );
           },
           loading: () => const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
+            padding: EdgeInsets.symmetric(vertical: M360Spacing.sm),
             child: LinearProgressIndicator(),
           ),
           error: (_, __) => Text(
@@ -710,7 +710,7 @@ class StudentDialogs {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(M360Spacing.sm),
                     decoration: BoxDecoration(
                       color: AppColors.primary.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(8),
@@ -933,7 +933,7 @@ class _PhotoPicker extends StatelessWidget {
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(Icons.add_a_photo,
-                    color: Colors.white, size: 16),
+                    color: AppColors.surface, size: 16),
               ),
             ),
           ],

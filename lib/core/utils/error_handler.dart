@@ -13,6 +13,7 @@
 
 import 'package:flutter/material.dart';
 
+import 'package:madrasa_360/core/design/m360.dart';
 import 'package:madrasa_360/core/errors/app_exceptions.dart';
 import 'package:madrasa_360/core/observability/app_logger.dart';
 import 'package:madrasa_360/core/constants/app_typography.dart';
@@ -38,21 +39,25 @@ class ErrorHandler {
     }
   }
 
-  /// Show error dialog
+  /// Show error dialog — via the design-system dialog (REG-P3-004):
+  /// maxWidth 480 + scrollable content, never a raw [AlertDialog].
   static void showErrorDialog(BuildContext context, String message,
       {String? title}) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title ?? 'خرابی', style: AppTypography.titleSmall),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text('ٹھیک ہے', style: AppTypography.labelNastaliq),
-          ),
-        ],
+    showM360Dialog<void>(
+      context,
+      title: title ?? 'خرابی',
+      icon: Icons.error_outline,
+      content: Text(
+        message,
+        textDirection: TextDirection.rtl,
+        style: AppTypography.bodyMedium,
       ),
+      actions: [
+        M360PrimaryButton(
+          label: 'ٹھیک ہے',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
     );
   }
 

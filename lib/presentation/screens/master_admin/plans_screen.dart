@@ -140,7 +140,7 @@ class _PlansScreenState extends State<PlansScreen> {
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView.separated(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(M360Spacing.md),
                 itemCount: _plans.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 8),
                 itemBuilder: (context, i) {
@@ -150,7 +150,7 @@ class _PlansScreenState extends State<PlansScreen> {
                       (p['enabled_modules'] as List?)?.join(', ') ?? '—';
                   return M360Card(
                     margin: EdgeInsets.zero,
-                    padding: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.all(M360Spacing.xs),
                     child: ListTile(
                       leading: Container(
                         width: 48,

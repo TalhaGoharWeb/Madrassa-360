@@ -61,7 +61,9 @@ class _MasterAdminShellState extends State<MasterAdminShell> {
   Widget get _screen {
     switch (_selectedId) {
       case 'dashboard':
-        return const MasterDashboardScreen();
+        return MasterDashboardScreen(
+          onOpenMadrasas: () => setState(() => _selectedId = 'madrasas'),
+        );
       case 'madrasas':
         return MadrasaListScreen(
           onOpenDetail: (tenantId) => _openDetail(tenantId),
@@ -79,7 +81,9 @@ class _MasterAdminShellState extends State<MasterAdminShell> {
       case 'platform-users':
         return const PlatformUsersScreen();
       default:
-        return const MasterDashboardScreen();
+        return MasterDashboardScreen(
+          onOpenMadrasas: () => setState(() => _selectedId = 'madrasas'),
+        );
     }
   }
 

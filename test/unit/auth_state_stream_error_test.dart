@@ -37,7 +37,7 @@ void main() {
     // that could hit it (see FakeAuthRepository docs).
     await sb.Supabase.initialize(
       url: 'http://127.0.0.1:9',
-      anonKey: 'test-anon-key',
+      publishableKey: 'test-anon-key',
     );
 
     final fake = FakeAuthRepository();

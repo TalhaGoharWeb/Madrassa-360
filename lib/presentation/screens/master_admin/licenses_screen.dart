@@ -96,7 +96,8 @@ class _LicensesScreenState extends State<LicensesScreen> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          padding: const EdgeInsets.fromLTRB(
+              M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.xxs),
           child: M360SearchField(
             hint: 'مدرسہ یا پلان تلاش کریں…',
             onChanged: (v) => setState(() => _query = v),
@@ -106,7 +107,8 @@ class _LicensesScreenState extends State<LicensesScreen> {
         // the strip grows naturally with large text scales.
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: const EdgeInsets.symmetric(
+              horizontal: M360Spacing.md, vertical: M360Spacing.xs),
           child: Row(
             children: [
               for (int i = 0; i < licenseStatusFilters.length; i++) ...[
@@ -159,7 +161,7 @@ class _LicensesScreenState extends State<LicensesScreen> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.separated(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(M360Spacing.md),
         itemCount: rows.length,
         separatorBuilder: (_, __) => const SizedBox(height: 8),
         itemBuilder: (context, i) => _row(rows[i]),
@@ -333,7 +335,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
           Text(
             _error!,
             textDirection: TextDirection.rtl,
-            style: const TextStyle(color: Colors.red),
+            style: const TextStyle(color: AppColors.error),
           ),
         ],
         const SizedBox(height: 16),
@@ -367,7 +369,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
 
   Widget _kv(String label, Object? value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: M360Spacing.xxs),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.start,

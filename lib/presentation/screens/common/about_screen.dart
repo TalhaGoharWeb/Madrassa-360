@@ -112,14 +112,14 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                 const TenantLogo(size: 80, circular: true),
                 const SizedBox(height: 12),
                 TenantNameText(
-                  style:
-                      AppTypography.headingSmall.copyWith(color: Colors.white),
+                  style: AppTypography.headingSmall
+                      .copyWith(color: AppColors.surface),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   'v${AppConfig.appVersion}',
-                  style:
-                      AppTypography.bodySmall.copyWith(color: Colors.white70),
+                  style: AppTypography.bodySmall.copyWith(
+                      color: AppColors.surface.withValues(alpha: 0.7)),
                 ),
               ],
             ),
@@ -346,7 +346,7 @@ class _LanguageToggle extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.divider),
       ),
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(M360Spacing.xxs),
       child: Row(
         children: [
           _Tab(
@@ -396,7 +396,7 @@ class _Tab extends StatelessWidget {
                     ? AppTypography.labelNastaliq
                     : AppTypography.labelLarge)
                 .copyWith(
-              color: active ? Colors.white : AppColors.textSecondary,
+              color: active ? AppColors.surface : AppColors.textSecondary,
               fontWeight: active ? FontWeight.bold : FontWeight.normal,
             ),
           ),
@@ -428,7 +428,8 @@ class _SectionCard extends StatelessWidget {
         children: [
           // Header band
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(
+                horizontal: M360Spacing.md, vertical: M360Spacing.sm),
             decoration: BoxDecoration(
               color: accent.withValues(alpha: 0.08),
               borderRadius:
@@ -449,7 +450,7 @@ class _SectionCard extends StatelessWidget {
           ),
           // Content
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(M360Spacing.md),
             child: child,
           ),
         ],
@@ -477,7 +478,7 @@ class _FeatureRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: M360Spacing.xs),
               child: Icon(Icons.check_circle_outline, color: accent, size: 18),
             ),
             const SizedBox(width: 10),
@@ -514,7 +515,8 @@ class _ContactButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return M360TappableCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding:
+          const EdgeInsets.symmetric(horizontal: M360Spacing.md, vertical: 14),
       onTap: onTap,
       child: Row(
         children: [

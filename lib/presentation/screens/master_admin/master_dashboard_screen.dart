@@ -19,7 +19,12 @@ import 'madrasa_list_screen.dart';
 import 'widgets/ma_widgets.dart';
 
 class MasterDashboardScreen extends StatefulWidget {
-  const MasterDashboardScreen({super.key});
+  const MasterDashboardScreen({super.key, this.onOpenMadrasas});
+
+  /// Asks the enclosing console shell to show its inline 'madrasas'
+  /// destination (REG-P4-007). The dashboard must not push a second
+  /// copy of a screen the shell already hosts inline.
+  final VoidCallback? onOpenMadrasas;
 
   @override
   State<MasterDashboardScreen> createState() => _MasterDashboardScreenState();
@@ -203,8 +208,16 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
   String _stat(String? v) => v ?? '—';
 
   void _goToMadrasas() {
-    // Pushed deep page: a self-chromed root Scaffold (deep-screen app bar),
-    // not a nested shell scaffold. Navigation logic is unchanged.
+    // REG-P4-007: inside the console shell, switch to the shell's
+    // inline 'madrasas' destination instead of pushing a duplicate
+    // MadrasaListScreen in its own Scaffold.
+    if (widget.onOpenMadrasas != null) {
+      widget.onOpenMadrasas!();
+      return;
+    }
+    // Fallback for uses outside the console shell: pushed deep page
+    // with a self-chromed root Scaffold (deep-screen app bar), not a
+    // nested shell scaffold.
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => Scaffold(

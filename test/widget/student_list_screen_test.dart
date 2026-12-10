@@ -20,6 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:madrasa_360/data/models/fee.dart';
 import 'package:madrasa_360/data/models/student.dart';
 import 'package:madrasa_360/presentation/screens/admin/student_list_screen.dart';
+import 'package:madrasa_360/presentation/shell/shell_nav.dart';
 import 'package:madrasa_360/providers/auth_provider.dart';
 import 'package:madrasa_360/providers/fee_provider.dart';
 import 'package:madrasa_360/providers/student_provider.dart';
@@ -108,12 +109,14 @@ StudentRegisterView _viewFor(
 Future<void> _pump(
   WidgetTester tester, {
   List<Student> students = _students,
+  ListDeepLink? deepLink,
 }) async {
   final container = ProviderContainer(overrides: [
     studentRegisterViewProvider
         .overrideWith((ref, filter) async => _viewFor(students, filter)),
     allFeesProvider.overrideWith((ref) async => const <Fee>[]),
     userPermissionsProvider.overrideWithValue(const <String>{}),
+    if (deepLink != null) listDeepLinkProvider.overrideWith((ref) => deepLink),
   ]);
   addTearDown(container.dispose);
   await tester.pumpWidget(
@@ -230,5 +233,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Student 51'), findsOneWidget);
     expect(find.text('51–100 / 120'), findsOneWidget);
+  });
+
+  testWidgets('command-palette deep link opens pre-filtered (REG-P3-014)',
+      (tester) async {
+    await _pump(
+      tester,
+      deepLink: const ListDeepLink(
+        destinationId: 'student-list',
+        query: '102',
+      ),
+    );
+
+    // The list opens filtered to roll number 102 — the tapped record —
+    // without waiting for the 300 ms debounce.
+    expect(find.text('Bilal Ahmed'), findsOneWidget);
+    expect(find.text('Ahmed Raza'), findsNothing);
+    expect(find.text('Hassan Ali'), findsNothing);
+    // The search field shows the deep-link query.
+    final field = tester.widget<TextField>(find.byType(TextField).first);
+    expect(field.controller?.text, '102');
+  });
+
+  testWidgets('deep link for another destination is ignored', (tester) async {
+    await _pump(
+      tester,
+      deepLink:
+          const ListDeepLink(destinationId: 'staff', query: 'Bilal Ahmed'),
+    );
+
+    expect(find.text('Ahmed Raza'), findsOneWidget);
+    expect(find.text('Bilal Ahmed'), findsOneWidget);
+    expect(find.text('Hassan Ali'), findsOneWidget);
   });
 }

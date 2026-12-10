@@ -260,7 +260,8 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       child: Column(
         children: [
           const Padding(
-            padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+            padding: EdgeInsets.fromLTRB(
+                M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
             child: PageHeader(
               title: 'حاضری',
               description: 'طلبہ کی روزانہ حاضری درج کریں',
@@ -293,15 +294,17 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     return Container(
       width: double.infinity,
       color: AppColors.warning,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.md, vertical: M360Spacing.xs),
       child: Row(
         children: [
-          const Icon(Icons.cloud_off, color: Colors.white, size: 18),
+          const Icon(Icons.cloud_off, color: AppColors.surface, size: 18),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               '${AppStrings.pendingSyncBanner}: $count',
-              style: AppTypography.labelMedium.copyWith(color: Colors.white),
+              style:
+                  AppTypography.labelMedium.copyWith(color: AppColors.surface),
             ),
           ),
         ],
@@ -314,10 +317,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     return Container(
       width: double.infinity,
       color: banner.color,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding:
+          const EdgeInsets.symmetric(horizontal: M360Spacing.md, vertical: 10),
       child: Text(
         banner.message,
-        style: AppTypography.bodyMedium.copyWith(color: Colors.white),
+        style: AppTypography.bodyMedium.copyWith(color: AppColors.surface),
         textAlign: TextAlign.center,
       ),
     );
@@ -329,10 +333,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   Widget _classSelector(WidgetRef ref) {
     final async = ref.watch(teacherAssignedClassesProvider);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
       child: async.when(
         loading: () => const Padding(
-          padding: EdgeInsets.all(12),
+          padding: EdgeInsets.all(M360Spacing.sm),
           child: Center(
             child: SizedBox(
               width: 20,
@@ -432,7 +437,8 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   Widget _actionHeader(List<AttendanceRecord> base) {
     final dateFormatter = DateFormat('EEEE، d MMMM yyyy', 'ur');
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.xxs),
       child: Column(
         children: [
           M360TappableCard(
@@ -484,7 +490,8 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   /// control (حاضر / چھٹی / غیر حاضر / تاخیر).
   Widget _studentList(List<AttendanceRecord> base) {
     return ListView.builder(
-      padding: const EdgeInsets.only(top: 8, bottom: 12),
+      padding:
+          const EdgeInsets.only(top: M360Spacing.xs, bottom: M360Spacing.sm),
       itemCount: base.length,
       itemBuilder: (context, index) {
         final record = base[index];
@@ -500,7 +507,8 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     final color = _colorFor(status);
     final edited = _edits.containsKey(record.studentId);
     return M360Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      margin: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.md, vertical: M360Spacing.xxs),
       borderColor: color.withValues(alpha: edited ? 0.5 : 0.15),
       child: Column(
         children: [
@@ -542,7 +550,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                     const SizedBox(height: 2),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
+                          horizontal: M360Spacing.xs, vertical: 2),
                       decoration: BoxDecoration(
                         color: AppColors.primary.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(4),
@@ -622,7 +630,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                   Icon(
                     _iconFor(option),
                     size: 16,
-                    color: selected ? Colors.white : color,
+                    color: selected ? AppColors.surface : color,
                   ),
                   const SizedBox(width: 4),
                   Flexible(
@@ -631,7 +639,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                       child: Text(
                         option.urduLabel,
                         style: AppTypography.labelNastaliq.copyWith(
-                          color: selected ? Colors.white : color,
+                          color: selected ? AppColors.surface : color,
                           fontWeight: FontWeight.w600,
                         ),
                       ),

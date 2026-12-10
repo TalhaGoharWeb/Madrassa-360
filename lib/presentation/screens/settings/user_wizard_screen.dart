@@ -260,7 +260,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
               _stepper(),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(M360Spacing.md),
                   child: _stepBody(data),
                 ),
               ),
@@ -378,7 +378,8 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
 
   Widget _stepper() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.md, vertical: M360Spacing.sm),
       color: AppColors.surface,
       child: Row(
         children: List.generate(_stepTitles.length * 2 - 1, (i) {
@@ -413,10 +414,11 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
                             : AppColors.divider,
                   ),
                   child: done
-                      ? const Icon(Icons.check, size: 16, color: Colors.white)
+                      ? const Icon(Icons.check,
+                          size: 16, color: AppColors.surface)
                       : Text('${n + 1}',
                           style: AppTypography.labelSmall.copyWith(
-                              color: Colors.white,
+                              color: AppColors.surface,
                               fontWeight: FontWeight.bold)),
                 ),
                 const SizedBox(height: 2),
@@ -555,7 +557,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
           // user is forced to change it on first login (migration 059
           // `must_change_password`, default true for new memberships).
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(M360Spacing.sm),
             decoration: BoxDecoration(
               color: AppColors.warning.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
@@ -590,7 +592,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
             children: [
               for (final r in data.roles)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.only(bottom: M360Spacing.xs),
                   child: UxCard(
                     onTap: () {
                       setState(() => _roleKey = r.key);
@@ -671,7 +673,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
     final on = _selectedCodes.contains(p.code);
     final fromTemplate = _templateCodes.contains(p.code);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: M360Spacing.xs),
       child: UxCard(
         onTap: () => setState(() {
           if (on) {
@@ -680,7 +682,8 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
             _selectedCodes.add(p.code);
           }
         }),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(
+            horizontal: M360Spacing.sm, vertical: M360Spacing.xs),
         child: Row(
           children: [
             Checkbox(
@@ -795,7 +798,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
           ),
           if (_studentIds.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: M360Spacing.xs),
               child: Text('${_studentIds.length} طالب علم منتخب',
                   style: AppTypography.bodySmall
                       .copyWith(color: AppColors.primary)),
@@ -807,7 +810,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
 
   Widget _scopeOption(String value, String title, String hint) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: M360Spacing.xs),
       child: UxCard(
         onTap: () => setState(() => _scopeType = value),
         child: Row(
@@ -918,7 +921,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
         if (exclusions.isNotEmpty) ...[
           const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(M360Spacing.sm),
             decoration: BoxDecoration(
               color: AppColors.warning.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
@@ -940,7 +943,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
         if (_savingError != null) ...[
           const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(M360Spacing.sm),
             decoration: BoxDecoration(
               color: AppColors.error.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
@@ -973,7 +976,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
 
   Widget _navBar(_WizardData data) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(M360Spacing.md),
       decoration: BoxDecoration(
         color: AppColors.surface,
         border: Border(top: BorderSide(color: AppColors.divider)),

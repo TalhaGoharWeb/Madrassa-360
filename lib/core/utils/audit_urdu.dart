@@ -21,9 +21,33 @@ import '../services/scope_policy.dart';
 // ── Asia/Karachi time ────────────────────────────────────────────────
 // Pakistan observes no daylight saving: UTC+5 year-round.
 
+/// Injectable clock + offset for the Karachi time helpers (REG-P4-033).
+///
+/// Production: the real [DateTime.now] and the fixed UTC+5 offset.
+/// Tests override [now] and/or [karachiOffset] and call [reset] in
+/// tearDown so no test leaks a fake clock into the next one.
+class AuditClock {
+  AuditClock._();
+
+  /// Current instant provider (defaults to [DateTime.now]).
+  static DateTime Function() now = DateTime.now;
+
+  /// Asia/Karachi offset from UTC (defaults to UTC+5, no DST).
+  static Duration karachiOffset = const Duration(hours: 5);
+
+  /// Restore the production clock + offset.
+  static void reset() {
+    now = DateTime.now;
+    karachiOffset = const Duration(hours: 5);
+  }
+}
+
+/// Current instant in Asia/Karachi wall time.
+DateTime karachiNow() => toKarachiTime(AuditClock.now());
+
 /// Convert any instant to Asia/Karachi wall time (UTC+5, no DST).
 DateTime toKarachiTime(DateTime instant) =>
-    instant.toUtc().add(const Duration(hours: 5));
+    instant.toUtc().add(AuditClock.karachiOffset);
 
 const _urduMonths = [
   '',
@@ -72,7 +96,7 @@ String formatAuditDayUrdu(DateTime day) {
 /// what the viewer saw in Karachi wall time.
 DateTime karachiDayStartUtc(DateTime karachiDay) =>
     DateTime.utc(karachiDay.year, karachiDay.month, karachiDay.day)
-        .subtract(const Duration(hours: 5));
+        .subtract(AuditClock.karachiOffset);
 
 // ── Entities & roles ───────────────────────────────────────────────
 

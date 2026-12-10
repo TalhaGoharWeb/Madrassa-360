@@ -54,6 +54,14 @@ void main() {
       expect(formatPK(10000000), '1,00,00,000 روپے');
     });
 
+    test('REG-P3-012: 1,250,000 groups as 12,50,000 (lakh), not 1,250,000', () {
+      // The fee-history stats used to render `${totalDue.toInt()}` —
+      // ungrouped — so a 12.5-lakh total read as 1250000. formatPK is
+      // the canonical grouping every financial surface must use.
+      expect(formatPK(1250000), '12,50,000 روپے');
+      expect(formatPK(1250000.0), '12,50,000 روپے');
+    });
+
     test('rounds and signs like formatRs', () {
       expect(formatPK(125000.6), '1,25,001 روپے');
       expect(formatPK(-25000), '-25,000 روپے');

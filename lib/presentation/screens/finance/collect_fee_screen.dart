@@ -7,9 +7,11 @@
 /// component language. Business rules are byte-identical to the
 /// pre-redesign implementation:
 ///
-/// * validation: amount > 0 and ≤ remaining (no payment-method step — the
-///   [Fee] model has no payment-method concept and inventing one is out
-///   of scope);
+/// * validation: amount > 0 and ≤ remaining (payment method is chosen
+///   on the amount step — [PaymentMethod] — and threaded through
+///   [IFeeRepository.applyPayment] into the offline payload, REG-P3-052;
+///   the online RPC still hardcodes 'cash' server-side, migration
+///   follow-up);
 /// * persistence through [FeeNotifier.save]; the DB recalculates status;
 /// * paid-date stamp, "فیس کی قسم = ماہانہ فیس" label and the
 ///   `#FEE-<month>-<id6>` receipt-number format are unchanged;
@@ -37,6 +39,7 @@ import '../../../data/local/database_provider.dart';
 import '../../../core/utils/date_utils.dart' as app_date;
 import '../../../core/utils/money_format.dart';
 import '../../../data/models/fee.dart';
+import '../../../data/models/finance.dart';
 import '../../../data/repositories/fee_repository.dart';
 import '../../../providers/fee_provider.dart';
 import '../../shell/shell_page_body.dart';
@@ -63,6 +66,10 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
 
   /// Payment recorded in step 2 (identical rules to the old dialog).
   double _paidAmount = 0;
+
+  /// Payment method chosen on the amount step (REG-P3-052). Defaults
+  /// to cash; threaded through applyPayment into the offline payload.
+  PaymentMethod _method = PaymentMethod.cash;
 
   /// Fee record as returned by the notifier save (step 2 → receipt).
   Fee? _savedFee;
@@ -146,14 +153,20 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
         amountPaisa: amountPaisa,
         tenantId: tenantId,
         idempotencyKey: _idempotencyKey,
+        paymentMethod: _method,
       );
       if (!mounted) return;
-      // Refresh the fee from the server-applied totals.
+      // Refresh the fee from the server-applied totals. When the
+      // payment is pending OR the probe could not fetch the fee row
+      // (REG-P3-066 totalsUnknown), keep the previously known paid
+      // total — never overwrite it with 0-as-fact, which the receipt
+      // step would render as "paid 0 / full remaining".
       final refreshed = widget.fee.copyWith(
         // FeePaymentResult is integer paisa (REG-P2-022); Fee stays
         // rupees doubles, so convert at this boundary.
-        amountPaid:
-            result.pending ? widget.fee.amountPaid : result.newAmountPaid / 100,
+        amountPaid: result.pending || result.totalsUnknown
+            ? widget.fee.amountPaid
+            : result.newAmountPaid / 100,
         paidDate: result.pending
             ? widget.fee.paidDate
             : DateTime.now().toIso8601String().substring(0, 10),
@@ -393,7 +406,7 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                '${view.remainingLabel} روپے',
+                view.remainingLabel,
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
@@ -438,57 +451,78 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
   Widget _amountStep() {
     final fee = widget.fee;
     final view = FeeRecordView(fee);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppColors.error.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.error.withValues(alpha: 0.25)),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.account_balance_wallet, color: AppColors.error),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'بقایا: ${view.remainingLabel} روپے',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: AppColors.error,
-                        fontWeight: FontWeight.bold,
-                      ),
+    // REG-P4-003: keyboard/focus traversal for the amount step — Tab
+    // moves amount → method → full-balance action in order (desktop/web
+    // device pass still owed).
+    return FocusTraversalGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.error.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(12),
+              border:
+                  Border.all(color: AppColors.error.withValues(alpha: 0.25)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.account_balance_wallet,
+                    color: AppColors.error),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'بقایا: ${view.remainingLabel}',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: AppColors.error,
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
                 ),
-              ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          M360TextField(
+            label: 'وصول کی جانے والی رقم',
+            controller: _amountController,
+            keyboardType: TextInputType.number,
+            autofocus: true,
+            prefixIcon: Icons.payments_outlined,
+            validator: _validateAmount,
+          ),
+          const SizedBox(height: 12),
+          // REG-P3-052: the collector's actually-selected method —
+          // threaded through applyPayment into the offline payload.
+          M360Dropdown<PaymentMethod>(
+            label: 'ادائیگی کا طریقہ',
+            value: _method,
+            items: [
+              for (final m in PaymentMethod.values)
+                M360DropdownItem(value: m, label: m.urduLabel),
             ],
+            onChanged: (v) {
+              if (v != null) setState(() => _method = v);
+            },
           ),
-        ),
-        const SizedBox(height: 16),
-        M360TextField(
-          label: 'وصول کی جانے والی رقم',
-          controller: _amountController,
-          keyboardType: TextInputType.number,
-          autofocus: true,
-          prefixIcon: Icons.payments_outlined,
-          validator: _validateAmount,
-        ),
-        const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerRight,
-          child: M360TertiaryButton(
-            label: 'پوری بقایا رقم',
-            onPressed: () => setState(() {
-              _amountController.text = fee.remaining.toString();
-            }),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerRight,
+            child: M360TertiaryButton(
+              label: 'پوری بقایا رقم',
+              onPressed: () => setState(() {
+                _amountController.text = fee.remaining.toString();
+              }),
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'رقم باقی رقم سے زیادہ نہیں ہو سکتی',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ],
+          const SizedBox(height: 8),
+          Text(
+            'رقم باقی رقم سے زیادہ نہیں ہو سکتی',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
     );
   }
 
@@ -509,6 +543,8 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
               _infoRow(
                   Icons.payments, 'وصول کی جانے والی رقم', formatPK(amount),
                   iconColor: AppColors.success),
+              _infoRow(Icons.account_balance_wallet, 'ادائیگی کا طریقہ',
+                  _method.urduLabel),
               _infoRow(
                   Icons.pending, 'اس کے بعد بقایا', formatPK(afterRemaining),
                   iconColor:
@@ -615,6 +651,7 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
               _receiptRow('کلاس', record.studentClass),
               _receiptRow('مہینہ', monthLabelUrdu(record.month)),
               _receiptRow('فیس کی قسم', 'ماہانہ فیس'),
+              _receiptRow('طریقہ', _method.urduLabel),
               _receiptRow('وصول شدہ رقم', formatPK(_paidAmount)),
               _receiptRow('بقایا', formatPK(record.remaining)),
               _receiptRow('حیثیت', afterKind.urduLabel),

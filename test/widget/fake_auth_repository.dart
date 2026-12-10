@@ -7,7 +7,7 @@
 ///
 /// `AuthRepository`'s field initializer reads `SupabaseService.client`, so
 /// every test file that builds this fake must first call
-/// `Supabase.initialize(url: ..., anonKey: ...)` (no network is touched —
+/// `Supabase.initialize(url: ..., publishableKey: ...)` (no network is touched —
 /// the URL is never requested because all sign-in paths go through the
 /// overridden methods below).
 

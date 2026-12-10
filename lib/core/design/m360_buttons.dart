@@ -59,9 +59,9 @@ class M360PrimaryButton extends StatelessWidget {
         // warm-action-orange brand accent. (The previous `#D97706`
         // measured 3.19:1 — below AA for normal text.)
         backgroundColor: AppColors.accentDark,
-        foregroundColor: Colors.white,
+        foregroundColor: AppColors.surface,
         disabledBackgroundColor: AppColors.divider,
-        disabledForegroundColor: Colors.white,
+        disabledForegroundColor: AppColors.surface,
         minimumSize: const Size(88, M360TouchTarget.minHeight),
         padding: const EdgeInsets.symmetric(
           horizontal: M360Spacing.lg,
@@ -70,13 +70,14 @@ class M360PrimaryButton extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(M360Radius.md),
         ),
-        textStyle: AppTypography.labelNastaliq.copyWith(color: Colors.white),
+        textStyle:
+            AppTypography.labelNastaliq.copyWith(color: AppColors.surface),
       ),
       child: _ButtonContent(
         label: label,
         icon: icon,
         isLoading: isLoading,
-        spinnerColor: Colors.white,
+        spinnerColor: AppColors.surface,
       ),
     );
     return Semantics(
@@ -197,9 +198,9 @@ class M360DangerButton extends StatelessWidget {
       onPressed: _disabled ? null : onPressed,
       style: ElevatedButton.styleFrom(
         backgroundColor: AppColors.error,
-        foregroundColor: Colors.white,
+        foregroundColor: AppColors.surface,
         disabledBackgroundColor: AppColors.divider,
-        disabledForegroundColor: Colors.white,
+        disabledForegroundColor: AppColors.surface,
         minimumSize: const Size(88, M360TouchTarget.minHeight),
         padding: const EdgeInsets.symmetric(
           horizontal: M360Spacing.lg,
@@ -208,13 +209,14 @@ class M360DangerButton extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(M360Radius.md),
         ),
-        textStyle: AppTypography.labelNastaliq.copyWith(color: Colors.white),
+        textStyle:
+            AppTypography.labelNastaliq.copyWith(color: AppColors.surface),
       ),
       child: _ButtonContent(
         label: label,
         icon: icon,
         isLoading: isLoading,
-        spinnerColor: Colors.white,
+        spinnerColor: AppColors.surface,
       ),
     );
     return Semantics(

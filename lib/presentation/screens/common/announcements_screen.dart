@@ -51,11 +51,11 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
       floatingActionButton: isAdmin
           ? FloatingActionButton.extended(
               backgroundColor: AppColors.accentDark,
-              foregroundColor: Colors.white,
+              foregroundColor: AppColors.surface,
               icon: const Icon(Icons.add),
               label: Text('نیا اعلان',
                   style: AppTypography.labelNastaliq
-                      .copyWith(color: Colors.white)),
+                      .copyWith(color: AppColors.surface)),
               onPressed: () => _showCreateDialog(context, user),
             )
           : null,
@@ -63,7 +63,8 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Padding(
-            padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+            padding: EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
+                M360Spacing.md, M360Spacing.xxs),
             child: PageHeader(
               title: 'اعلانات',
               description: 'مدرسے کے تازہ اعلانات اور اہم اطلاعات',
@@ -95,7 +96,11 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
                                 : null,
                           )
                         : ListView(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                            padding: const EdgeInsets.fromLTRB(
+                                M360Spacing.md,
+                                M360Spacing.xxs,
+                                M360Spacing.md,
+                                M360Spacing.lg),
                             children: [
                               if (pinned.isNotEmpty) ...[
                                 const M360SectionHeader(title: 'اہم اعلانات'),
@@ -261,7 +266,7 @@ class _AnnouncementCard extends StatelessWidget {
     final color = targetColors[a.target] ?? AppColors.primary;
 
     return M360Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: M360Spacing.sm),
       borderColor: a.isPinned ? AppColors.accent : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

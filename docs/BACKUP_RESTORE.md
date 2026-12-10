@@ -41,8 +41,9 @@ maintain.
 |---|---|
 | Service (create/verify/restore/list/delete, cloud enqueue) | `lib/core/backup/backup_service.dart` |
 | UI (backup now, verify, typed-confirm restore, list, cloud status) | `lib/presentation/screens/admin/backup_screen.dart` |
-| Server-side export (Master Admin offboarding/support) | `supabase/functions/export-tenant/index.ts` |
 | Dependency | `crypto: ^3.0.7` (pure Dart, SDK `^3.4.0` — fits app's `^3.5.0`; verified via pub.dev API 2026-09-25). SHA-256 only; nothing here does encryption or key management. |
+
+> Server-side export (`export-tenant`) was **removed** in Wave 5 — see §6. There is no server-side export path; the local `.db` backup above is the only export.
 
 ## 2. How to back up
 
@@ -128,25 +129,25 @@ Contract, stated plainly:
 - A `failed` cloud copy never blocks local restore; re-enqueue from the
   backup list.
 
-## 6. Master Admin export (`export-tenant`)
+## 6. Master Admin export (`export-tenant`) — REMOVED
 
-Server-side (Deno Edge Function, service role from env secrets only),
-guarded by `requirePlatformAdmin` — platform admins only:
-
-- `POST /functions/v1/export-tenant` with `{ tenant_id }`.
-- Paginates all 21 tenant-scoped server tables, writes **one JSONL file**
-  to the `tenant-exports` bucket at `exports/{tenant_id}/{timestamp}.jsonl`.
-  Line 1 is the manifest (format, tenant_id, exported_at, schema_version,
-  per-table counts, SHA-256 over the row lines); lines 2..n are
-  `{ table, row }` objects — self-verifying like the local manifest.
-- **The response never contains row data** — only `bucket`, `storage_path`,
-  and the manifest. Every export is audit-logged (`tenant.export`).
-- Scaling note: rows are collected in memory (paginated reads). Fine for
-  a support/offboarding tool; not a hot path. A streaming rewrite is the
-  documented follow-up if a tenant outgrows memory.
-
-Deploy: `supabase functions deploy export-tenant` (bucket `tenant-exports`
-must exist; service-role secrets per `supabase/functions/README.md`).
+> **Removed in Wave 5 (REG-P3-033 / REG-P3-049).** The `export-tenant`
+> Edge Function (function, tests, and docs references) was deleted:
+> it was uncalled — no Dart code and no other function invoked it —
+> and its audit-failure mode ("export succeeded; audit write failed",
+> REG-P3-033) left an export file behind a failed audit row. Deleting
+> the function closes that finding: **no server-side export path
+> remains**, so there is no export file an audit failure could leave
+> behind.
+>
+> Master Admin offboarding/support now uses the local `.db` backup
+> (§2, via the app's Backup screen) instead. The `tenant-exports`
+> storage bucket and its platform-admin-only policies
+> (`040_storage_policies.sql`) remain in the schema but have no
+> writer and are inert; removing the bucket definition would require
+> editing an applied migration, so it is left in place. Do not
+> re-create an export function without a new audit design (audit row
+> written — and verified — before the file is handed out).
 
 ## 7. Disaster-recovery checklist
 

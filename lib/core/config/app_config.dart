@@ -9,6 +9,18 @@
 /// Supabase credentials go in:
 ///   assets/.env  (copy from assets/.env.example)
 /// ─────────────────────────────────────────────
+///
+/// Version chain (REG-P3-036): the runtime source of truth is
+/// `version.json` at the repo root, read by [readLocalAppVersion]
+/// (`lib/core/update/app_version.dart`); [kFallbackAppVersion] is the
+/// single compiled-in literal used when that asset cannot be read, and
+/// [AppConfig.appVersion] derives from it — there is no second
+/// hand-synced version literal here. (The session-start log marker
+/// `kAppVersion` in `lib/main.dart` still carries its own literal with
+/// the build number — follow-up: derive it from pubspec version +
+/// build number instead.)
+
+import '../update/app_version.dart';
 
 /// Always use Supabase — mock data has been removed for production
 const bool kUseSupabase = true;
@@ -22,7 +34,11 @@ class AppConfig {
   static const String appTagline = 'مدارس کا مکمل نظام';
 
   // ── Build metadata ───────────────────────────────────────────────────
-  static const String appVersion = '1.0.0';
+  // Derived from the single fallback constant (REG-P3-036): the
+  // runtime version comes from version.json via readLocalAppVersion();
+  // this is only the compiled-in fallback shown pre-login / in About.
+  static const String appVersion = kFallbackAppVersion;
+  // Zero usages — kept for API stability; do not hand-sync a version here.
   static const String appBuildNumber = '1';
 
   // ── Supabase (credentials loaded at runtime from assets/.env) ──────────

@@ -11,7 +11,8 @@ class _ProgressHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.sm),
       color: AppColors.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -61,7 +62,8 @@ class _BottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.md, M360Spacing.xs, M360Spacing.md, M360Spacing.md),
       decoration: BoxDecoration(
         color: AppColors.surface,
         boxShadow: [
@@ -92,7 +94,7 @@ class _BottomBar extends StatelessWidget {
                   )
                 : Text(step == _stepTitles.length - 1 ? 'مکمل کریں' : 'آگے',
                     style: AppTypography.labelNastaliq.copyWith(
-                      color: Colors.white,
+                      color: AppColors.surface,
                     )),
           ),
         ],
@@ -109,7 +111,7 @@ class _EmptyNote extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(M360Spacing.md),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),

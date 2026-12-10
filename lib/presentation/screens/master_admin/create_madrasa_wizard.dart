@@ -295,7 +295,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(M360Spacing.md),
           child: Row(
             children: List.generate(5, (i) {
               final done = i < _step;
@@ -337,7 +337,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
             child: Form(
               key: _formKeys[_step],
               child: _stepContent(),
@@ -346,7 +346,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
         ),
         SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(M360Spacing.md),
             child: Row(
               children: [
                 if (_step > 0)
@@ -394,7 +394,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
       TextInputType? keyboard,
       String? Function(String?)? validator}) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: M360Spacing.sm),
       child: M360TextField(
         controller: c,
         label: label,
@@ -421,7 +421,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
     ValueChanged<String>? onChanged,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: M360Spacing.sm),
       child: TextFormField(
         controller: controller,
         obscureText: obscure,
@@ -511,7 +511,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
   Widget _planStep() {
     if (_plansLoading) {
       return const Padding(
-        padding: EdgeInsets.all(32),
+        padding: EdgeInsets.all(M360Spacing.xl),
         child: M360LoadingState(itemCount: 3),
       );
     }
@@ -546,7 +546,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
         children: [
           for (final p in _plans)
             M360Card(
-              margin: const EdgeInsets.only(bottom: 8),
+              margin: const EdgeInsets.only(bottom: M360Spacing.xs),
               padding: EdgeInsets.zero,
               child: RadioListTile<String>(
                 value: p['id'] as String,
@@ -572,7 +572,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
   Widget _modulesStep() {
     if (_catalogLoading) {
       return const Padding(
-        padding: EdgeInsets.all(32),
+        padding: EdgeInsets.all(M360Spacing.xl),
         child: M360LoadingState(itemCount: 4),
       );
     }
@@ -652,7 +652,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
         ),
         if (_adminPassword.text.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: M360Spacing.sm),
             child: Row(
               children: [
                 Expanded(
@@ -682,7 +682,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
               v != _adminPassword.text ? 'پاس ورڈ مماثل نہیں' : null,
         ),
         Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(M360Spacing.sm),
           decoration: BoxDecoration(
             color: AppColors.warning.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(8),
@@ -712,7 +712,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
   Widget _buildProgress() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.all(M360Spacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -742,7 +742,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
   Widget _buildSuccess() {
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.all(M360Spacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -815,7 +815,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
   Widget _buildError() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.all(M360Spacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -827,7 +827,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
             const SizedBox(height: 12),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(M360Spacing.sm),
               decoration: BoxDecoration(
                 color: AppColors.error.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(8),

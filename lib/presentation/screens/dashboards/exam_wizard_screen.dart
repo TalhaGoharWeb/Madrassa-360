@@ -34,6 +34,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/design/design_tokens.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../data/models/result.dart';
@@ -181,7 +182,8 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(msg,
-            style: AppTypography.labelNastaliq.copyWith(color: Colors.white))));
+            style: AppTypography.labelNastaliq
+                .copyWith(color: AppColors.surface))));
   }
 
   // ── Navigation ────────────────────────────────────────────────
@@ -473,7 +475,7 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
           _ProgressHeader(step: _step),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(M360Spacing.md),
               child: _stepBody(canPublish),
             ),
           ),
@@ -871,7 +873,7 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
                   icon: const Icon(Icons.verified_outlined),
                   label: Text('منظور کریں',
                       style: AppTypography.labelNastaliq.copyWith(
-                        color: Colors.white,
+                        color: AppColors.surface,
                       )),
                 ),
               ),

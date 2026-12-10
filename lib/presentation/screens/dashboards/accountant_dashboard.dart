@@ -22,6 +22,7 @@ import '../../widgets/dashboard/quick_actions.dart';
 import '../common/dashboard_guide_screen.dart';
 import '../../widgets/dashboard/dashboard_stat_card.dart';
 import '../../../core/design/m360.dart';
+import '../../shell/shell_nav.dart';
 import '../../widgets/dashboard/today_tasks.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/day_schedule_provider.dart';
@@ -30,7 +31,6 @@ import '../../../providers/fee_provider.dart';
 import '../../../providers/tenant_branding_provider.dart';
 import '../admin/fee_management_screen.dart';
 import '../finance/finance_hub_screen.dart';
-import '../reports/reports_hub_screen.dart';
 
 class AccountantDashboardScreen extends ConsumerStatefulWidget {
   const AccountantDashboardScreen({super.key});
@@ -137,8 +137,8 @@ class _FinanceSummary extends ConsumerWidget {
                   color: AppColors.warning,
                   subtitle:
                       overview.todayExpenses == 0 ? 'ابھی کوئی خرچ نہیں' : null,
-                  onTap: () => go(
-                      const FinanceHubScreen(section: FinanceSection.expenses)),
+                  onTap: () => requestShellNav(
+                      ref, FinanceSection.expenses.destinationId),
                 ),
               ),
           ],
@@ -169,8 +169,8 @@ class _FinanceSummary extends ConsumerWidget {
                   label: 'نقد رقم',
                   value: formatRs(overview.cashBalance),
                   color: AppColors.primary,
-                  onTap: () => go(
-                      const FinanceHubScreen(section: FinanceSection.ledger)),
+                  onTap: () =>
+                      requestShellNav(ref, FinanceSection.ledger.destinationId),
                 ),
               ),
           ],
@@ -215,7 +215,7 @@ class _FinanceAlerts extends ConsumerWidget {
           message: 'آج ${formatRs(overview.todayExpenses)} خرچ ہوئے',
           actionLabel: 'دیکھیں',
           onAction: () =>
-              go(const FinanceHubScreen(section: FinanceSection.expenses)),
+              requestShellNav(ref, FinanceSection.expenses.destinationId),
           severity: AlertSeverity.info,
         ));
       }
@@ -257,34 +257,34 @@ class _FinanceQuickActions extends ConsumerWidget {
           icon: Icons.remove_circle_outline,
           label: 'خرچ درج کریں',
           onTap: () =>
-              go(const FinanceHubScreen(section: FinanceSection.expenses)),
+              requestShellNav(ref, FinanceSection.expenses.destinationId),
         ),
       if (can(AppPermissions.createFinance))
         QuickActionItem(
           icon: Icons.add_circle_outline,
           label: 'آمدن درج کریں',
           onTap: () =>
-              go(const FinanceHubScreen(section: FinanceSection.ledger)),
+              requestShellNav(ref, FinanceSection.ledger.destinationId),
         ),
       if (can(AppPermissions.viewFinance))
         QuickActionItem(
           icon: Icons.account_balance_wallet_outlined,
           label: 'حساب دیکھیں',
           onTap: () =>
-              go(const FinanceHubScreen(section: FinanceSection.ledger)),
+              requestShellNav(ref, FinanceSection.ledger.destinationId),
         ),
       if (can(AppPermissions.viewReports))
         QuickActionItem(
           icon: Icons.bar_chart_outlined,
           label: 'مالی رپورٹ',
-          onTap: () => go(const ReportsHubScreen()),
+          onTap: () => requestShellNav(ref, 'finance_reports'),
         ),
       if (can(AppPermissions.viewFinance))
         QuickActionItem(
           icon: Icons.account_balance_outlined,
           label: 'تفصیلی حسابات',
           onTap: () =>
-              go(const FinanceHubScreen(section: FinanceSection.ledger)),
+              requestShellNav(ref, FinanceSection.ledger.destinationId),
         ),
     ];
 
@@ -341,7 +341,7 @@ class _FinanceTasks extends ConsumerWidget {
           done: false,
         ),
         action: () =>
-            go(const FinanceHubScreen(section: FinanceSection.expenses)),
+            requestShellNav(ref, FinanceSection.expenses.destinationId),
         slot: 1,
       ));
     }

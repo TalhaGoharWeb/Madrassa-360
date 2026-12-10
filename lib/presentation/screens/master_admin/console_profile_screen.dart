@@ -118,9 +118,12 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                                 height: 96,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: Colors.white.withValues(alpha: 0.2),
+                                  color:
+                                      AppColors.surface.withValues(alpha: 0.2),
                                   border: Border.all(
-                                      color: Colors.white54, width: 3),
+                                      color: AppColors.surface
+                                          .withValues(alpha: 0.54),
+                                      width: 3),
                                 ),
                                 child: ClipOval(
                                   child: _photoPath != null
@@ -133,13 +136,14 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                                                 initial,
                                                 style: AppTypography.titleLarge
                                                     .copyWith(
-                                                  color: Colors.white,
+                                                  color: AppColors.surface,
                                                   fontWeight: FontWeight.bold,
                                                 ),
                                               ),
                                             )
                                           : const Icon(Icons.person,
-                                              size: 48, color: Colors.white),
+                                              size: 48,
+                                              color: AppColors.surface),
                                 ),
                               ),
                               Positioned.directional(
@@ -149,7 +153,7 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                                 child: Container(
                                   padding: const EdgeInsets.all(5),
                                   decoration: const BoxDecoration(
-                                    color: Colors.white,
+                                    color: AppColors.surface,
                                     shape: BoxShape.circle,
                                   ),
                                   child: const Icon(Icons.camera_alt,
@@ -163,7 +167,9 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                         Text(
                           displayName,
                           style: AppTypography.titleLarge.copyWith(
-                            color: hasRealName ? Colors.white : Colors.white60,
+                            color: hasRealName
+                                ? AppColors.surface
+                                : AppColors.surface.withValues(alpha: 0.6),
                             fontWeight: FontWeight.bold,
                           ),
                           textAlign: TextAlign.center,
@@ -173,15 +179,17 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 14, vertical: 5),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.2),
+                            color: AppColors.surface.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: Colors.white30),
+                            border: Border.all(
+                                color:
+                                    AppColors.surface.withValues(alpha: 0.3)),
                           ),
                           child: Text(
                             _roleLabel,
                             style: AppTypography.labelNastaliq.copyWith(
                               fontSize: 15,
-                              color: Colors.white,
+                              color: AppColors.surface,
                             ),
                           ),
                         ),
@@ -315,7 +323,7 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                           decoration: const BoxDecoration(
                               color: AppColors.primary, shape: BoxShape.circle),
                           child: const Icon(Icons.camera_alt,
-                              color: Colors.white, size: 16),
+                              color: AppColors.surface, size: 16),
                         ),
                       ],
                     ),
@@ -368,22 +376,24 @@ class _ContactPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      padding:
+          const EdgeInsets.symmetric(horizontal: M360Spacing.sm, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.15),
+        color: AppColors.surface.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white24),
+        border: Border.all(color: AppColors.surface.withValues(alpha: 0.24)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: Colors.white70, size: 14),
+          Icon(icon, color: AppColors.surface.withValues(alpha: 0.7), size: 14),
           const SizedBox(width: 5),
           Flexible(
             child: Text(
               label,
-              style: AppTypography.labelSmall
-                  .copyWith(fontSize: 15, color: Colors.white70),
+              style: AppTypography.labelSmall.copyWith(
+                  fontSize: 15,
+                  color: AppColors.surface.withValues(alpha: 0.7)),
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -412,7 +422,8 @@ class _FactRow extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.symmetric(
+              horizontal: M360Spacing.md, vertical: 14),
           child: Row(
             children: [
               Container(

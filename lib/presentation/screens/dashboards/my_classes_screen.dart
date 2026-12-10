@@ -38,7 +38,7 @@ class MyClassesScreen extends ConsumerWidget {
           if (assignments.isEmpty) {
             return Center(
               child: Padding(
-                padding: const EdgeInsets.all(32),
+                padding: const EdgeInsets.all(M360Spacing.xl),
                 child: Text(
                   'ابھی کوئی جماعت تفویض نہیں',
                   style: AppTypography.labelNastaliq.copyWith(
@@ -50,7 +50,7 @@ class MyClassesScreen extends ConsumerWidget {
             );
           }
           return ListView.separated(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(M360Spacing.md),
             itemCount: assignments.length,
             separatorBuilder: (_, __) => const SizedBox(height: 10),
             itemBuilder: (context, i) {
@@ -89,7 +89,7 @@ class MyClassesScreen extends ConsumerWidget {
                 },
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(M360Spacing.md),
                   decoration: BoxDecoration(
                     color: AppColors.surface,
                     borderRadius: BorderRadius.circular(12),

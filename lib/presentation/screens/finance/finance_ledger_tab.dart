@@ -61,7 +61,8 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: const EdgeInsets.fromLTRB(
+              M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
           child: Row(
             children: [
               Expanded(
@@ -110,7 +111,8 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
   Widget _filterChips() {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.md, vertical: M360Spacing.xs),
       child: Row(
         children: [
           _chip('سب', _kindFilter == null && _categoryFilter == null, () {
@@ -132,7 +134,7 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
 
   Widget _chip(String label, bool selected, VoidCallback onTap) {
     return Padding(
-      padding: const EdgeInsets.only(left: 8),
+      padding: const EdgeInsets.only(left: M360Spacing.xs),
       child: FilterChip(
         label: Text(label),
         selected: selected,
@@ -168,7 +170,7 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
       itemBuilder: (context, i) {
         if (i == 0) {
           return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: M360Spacing.sm),
             child: Row(
               children: [
                 Expanded(
@@ -201,7 +203,7 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
     final view = LedgerEntryView(entry);
     final color = view.isIncome ? AppColors.success : AppColors.error;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: M360Spacing.xs),
       child: M360Card(
         child: InkWell(
           borderRadius: BorderRadius.circular(M360Radius.md),
@@ -279,11 +281,11 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
           _kv('تفصیل', view.title),
           if (entry.status == DocStatus.posted)
             const Padding(
-              padding: EdgeInsets.only(top: 8),
+              padding: EdgeInsets.only(top: M360Spacing.xs),
               child: Text(
                 'حتمی اندراجات ناقابل ترمیم ہیں — تصحیح واپسی (reversal) اندراج سے ہوتی ہے۔',
                 textDirection: TextDirection.rtl,
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 15, color: AppColors.textSecondary),
               ),
             ),
         ],
@@ -304,7 +306,7 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
 
   Widget _kv(String k, String v) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: M360Spacing.xxs),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -434,7 +436,7 @@ class _LedgerFormState extends ConsumerState<_LedgerForm> {
         const Text(
           'اندراج حتمی (posted) ہو گا — بعد میں ترمیم ممکن نہیں۔',
           textDirection: TextDirection.rtl,
-          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          style: TextStyle(fontSize: 15, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 16),
         Row(

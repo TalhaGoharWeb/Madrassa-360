@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/design/design_tokens.dart';
 import '../../../data/models/student.dart';
 import '../../../providers/teacher_portal_provider.dart';
 import '../../shell/shell_page_body.dart';
@@ -53,7 +54,8 @@ class MyStudentsScreen extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              padding: const EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.md,
+                  M360Spacing.md, M360Spacing.xs),
               child: Text(
                 'کل ${students.length} طلبہ',
                 style: AppTypography.titleMedium.copyWith(
@@ -63,13 +65,14 @@ class MyStudentsScreen extends ConsumerWidget {
             ),
             Expanded(
               child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                padding: const EdgeInsets.fromLTRB(
+                    M360Spacing.md, 0, M360Spacing.md, M360Spacing.md),
                 itemCount: students.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 8),
                 itemBuilder: (context, i) {
                   final s = students[i];
                   return Container(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(M360Spacing.sm),
                     decoration: BoxDecoration(
                       color: AppColors.surface,
                       borderRadius: BorderRadius.circular(12),
@@ -131,7 +134,7 @@ class MyStudentsScreen extends ConsumerWidget {
 
   Widget _empty(String message) => Center(
         child: Padding(
-          padding: const EdgeInsets.all(32),
+          padding: const EdgeInsets.all(M360Spacing.xl),
           child: Text(
             message,
             style: AppTypography.labelNastaliq.copyWith(

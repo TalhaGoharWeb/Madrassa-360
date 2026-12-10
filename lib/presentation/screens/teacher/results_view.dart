@@ -68,7 +68,8 @@ extension _ResultsView on _ResultsScreenState {
                       description: 'ابھی کوئی نتیجہ دستیاب نہیں',
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                      padding: const EdgeInsets.fromLTRB(M360Spacing.md,
+                          M360Spacing.xxs, M360Spacing.md, M360Spacing.md),
                       itemCount: filtered.length,
                       itemBuilder: (context, index) {
                         return _buildResultCard(filtered[index]);
@@ -83,7 +84,7 @@ extension _ResultsView on _ResultsScreenState {
 
   Widget _buildResultCard(StudentResult result) {
     return M360TappableCard(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: M360Spacing.sm),
       onTap: () => _showResultDetails(result),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -134,7 +135,7 @@ extension _ResultsView on _ResultsScreenState {
           // Subject Preview (First 3 subjects)
           ...result.subjects.take(3).map((subject) {
             return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: M360Spacing.xs),
               child: _buildSubjectRow(subject),
             );
           }),
@@ -188,7 +189,7 @@ extension _ResultsView on _ResultsScreenState {
   Widget _buildGradeBadge(String grade, double percentage) {
     final color = _getGradeColor(grade);
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(M360Spacing.sm),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
@@ -233,7 +234,7 @@ extension _ResultsView on _ResultsScreenState {
           builder: (context, scrollController) {
             return SingleChildScrollView(
               controller: scrollController,
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(M360Spacing.lg),
               child: Column(
                 children: [
                   // Handle
@@ -264,20 +265,20 @@ extension _ResultsView on _ResultsScreenState {
                         // Phase 4 — tenant name (was hard-coded institution).
                         TenantNameText(
                           style: AppTypography.titleMedium.copyWith(
-                            color: Colors.white70,
+                            color: AppColors.surface.withValues(alpha: 0.7),
                           ),
                         ),
                         const SizedBox(height: 8),
                         Text(
                           'نتیجہ کارڈ',
                           style: AppTypography.headingMedium.copyWith(
-                            color: Colors.white,
+                            color: AppColors.surface,
                           ),
                         ),
                         Text(
                           result.examName,
                           style: AppTypography.bodyMedium.copyWith(
-                            color: Colors.white70,
+                            color: AppColors.surface.withValues(alpha: 0.7),
                           ),
                         ),
                       ],
@@ -338,7 +339,7 @@ extension _ResultsView on _ResultsScreenState {
                   // Subject Table Header
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
+                        horizontal: M360Spacing.md, vertical: M360Spacing.sm),
                     decoration: BoxDecoration(
                       color: AppColors.primary.withValues(alpha: 0.1),
                       borderRadius: const BorderRadius.vertical(
@@ -391,8 +392,8 @@ extension _ResultsView on _ResultsScreenState {
                       children: result.subjects.map((subject) {
                         return Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
+                            horizontal: M360Spacing.md,
+                            vertical: M360Spacing.sm,
                           ),
                           decoration: BoxDecoration(
                             border: Border(
@@ -418,8 +419,8 @@ extension _ResultsView on _ResultsScreenState {
                               Expanded(
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 4,
+                                    horizontal: M360Spacing.sm,
+                                    vertical: M360Spacing.xxs,
                                   ),
                                   decoration: BoxDecoration(
                                     color: _getGradeColor(subject.grade)

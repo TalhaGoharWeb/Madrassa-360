@@ -11,6 +11,7 @@
 /// wraps itself in an explicit RTL [Directionality] so it stays correct
 /// even if reused elsewhere.
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -104,10 +105,11 @@ class _AppNavRailState extends ConsumerState<AppNavRail> {
               inDrawer: widget.inDrawer,
               onCloseDrawer: widget.onCloseDrawer,
             ),
-            const Divider(height: 1, color: Colors.white24),
+            Divider(
+                height: 1, color: AppColors.surface.withValues(alpha: 0.24)),
             Expanded(
               child: ListView.builder(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.symmetric(vertical: M360Spacing.xs),
                 itemCount: visibleGroups.length,
                 itemBuilder: (context, i) {
                   final entry = visibleGroups[i];
@@ -131,7 +133,8 @@ class _AppNavRailState extends ConsumerState<AppNavRail> {
                 },
               ),
             ),
-            const Divider(height: 1, color: Colors.white24),
+            Divider(
+                height: 1, color: AppColors.surface.withValues(alpha: 0.24)),
             _UserFooter(
               // Display name contract: local profile edit wins; never an
               // email address ('مہمان' when nothing real is known).
@@ -140,7 +143,8 @@ class _AppNavRailState extends ConsumerState<AppNavRail> {
               onSelect: widget.onSelect,
               onCloseDrawer: widget.onCloseDrawer,
             ),
-            const Divider(height: 1, color: Colors.white24),
+            Divider(
+                height: 1, color: AppColors.surface.withValues(alpha: 0.24)),
             const _ProductFooter(),
           ],
         ),
@@ -181,7 +185,7 @@ class _BrandingHeader extends StatelessWidget {
                   name,
                   style: AppTypography.labelNastaliq.copyWith(
                     fontSize: 19,
-                    color: Colors.white,
+                    color: AppColors.surface,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -206,7 +210,7 @@ class _BrandingHeader extends StatelessWidget {
                       child: Text(
                         'تعلیمی انتظام',
                         style: AppTypography.labelSmall.copyWith(
-                          color: Colors.white.withValues(alpha: 0.85),
+                          color: AppColors.surface.withValues(alpha: 0.85),
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -219,7 +223,7 @@ class _BrandingHeader extends StatelessWidget {
           ),
           if (inDrawer)
             IconButton(
-              icon: const Icon(Icons.close, color: Colors.white),
+              icon: const Icon(Icons.close, color: AppColors.surface),
               tooltip: 'بند کریں',
               onPressed: onCloseDrawer,
             ),
@@ -241,14 +245,16 @@ class _LogoTile extends StatelessWidget {
       width: 46,
       height: 46,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.gold, width: 1.5),
       ),
       clipBehavior: Clip.antiAlias,
       child: hasLogo
-          ? Image.network(
-              branding!.logoUrl!,
+          // REG-P4-030: cached provider — the rail logo used to refetch
+          // over the network on every shell rebuild.
+          ? Image(
+              image: CachedNetworkImageProvider(branding!.logoUrl!),
               fit: BoxFit.cover,
               semanticLabel: 'مدرسے کا لوگو',
               // Offline / broken logo must never break the shell.
@@ -317,15 +323,16 @@ class _NavGroupSection extends StatelessWidget {
                 minHeight: M360TouchTarget.minHeight,
               ),
               alignment: Alignment.center,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              padding: const EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
+                  M360Spacing.md, M360Spacing.xxs),
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
                       group.labelUr,
                       style: AppTypography.navLabel.copyWith(
-                        fontSize: 14,
-                        color: Colors.white.withValues(alpha: 0.75),
+                        fontSize: 15,
+                        color: AppColors.surface.withValues(alpha: 0.75),
                       ),
                     ),
                   ),
@@ -335,7 +342,7 @@ class _NavGroupSection extends StatelessWidget {
                     child: Icon(
                       Icons.keyboard_arrow_down,
                       size: 20,
-                      color: Colors.white.withValues(alpha: 0.6),
+                      color: AppColors.surface.withValues(alpha: 0.6),
                     ),
                   ),
                 ],
@@ -395,12 +402,14 @@ class _NavItemState extends ConsumerState<_NavItem> {
         : _badgeValueOf(ref.watch(d.badgeProvider!()));
 
     final bg = selected
-        ? Colors.white.withValues(alpha: 0.14)
+        ? AppColors.surface.withValues(alpha: 0.14)
         : _hovering
-            ? Colors.white.withValues(alpha: 0.06)
+            ? AppColors.surface.withValues(alpha: 0.06)
             : Colors.transparent;
     // Subtle mint/white on teal; selected state never a full-orange fill.
-    final fg = selected ? Colors.white : Colors.white.withValues(alpha: 0.88);
+    final fg = selected
+        ? AppColors.surface
+        : AppColors.surface.withValues(alpha: 0.88);
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
@@ -416,7 +425,8 @@ class _NavItemState extends ConsumerState<_NavItem> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
             margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(
+                horizontal: M360Spacing.sm, vertical: 10),
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(10),
@@ -426,7 +436,7 @@ class _NavItemState extends ConsumerState<_NavItem> {
               // separate bar in the Row below.
               border: selected
                   ? Border.all(
-                      color: Colors.white.withValues(alpha: 0.18),
+                      color: AppColors.surface.withValues(alpha: 0.18),
                     )
                   : null,
             ),
@@ -457,8 +467,8 @@ class _NavItemState extends ConsumerState<_NavItem> {
                 ),
                 if (badgeCount != null && badgeCount > 0)
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: M360Spacing.xs, vertical: 2),
                     decoration: BoxDecoration(
                       color: AppColors.error,
                       borderRadius: BorderRadius.circular(10),
@@ -466,7 +476,7 @@ class _NavItemState extends ConsumerState<_NavItem> {
                     child: Text(
                       '$badgeCount',
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: AppColors.surface,
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                       ),
@@ -503,16 +513,16 @@ class _UserFooter extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final roleService = ref.watch(roleServiceProvider);
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(M360Spacing.sm),
       child: Row(
         children: [
           CircleAvatar(
             radius: 20,
-            backgroundColor: Colors.white.withValues(alpha: 0.2),
+            backgroundColor: AppColors.surface.withValues(alpha: 0.2),
             child: Text(
               userName.isNotEmpty ? userName.characters.first : 'م',
               style: AppTypography.labelNastaliq.copyWith(
-                color: Colors.white,
+                color: AppColors.surface,
               ),
             ),
           ),
@@ -526,7 +536,7 @@ class _UserFooter extends ConsumerWidget {
                   userName,
                   style: AppTypography.labelNastaliq.copyWith(
                     fontSize: 15,
-                    color: Colors.white,
+                    color: AppColors.surface,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -538,7 +548,7 @@ class _UserFooter extends ConsumerWidget {
                   builder: (context, snap) => Text(
                     snap.data ?? '…',
                     style: AppTypography.labelSmall.copyWith(
-                      color: Colors.white.withValues(alpha: 0.75),
+                      color: AppColors.surface.withValues(alpha: 0.75),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -550,7 +560,7 @@ class _UserFooter extends ConsumerWidget {
           IconButton(
             icon: Icon(
               Icons.settings_outlined,
-              color: Colors.white.withValues(alpha: 0.85),
+              color: AppColors.surface.withValues(alpha: 0.85),
             ),
             tooltip: 'ترتیبات',
             onPressed: () {
@@ -577,7 +587,8 @@ class _ProductFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding:
+          const EdgeInsets.symmetric(horizontal: M360Spacing.md, vertical: 10),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -594,8 +605,8 @@ class _ProductFooter extends StatelessWidget {
           Text(
             'مدرسہ 360',
             style: AppTypography.labelNastaliq.copyWith(
-              color: Colors.white.withValues(alpha: 0.85),
-              fontSize: 14,
+              color: AppColors.surface.withValues(alpha: 0.85),
+              fontSize: 15,
             ),
           ),
         ],

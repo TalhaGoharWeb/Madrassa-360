@@ -57,7 +57,8 @@ class DelegationScreen extends ConsumerWidget {
         },
         icon: const Icon(Icons.handshake_outlined),
         label: Text('اختیار سونپیں',
-            style: AppTypography.labelNastaliq.copyWith(color: Colors.white)),
+            style:
+                AppTypography.labelNastaliq.copyWith(color: AppColors.surface)),
       ),
     );
   }
@@ -113,8 +114,9 @@ class _DelegationList extends ConsumerWidget {
 
   Widget _offlineBanner() {
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      margin: const EdgeInsets.only(bottom: M360Spacing.sm),
+      padding:
+          const EdgeInsets.symmetric(horizontal: M360Spacing.sm, vertical: 10),
       decoration: BoxDecoration(
         color: AppColors.warning.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
@@ -165,7 +167,7 @@ class _DelegationCard extends ConsumerWidget {
     final delegateeRole = roles[delegation.delegateeId];
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: M360Spacing.xs),
       child: UxCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

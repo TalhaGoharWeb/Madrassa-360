@@ -109,7 +109,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
       child: Column(
         children: [
           const Padding(
-            padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+            padding: EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
+                M360Spacing.md, M360Spacing.xxs),
             child: PageHeader(
               title: 'نتائج',
               description: 'امتحانی نتائج دیکھیں اور نئے نتائج درج کریں',
@@ -210,7 +211,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
         final subjects = _entrySubjects(assignments);
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(M360Spacing.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -321,7 +322,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
     final name = student.name;
     final rollNo = student.rollNo;
     return M360Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: M360Spacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -513,7 +514,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
     // strip grows naturally with large text scales instead of clipping.
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.md, vertical: M360Spacing.xs),
       child: Row(
         children: [
           for (int index = 0; index < classes.length + 1; index++) ...[

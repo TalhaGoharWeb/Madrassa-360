@@ -14,6 +14,17 @@ import 'widgets/ma_widgets.dart';
 
 const _subStatuses = ['all', 'active', 'trial', 'expired', 'cancelled'];
 
+/// Urdu chip labels for [_subStatuses] — the filter VALUES stay the
+/// English status codes the query needs (REG-P3-011); only the
+/// displayed label is Urdu.
+const _subStatusLabels = {
+  'all': 'سب',
+  'active': 'فعال',
+  'trial': 'آزمائشی',
+  'expired': 'ختم شدہ',
+  'cancelled': 'منسوخ شدہ',
+};
+
 class SubscriptionsScreen extends StatefulWidget {
   const SubscriptionsScreen({super.key});
 
@@ -76,7 +87,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         // the strip grows naturally with large text scales.
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: const EdgeInsets.symmetric(
+              horizontal: M360Spacing.md, vertical: M360Spacing.xs),
           child: Row(
             children: [
               for (int i = 0; i < _subStatuses.length; i++) ...[
@@ -85,7 +97,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                   final s = _subStatuses[i];
                   final selected = s == _status;
                   return ChoiceChip(
-                    label: Text(s == 'all' ? 'All' : s),
+                    label: Text(_subStatusLabels[s] ?? s),
                     selected: selected,
                     selectedColor: AppColors.primary.withValues(alpha: 0.15),
                     onSelected: (_) {
@@ -126,7 +138,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.separated(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(M360Spacing.md),
         itemCount: _rows.length,
         separatorBuilder: (_, __) => const SizedBox(height: 8),
         itemBuilder: (context, i) {

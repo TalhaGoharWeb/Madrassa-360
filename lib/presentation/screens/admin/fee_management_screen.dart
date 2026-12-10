@@ -28,6 +28,7 @@ import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../data/models/fee.dart';
+import '../../shell/shell_nav.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/fee_provider.dart';
 import '../../../providers/student_provider.dart';
@@ -78,8 +79,26 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
     ];
   }
 
+  /// REG-P3-014: consume a pending command-palette deep link — the
+  /// register opens pre-filtered to the tapped fee student instead of
+  /// the unfiltered register. The link clears itself on consume.
+  void _consumeDeepLink() {
+    final deepLink = ref.watch(listDeepLinkProvider);
+    if (deepLink == null || deepLink.destinationId != 'student_fees') return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(listDeepLinkProvider) == null) return;
+      ref.read(listDeepLinkProvider.notifier).state = null;
+      setState(() {
+        _searchController.text = deepLink.query;
+        _searchQuery = deepLink.query;
+      });
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    _consumeDeepLink();
     final canCreate =
         ref.watch(hasPermissionProvider(AppPermissions.createFees));
     final canCollect =
@@ -123,7 +142,8 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
       children: [
         _summaryCards(records),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: const EdgeInsets.fromLTRB(
+              M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
           child: M360SearchField(
             controller: _searchController,
             hint: 'طالب علم یا جماعت تلاش کریں…',
@@ -147,7 +167,8 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
                       records.isEmpty && canCreate ? _showVoucherDialog : null,
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(M360Spacing.md,
+                      M360Spacing.xxs, M360Spacing.md, M360Spacing.md),
                   itemCount: filtered.length,
                   itemBuilder: (context, i) =>
                       _feeTile(filtered[i], canCollect, canCreate),
@@ -188,7 +209,8 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.md, vertical: M360Spacing.xs),
       child: Row(
         children: [
           SizedBox(
@@ -235,7 +257,8 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
     ];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.md, vertical: M360Spacing.xs),
       child: Row(
         children: [
           for (final (id, label) in options) ...[
@@ -259,7 +282,7 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
   Widget _feeTile(Fee record, bool canCollect, bool canCreate) {
     final view = FeeRecordView(record);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: M360Spacing.xs),
       child: M360Card(
         child: InkWell(
           borderRadius: BorderRadius.circular(M360Radius.md),
@@ -325,7 +348,7 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
                         if (record.remaining > 0)
                           Flexible(
                             child: Text(
-                              'بقایا: ${view.remainingLabel} روپے',
+                              'بقایا: ${view.remainingLabel}',
                               style: AppTypography.labelSmall.copyWith(
                                 color: AppColors.error,
                                 fontWeight: FontWeight.bold,
@@ -474,34 +497,44 @@ class _VoucherFormState extends ConsumerState<_VoucherForm> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        M360Dropdown<String>(
-          label: 'طالب علم',
-          hint: 'طالب علم منتخب کریں',
-          value: _selectedStudentId,
-          items: [
-            for (final s in students)
-              M360DropdownItem(
-                  value: s.id, label: '${s.name} (${s.className})'),
-          ],
-          onChanged: (v) => setState(() => _selectedStudentId = v),
-        ),
-        const SizedBox(height: 12),
-        M360Dropdown<String>(
-          label: 'ماہ',
-          value: _selectedMonth,
-          items: [
-            for (final m in _monthValues)
-              M360DropdownItem(value: m, label: monthLabelUrdu(m)),
-          ],
-          onChanged: (v) => setState(() => _selectedMonth = v!),
-        ),
-        const SizedBox(height: 12),
-        M360TextField(
-          label: 'رقم',
-          hint: 'مثال: 500',
-          controller: _amountController,
-          keyboardType: TextInputType.number,
-          prefixIcon: Icons.payments_outlined,
+        // REG-P4-003: keyboard/focus traversal for the voucher form —
+        // Tab moves student → month → amount → actions in order
+        // (desktop/web device pass still owed).
+        FocusTraversalGroup(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              M360Dropdown<String>(
+                label: 'طالب علم',
+                hint: 'طالب علم منتخب کریں',
+                value: _selectedStudentId,
+                items: [
+                  for (final s in students)
+                    M360DropdownItem(
+                        value: s.id, label: '${s.name} (${s.className})'),
+                ],
+                onChanged: (v) => setState(() => _selectedStudentId = v),
+              ),
+              const SizedBox(height: 12),
+              M360Dropdown<String>(
+                label: 'ماہ',
+                value: _selectedMonth,
+                items: [
+                  for (final m in _monthValues)
+                    M360DropdownItem(value: m, label: monthLabelUrdu(m)),
+                ],
+                onChanged: (v) => setState(() => _selectedMonth = v!),
+              ),
+              const SizedBox(height: 12),
+              M360TextField(
+                label: 'رقم',
+                hint: 'مثال: 500',
+                controller: _amountController,
+                keyboardType: TextInputType.number,
+                prefixIcon: Icons.payments_outlined,
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 16),
         Row(
@@ -526,6 +559,20 @@ class _VoucherFormState extends ConsumerState<_VoucherForm> {
     );
   }
 
+  /// Best-effort fee list for the REG-P3-053 duplicate check when the
+  /// screen's [allFeesProvider] has no cached value yet. A failed check
+  /// returns an empty list (guard skipped, logged) rather than blocking
+  /// voucher creation on a network error — the server-side unique index
+  /// is the airtight backstop.
+  Future<List<Fee>> _feesForStudent(String studentId) async {
+    try {
+      return await ref.read(feesByStudentProvider(studentId).future);
+    } catch (e) {
+      AppLogger().warning('_VoucherFormState duplicate check failed', error: e);
+      return const <Fee>[];
+    }
+  }
+
   Future<void> _create() async {
     final students = ref.read(allStudentsProvider).valueOrNull ?? [];
     final tenantId = ref.read(currentTenantIdProvider);
@@ -539,6 +586,26 @@ class _VoucherFormState extends ConsumerState<_VoucherForm> {
       return;
     }
     final student = matches.first;
+    // REG-P3-053: one voucher per student+month. A second voucher for
+    // the same pair used to silently overwrite the first: Fee(id: '')
+    // enqueues with an empty entity id, so the engine's already_exists
+    // → update path rebased onto the existing row. Reject the duplicate
+    // here with an honest error. This is a client-side guard only — the
+    // airtight backstop is a server-side unique index on
+    // (tenant_id, student_id, month) (follow-up, needs a migration).
+    final existingFees = ref.read(allFeesProvider).valueOrNull ??
+        await _feesForStudent(student.id);
+    if (!mounted) return;
+    final isDuplicate = existingFees.any(
+      (f) => f.studentId == student.id && f.month == _selectedMonth,
+    );
+    if (isDuplicate) {
+      showM360SnackBar(
+        context,
+        'اس طالب علم کا ${monthLabelUrdu(_selectedMonth)} کا واؤچر پہلے سے موجود ہے',
+      );
+      return;
+    }
     // Due on the last day of the selected month.
     final mp = _selectedMonth.split('-');
     final due = DateTime(int.parse(mp[0]), int.parse(mp[1]) + 1, 0);

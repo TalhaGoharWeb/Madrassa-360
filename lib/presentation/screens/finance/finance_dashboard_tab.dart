@@ -188,7 +188,7 @@ class FinanceDashboardTab extends ConsumerWidget {
                             '${o.topDues[i].monthCount} ریکارڈ بقایا',
                             textDirection: TextDirection.rtl,
                             style: const TextStyle(
-                                color: AppColors.textSecondary, fontSize: 12),
+                                color: AppColors.textSecondary, fontSize: 15),
                           ),
                         ],
                       ),
@@ -270,7 +270,7 @@ class FinanceDashboardTab extends ConsumerWidget {
                               '${p.receiptLabel} • ${urduTimeAgo(p.payment.paymentDate)}',
                               textDirection: TextDirection.rtl,
                               style: const TextStyle(
-                                  color: AppColors.textSecondary, fontSize: 12),
+                                  color: AppColors.textSecondary, fontSize: 15),
                             ),
                           ],
                         ),

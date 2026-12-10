@@ -15,7 +15,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
@@ -29,10 +28,6 @@ import '../../../providers/tenant_branding_provider.dart';
 import '../../shell/shell_page_body.dart';
 import '../auth/login_screen.dart';
 import '../auth/change_password_screen.dart';
-import '../settings/demo_data_screen.dart';
-import '../settings/user_management_hub.dart';
-import '../settings/delegation_screen.dart';
-import '../settings/madrassa_logo_screen.dart';
 import 'about_screen.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -94,9 +89,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canManage = ref.watch(roleServiceProvider).canManageUsers();
-    final canDelegate = ref.watch(roleServiceProvider).canManageRoles();
-
     return ShellPageBody(
       backgroundColor: AppColors.background,
       child: Column(
@@ -110,7 +102,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 // Account group
                 const M360SectionHeader(
                   title: 'اکاؤنٹ',
-                  padding: EdgeInsets.only(bottom: 4),
+                  padding: EdgeInsets.only(bottom: M360Spacing.xxs),
                 ),
                 _SettingsGroup(children: [
                   _SettingsTile(
@@ -140,76 +132,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ]),
                 const SizedBox(height: 12),
 
-                // Administration group (permission-gated)
-                if (canManage) ...[
-                  const M360SectionHeader(
-                    title: 'انتظام',
-                    padding: EdgeInsets.only(bottom: 4),
-                  ),
-                  _SettingsGroup(children: [
-                    _SettingsTile(
-                      icon: Icons.people_alt_outlined,
-                      label: 'صارفین اور ذمہ داریاں',
-                      subtitle: 'صارفین بنائیں، ذمہ داریاں سونپیں',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const UserManagementHubScreen(),
-                        ),
-                      ),
-                      isLast: !canDelegate &&
-                          !ref.watch(hasPermissionProvider(
-                              AppPermissions.manageSettings)),
-                    ),
-                    if (ref.watch(
-                        hasPermissionProvider(AppPermissions.manageSettings)))
-                      _SettingsTile(
-                        icon: Icons.image_outlined,
-                        label: 'مدرسے کا لوگو',
-                        subtitle: 'لوگو لگائیں، دستاویزات پر دکھائیں',
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const MadrassaLogoScreen(),
-                          ),
-                        ),
-                        isLast: false,
-                      ),
-                    if (ref.watch(
-                        hasPermissionProvider(AppPermissions.manageSettings)))
-                      _SettingsTile(
-                        icon: Icons.science_outlined,
-                        label: 'ڈیمو ڈیٹا',
-                        subtitle: 'جانچ کے لیے نمونہ ڈیٹا لگائیں یا ہٹائیں',
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const DemoDataScreen(),
-                          ),
-                        ),
-                        isLast: !canDelegate,
-                      ),
-                    if (canDelegate)
-                      _SettingsTile(
-                        icon: Icons.handshake_outlined,
-                        label: 'اختیار سونپنا',
-                        subtitle: 'کسی صارف کو عارضی اختیار دیں',
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const DelegationScreen(),
-                          ),
-                        ),
-                        isLast: true,
-                      ),
-                  ]),
-                  const SizedBox(height: 12),
-                ],
+                // REG-P3-055: settings live in ONE place — the rail's
+                // Settings group (nav_destinations.dart). The admin
+                // tiles that used to sit here (users/roles, logo, demo
+                // data, delegation) are destinations there now; this
+                // screen keeps only account + support.
 
                 // Support group
                 const M360SectionHeader(
                   title: 'معاونت',
-                  padding: EdgeInsets.only(bottom: 4),
+                  padding: EdgeInsets.only(bottom: M360Spacing.xxs),
                 ),
                 _SettingsGroup(children: [
                   _SettingsTile(
@@ -306,14 +238,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   Text(
                     AppStrings.profile,
                     style: AppTypography.headingSmall.copyWith(
-                      color: Colors.white,
+                      color: AppColors.surface,
                     ),
                   ),
                   const Spacer(),
                   M360IconButton(
                     icon: Icons.edit_outlined,
                     tooltip: 'پروفائل ترمیم',
-                    color: Colors.white70,
+                    color: AppColors.surface.withValues(alpha: 0.7),
                     onPressed: () => _showEditProfileSheet(context),
                   ),
                 ],
@@ -330,8 +262,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       height: 96,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.white.withValues(alpha: 0.2),
-                        border: Border.all(color: Colors.white54, width: 3),
+                        color: AppColors.surface.withValues(alpha: 0.2),
+                        border: Border.all(
+                            color: AppColors.surface.withValues(alpha: 0.54),
+                            width: 3),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 0.2),
@@ -350,13 +284,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     child: Text(
                                       initial,
                                       style: AppTypography.titleLarge.copyWith(
-                                        color: Colors.white,
+                                        color: AppColors.surface,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
                                   )
                                 : const Icon(Icons.person,
-                                    size: 48, color: Colors.white),
+                                    size: 48, color: AppColors.surface),
                       ),
                     ),
                     // Directional badge position so it mirrors with the
@@ -368,7 +302,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(5),
                         decoration: const BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.surface,
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(Icons.camera_alt,
@@ -384,7 +318,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               Text(
                 displayName,
                 style: AppTypography.titleLarge.copyWith(
-                  color: hasRealName ? Colors.white : Colors.white60,
+                  color: hasRealName
+                      ? AppColors.surface
+                      : AppColors.surface.withValues(alpha: 0.6),
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -400,15 +336,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
+                    color: AppColors.surface.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white30),
+                    border: Border.all(
+                        color: AppColors.surface.withValues(alpha: 0.3)),
                   ),
                   child: Text(
                     snap.data ?? '…',
                     style: AppTypography.labelNastaliq.copyWith(
                       fontSize: 15,
-                      color: Colors.white,
+                      color: AppColors.surface,
                     ),
                   ),
                 ),
@@ -419,13 +356,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.mosque, color: Colors.white70, size: 16),
+                  Icon(Icons.mosque,
+                      color: AppColors.surface.withValues(alpha: 0.7),
+                      size: 16),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
                       madrasaName,
-                      style: AppTypography.labelNastaliq
-                          .copyWith(color: Colors.white70),
+                      style: AppTypography.labelNastaliq.copyWith(
+                          color: AppColors.surface.withValues(alpha: 0.7)),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -538,7 +477,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           decoration: const BoxDecoration(
                               color: AppColors.primary, shape: BoxShape.circle),
                           child: const Icon(Icons.camera_alt,
-                              color: Colors.white, size: 16),
+                              color: AppColors.surface, size: 16),
                         ),
                       ],
                     ),
@@ -611,7 +550,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           final prefsAsync = ref.watch(notificationPreferencesProvider);
           return prefsAsync.when(
             loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
+              padding: EdgeInsets.symmetric(vertical: M360Spacing.lg),
               child: Center(child: CircularProgressIndicator()),
             ),
             error: (_, __) => Text(
@@ -722,7 +661,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       subtitle: Text(
         subtitle,
         style: AppTypography.labelNastaliq.copyWith(
-          fontSize: 14,
+          fontSize: 15,
           color: AppColors.textSecondary,
         ),
       ),
@@ -860,7 +799,8 @@ class _SettingsTile extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsets.symmetric(
+                horizontal: M360Spacing.md, vertical: 14),
             child: Row(
               children: [
                 Container(
@@ -923,22 +863,24 @@ class _ContactPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      padding:
+          const EdgeInsets.symmetric(horizontal: M360Spacing.sm, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.15),
+        color: AppColors.surface.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white24),
+        border: Border.all(color: AppColors.surface.withValues(alpha: 0.24)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: Colors.white70, size: 14),
+          Icon(icon, color: AppColors.surface.withValues(alpha: 0.7), size: 14),
           const SizedBox(width: 5),
           Flexible(
             child: Text(
               label,
-              style: AppTypography.labelSmall
-                  .copyWith(fontSize: 15, color: Colors.white70),
+              style: AppTypography.labelSmall.copyWith(
+                  fontSize: 15,
+                  color: AppColors.surface.withValues(alpha: 0.7)),
               overflow: TextOverflow.ellipsis,
             ),
           ),

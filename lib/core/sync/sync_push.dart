@@ -2,6 +2,13 @@ part of 'sync_engine.dart';
 
 // W5B split (REG-P2-045/046/047): moved verbatim from sync_engine.dart; behaviour unchanged.
 
+/// REG-P3-062: max concurrent `sync_apply` RPCs inside one entity's
+/// claimed batch. 4 keeps a 25-row batch to ~7 round-trips while staying
+/// far below the server's per-client connection pressure; per-entityId
+/// serialisation in [_pushRowsBatched] keeps one record's op sequence
+/// ordered.
+const int _pushConcurrency = 4;
+
 extension SyncEnginePush on SyncEngine {
   // ── PUSH ───────────────────────────────────────────────────
 
@@ -10,6 +17,11 @@ extension SyncEnginePush on SyncEngine {
   /// Connectivity is checked once per entity batch (not per row): the
   /// platform-channel check is expensive, and per-row failures already
   /// back off through the queue. Row push order is unchanged.
+  ///
+  /// REG-P3-062: one entity's claimed batch pushes with bounded
+  /// concurrency (see [_pushRowsBatched]) instead of one 30s-timeout
+  /// RPC per row in strict sequence. There is no batch RPC server-side
+  /// (`sync_apply` is per-op), so the batching is client-side only.
   Future<void> pushOnce() async {
     if (_authPaused) return; // d6: session dead — wait for re-login
     if (_serverOutdated) {
@@ -21,11 +33,55 @@ extension SyncEnginePush on SyncEngine {
       if (!await _isOnline()) return; // went offline mid-push
       await _claimBatch(entity);
       final rows = await _claimedRows(entity);
-      for (final row in rows) {
-        await _pushRow(row);
-      }
+      await _pushRowsBatched(rows);
     }
     if (!_disposed) _events.add(SyncEvent.pushCompleted);
+  }
+
+  /// Push one entity's claimed batch with bounded concurrency
+  /// (REG-P3-062).
+  ///
+  /// * At most [_pushConcurrency] rows in flight at once.
+  /// * Serialised per entityId: a create-then-update of the SAME record
+  ///   stays ordered (the later op only runs after the earlier one
+  ///   completes), so a record's op sequence can never overtake itself.
+  /// * Entities stay sequential in [pushOnce] (cross-entity
+  ///   fee-before-payment ordering is preserved).
+  /// * Idempotency is unchanged: each op still carries its own
+  ///   operation_id and the 050/054 dedupe paths ([_handleConflict],
+  ///   `_recordFailure`, auth/server-outdated release) run per row
+  ///   exactly as in the sequential loop.
+  /// * When a row hits the auth/server-outdated gate, workers stop
+  ///   launching further rows (the in-flight ones finish first).
+  Future<void> _pushRowsBatched(List<_QueueRow> rows) async {
+    if (rows.isEmpty) return;
+    if (rows.length == 1) {
+      await _pushRow(rows.single);
+      return;
+    }
+    // Group by entityId, preserving first-seen (FIFO) order within
+    // each group and across groups.
+    final groups = <String, List<_QueueRow>>{};
+    for (final row in rows) {
+      (groups[row.entityId] ??= []).add(row);
+    }
+    final groupList = groups.values.toList();
+    var next = 0;
+    Future<void> worker() async {
+      while (true) {
+        final i = next++;
+        if (i >= groupList.length) return;
+        for (final row in groupList[i]) {
+          await _pushRow(row);
+          if (_authPaused || _serverOutdated) return;
+        }
+      }
+    }
+
+    final workers = groupList.length < _pushConcurrency
+        ? groupList.length
+        : _pushConcurrency;
+    await Future.wait([for (var w = 0; w < workers; w++) worker()]);
   }
 
   /// Entities with due work, oldest-first (drives FIFO-per-entity order).

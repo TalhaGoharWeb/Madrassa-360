@@ -49,9 +49,6 @@ import '../../../core/widgets/master_admin_guard.dart'
     show fetchPlatformAdminRole;
 import '../../../providers/announcement_provider.dart';
 import '../../../providers/auth_provider.dart';
-import '../common/announcements_screen.dart';
-import '../common/dashboard_guide_screen.dart';
-import '../common/profile_screen.dart';
 import 'academic_admin_dashboard.dart';
 import 'accountant_dashboard.dart';
 import 'clerk_dashboard.dart';
@@ -172,11 +169,7 @@ class GenericDashboardScreen extends ConsumerWidget {
                         icon: Icons.campaign_outlined,
                         message: a.title,
                         actionLabel: 'دیکھیں',
-                        onAction: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const AnnouncementsScreen(),
-                          ),
-                        ),
+                        onAction: () => requestShellNav(ref, 'announcements'),
                         severity: AlertSeverity.info,
                       ))
                   .toList(),
@@ -186,25 +179,17 @@ class GenericDashboardScreen extends ConsumerWidget {
         QuickActionItem(
           icon: Icons.campaign_outlined,
           label: 'اعلانات',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const AnnouncementsScreen()),
-          ),
+          onTap: () => requestShellNav(ref, 'announcements'),
         ),
         QuickActionItem(
           icon: Icons.person_outline,
           label: 'میری پروفائل',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const ProfileScreen()),
-          ),
+          onTap: () => requestShellNav(ref, 'profile'),
         ),
         QuickActionItem(
           icon: Icons.help_outline,
           label: 'رہنمائی',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => const DashboardGuideScreen(roleKey: 'generic'),
-            ),
-          ),
+          onTap: () => requestShellNav(ref, 'guide'),
         ),
         // Platform console — visible only to platform operators.
         QuickActionItem(
@@ -304,7 +289,7 @@ class _ParentPortalSection extends ConsumerWidget {
               children: [
                 for (final child in children)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.only(bottom: M360Spacing.xs),
                     child: _ParentChildCard(child: child),
                   ),
               ],

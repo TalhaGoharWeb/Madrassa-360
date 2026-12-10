@@ -7,7 +7,21 @@ import {
   type SupabaseClient,
 } from "https://esm.sh/@supabase/supabase-js@2.44.4";
 
-/** CORS headers applied to every response from these functions. */
+/**
+ * CORS headers applied to every response from these functions.
+ *
+ * REG-P4-016 (Wave 5, 2026-12-10): `Access-Control-Allow-Origin: *` is
+ * ACCEPTED as-is, deliberately not tightened to an app origin. Reason:
+ * authentication is a caller-supplied Bearer <redacted> header — there are
+ * no cookies and no `Access-Control-Allow-Credentials`, so a cross-origin
+ * page holds no ambient credential it could use to read a response; `*`
+ * grants nothing to an attacker without a valid JWT. Tightening would
+ * need a maintained allow-list of every legitimate origin (production
+ * web domain, test subdomain, localhost dev, plus the mobile/desktop
+ * clients, which send no Origin at all) and a wrong entry breaks the
+ * web client — risk without a security gain. Revisit only if a
+ * cookie-based auth flow is ever introduced.
+ */
 export const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":

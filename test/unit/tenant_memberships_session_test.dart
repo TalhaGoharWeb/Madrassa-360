@@ -34,7 +34,7 @@ void main() {
     // SocketException instead of hanging.
     await Supabase.initialize(
       url: 'http://127.0.0.1:9',
-      anonKey: 'test-anon-key',
+      publishableKey: 'test-anon-key',
     );
 
     final container = ProviderContainer(

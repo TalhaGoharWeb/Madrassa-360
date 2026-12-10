@@ -296,7 +296,7 @@ void main() {
     await StorageService.init();
     await Supabase.initialize(
       url: 'http://127.0.0.1:54321',
-      anonKey: 'widget-test-anon-key',
+      publishableKey: 'widget-test-anon-key',
     );
   });
 

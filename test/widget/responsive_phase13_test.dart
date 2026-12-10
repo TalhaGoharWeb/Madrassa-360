@@ -332,7 +332,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(
       url: 'http://127.0.0.1:54321',
-      anonKey: 'widget-test-anon-key',
+      publishableKey: 'widget-test-anon-key',
     );
   });
 
@@ -540,17 +540,18 @@ void main() {
           app: _profileScope(child: const ProfileScreen()),
           screenType: ProfileScreen,
         );
-        // The new Phase 8b tile is gated by `roles.assign` — present here.
-        // The Account section (now with the Change Password tile) pushes the
-        // admin group below the fold at phone size; scroll to build it.
+        // The Change Password tile is gated by the account section — the
+        // Account section pushes the lower tiles below the fold at phone
+        // size; scroll to build them. (The old target, 'اختیار سونپنا',
+        // moved out of ProfileScreen into nav Settings in Wave 5, P3-055.)
         await tester.scrollUntilVisible(
-          find.text('اختیار سونپنا', skipOffstage: false),
+          find.text('پاس ورڈ تبدیل کریں', skipOffstage: false),
           500,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
         expect(
-          find.text('اختیار سونپنا', skipOffstage: false),
+          find.text('پاس ورڈ تبدیل کریں', skipOffstage: false),
           findsOneWidget,
         );
       });

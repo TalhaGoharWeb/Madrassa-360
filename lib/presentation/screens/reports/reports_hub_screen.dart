@@ -79,7 +79,8 @@ class _ReportsHubScreenState extends ConsumerState<ReportsHubScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  padding: EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
+                      M360Spacing.md, M360Spacing.xxs),
                   child: PageHeader(
                     title: 'رپورٹس',
                     description:
@@ -111,7 +112,8 @@ class _ReportsHubScreenState extends ConsumerState<ReportsHubScreen>
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.md, M360Spacing.xxs, M360Spacing.md, M360Spacing.lg),
       itemCount: reports.length,
       itemBuilder: (_, i) {
         final r = reports[i];
@@ -417,7 +419,7 @@ class _ReportFilterSheetState extends ConsumerState<_ReportFilterSheet> {
                       }),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                            vertical: 10, horizontal: 4),
+                            vertical: 10, horizontal: M360Spacing.xxs),
                         child: Row(
                           children: [
                             const Icon(Icons.person_outline,
@@ -494,8 +496,8 @@ class _ReportFilterSheetState extends ConsumerState<_ReportFilterSheet> {
               if (_notice != null) ...[
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+                    horizontal: M360Spacing.sm,
+                    vertical: M360Spacing.xs,
                   ),
                   decoration: BoxDecoration(
                     color:
@@ -599,12 +601,12 @@ class _ReportFilterSheetState extends ConsumerState<_ReportFilterSheet> {
   }
 
   Widget _label(String text) => Padding(
-        padding: const EdgeInsets.only(top: 8, bottom: 6),
+        padding: const EdgeInsets.only(top: M360Spacing.xs, bottom: 6),
         child: Text(text, style: AppTypography.labelNastaliq),
       );
 
   Widget _selectedChip(String text, VoidCallback onClear) => Padding(
-        padding: const EdgeInsets.only(bottom: 4),
+        padding: const EdgeInsets.only(bottom: M360Spacing.xxs),
         child: Chip(
           label: Text(text, style: AppTypography.bodyMedium),
           deleteIcon: const Icon(Icons.close, size: 18),
@@ -620,7 +622,7 @@ class _ReportFilterSheetState extends ConsumerState<_ReportFilterSheet> {
     required ValueChanged<String?> onChanged,
   }) =>
       Padding(
-        padding: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.only(top: M360Spacing.xs),
         child: M360Dropdown<String?>(
           label: label,
           value: value,

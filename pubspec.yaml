@@ -17,6 +17,14 @@ dependencies:
   # test/ — the app ships its own bundled fonts; see SEC-L2.)
 
   # State Management
+  # REG-P3-041 (Wave 5, 2026-12-10): Riverpod 3.5.0 upgrade ATTEMPTED
+  # and REVERTED — Riverpod 3 removes StateNotifierProvider /
+  # StateProvider / ChangeNotifierProvider (and the `Override` type),
+  # which this codebase uses pervasively (lib/providers/*,
+  # test/widget/*); migrating means rewriting every notifier to
+  # NotifierProvider, which is out of scope for a dependency sweep
+  # and must not be forced through by weakening code. The 2.6.1 line
+  # stays until a dedicated Riverpod-3 migration is scheduled.
   flutter_riverpod: ^2.4.9
   
   # Local Storage
@@ -24,19 +32,25 @@ dependencies:
   # Encrypted storage for auth tokens (SEC-H11): the Supabase session
   # (access + refresh tokens) is persisted through a flutter_secure_storage-
   # backed LocalStorage adapter instead of plaintext SharedPreferences.
-  # SDK constraint ^3.5.0 compatible (verified via pub.dev API 2026-10-03).
-  flutter_secure_storage: ^9.2.4
+  # REG-P2-050 (Wave 5, 2026-12-10): upgraded 9.2.4 → 11.2.0 — the 9.x
+  # line pulled the DISCONTINUED flutter_secure_storage_macos package
+  # (and, via its web plugin, the discontinued `js` package); 11.x
+  # replaces the macOS plugin with flutter_secure_storage_darwin and
+  # drops both discontinued packages. macOS behaviour is UNVERIFIED in
+  # this Linux sandbox (no macOS runner here) — verify on a Mac before
+  # relying on the Keychain path.
+  flutter_secure_storage: ^11.2.0
   
   # Network & Connectivity
-  connectivity_plus: ^6.1.5
+  connectivity_plus: ^7.3.2
   
   # Utilities
   intl: ^0.20.3
 
   # ── Supabase Backend ──────────────────────────────────────────
-  supabase_flutter: ^2.5.0        # Supabase client + Auth + Realtime
-  flutter_dotenv: ^5.1.0          # Env variable management (.env file)
-  cached_network_image: ^3.3.1    # Student/staff photo caching
+  supabase_flutter: ^2.18.4        # Supabase client + Auth + Realtime
+  flutter_dotenv: ^6.0.2          # Env variable management (.env file)
+  cached_network_image: ^4.1.1    # Student/staff photo caching
   flutter_cache_manager: ^3.4.1   # Direct dep: SecureWipe empties the disk image cache on sign-out (SEC-H12)
   image_picker: ^1.1.2            # Pick photos for upload
   uuid: ^4.4.0                    # Local UUID generation
@@ -44,12 +58,14 @@ dependencies:
   http: ^1.2.2                    # Direct REST calls to Supabase Admin Auth API
 
   # ── Local Database (offline-first sync engine, Phase 5) ───────
-  # Pinned to the 2.31.x line: highest drift whose SDK constraint
-  # (>=3.5.0 <4.0.0) fits this app's sdk: ^3.5.0. drift >=2.33 needs
-  # Dart >=3.10 and sqlite3 ^3.x, which is incompatible with
-  # sqlite3_flutter_libs. See lib/data/local/BUILD_NOTES.md.
-  drift: ^2.31.0                  # Reactive SQLite layer (SDK >=3.5.0 <4.0.0)
-  sqlite3_flutter_libs: ^0.5.41   # Native sqlite3 for Windows/macOS/Linux/Android/iOS (SDK >=2.12.0 <4.0.0)
+  # drift 2.36.x (upgraded from the stale 2.31.x pin in Wave 5,
+  # 2026-12-10; the old "drift >=2.33 needs Dart >=3.10" note no
+  # longer blocks anything on the Dart 3.13.4 toolchain, and 2.36
+  # resolves under the unchanged sdk ^3.5.0 floor). drift_dev must
+  # track the drift minor version (2.36.x <-> 2.36.x). See
+  # lib/data/local/BUILD_NOTES.md.
+  drift: ^2.36.0                  # Reactive SQLite layer
+  sqlite3_flutter_libs: ^0.6.0   # Native sqlite3 for Windows/macOS/Linux/Android/iOS
   path_provider: ^2.1.5           # Per-OS app-data dir; on Windows resolves under %APPDATA% (SDK ^3.4.0)
   path: ^1.9.0                    # join() for the database file path
 
@@ -57,6 +73,16 @@ dependencies:
   # Pinned below the 3.13 line: pdf 3.12.0 is the highest version whose
   # SDK constraint (>=2.19.0 <4.0.0) fits this app's sdk: ^3.5.0
   # (pdf >=3.13 needs Dart >=3.12). Verified via pub.dev API.
+  # REG-P3-042 (Wave 5, 2026-12-10): upgrade ATTEMPTED and REVERTED —
+  # two independent blockers, not just the SDK floor: (1) raising the
+  # SDK floor to ^3.12.0 would move the repo language version 3.5 →
+  # 3.12, and `dart format` (CI `--set-exit-if-changed`) would then
+  # want the whole tree reformatted to tall style; (2) pdf >=3.13
+  # needs xml ^7.0.1, but excel 4.0.6 (latest — no newer release)
+  # caps xml <7.0.0, so pdf 3.13 + excel 4.0.6 cannot coexist in one
+  # resolution. Upgrade is unblocked only when excel ships an
+  # xml-7-compatible release AND the team accepts a language-version
+  # bump; until then the pin stays.
   pdf: ^3.12.0                    # PDF generation (SDK >=2.19.0 <4.0.0)
   # printing 5.14.3: highest line with SDK >=3.3.0 <4.0.0
   # (printing >=5.15 needs Dart >=3.12). Verified via pub.dev API.
@@ -74,12 +100,16 @@ dependencies:
   crypto: ^3.0.7                  # SHA-256 checksums (SDK ^3.4.0)
 
   # ── Push notifications (Phase 6) ──────────────────────────────
-  # firebase_messaging 15.2.10 (latest 15.x; pin ^15.2.0): SDK constraint
-  # >=3.2.0 <4.0.0 intersects this app's sdk: ^3.5.0 and the resolved
-  # toolchain (Dart >=3.7.0). The 16.x line (firebase_core ^4.14.0) was
-  # NOT pinned — its Dart lower bound is unverified and may exceed the
-  # team's Dart 3.7. firebase_core ^3.15.2 is what messaging 15.2.10
-  # itself depends on. Verified via the pub.dev API 2026-09-25.
+  # REG-P3-041 (Wave 5, 2026-12-10): Firebase 17.1.0 upgrade
+  # ATTEMPTED and REVERTED — firebase_messaging 17 deprecates
+  # getToken() in favour of register() + onRegistered, and
+  # lib/core/notifications/push_channel.dart:112 calls getToken() on
+  # every send to refresh the device token. Migrating to the new API
+  # changes token-refresh behaviour in push delivery and needs a
+  # dedicated fix + phone verification; it must not be forced through
+  # as a drive-by in a dependency sweep. The 15.2.x line stays until
+  # that migration is scheduled. (firebase_messaging 15.2.10 is the
+  # latest 15.x; firebase_core ^3.15.2 is what it depends on.)
   # PLATFORM NOTE: firebase_messaging ships Android/iOS/macOS/Web only —
   # no Windows/Linux implementation. PushChannel.supportsPlatform()
   # gates every call, so the Windows desktop build is unaffected and
@@ -95,16 +125,22 @@ dev_dependencies:
     sdk: flutter
   # REG-P2-038: the integration test installs a fake ConnectivityPlatform
   # (integration_test/full_tenant_flow_test.dart); the platform interface
-  # must be a direct dev dependency for that import. Pinned to the version
-  # already resolved transitively via connectivity_plus ^6.1.5.
+  # must be a direct dev dependency for that import. Tracks the version
+  # resolved transitively via connectivity_plus ^7.3.2.
   connectivity_plus_platform_interface: ^2.1.0
+  # REG-P3-041 (Wave 5, 2026-12-10): flutter_lints 6.0.0 upgrade
+  # ATTEMPTED and REVERTED — lints 6 newly surfaces 11 pre-existing
+  # `unintended_html_in_doc_comment` infos, and this Flutter's
+  # `flutter analyze` exits 1 on infos, so the upgrade alone would
+  # turn CI red. The 4.0.0 line stays until those doc comments are
+  # fixed (they live in lib/presentation, lib/core/sync and other
+  # files outside this sweep).
   flutter_lints: ^4.0.0
   # Codegen for drift. drift_dev must track the drift minor version
-  # (2.31.x <-> 2.31.x); build_runner ^2.10.0 is the line whose
-  # analyzer (^8.0.0) intersects drift_dev 2.31.0's analyzer
-  # (>=8.1.0 <11.0.0). Codegen runs on the dev/CI machine, which
-  # needs Dart >=3.7.0 for build_runner.
-  drift_dev: ^2.31.0              # Generator (SDK >=3.5.0 <4.0.0)
+  # (2.36.x <-> 2.36.x); build_runner ^2.10.0 is the line whose
+  # analyzer intersects drift_dev 2.36.0's analyzer range. Codegen runs
+  # on the dev/CI machine, which needs Dart >=3.7.0 for build_runner.
+  drift_dev: ^2.36.0              # Generator
   build_runner: ^2.10.0           # Build system (SDK ^3.7.0)
 
 flutter:
@@ -121,6 +157,19 @@ flutter:
     - version.json   # release source of truth; read at runtime by UpdateService
   
   # Fonts
+  # REG-P3-019 (Wave 5, 2026-12-10): Jameel Noori Nastaleeq
+  # redistribution license is UNVERIFIED — the bundled TTFs carry only
+  # the slogan "This Font Is Free Of Charge For Urdu Lovers" (name ID
+  # 13) and "Copyright (c) 2016 by Jameel Nastaleeq Team. All rights
+  # reserved." (name ID 0); no license file ships in the repo and no
+  # authoritative upstream license text was found (third-party sources
+  # conflict: personal-use freeware vs. "not published under a licence
+  # that allows sharing"). The repo LICENSE is MIT for the software
+  # only and does not cover the font. RECOMMENDATION (coordinator
+  # decision required — font NOT changed here): replace with Nafees
+  # Nastaleeq, whose CRULP license (free reproduction/distribution,
+  # including sale as part of a larger package, with notice) is
+  # verified, or obtain written permission from Jameel Publications.
   # JameelNooriNastaleeq → v4 TTF (display). The family name is kept because
   # tenant branding rows and PDF rendering reference it.
   # JameelNooriKasheeda → kasheeda subset TTF (hero moments only).

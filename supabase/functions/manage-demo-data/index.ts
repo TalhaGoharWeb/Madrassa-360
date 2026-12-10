@@ -40,6 +40,7 @@ import {
   validateBody,
   type FieldRule,
 } from "../_shared/guard.ts";
+import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.44.4";
 
 type Action = "status" | "install" | "remove";
 
@@ -47,6 +48,37 @@ const SCHEMA: Record<string, FieldRule> = {
   tenant_id: { type: "uuid", required: true },
   action: { type: "string", required: true },
 };
+
+/**
+ * Best-effort audit row for a completed install/remove (REG-P3-032).
+ * The `status` read is not audited (reads are not audit events in
+ * this codebase). Audit must never break the operation: a failed
+ * insert is logged server-side (console) and swallowed. Only the
+ * RPC-returned counts are recorded — no row content.
+ */
+async function audit(
+  supabase: SupabaseClient,
+  tenantId: string,
+  callerId: string,
+  action: "install" | "remove",
+  result: Record<string, unknown>,
+): Promise<void> {
+  try {
+    await supabase.from("audit_logs").insert({
+      tenant_id: tenantId,
+      user_id: callerId,
+      action: `manage-demo-data.${action}`,
+      entity: "tenant",
+      entity_id: tenantId,
+      new_data: { counts: result },
+    });
+  } catch (e) {
+    console.error(
+      "[manage-demo-data] audit insert failed (operation already completed):",
+      e instanceof Error ? e.message : String(e),
+    );
+  }
+}
 
 const ALLOWED_ACTIONS: Action[] = ["status", "install", "remove"];
 
@@ -153,6 +185,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
         p_tenant_id: tenantId,
       });
       if (error) throw error;
+      // REG-P3-032: audit the completed install (best-effort — the
+      // RPC already committed; a failed audit insert must not turn a
+      // successful install into an error).
+      await audit(
+        supabase,
+        tenantId,
+        userId,
+        "install",
+        (data ?? {}) as Record<string, unknown>,
+      );
       return json({ ...(data as object), correlation_id: correlationId });
     }
 
@@ -161,6 +203,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
       p_tenant_id: tenantId,
     });
     if (error) throw error;
+    // REG-P3-032: audit the completed remove (best-effort, as above).
+    await audit(
+      supabase,
+      tenantId,
+      userId,
+      "remove",
+      (data ?? {}) as Record<string, unknown>,
+    );
     return json({ ...(data as object), correlation_id: correlationId });
   } catch (e) {
     logServerError("manage-demo-data", correlationId, "dispatch", e);

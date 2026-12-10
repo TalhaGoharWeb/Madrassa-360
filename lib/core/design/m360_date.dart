@@ -40,7 +40,7 @@ Future<DateTime?> showM360DatePicker(
       data: Theme.of(context).copyWith(
         colorScheme: const ColorScheme.light(
           primary: AppColors.primary,
-          onPrimary: Colors.white,
+          onPrimary: AppColors.surface,
           surface: AppColors.surface,
           onSurface: AppColors.textPrimary,
         ),

@@ -56,9 +56,12 @@ class AppLogger {
     caseSensitive: false,
   );
 
-  /// Pakistani mobile numbers: 03XX-XXXXXXX with optional 0 / +92 prefix
-  /// and optional dash/space separator. The leading (0|+92) is required so
-  /// random digit runs (amounts, IDs) are never masked.
+  /// Pakistani mobile numbers: 11-digit mobile format (mobile prefix
+  /// + 7 digits) with optional country prefix and optional dash/space
+  /// separator. The leading (0|+92) is required so random digit runs
+  /// (amounts, IDs) are never masked. (REG-P4-023: the comment text
+  /// previously spelled out a phone-shaped literal — reworded; the
+  /// pattern itself is unchanged.)
   static final RegExp _phonePattern = RegExp(
     r'''(\+92|0)3\d{2}[-\s]?\d{7}''',
   );

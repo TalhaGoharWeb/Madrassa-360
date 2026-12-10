@@ -19,9 +19,9 @@ import '../../widgets/dashboard/quick_actions.dart';
 import '../common/dashboard_guide_screen.dart';
 import '../../widgets/dashboard/dashboard_stat_card.dart';
 import '../../../core/design/m360.dart';
+import '../../shell/shell_nav.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/tenant_branding_provider.dart';
-import '../reports/reports_hub_screen.dart';
 import '../teacher/attendance_screen.dart';
 
 class HostelDashboardScreen extends ConsumerWidget {
@@ -169,7 +169,7 @@ class _HostelQuickActions extends ConsumerWidget {
         QuickActionItem(
           icon: Icons.bar_chart_outlined,
           label: 'رپورٹ',
-          onTap: () => go(const ReportsHubScreen()),
+          onTap: () => requestShellNav(ref, 'finance_reports'),
         ),
     ];
 

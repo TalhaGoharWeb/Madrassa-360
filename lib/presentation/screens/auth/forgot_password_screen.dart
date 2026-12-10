@@ -70,13 +70,13 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       appBar: AppBar(
         title: Text('پاس ورڈ ری سیٹ', style: AppTypography.titleLarge),
         backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        foregroundColor: AppColors.surface,
       ),
       body: LoadingOverlay(
         isLoading: _isLoading,
         message: 'ری سیٹ لنک بھیجا جا رہا ہے...',
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(M360Spacing.lg),
           child: _sent ? _buildSuccess() : _buildForm(),
         ),
       ),

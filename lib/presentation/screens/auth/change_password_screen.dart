@@ -151,7 +151,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
           isLoading: _isLoading,
           message: 'پاس ورڈ تبدیل کیا جا رہا ہے...',
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(M360Spacing.lg),
             child: _done ? _buildDone() : _buildForm(),
           ),
         ),
@@ -192,6 +192,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                 prefixIcon:
                     const Icon(Icons.lock_outlined, color: AppColors.primary),
                 suffixIcon: IconButton(
+                  tooltip: _obscureNew ? 'پاس ورڈ دکھائیں' : 'پاس ورڈ چھپائیں',
                   icon: Icon(
                     _obscureNew ? Icons.visibility_off : Icons.visibility,
                     color: AppColors.primary,
@@ -216,6 +217,8 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                 prefixIcon:
                     const Icon(Icons.lock_outlined, color: AppColors.primary),
                 suffixIcon: IconButton(
+                  tooltip:
+                      _obscureConfirm ? 'پاس ورڈ دکھائیں' : 'پاس ورڈ چھپائیں',
                   icon: Icon(
                     _obscureConfirm ? Icons.visibility_off : Icons.visibility,
                     color: AppColors.primary,

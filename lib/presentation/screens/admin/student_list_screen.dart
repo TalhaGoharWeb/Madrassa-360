@@ -15,6 +15,7 @@ import '../../../providers/student_provider.dart';
 import '../students/student_dialogs.dart';
 import '../students/student_profile_screen.dart';
 import '../students/student_widgets.dart';
+import '../../shell/shell_nav.dart';
 
 /// طلبہ کی فہرست — m360 redesign (Phase 10)
 ///
@@ -96,8 +97,30 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
     ];
   }
 
+  /// REG-P3-014: consume a pending command-palette deep link — the
+  /// list opens pre-filtered to the tapped record (roll number) instead
+  /// of the unfiltered register. The query goes through the server-side
+  /// filter, so the record is found even when it is not on the current
+  /// page. The link clears itself on consume.
+  void _consumeDeepLink() {
+    final deepLink = ref.watch(listDeepLinkProvider);
+    if (deepLink == null || deepLink.destinationId != 'student-list') return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(listDeepLinkProvider) == null) return;
+      ref.read(listDeepLinkProvider.notifier).state = null;
+      _searchDebounce?.cancel();
+      setState(() {
+        _searchController.text = deepLink.query;
+        _committedQuery = deepLink.query;
+        _page = 0;
+      });
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    _consumeDeepLink();
     // Server-paged view: filter in, page out (REG-P2-042). The
     // AsyncValue drives loading/error/data — the roster is never held
     // whole in the screen.
@@ -140,7 +163,8 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                padding: const EdgeInsets.fromLTRB(
+                    M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
                 child: M360SearchField(
                   controller: _searchController,
                   hint: 'نام، والد کا نام یا رول نمبر تلاش کریں…',
@@ -211,7 +235,8 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
     final start = _page * kStudentRegisterPageSize + 1;
     final end = _page * kStudentRegisterPageSize + view.students.length;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.xs),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -407,7 +432,7 @@ class _FilterChips extends StatelessWidget {
           },
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
           child: Align(
             alignment: Alignment.centerLeft,
             child: M360TertiaryButton(
@@ -443,21 +468,22 @@ class _ChipRow extends StatelessWidget {
       child: Row(
         children: [
           Padding(
-            padding: const EdgeInsets.only(right: 16, left: 8),
+            padding: const EdgeInsets.only(
+                right: M360Spacing.md, left: M360Spacing.xs),
             child: Text(title,
                 style: AppTypography.labelNastaliq.copyWith(fontSize: 15)),
           ),
           Expanded(
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(vertical: M360Spacing.xs),
               itemCount: chips.length,
               itemBuilder: (context, index) {
                 final chip = chips[index];
                 final isSelected = selectedId == chip['id'];
                 final accent = statusColors[chip['id']] ?? AppColors.primary;
                 return Padding(
-                  padding: const EdgeInsets.only(left: 8),
+                  padding: const EdgeInsets.only(left: M360Spacing.xs),
                   child: FilterChip(
                     label: Text(chip['label']!),
                     selected: isSelected,
@@ -465,7 +491,7 @@ class _ChipRow extends StatelessWidget {
                     selectedColor: accent.withValues(alpha: 0.18),
                     checkmarkColor: accent,
                     labelStyle: AppTypography.labelNastaliq.copyWith(
-                      fontSize: 14,
+                      fontSize: 15,
                       color: isSelected ? accent : AppColors.textSecondary,
                     ),
                   ),

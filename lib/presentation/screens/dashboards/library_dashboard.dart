@@ -19,11 +19,11 @@ import '../../widgets/dashboard/quick_actions.dart';
 import '../common/dashboard_guide_screen.dart';
 import '../../widgets/dashboard/dashboard_stat_card.dart';
 import '../../../core/design/m360.dart';
+import '../../shell/shell_nav.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/dashboard_data_provider.dart';
 import '../../../providers/tenant_branding_provider.dart';
 import '../admin/library_screen.dart';
-import '../reports/reports_hub_screen.dart';
 
 class LibraryDashboardScreen extends ConsumerWidget {
   const LibraryDashboardScreen({super.key});
@@ -218,7 +218,7 @@ class _LibraryQuickActions extends ConsumerWidget {
         QuickActionItem(
           icon: Icons.bar_chart_outlined,
           label: 'رپورٹ',
-          onTap: () => go(const ReportsHubScreen()),
+          onTap: () => requestShellNav(ref, 'finance_reports'),
         ),
     ];
 

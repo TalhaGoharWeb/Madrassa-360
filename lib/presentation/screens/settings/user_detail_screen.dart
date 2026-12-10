@@ -64,7 +64,7 @@ class _UserDetailScreenState extends ConsumerState<UserDetailScreen> {
           ref.invalidate(tenantRolesUxProvider);
         },
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(M360Spacing.md),
           children: [
             _headerCard(roleUrdu, roles),
             const SizedBox(height: 12),
@@ -202,7 +202,8 @@ class _UserDetailScreenState extends ConsumerState<UserDetailScreen> {
                 ),
               for (final entry in grouped.entries) ...[
                 Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 4),
+                  padding: const EdgeInsets.only(
+                      top: M360Spacing.xs, bottom: M360Spacing.xxs),
                   child: Text(entry.key,
                       style: AppTypography.labelSmall.copyWith(
                           color: AppColors.textSecondary,

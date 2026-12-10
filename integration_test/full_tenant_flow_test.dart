@@ -313,7 +313,7 @@ void main() {
     _installConnectivityFake();
     await Supabase.initialize(
       url: 'http://127.0.0.1:54321',
-      anonKey: 'integration-test-anon-key',
+      publishableKey: 'integration-test-anon-key',
       httpClient: MockClient(_fakeSupabase),
     );
     // REG-P2-038: establish the Supabase session the app reads the uid

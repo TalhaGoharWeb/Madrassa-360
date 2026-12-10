@@ -146,12 +146,74 @@ class Validators {
       return 'پاسورڈ کم از کم 10 حروف کا ہونا چاہیے';
     }
 
-    // Optional: Add more complex password rules
-    // if (!RegExp(r'[A-Z]').hasMatch(value)) {
-    //   return 'پاسورڈ میں کم از کم ایک بڑا حرف ہونا چاہیے';
-    // }
-
     return null;
+  }
+
+  /// Validate an http(s) URL (REG-P3-061).
+  ///
+  /// Accepts only `http://` / `https://` with a non-empty host, and
+  /// rejects embedded whitespace. Used for tenant logos, certificate
+  /// links and other user-supplied links before they are stored or
+  /// opened.
+  static String? url(String? value) {
+    if (value == null || value.isEmpty) {
+      return 'یو آر ایل ضروری ہے';
+    }
+    final trimmed = value.trim();
+    if (trimmed.contains(RegExp(r'\s'))) {
+      return 'غلط یو آر ایل (http:// یا https:// سے شروع ہونا چاہیے)';
+    }
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null ||
+        !(uri.scheme == 'http' || uri.scheme == 'https') ||
+        uri.host.isEmpty) {
+      return 'غلط یو آر ایل (http:// یا https:// سے شروع ہونا چاہیے)';
+    }
+    return null;
+  }
+
+  /// Sanitize a user-supplied filename (REG-P3-061).
+  ///
+  /// Strips path separators, control characters and characters illegal
+  /// on Windows (`<>:"/\|?*`), trims leading dots/spaces (no hidden or
+  /// extension-only names), neutralises Windows reserved device names
+  /// (`CON`, `NUL`, `COM1` …), and caps the length at 100 characters.
+  /// Never returns an empty string — falls back to `'file'`. Pure
+  /// function, unit-tested.
+  static String sanitizeFilename(String name) {
+    var out = name.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f\x7f]'), '_').trim();
+    out = out.replaceAll(RegExp(r'^[.\s]+'), '');
+    if (out.length > 100) out = out.substring(0, 100);
+    out = out.replaceAll(RegExp(r'[.\s]+$'), '');
+    if (out.isEmpty) return 'file';
+    // Windows reserved device names (checked without the extension).
+    final stem = out.split('.').first.toUpperCase();
+    const reserved = {
+      'CON',
+      'PRN',
+      'AUX',
+      'NUL',
+      'COM1',
+      'COM2',
+      'COM3',
+      'COM4',
+      'COM5',
+      'COM6',
+      'COM7',
+      'COM8',
+      'COM9',
+      'LPT1',
+      'LPT2',
+      'LPT3',
+      'LPT4',
+      'LPT5',
+      'LPT6',
+      'LPT7',
+      'LPT8',
+      'LPT9',
+    };
+    if (reserved.contains(stem)) return '_$out';
+    return out;
   }
 
   /// Validate username

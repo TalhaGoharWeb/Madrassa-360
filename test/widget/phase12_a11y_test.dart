@@ -133,7 +133,7 @@ void main() {
     await initializeDateFormatting('ur');
     await Supabase.initialize(
       url: 'http://127.0.0.1:54321',
-      anonKey: 'widget-test-anon-key',
+      publishableKey: 'widget-test-anon-key',
     );
   });
 
@@ -747,9 +747,11 @@ void main() {
       expect(tester.takeException(), isNull);
 
       // Search trigger is icon-only in compact mode.
+      // REG-P4-002: flutter test defaults to the Android platform, so
+      // the touch label ('تلاش', no Ctrl+K hint) is what renders here.
       final searchSize = tester.getSize(
         find.byWidgetPredicate(
-          (w) => w is M360IconButton && w.tooltip == 'تلاش (Ctrl+K)',
+          (w) => w is M360IconButton && w.tooltip == 'تلاش',
         ),
       );
       expect(searchSize.height, greaterThanOrEqualTo(48));
@@ -817,7 +819,10 @@ void main() {
     testWidgets('search trigger announces as a button', (tester) async {
       await pumpShell(tester);
       expect(tester.takeException(), isNull);
-      expectLabeledButton(tester, 'تلاش (Ctrl+K)');
+      // REG-P4-002: touch label — flutter test runs as Android, so
+      // the Ctrl+K hint is hidden here (desktop label is covered in
+      // wave5e_ui_a11y_test.dart).
+      expectLabeledButton(tester, 'تلاش');
     });
 
     testWidgets('tenant switcher chip announces as a button', (tester) async {

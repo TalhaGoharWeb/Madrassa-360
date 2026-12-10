@@ -61,7 +61,8 @@ class _FinanceInvoicesTabState extends ConsumerState<FinanceInvoicesTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: const EdgeInsets.fromLTRB(
+              M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
           child: Row(
             children: [
               Expanded(
@@ -116,7 +117,8 @@ class _FinanceInvoicesTabState extends ConsumerState<FinanceInvoicesTab> {
     ];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.md, vertical: M360Spacing.xs),
       child: Row(
         children: [
           for (final s in options) ...[
@@ -158,7 +160,7 @@ class _FinanceInvoicesTabState extends ConsumerState<FinanceInvoicesTab> {
   Widget _invoiceTile(Invoice invoice, bool canManage) {
     final view = InvoiceView(invoice);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: M360Spacing.xs),
       child: M360Card(
         child: InkWell(
           borderRadius: BorderRadius.circular(M360Radius.md),
@@ -295,7 +297,7 @@ class _FinanceInvoicesTabState extends ConsumerState<FinanceInvoicesTab> {
 
   Widget _kv(String k, String v) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: M360Spacing.xxs),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -463,7 +465,7 @@ class _InvoiceFormState extends ConsumerState<_InvoiceForm> {
           const SizedBox(height: 8),
           for (var i = 0; i < _items.length; i++)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: M360Spacing.xs),
               child: Row(
                 children: [
                   Expanded(
@@ -548,14 +550,15 @@ class _InvoiceFormState extends ConsumerState<_InvoiceForm> {
       child: InputDecorator(
         decoration: const InputDecoration(
           border: OutlineInputBorder(),
-          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          contentPadding:
+              EdgeInsets.symmetric(horizontal: M360Spacing.sm, vertical: 14),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(label,
                 style: const TextStyle(
-                    fontSize: 11,
+                    fontSize: 15,
                     color: AppColors.textSecondary,
                     fontFamily: AppTypography.nastaliqFamily,
                     fontFamilyFallback: [AppTypography.naskhFamily],

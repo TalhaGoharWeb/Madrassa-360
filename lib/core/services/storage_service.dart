@@ -1,5 +1,13 @@
 /// ذخیرہ کی خدمت
-/// Local Storage Service using SharedPreferences
+/// Local Storage Service using SharedPreferences.
+///
+/// Canonical plaintext-preferences layer (REG-P3-035): every
+/// SharedPreferences read/write in the app goes through here — direct
+/// `SharedPreferences.getInstance()` calls elsewhere bypass this
+/// wrapper (its logging + StorageException mapping) and must be
+/// consolidated onto it. Secrets do NOT belong here: auth tokens and
+/// other credentials live in SecureAuthStorage (flutter_secure_storage)
+/// — the two layers are complementary, not duplicates.
 
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';

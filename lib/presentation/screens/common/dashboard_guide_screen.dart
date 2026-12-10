@@ -546,7 +546,8 @@ class DashboardGuideScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            padding: const EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
+                M360Spacing.md, M360Spacing.xxs),
             child: PageHeader(
               title: guide.title,
               description: guide.intro,
@@ -554,7 +555,8 @@ class DashboardGuideScreen extends StatelessWidget {
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              padding: const EdgeInsets.fromLTRB(M360Spacing.md,
+                  M360Spacing.xxs, M360Spacing.md, M360Spacing.lg),
               children: [
                 for (int i = 0; i < guide.sections.length; i++)
                   _SectionCard(index: i, section: guide.sections[i]),
@@ -582,7 +584,7 @@ class _SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return M360Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: M360Spacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

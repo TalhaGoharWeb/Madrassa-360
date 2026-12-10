@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:madrasa_360/core/constants/app_colors.dart';
 import 'package:madrasa_360/core/constants/app_typography.dart';
+import 'package:madrasa_360/core/design/design_tokens.dart';
 import 'package:madrasa_360/core/services/role_service.dart';
 import 'package:madrasa_360/providers/auth_provider.dart';
 
@@ -87,7 +88,8 @@ class MobileNavBar extends ConsumerWidget {
           BottomNavigationBarItem(
             icon: Icon(t.icon),
             activeIcon: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: M360Spacing.md, vertical: M360Spacing.xxs),
               decoration: BoxDecoration(
                 color: AppColors.primary.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(16),

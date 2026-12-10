@@ -135,7 +135,7 @@ class MaHealthTile extends StatelessWidget {
         break;
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: M360Spacing.xs),
       child: Row(
         children: [
           Icon(icon, color: color, size: 26),

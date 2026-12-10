@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
+import '../../core/design/design_tokens.dart';
 
 class CrashScreen extends StatefulWidget {
   const CrashScreen({
@@ -55,7 +56,7 @@ class _CrashScreenState extends State<CrashScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Card(
-                margin: const EdgeInsets.all(24),
+                margin: const EdgeInsets.all(M360Spacing.lg),
                 elevation: 4,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
@@ -92,7 +93,7 @@ class _CrashScreenState extends State<CrashScreen> {
                       Text(
                         'Something went wrong',
                         style: AppTypography.bodyMedium.copyWith(
-                          color: Colors.black54,
+                          color: AppColors.grey600,
                         ),
                         textAlign: TextAlign.center,
                       ),
@@ -100,7 +101,7 @@ class _CrashScreenState extends State<CrashScreen> {
                       Text(
                         'ایپ کو ایک غیر متوقع خرابی کا سامنا کرنا پڑا۔\nآپ کا ڈیٹا محفوظ ہے — دوبارہ شروع کرنے کی کوشش کریں۔',
                         style: AppTypography.bodyMedium.copyWith(
-                          color: Colors.black87,
+                          color: AppColors.grey900,
                         ),
                         textAlign: TextAlign.center,
                       ),
@@ -108,7 +109,7 @@ class _CrashScreenState extends State<CrashScreen> {
                       Text(
                         'The app hit an unexpected error. Your data is safe — please try restarting.',
                         style: AppTypography.bodySmall.copyWith(
-                          color: Colors.black54,
+                          color: AppColors.grey600,
                         ),
                         textAlign: TextAlign.center,
                       ),
@@ -118,7 +119,7 @@ class _CrashScreenState extends State<CrashScreen> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.04),
+                            color: AppColors.grey100,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
@@ -126,7 +127,7 @@ class _CrashScreenState extends State<CrashScreen> {
                             style: const TextStyle(
                               fontSize: 13,
                               fontFamily: 'monospace',
-                              color: Colors.black54,
+                              color: AppColors.grey600,
                             ),
                             textDirection: TextDirection.ltr,
                             maxLines: 4,
@@ -145,11 +146,11 @@ class _CrashScreenState extends State<CrashScreen> {
                                 ? 'شروع ہو رہا ہے…'
                                 : 'دوبارہ شروع کریں  •  Restart',
                             style: AppTypography.labelNastaliq
-                                .copyWith(color: Colors.white),
+                                .copyWith(color: AppColors.surface),
                           ),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: emerald,
-                            foregroundColor: Colors.white,
+                            foregroundColor: AppColors.surface,
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),

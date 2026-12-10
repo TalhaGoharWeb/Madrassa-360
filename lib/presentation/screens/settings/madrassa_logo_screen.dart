@@ -293,7 +293,7 @@ class _MadrassaLogoScreenState extends ConsumerState<MadrassaLogoScreen> {
               Card(
                 margin: EdgeInsets.zero,
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(M360Spacing.md),
                   child: Text(
                     '• لوگو ڈیش بورڈ کی سائیڈ بار میں مدرسے کے نام کے ساتھ '
                     'نظر آئے گا۔\n'
@@ -312,7 +312,7 @@ class _MadrassaLogoScreenState extends ConsumerState<MadrassaLogoScreen> {
           if (_busy)
             const Positioned.fill(
               child: ColoredBox(
-                color: Color(0x52000000),
+                color: AppColors.scrim,
                 child: Center(child: CircularProgressIndicator()),
               ),
             ),

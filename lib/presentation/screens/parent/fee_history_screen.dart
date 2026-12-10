@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/utils/money_format.dart';
 import '../../../data/models/fee.dart';
 import '../../../providers/parent_portal_provider.dart';
 import '../../shell/shell_page_body.dart';
@@ -147,20 +148,19 @@ class FeeHistoryScreen extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                Expanded(child: _buildFeeStat('کل فیس', '${totalDue.toInt()}')),
+                Expanded(child: _buildFeeStat('کل فیس', formatPK(totalDue))),
                 Container(
                   width: 1,
                   height: 40,
                   color: Colors.white24,
                 ),
-                Expanded(
-                    child: _buildFeeStat('ادا شدہ', '${totalPaid.toInt()}')),
+                Expanded(child: _buildFeeStat('ادا شدہ', formatPK(totalPaid))),
                 Container(
                   width: 1,
                   height: 40,
                   color: Colors.white24,
                 ),
-                Expanded(child: _buildFeeStat('باقی', '${remaining.toInt()}')),
+                Expanded(child: _buildFeeStat('باقی', formatPK(remaining))),
               ],
             ),
           ),
@@ -278,7 +278,7 @@ class FeeHistoryScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                '${fee.amountDue.toInt()} روپے',
+                formatPK(fee.amountDue),
                 style: AppTypography.titleMedium.copyWith(
                   color: isPaid ? AppColors.success : AppColors.textPrimary,
                 ),
@@ -311,9 +311,9 @@ class FeeHistoryScreen extends StatelessWidget {
       ('مہینہ', fee.month),
       ('طالب علم', fee.studentName),
       ('جماعت', fee.studentClass),
-      ('واجب الادا', '${fee.amountDue.toInt()} روپے'),
-      ('ادا شدہ', '${fee.amountPaid.toInt()} روپے'),
-      ('باقی', '${fee.remaining.toInt()} روپے'),
+      ('واجب الادا', formatPK(fee.amountDue)),
+      ('ادا شدہ', formatPK(fee.amountPaid)),
+      ('باقی', formatPK(fee.remaining)),
       ('حیثیت', fee.status.urduLabel),
       ('آخری تاریخ', fee.dueDate),
       ('ادائیگی کی تاریخ', fee.paidDate ?? '—'),

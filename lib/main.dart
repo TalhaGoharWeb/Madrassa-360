@@ -201,8 +201,40 @@ class _CleanExitObserver extends WidgetsBindingObserver {
 
 /// مدرسہ 360 ایپ
 /// Main Application Widget
-class Madrasa360App extends StatelessWidget {
+///
+/// A [ConsumerStatefulWidget] with a [WidgetsBindingObserver] (REG-P3-043):
+/// on app-resume it nudges the sync engine ([SyncEngine.notifyAppResumed])
+/// so a payment collected on another device (or queued work) syncs
+/// promptly instead of waiting for the next timer tick.
+class Madrasa360App extends ConsumerStatefulWidget {
   const Madrasa360App({super.key});
+
+  @override
+  ConsumerState<Madrasa360App> createState() => _Madrasa360AppState();
+}
+
+class _Madrasa360AppState extends ConsumerState<Madrasa360App>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // REG-P3-043: resume → sync now. Null engine (logged out / no
+    // tenant) is a no-op; notifyAppResumed itself guards _started.
+    if (state == AppLifecycleState.resumed) {
+      ref.read(syncEngineProvider)?.notifyAppResumed();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -218,9 +250,8 @@ class Madrasa360App extends StatelessWidget {
         });
         // Phase 5: start the per-tenant sync engine (idempotent; recreated
         // automatically on tenant switch by syncEngineProvider).
-        // Coordinator TODO: wire WidgetsBindingObserver
-        // (didChangeAppLifecycleState → resumed) to
-        // ref.read(syncEngineProvider)?.notifyAppResumed().
+        // (REG-P3-043: the resume hook lives in this state's
+        // didChangeAppLifecycleState above, not here.)
         ref.watch(syncEngineProvider);
         // Keep the offline report cache warm: whenever tenant branding
         // resolves from the network, persist it (+ logo bytes) so

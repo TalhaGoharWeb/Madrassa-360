@@ -186,7 +186,7 @@ class M360Badge extends StatelessWidget {
                 maxLines: 1,
                 style: AppTypography.labelNastaliq.copyWith(
                   color: foreground,
-                  fontSize: 14,
+                  fontSize: 15,
                 ),
               ),
             ),

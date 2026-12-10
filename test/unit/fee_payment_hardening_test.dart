@@ -30,6 +30,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madrasa_360/core/utils/money_format.dart';
 import 'package:madrasa_360/data/local/app_database.dart';
+import 'package:madrasa_360/data/models/finance.dart';
 import 'package:madrasa_360/data/repositories/fee_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -343,6 +344,190 @@ void main() {
       expect(fake.rpcKeysSeen, [key, key]);
     });
   });
+
+  group('applyPayment payment method (REG-P3-052)', () {
+    const tenantId = 'tenant-1';
+    const studentId = 'student-1';
+    const feeA = 'fee-a';
+    const key = '11111111-1111-4111-8111-111111111111';
+
+    AppDatabase openDb() {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      return db;
+    }
+
+    Future<List<Map<String, dynamic>>> queuedPayloads(AppDatabase db) async {
+      final rows = await db
+          .customSelect(
+            "SELECT payload_json FROM sync_queue WHERE entity = 'payments'",
+          )
+          .get();
+      return rows
+          .map((r) => jsonDecode(r.data['payload_json'] as String)
+              as Map<String, dynamic>)
+          .toList();
+    }
+
+    test('offline payload carries the selected method, not hardcoded cash',
+        () async {
+      final fake = _FakeFeeSupabaseClient()
+        ..throwSocketAlways = true
+        ..throwError = const SocketException('simulated offline');
+      final db = openDb();
+      final r = LocalFeeRepository(db, null, client: fake);
+
+      final result = await r.applyPayment(
+        feeId: feeA,
+        studentId: studentId,
+        amountPaisa: 150000,
+        tenantId: tenantId,
+        idempotencyKey: key,
+        paymentMethod: PaymentMethod.jazzcash,
+      );
+
+      expect(result.pending, isTrue);
+      final queued = await queuedPayloads(db);
+      expect(queued, hasLength(1));
+      expect(queued.single['method'], 'jazzcash');
+    });
+
+    test('bank transfer is stored under its db value', () async {
+      final fake = _FakeFeeSupabaseClient()
+        ..throwSocketAlways = true
+        ..throwError = const SocketException('simulated offline');
+      final db = openDb();
+      final r = LocalFeeRepository(db, null, client: fake);
+
+      await r.applyPayment(
+        feeId: feeA,
+        studentId: studentId,
+        amountPaisa: 150000,
+        tenantId: tenantId,
+        idempotencyKey: key,
+        paymentMethod: PaymentMethod.bankTransfer,
+      );
+
+      final queued = await queuedPayloads(db);
+      expect(queued.single['method'], 'bank_transfer');
+    });
+
+    test('no method passed still defaults to cash (back-compat)', () async {
+      final fake = _FakeFeeSupabaseClient()
+        ..throwSocketAlways = true
+        ..throwError = const SocketException('simulated offline');
+      final db = openDb();
+      final r = LocalFeeRepository(db, null, client: fake);
+
+      await r.applyPayment(
+        feeId: feeA,
+        studentId: studentId,
+        amountPaisa: 150000,
+        tenantId: tenantId,
+        idempotencyKey: key,
+      );
+
+      final queued = await queuedPayloads(db);
+      expect(queued.single['method'], 'cash');
+    });
+  });
+
+  group('timeout-ambiguity probe totals (REG-P3-066)', () {
+    const tenantId = 'tenant-1';
+    const studentId = 'student-1';
+    const feeA = 'fee-a';
+    const key = '11111111-1111-4111-8111-111111111111';
+
+    AppDatabase openDb() {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      return db;
+    }
+
+    LocalFeeRepository repo(_FakeFeeSupabaseClient fake, AppDatabase db) =>
+        LocalFeeRepository(db, null, client: fake);
+
+    test('probe returns the fee row totals — never 0-as-fact', () async {
+      final fake = _FakeFeeSupabaseClient()
+        ..throwOnRpcCall = 1
+        ..throwError = TimeoutException(
+          'simulated RPC timeout',
+          Duration(seconds: 30),
+        )
+        ..insertBeforeThrow = true;
+      // The server applied the payment: fee now shows 1500 paid of
+      // 2000 due (balance 500). The probe must report THOSE totals.
+      fake.seedFee(feeA, tenantId, amountDue: 2000, amountPaid: 1500);
+      final db = openDb();
+      final r = repo(fake, db);
+
+      final result = await r.applyPayment(
+        feeId: feeA,
+        studentId: studentId,
+        amountPaisa: 150000,
+        tenantId: tenantId,
+        idempotencyKey: key,
+      );
+
+      expect(result.wasDuplicate, isTrue);
+      expect(result.totalsUnknown, isFalse);
+      expect(result.newAmountPaid, 150000);
+      expect(result.newBalance, 50000);
+    });
+
+    test('fee-fetch failure returns an explicit unknown state', () async {
+      final fake = _FakeFeeSupabaseClient()
+        ..throwOnRpcCall = 1
+        ..throwError = TimeoutException(
+          'simulated RPC timeout',
+          Duration(seconds: 30),
+        )
+        ..insertBeforeThrow = true
+        ..throwOnFeeFetch = true;
+      final db = openDb();
+      final r = repo(fake, db);
+
+      final result = await r.applyPayment(
+        feeId: feeA,
+        studentId: studentId,
+        amountPaisa: 150000,
+        tenantId: tenantId,
+        idempotencyKey: key,
+      );
+
+      // The payment IS the original (duplicate) — but the totals are
+      // explicitly unknown. The screen must keep the previously known
+      // totals, never render paid 0 / full remaining.
+      expect(result.wasDuplicate, isTrue);
+      expect(result.totalsUnknown, isTrue);
+      expect(result.newAmountPaid, 0);
+      expect(result.newBalance, 0);
+    });
+
+    test('missing fee row also returns unknown, not zero-as-fact', () async {
+      final fake = _FakeFeeSupabaseClient()
+        ..throwOnRpcCall = 1
+        ..throwError = TimeoutException(
+          'simulated RPC timeout',
+          Duration(seconds: 30),
+        )
+        ..insertBeforeThrow = true;
+      // No fee row seeded at all.
+      final db = openDb();
+      final r = repo(fake, db);
+
+      final result = await r.applyPayment(
+        feeId: feeA,
+        studentId: studentId,
+        amountPaisa: 150000,
+        tenantId: tenantId,
+        idempotencyKey: key,
+      );
+
+      expect(result.wasDuplicate, isTrue);
+      expect(result.totalsUnknown, isTrue);
+    });
+  });
 }
 
 // ─────────────────────────────────────────────
@@ -363,6 +548,25 @@ class _FakeFeeSupabaseClient extends SupabaseClient {
 
   /// Payment rows, in server shape.
   final List<Map<String, dynamic>> payments = [];
+
+  /// Fee rows, in server shape (amount_due / amount_paid are NUMERIC
+  /// rupees), keyed by fee id. The timeout-ambiguity probe reads these
+  /// for real cumulative totals (REG-P3-066).
+  final Map<String, Map<String, dynamic>> fees = {};
+
+  /// Seed a fee row the probe can read.
+  void seedFee(String feeId, String tenantId,
+      {required num amountDue, required num amountPaid}) {
+    fees[feeId] = {
+      'id': feeId,
+      'tenant_id': tenantId,
+      'amount_due': amountDue,
+      'amount_paid': amountPaid,
+    };
+  }
+
+  /// When true, the probe's fee fetch throws (simulates a failed read).
+  bool throwOnFeeFetch = false;
 
   /// Every idempotency key the RPC received, in call order.
   final List<String?> rpcKeysSeen = [];
@@ -396,10 +600,13 @@ class _FakeFeeSupabaseClient extends SupabaseClient {
 
   @override
   SupabaseQueryBuilder from(String table) {
-    if (table != 'payments') {
-      throw StateError('fake client only serves the payments table: $table');
+    if (table == 'payments') {
+      return _FakePaymentsQuery(this, table);
     }
-    return _FakePaymentsQuery(this, table);
+    if (table == 'fees') {
+      return _FakeFeesQuery(this, table);
+    }
+    throw StateError('fake client only serves payments/fees: $table');
   }
 
   Future<dynamic> _runRpc(String fn, Map<String, dynamic>? params) async {
@@ -481,6 +688,23 @@ class _FakeFeeSupabaseClient extends SupabaseClient {
     }
     return null;
   }
+
+  /// The probe's fee-row fetch (REG-P3-066): find the fee matching the
+  /// recorded `eq` filters, or null. Throws when [throwOnFeeFetch] is
+  /// set, so the unknown-totals path is exercisable.
+  Map<String, dynamic>? findFee(Map<String, Object> filters) {
+    if (throwOnFeeFetch) {
+      throw StateError('simulated fee fetch failure');
+    }
+    final id = filters['id'];
+    if (id is! String) return null;
+    final row = fees[id];
+    if (row == null) return null;
+    for (final filter in filters.entries) {
+      if (row[filter.key] != filter.value) return null;
+    }
+    return row;
+  }
 }
 
 /// A postgrest builder that never touches the network: awaiting it runs
@@ -542,17 +766,58 @@ class _FakePaymentsFilter extends PostgrestFilterBuilder<PostgrestList> {
 
   @override
   PostgrestTransformBuilder<PostgrestMap?> maybeSingle() =>
-      _FakeSingleResult(_client, _filters);
+      _FakeSingleResult(_client.findPayment, _filters);
 }
 
-class _FakeSingleResult extends PostgrestTransformBuilder<PostgrestMap?> {
-  _FakeSingleResult(this._client, this._filters)
-      : super(PostgrestBuilder<PostgrestMap?, PostgrestMap?, PostgrestMap?>(
-          url: Uri.parse('http://localhost:54321/rest/v1/payments'),
+class _FakeFeesQuery extends SupabaseQueryBuilder {
+  _FakeFeesQuery(this._client, String table)
+      : super(
+          'http://localhost:54321/rest/v1/$table',
+          RealtimeClient('ws://localhost:54321/realtime/v1'),
+          schema: 'public',
+          table: table,
+          incrementId: 1,
+          isolate: null,
+        );
+
+  final _FakeFeeSupabaseClient _client;
+
+  @override
+  PostgrestFilterBuilder<PostgrestList> select([String columns = '*']) =>
+      _FakeFeesFilter(_client);
+}
+
+/// Records the `eq` filters and answers `maybeSingle()` from the fake's
+/// in-memory fee store — never from the network.
+class _FakeFeesFilter extends PostgrestFilterBuilder<PostgrestList> {
+  _FakeFeesFilter(this._client)
+      : super(PostgrestBuilder<PostgrestList, PostgrestList, PostgrestList>(
+          url: Uri.parse('http://localhost:54321/rest/v1/fees'),
           headers: const {},
         ));
 
   final _FakeFeeSupabaseClient _client;
+  final Map<String, Object> _filters = {};
+
+  @override
+  PostgrestFilterBuilder<PostgrestList> eq(String column, Object value) {
+    _filters[column] = value;
+    return this;
+  }
+
+  @override
+  PostgrestTransformBuilder<PostgrestMap?> maybeSingle() =>
+      _FakeSingleResult(_client.findFee, _filters);
+}
+
+class _FakeSingleResult extends PostgrestTransformBuilder<PostgrestMap?> {
+  _FakeSingleResult(this._lookup, this._filters)
+      : super(PostgrestBuilder<PostgrestMap?, PostgrestMap?, PostgrestMap?>(
+          url: Uri.parse('http://localhost:54321/rest/v1/lookup'),
+          headers: const {},
+        ));
+
+  final Map<String, dynamic>? Function(Map<String, Object>) _lookup;
   final Map<String, Object> _filters;
 
   @override
@@ -560,6 +825,6 @@ class _FakeSingleResult extends PostgrestTransformBuilder<PostgrestMap?> {
     FutureOr<U> Function(PostgrestMap? value) onValue, {
     Function? onError,
   }) =>
-      Future<PostgrestMap?>.value(_client.findPayment(_filters))
+      Future<PostgrestMap?>.value(_lookup(_filters))
           .then(onValue, onError: onError);
 }

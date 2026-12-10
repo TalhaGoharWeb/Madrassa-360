@@ -192,10 +192,11 @@ class MasterAdminNavRail extends StatelessWidget {
               inDrawer: inDrawer,
               onCloseDrawer: onCloseDrawer,
             ),
-            const Divider(height: 1, color: Colors.white24),
+            Divider(
+                height: 1, color: AppColors.surface.withValues(alpha: 0.24)),
             Expanded(
               child: ListView.builder(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.symmetric(vertical: M360Spacing.xs),
                 itemCount: kConsoleNavGroups.length,
                 itemBuilder: (context, i) {
                   final group = kConsoleNavGroups[i];
@@ -207,7 +208,8 @@ class MasterAdminNavRail extends StatelessWidget {
                 },
               ),
             ),
-            const Divider(height: 1, color: Colors.white24),
+            Divider(
+                height: 1, color: AppColors.surface.withValues(alpha: 0.24)),
             _OperatorFooter(
               email: operatorEmail,
               role: role,
@@ -233,7 +235,8 @@ class _ConsoleBrandHeader extends StatelessWidget {
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        padding: const EdgeInsets.fromLTRB(
+            M360Spacing.md, M360Spacing.md, M360Spacing.md, M360Spacing.sm),
         child: Row(
           children: [
             // Product logo tile.
@@ -241,7 +244,7 @@ class _ConsoleBrandHeader extends StatelessWidget {
               width: 48,
               height: 48,
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surface,
                 borderRadius: BorderRadius.circular(M360Radius.md),
               ),
               clipBehavior: Clip.antiAlias,
@@ -264,7 +267,7 @@ class _ConsoleBrandHeader extends StatelessWidget {
                   Text(
                     'پلیٹ فارم کنسول',
                     style: AppTypography.labelNastaliq.copyWith(
-                      color: Colors.white,
+                      color: AppColors.surface,
                       fontSize: 19,
                       height: 2.0,
                     ),
@@ -272,17 +275,17 @@ class _ConsoleBrandHeader extends StatelessWidget {
                   const SizedBox(height: 2),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
+                      horizontal: M360Spacing.xs,
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
+                      color: AppColors.surface.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(M360Radius.sm),
                     ),
                     child: Text(
                       role == 'platform_owner' ? 'مالک' : 'منتظم',
                       style: AppTypography.labelSmall.copyWith(
-                        color: Colors.white,
+                        color: AppColors.surface,
                       ),
                     ),
                   ),
@@ -292,7 +295,7 @@ class _ConsoleBrandHeader extends StatelessWidget {
             if (inDrawer)
               IconButton(
                 tooltip: 'بند کریں',
-                icon: const Icon(Icons.close, color: Colors.white),
+                icon: const Icon(Icons.close, color: AppColors.surface),
                 onPressed: onCloseDrawer,
               ),
           ],
@@ -316,7 +319,7 @@ class _NavGroupSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(bottom: M360Spacing.xxs),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -325,9 +328,9 @@ class _NavGroupSection extends StatelessWidget {
             child: Text(
               group.urduLabel,
               style: AppTypography.labelNastaliq.copyWith(
-                color: Colors.white60,
-                fontSize: 14,
-                height: 1.8,
+                color: AppColors.surface.withValues(alpha: 0.6),
+                fontSize: 15,
+                height: 2.0,
               ),
             ),
           ),
@@ -356,23 +359,27 @@ class _NavTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? AppColors.primary : Colors.white;
+    final fg = selected ? AppColors.primary : AppColors.surface;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      padding:
+          const EdgeInsets.symmetric(horizontal: M360Spacing.xs, vertical: 1),
       child: Material(
-        color: selected ? Colors.white : Colors.transparent,
+        color: selected ? AppColors.surface : Colors.transparent,
         borderRadius: BorderRadius.circular(M360Radius.md),
         child: InkWell(
           borderRadius: BorderRadius.circular(M360Radius.md),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(
+                horizontal: M360Spacing.sm, vertical: 10),
             child: Row(
               children: [
                 Icon(
                   destination.icon,
                   size: 22,
-                  color: selected ? AppColors.primary : Colors.white70,
+                  color: selected
+                      ? AppColors.primary
+                      : AppColors.surface.withValues(alpha: 0.7),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -388,7 +395,7 @@ class _NavTile extends StatelessWidget {
                         style: AppTypography.labelSmall.copyWith(
                           color: selected
                               ? AppColors.textSecondary
-                              : Colors.white54,
+                              : AppColors.surface.withValues(alpha: 0.54),
                         ),
                       ),
                     ],
@@ -398,7 +405,7 @@ class _NavTile extends StatelessWidget {
                   Icon(
                     Icons.open_in_new,
                     size: 16,
-                    color: Colors.white54,
+                    color: AppColors.surface.withValues(alpha: 0.54),
                   ),
               ],
             ),
@@ -421,20 +428,21 @@ class _OperatorFooter extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        padding: const EdgeInsets.fromLTRB(
+            M360Spacing.sm, M360Spacing.xs, M360Spacing.sm, M360Spacing.sm),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Operator identity.
             Row(
               children: [
-                const CircleAvatar(
+                CircleAvatar(
                   radius: 16,
-                  backgroundColor: Colors.white24,
+                  backgroundColor: AppColors.surface.withValues(alpha: 0.24),
                   child: Icon(
                     Icons.person_outline,
                     size: 18,
-                    color: Colors.white,
+                    color: AppColors.surface,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -445,7 +453,7 @@ class _OperatorFooter extends StatelessWidget {
                       Text(
                         email ?? '…',
                         style: AppTypography.labelSmall.copyWith(
-                          color: Colors.white,
+                          color: AppColors.surface,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -456,7 +464,7 @@ class _OperatorFooter extends StatelessWidget {
                             ? 'Platform Owner'
                             : 'Platform Admin',
                         style: AppTypography.labelSmall.copyWith(
-                          color: Colors.white60,
+                          color: AppColors.surface.withValues(alpha: 0.6),
                         ),
                       ),
                     ],
@@ -473,8 +481,9 @@ class _OperatorFooter extends StatelessWidget {
                 icon: const Icon(Icons.person_outline, size: 18),
                 label: const Text('پروفائل'),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: const BorderSide(color: Colors.white54),
+                  foregroundColor: AppColors.surface,
+                  side: BorderSide(
+                      color: AppColors.surface.withValues(alpha: 0.54)),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(M360Radius.md),
                   ),
@@ -499,9 +508,9 @@ class _OperatorFooter extends StatelessWidget {
                 Text(
                   'مدرسہ 360',
                   style: AppTypography.labelNastaliq.copyWith(
-                    color: Colors.white60,
-                    fontSize: 13,
-                    height: 1.8,
+                    color: AppColors.surface.withValues(alpha: 0.6),
+                    fontSize: 15,
+                    height: 2.0,
                   ),
                 ),
               ],

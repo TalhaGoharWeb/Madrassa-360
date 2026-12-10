@@ -162,8 +162,12 @@ class AppTypography {
         color: AppColors.textPrimary,
       );
 
+  /// Nastaleeq legibility floor: Urdu text never renders below 15sp
+  /// (REG-P3-003). Every small style sits exactly on the floor — do not
+  /// lower these again; shrinking a label means switching the widget to
+  /// a non-Urdu (Latin/digit) treatment, never a smaller Nastaleeq size.
   static TextStyle get bodySmall => _bodyBase.copyWith(
-        fontSize: 14,
+        fontSize: 15,
         fontWeight: FontWeight.normal,
         color: AppColors.textSecondary,
       );
@@ -175,13 +179,13 @@ class AppTypography {
       );
 
   static TextStyle get labelMedium => _bodyBase.copyWith(
-        fontSize: 14,
+        fontSize: 15,
         fontWeight: FontWeight.w500,
         color: AppColors.textSecondary,
       );
 
   static TextStyle get labelSmall => _bodyBase.copyWith(
-        fontSize: 12,
+        fontSize: 15,
         fontWeight: FontWeight.w500,
         color: AppColors.textSecondary,
       );

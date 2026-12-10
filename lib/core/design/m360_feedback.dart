@@ -32,7 +32,7 @@ void showM360SnackBar(
         content: Text(
           message,
           textDirection: TextDirection.rtl,
-          style: AppTypography.bodyMedium.copyWith(color: Colors.white),
+          style: AppTypography.bodyMedium.copyWith(color: AppColors.surface),
         ),
         backgroundColor: isError ? AppColors.error : AppColors.primaryDark,
         behavior: SnackBarBehavior.floating,
@@ -44,7 +44,7 @@ void showM360SnackBar(
         action: isError
             ? SnackBarAction(
                 label: 'ٹھیک ہے',
-                textColor: Colors.white,
+                textColor: AppColors.surface,
                 onPressed: () => messenger.hideCurrentSnackBar(),
               )
             : null,
@@ -106,7 +106,8 @@ class _ToastView extends StatelessWidget {
                 message,
                 textDirection: TextDirection.rtl,
                 textAlign: TextAlign.center,
-                style: AppTypography.bodyMedium.copyWith(color: Colors.white),
+                style:
+                    AppTypography.bodyMedium.copyWith(color: AppColors.surface),
               ),
             ),
           ),

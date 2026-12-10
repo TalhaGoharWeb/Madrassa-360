@@ -57,6 +57,30 @@ class AppColors {
   static const Color textSecondary = Color(0xFF616161); // Gray Text
   static const Color divider = Color(0xFFBDBDBD); // Divider Gray
 
+  // Grey scale — solid greys for text, borders and muted surfaces
+  // (REG-P3-005). Material grey values; grey400 == [divider], grey700 ==
+  // [textSecondary], grey900 == [textPrimary] — the semantic aliases
+  // stay the canonical names, the scale exists so call sites stop
+  // reaching for `Colors.grey[N]` / `Colors.black54` literals.
+  // Contrast on white: grey600 4.60:1 (AA), grey700 5.92:1 (AA),
+  // grey800 9.44:1, grey900 16.10:1. grey500 (3.76:1) and lighter are
+  // NOT text-safe — borders, dividers and disabled fills only.
+  static const Color grey50 = Color(0xFFFAFAFA);
+  static const Color grey100 = Color(0xFFF5F5F5);
+  static const Color grey200 = Color(0xFFEEEEEE);
+  static const Color grey300 = Color(0xFFE0E0E0);
+  static const Color grey400 = Color(0xFFBDBDBD);
+  static const Color grey500 = Color(0xFF9E9E9E);
+  static const Color grey600 = Color(0xFF757575);
+  static const Color grey700 = Color(0xFF616161);
+  static const Color grey800 = Color(0xFF424242);
+  static const Color grey900 = Color(0xFF212121);
+
+  /// Translucent black scrim for busy overlays (REG-P3-002: the
+  /// logo-upload spinner veil). Replaces the `Color(0x52000000)`
+  /// literal — do not reintroduce hex scrim literals.
+  static const Color scrim = Color(0x52000000);
+
   // Status Colors
   static const Color success = Color(0xFF4CAF50);
   static const Color warning = Color(0xFFFF9800);

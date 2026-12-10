@@ -60,7 +60,8 @@ class FinanceSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.xxs, M360Spacing.md, M360Spacing.xxs, M360Spacing.xs),
       child: Row(
         children: [
           Expanded(

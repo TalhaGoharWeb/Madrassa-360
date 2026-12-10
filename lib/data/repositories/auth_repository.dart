@@ -180,6 +180,34 @@ class TenantAccess {
   }
 }
 
+/// Convert a Supabase auth error message to plain Urdu (REG-P3-059).
+///
+/// Top-level (and unit-tested) so the mapping is provable without a
+/// client; [AuthRepository._mapAuthError] delegates to it.
+///
+/// Login hardening: "invalid credentials" and "user not found" collapse
+/// to ONE generic message — the caller must not learn whether the
+/// e-mail exists (account-enumeration resistance).
+String mapAuthErrorToUrdu(String message) {
+  final lower = message.toLowerCase();
+  if (lower.contains('invalid login credentials') ||
+      lower.contains('invalid email or password') ||
+      lower.contains('user not found') ||
+      lower.contains('no user found')) {
+    return 'غلط ای میل یا پاس ورڈ';
+  }
+  if (lower.contains('email not confirmed')) {
+    return 'ای میل کی تصدیق نہیں ہوئی';
+  }
+  if (lower.contains('too many requests') || lower.contains('rate limit')) {
+    return 'بہت زیادہ کوششیں — کچھ دیر بعد دوبارہ کوشش کریں';
+  }
+  if (lower.contains('expired') || lower.contains('invalid refresh')) {
+    return 'سیشن ختم ہو گیا — دوبارہ لاگ ان کریں';
+  }
+  return 'لاگ ان میں خرابی';
+}
+
 // ─────────────────────────────────────────────────────────────
 // AuthRepository
 // ─────────────────────────────────────────────────────────────
@@ -434,28 +462,7 @@ class AuthRepository {
     return row ?? {};
   }
 
-  /// Convert Supabase error messages to Urdu.
-  ///
-  /// Login hardening: "invalid credentials" and "user not found" collapse
-  /// to ONE generic message — the caller must not learn whether the
-  /// e-mail exists (account-enumeration resistance).
-  String _mapAuthError(String message) {
-    final lower = message.toLowerCase();
-    if (lower.contains('invalid login credentials') ||
-        lower.contains('invalid email or password') ||
-        lower.contains('user not found') ||
-        lower.contains('no user found')) {
-      return 'غلط ای میل یا پاس ورڈ';
-    }
-    if (lower.contains('email not confirmed')) {
-      return 'ای میل کی تصدیق نہیں ہوئی';
-    }
-    if (lower.contains('too many requests') || lower.contains('rate limit')) {
-      return 'بہت زیادہ کوششیں — کچھ دیر بعد دوبارہ کوشش کریں';
-    }
-    if (lower.contains('expired') || lower.contains('invalid refresh')) {
-      return 'سیشن ختم ہو گیا — دوبارہ لاگ ان کریں';
-    }
-    return 'لاگ ان میں خرابی';
-  }
+  /// Convert Supabase error messages to Urdu (delegates to the
+  /// top-level [mapAuthErrorToUrdu], REG-P3-059).
+  String _mapAuthError(String message) => mapAuthErrorToUrdu(message);
 }

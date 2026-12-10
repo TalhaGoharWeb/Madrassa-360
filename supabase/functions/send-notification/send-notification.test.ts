@@ -9,7 +9,9 @@
 // broadcast, 120/hr targeted), and a targeted self-send that degrades
 // honestly to no_recipients with no FCM/Resend keys configured. Push
 // delivery itself (FCM) and email delivery (Resend) need live secrets and
-// are NOT covered here.
+// are NOT covered here. REG-P3-032: every completed send (targeted and
+// broadcast) writes an audit_logs row; the tests assert the insert
+// reaches the stub.
 
 import {
   ADMIN_ID,
@@ -193,7 +195,7 @@ fnTest(
   "targeted self-send degrades to no_recipients without FCM keys",
   "send-notification",
   ownerStub(),
-  async ({ base }) => {
+  async ({ base, requests }) => {
     // Tenant owner messaging THEMSELVES: membership-gated only, no
     // notifications.send needed. No device tokens in the stub, no
     // FCM_SERVICE_ACCOUNT_JSON in env -> honest no_recipients, still 200.
@@ -208,6 +210,28 @@ fnTest(
     const channels = b["channels"] as Record<string, Record<string, unknown>>;
     assertEq(channels["push"]["sent"], false);
     assertEq(channels["push"]["status"], "no_recipients");
+    // REG-P3-032: the completed send wrote an audit_logs row.
+    assert(
+      requests.some((q) => q.startsWith("POST /rest/v1/audit_logs")),
+      `expected an audit_logs insert, stub saw: ${requests.join(" | ")}`,
+    );
+  },
+);
+
+fnTest(
+  "broadcast send writes an audit_logs row",
+  "send-notification",
+  ownerStub(),
+  async ({ base, requests }) => {
+    // Tenant owner broadcasting: legacy owner rank passes the
+    // notifications.send gate. No tokens -> no_recipients, still 200.
+    const r = await postJson(base, BASE_BODY, OWNER_TOKEN);
+    assertEq(r.status, 200, r.text);
+    // REG-P3-032: the completed broadcast wrote an audit_logs row.
+    assert(
+      requests.some((q) => q.startsWith("POST /rest/v1/audit_logs")),
+      `expected an audit_logs insert, stub saw: ${requests.join(" | ")}`,
+    );
   },
 );
 

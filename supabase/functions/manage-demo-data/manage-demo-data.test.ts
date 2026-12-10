@@ -7,7 +7,9 @@
 // parses the body first), JWT auth, membership gate, settings.update
 // permission gate, suspended-tenant gate, rate limits (5/hr install,
 // 120/hr status), the status happy path, and the misconfigured-server
-// path (uncaught serviceClient() throw -> plain 500).
+// path (uncaught serviceClient() throw -> plain 500). REG-P3-032:
+// install/remove write an audit_logs row (asserted); the status read
+// does not.
 
 import {
   assert,
@@ -176,6 +178,74 @@ fnTest(
     assert(
       r.headers.get("retry-after") !== null,
       "expected Retry-After header",
+    );
+  },
+);
+
+fnTest(
+  "install writes an audit_logs row",
+  "manage-demo-data",
+  memberStub(["settings.update"], {
+    rpc: {
+      user_effective_permission: () => true,
+      demo_install: () => ({ installed: true, students: 12, classes: 3 }),
+    },
+  }),
+  async ({ base, requests }) => {
+    const r = await postJson(base, INSTALL_BODY, MEMBER_TOKEN);
+    assertEq(r.status, 200, r.text);
+    const b = r.body as Record<string, unknown>;
+    assertEq(b["installed"], true);
+    // REG-P3-032: the completed install wrote an audit_logs row.
+    assert(
+      requests.some((q) => q.startsWith("POST /rest/v1/audit_logs")),
+      `expected an audit_logs insert, stub saw: ${requests.join(" | ")}`,
+    );
+  },
+);
+
+fnTest(
+  "remove writes an audit_logs row",
+  "manage-demo-data",
+  memberStub(["settings.update"], {
+    rpc: {
+      user_effective_permission: () => true,
+      demo_remove: () => ({ removed: true, demo_students_removed: 12 }),
+    },
+  }),
+  async ({ base, requests }) => {
+    const r = await postJson(
+      base,
+      { tenant_id: TENANT_ID, action: "remove" },
+      MEMBER_TOKEN,
+    );
+    assertEq(r.status, 200, r.text);
+    const b = r.body as Record<string, unknown>;
+    assertEq(b["removed"], true);
+    // REG-P3-032: the completed remove wrote an audit_logs row.
+    assert(
+      requests.some((q) => q.startsWith("POST /rest/v1/audit_logs")),
+      `expected an audit_logs insert, stub saw: ${requests.join(" | ")}`,
+    );
+  },
+);
+
+fnTest(
+  "status read writes no audit_logs row",
+  "manage-demo-data",
+  memberStub(["settings.update"], {
+    rpc: {
+      user_effective_permission: () => true,
+      demo_status: () => ({ students: 0, classes: 0 }),
+    },
+  }),
+  async ({ base, requests }) => {
+    const r = await postJson(base, STATUS_BODY, MEMBER_TOKEN);
+    assertEq(r.status, 200, r.text);
+    // REG-P3-032: reads are not audit events — no audit_logs insert.
+    assert(
+      !requests.some((q) => q.startsWith("POST /rest/v1/audit_logs")),
+      `status must not audit, stub saw: ${requests.join(" | ")}`,
     );
   },
 );

@@ -64,7 +64,8 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: const EdgeInsets.fromLTRB(
+              M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
           child: Row(
             children: [
               Expanded(
@@ -121,7 +122,8 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
   Widget _filterChips() {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.md, vertical: M360Spacing.xs),
       child: Row(
         children: [
           _chip(
@@ -144,7 +146,7 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
 
   Widget _chip(String label, bool selected, VoidCallback onTap) {
     return Padding(
-      padding: const EdgeInsets.only(left: 8),
+      padding: const EdgeInsets.only(left: M360Spacing.xs),
       child: FilterChip(
         label: Text(label),
         selected: selected,
@@ -175,7 +177,7 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
       itemBuilder: (context, i) {
         if (i == 0) {
           return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: M360Spacing.sm),
             child: M360StatCard(
               value: formatPK(total / 100),
               label: 'حتمی وصول شدہ (روپے)',
@@ -192,7 +194,7 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
   Widget _paymentTile(Payment payment, bool canManage) {
     final view = PaymentView(payment);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: M360Spacing.xs),
       child: M360Card(
         child: InkWell(
           borderRadius: BorderRadius.circular(M360Radius.md),
@@ -287,7 +289,7 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
           const Text(
             'حتمی ادائیگیاں ناقابل ترمیم ہیں — تصحیح واپسی (reversal) اندراج سے ہوتی ہے۔',
             textDirection: TextDirection.rtl,
-            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: 15, color: AppColors.textSecondary),
           ),
         ],
       ),
@@ -307,7 +309,7 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
 
   Widget _kv(String k, String v) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: M360Spacing.xxs),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [

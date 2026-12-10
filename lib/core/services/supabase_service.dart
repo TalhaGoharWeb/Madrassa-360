@@ -58,7 +58,11 @@ class SupabaseService {
     final url = dotenv.env['SUPABASE_URL']!;
     await Supabase.initialize(
       url: url,
-      anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
+      // REG-P3-040: `anonKey` is deprecated in supabase_flutter 2.18 —
+      // the same publishable (anon) key is passed as `publishableKey`.
+      // The .env variable name (SUPABASE_ANON_KEY) is unchanged so
+      // existing deployments keep working.
+      publishableKey: dotenv.env['SUPABASE_ANON_KEY']!,
       authOptions: buildAuthOptions(url),
     );
     // Move any pre-SEC-H11 plaintext session into secure storage (best

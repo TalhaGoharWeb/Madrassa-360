@@ -135,13 +135,17 @@ class _TenantPickerScreenState extends ConsumerState<TenantPickerScreen> {
       appBar: AppBar(
         title: Text('ادارہ منتخب کریں', style: AppTypography.titleLarge),
         backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        automaticallyImplyLeading: false,
+        foregroundColor: AppColors.surface,
+        // REG-P4-010: no `automaticallyImplyLeading: false` here — the
+        // picker is also PUSHED (tenant chip, suspended screen), where
+        // the back chevron is the only way out. The default leading
+        // shows exactly when the route can pop, and stays hidden when
+        // the picker is the post-login root.
         actions: [
           M360IconButton(
             icon: Icons.logout,
             tooltip: 'لاگ آؤٹ',
-            color: Colors.white,
+            color: AppColors.surface,
             onPressed: _signOut,
           ),
         ],
@@ -162,13 +166,13 @@ class _TenantPickerScreenState extends ConsumerState<TenantPickerScreen> {
             );
           }
           return ListView.builder(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(M360Spacing.md),
             itemCount: items.length,
             itemBuilder: (context, i) {
               final m = items[i];
               final switching = _switchingId == m.tenantId;
               return M360TappableCard(
-                margin: const EdgeInsets.only(bottom: 12),
+                margin: const EdgeInsets.only(bottom: M360Spacing.sm),
                 onTap: switching ? null : () => _select(m.tenantId),
                 semanticLabel: m.tenantName,
                 child: Row(

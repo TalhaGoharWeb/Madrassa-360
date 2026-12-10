@@ -78,7 +78,7 @@ class SuspendedScreen extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(32),
+          padding: const EdgeInsets.all(M360Spacing.xl),
           // Scrollable so the content never overflows on short/landscape
           // screens or at large text scales; stays centered otherwise.
           // (Same layout contract as NoAccessScreen.)

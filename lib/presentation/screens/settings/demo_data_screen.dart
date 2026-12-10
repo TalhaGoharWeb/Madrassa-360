@@ -160,7 +160,7 @@ class _DemoDataScreenState extends ConsumerState<DemoDataScreen> {
               : RefreshIndicator(
                   onRefresh: _refresh,
                   child: ListView(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(M360Spacing.md),
                     children: [
                       _buildInfoCard(),
                       const SizedBox(height: 16),
@@ -179,7 +179,7 @@ class _DemoDataScreenState extends ConsumerState<DemoDataScreen> {
   Widget _buildError() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(M360Spacing.lg),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -196,7 +196,7 @@ class _DemoDataScreenState extends ConsumerState<DemoDataScreen> {
   Widget _buildInfoCard() {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(M360Spacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -231,15 +231,15 @@ class _DemoDataScreenState extends ConsumerState<DemoDataScreen> {
     final status = _status!;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(M360Spacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: M360Spacing.sm, vertical: M360Spacing.xxs),
                   decoration: BoxDecoration(
                     color: AppColors.success.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(12),

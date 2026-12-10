@@ -16,8 +16,6 @@
 /// Style follows the existing screens (AppColors / AppTypography / AppCard /
 /// EmptyState). Tenant scoping comes from [syncConflictsProvider], which is
 /// already scoped to the active tenant.
-///
-/// NOTE: UNCOMPILED — no Flutter toolchain in this environment.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -232,8 +230,14 @@ class _DeadLetterCardState extends ConsumerState<_DeadLetterCard> {
                 ),
                 Text(
                   _formatDate(l.createdAt),
+                  // Latin digits only (dd/MM/yyyy): the 15sp floor
+                  // (REG-P3-003) is a Nastaleeq legibility floor — Latin
+                  // numerics stay legible smaller, same as the digit-only
+                  // badges. At 15sp this date is ~152px and the header Row
+                  // overflows 7.5px at 360px (chip 95 + gap 8 + date).
                   style: AppTypography.bodySmall.copyWith(
                     color: AppColors.textSecondary,
+                    fontSize: 12,
                   ),
                 ),
               ],
@@ -416,8 +420,14 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
                 ),
                 Text(
                   _formatDate(c.createdAt),
+                  // Latin digits only (dd/MM/yyyy): the 15sp floor
+                  // (REG-P3-003) is a Nastaleeq legibility floor — Latin
+                  // numerics stay legible smaller, same as the digit-only
+                  // badges. At 15sp this date is ~152px and the header Row
+                  // overflows 7.5px at 360px (chip 95 + gap 8 + date).
                   style: AppTypography.bodySmall.copyWith(
                     color: AppColors.textSecondary,
+                    fontSize: 12,
                   ),
                 ),
               ],

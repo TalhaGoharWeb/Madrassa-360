@@ -157,7 +157,8 @@ class _BooksList extends ConsumerWidget {
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.lg),
       itemCount: books.length,
       itemBuilder: (ctx, i) => _bookRow(context, ref, books[i]),
     );
@@ -292,7 +293,8 @@ class _IssuesList extends ConsumerWidget {
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.lg),
       itemCount: issues.length,
       itemBuilder: (ctx, i) => _issueRow(context, issues[i]),
     );
@@ -706,7 +708,8 @@ class _LibBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding:
+          const EdgeInsets.symmetric(horizontal: 10, vertical: M360Spacing.xxs),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8),

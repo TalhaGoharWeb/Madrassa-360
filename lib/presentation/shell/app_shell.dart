@@ -17,6 +17,7 @@
 /// [RoleHomeScreen], so every role keeps its existing dashboard. No
 /// business logic is changed here.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -71,12 +72,41 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// Guards against stacking the command palette (Ctrl+K while open).
   bool _searchOpen = false;
 
+  /// In-shell back history (REG-P3-016): destination ids visited before
+  /// the current one, most recent last. The app-bar chevron pops this
+  /// stack instead of always jumping to the dashboard.
+  final List<String> _history = [];
+
+  /// Last palette-request counter value already acted on (REG-P4-006).
+  int _lastPaletteRequest = 0;
+
   void _select(String id) {
     if (id == kLogoutDestinationId) {
       _confirmLogout();
       return;
     }
-    setState(() => _selectedId = id);
+    if (id == _selectedId) return;
+    setState(() {
+      _history.add(_selectedId);
+      if (_history.length > 20) _history.removeAt(0);
+      _selectedId = id;
+    });
+  }
+
+  /// Pops one in-shell history entry, skipping destinations the user
+  /// can no longer see; falls back to the dashboard when the history
+  /// is empty or holds nothing visible.
+  void _goBack(Set<String> visibleIds) {
+    setState(() {
+      while (_history.isNotEmpty) {
+        final id = _history.removeLast();
+        if (visibleIds.contains(id)) {
+          _selectedId = id;
+          return;
+        }
+      }
+      _selectedId = 'dashboard';
+    });
   }
 
   Future<void> _confirmLogout() async {
@@ -144,6 +174,16 @@ class _AppShellState extends ConsumerState<AppShell> {
     final destination = findDestination(active)!;
     final group = findGroupOf(active);
 
+    // Palette requests (REG-P4-006): a dashboard search entry asks the
+    // shell to open the command palette. Consumed once per bump.
+    final paletteRequest = ref.watch(shellPaletteRequestProvider);
+    if (paletteRequest != _lastPaletteRequest) {
+      _lastPaletteRequest = paletteRequest;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openSearch(visible);
+      });
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -174,6 +214,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                     destinationLabel: destination.labelUr,
                     destinationId: active,
                     onSelect: _select,
+                    onBack: _history.isNotEmpty
+                        ? () => _goBack(visible.map((d) => d.id).toSet())
+                        : null,
+                    backLabel: _history.isEmpty
+                        ? null
+                        : findDestination(_history.last)?.labelUr,
                     onOpenSearch: () => _openSearch(visible),
                   ),
                   // REG-P1-004 / REG-P2-035: sync pause banners (re-login /
@@ -223,7 +269,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
 // ── Top app bar ─────────────────────────────────────────────────────────────
 
-/// App bar with back affordance (non-root destinations), breadcrumb title
+/// App bar with back affordance (in-shell history), breadcrumb title
 /// (group › destination), global search trigger (Ctrl+K), tenant chip,
 /// notifications bell, and user profile chip.
 class _ShellAppBar extends ConsumerWidget {
@@ -233,6 +279,8 @@ class _ShellAppBar extends ConsumerWidget {
     required this.destinationId,
     required this.onSelect,
     required this.onOpenSearch,
+    this.onBack,
+    this.backLabel,
   });
 
   final String? groupLabel;
@@ -241,9 +289,17 @@ class _ShellAppBar extends ConsumerWidget {
   final ValueChanged<String> onSelect;
   final VoidCallback onOpenSearch;
 
+  /// Pops the in-shell history (REG-P3-016); null when there is no
+  /// history to go back to — the chevron hides instead of jumping to
+  /// the dashboard.
+  final VoidCallback? onBack;
+
+  /// Urdu label of the history entry [onBack] returns to (for the
+  /// chevron tooltip); null when [onBack] is null.
+  final String? backLabel;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isRoot = destinationId == 'dashboard';
     // Compact app bar below 600px: the full tenant chip + search pill +
     // profile chip do not fit in 360px, so search collapses to an icon,
     // the tenant name shortens, and the profile chip keeps only the avatar.
@@ -252,16 +308,19 @@ class _ShellAppBar extends ConsumerWidget {
       color: AppColors.primary,
       elevation: 2,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        padding:
+            const EdgeInsets.symmetric(horizontal: M360Spacing.xs, vertical: 6),
         child: Row(
           children: [
-            // Back affordance on non-root destinations → dashboard.
-            if (!isRoot)
+            // Back affordance — pops the in-shell history (REG-P3-016).
+            // Hidden when there is no history: the shell starts on the
+            // dashboard, so a chevron there would be a dead control.
+            if (onBack != null)
               IconButton(
-                tooltip: 'واپس ڈیش بورڈ',
-                onPressed: () => onSelect('dashboard'),
+                tooltip: backLabel == null ? 'واپس' : 'واپس: $backLabel',
+                onPressed: onBack,
                 // arrow_back auto-mirrors in RTL (points right).
-                icon: const Icon(Icons.arrow_back, color: Colors.white),
+                icon: const Icon(Icons.arrow_back, color: AppColors.surface),
               ),
             _TenantChip(compact: compact),
             Expanded(
@@ -273,7 +332,7 @@ class _ShellAppBar extends ConsumerWidget {
                     Text(
                       groupLabel!,
                       style: AppTypography.labelSmall.copyWith(
-                        color: Colors.white.withValues(alpha: 0.8),
+                        color: AppColors.surface.withValues(alpha: 0.8),
                       ),
                     ),
                   Text(
@@ -310,24 +369,31 @@ class _SearchTrigger extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // REG-P4-002: 'Ctrl+K' is a keyboard shortcut — hide the hint on
+    // touch-first platforms (iOS/Android), where no keyboard exists.
+    // (An Android tablet with a keyboard loses the hint; the palette
+    // still opens from the search pill, so nothing is unreachable.)
+    final isTouch = defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.android;
+    final searchLabel = isTouch ? 'تلاش' : 'تلاش (Ctrl+K)';
     if (compact) {
       return M360IconButton(
         icon: Icons.search,
-        tooltip: 'تلاش (Ctrl+K)',
-        color: Colors.white,
+        tooltip: searchLabel,
+        color: AppColors.surface,
         onPressed: onOpen,
       );
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: M360Spacing.xxs),
       // Semantics + Tooltip: a screen reader must announce this as a
       // button with a purpose (the visible «تلاش» text alone is vague).
       // The Container's minHeight guarantees the 48px touch target.
       child: Semantics(
         button: true,
-        label: 'تلاش (Ctrl+K)',
+        label: searchLabel,
         child: Tooltip(
-          message: 'تلاش (Ctrl+K)',
+          message: searchLabel,
           child: InkWell(
             onTap: onOpen,
             borderRadius: BorderRadius.circular(20),
@@ -336,41 +402,43 @@ class _SearchTrigger extends StatelessWidget {
                 minHeight: M360TouchTarget.minHeight,
               ),
               alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: M360Spacing.sm, vertical: M360Spacing.xs),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.15),
+                color: AppColors.surface.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.search, color: Colors.white, size: 20),
+                  const Icon(Icons.search, color: AppColors.surface, size: 20),
                   const SizedBox(width: 6),
                   Text(
                     'تلاش',
                     style: AppTypography.labelNastaliq.copyWith(
-                      fontSize: 14,
-                      color: Colors.white,
+                      fontSize: 15,
+                      color: AppColors.surface,
                     ),
                   ),
                   const SizedBox(width: 6),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Text(
-                      'Ctrl+K',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
+                  if (!isTouch)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(6),
                       ),
-                      textDirection: TextDirection.ltr,
+                      child: const Text(
+                        'Ctrl+K',
+                        style: TextStyle(
+                          color: AppColors.surface,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textDirection: TextDirection.ltr,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -398,7 +466,7 @@ class _TenantChip extends ConsumerWidget {
     final multi = memberships.length > 1;
 
     return Padding(
-      padding: const EdgeInsets.only(left: 8),
+      padding: const EdgeInsets.only(left: M360Spacing.xs),
       // Semantics + Tooltip + 48px minimum height: the chip must announce
       // as a button («ادارہ تبدیل کریں») and be a full touch target.
       child: Semantics(
@@ -424,22 +492,22 @@ class _TenantChip extends ConsumerWidget {
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.12),
+                color: AppColors.surface.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Icon(Icons.account_balance_outlined,
-                      color: Colors.white, size: 18),
+                      color: AppColors.surface, size: 18),
                   const SizedBox(width: 6),
                   ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: compact ? 72 : 120),
                     child: Text(
                       name,
                       style: AppTypography.labelNastaliq.copyWith(
-                        fontSize: 14,
-                        color: Colors.white,
+                        fontSize: 15,
+                        color: AppColors.surface,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -447,7 +515,8 @@ class _TenantChip extends ConsumerWidget {
                   ),
                   if (multi && !compact) ...[
                     const SizedBox(width: 4),
-                    const Icon(Icons.swap_horiz, color: Colors.white, size: 16),
+                    const Icon(Icons.swap_horiz,
+                        color: AppColors.surface, size: 16),
                   ],
                 ],
               ),
@@ -477,7 +546,8 @@ class _NotificationsBell extends ConsumerWidget {
         isLabelVisible: unread > 0,
         label: Text('$unread'),
         backgroundColor: AppColors.error,
-        child: const Icon(Icons.notifications_outlined, color: Colors.white),
+        child:
+            const Icon(Icons.notifications_outlined, color: AppColors.surface),
       ),
     );
   }
@@ -515,7 +585,7 @@ class _SyncStatusButton extends ConsumerWidget {
         isLabelVisible: count > 0,
         label: Text('$count'),
         backgroundColor: AppColors.error,
-        child: const Icon(Icons.sync_problem, color: Colors.white),
+        child: const Icon(Icons.sync_problem, color: AppColors.surface),
       ),
     );
   }
@@ -613,7 +683,8 @@ class _SyncBanner extends StatelessWidget {
     return Material(
       color: background,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(
+            horizontal: M360Spacing.sm, vertical: 10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -622,15 +693,15 @@ class _SyncBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Icon(icon, color: Colors.white),
+                  padding: const EdgeInsets.only(top: M360Spacing.xxs),
+                  child: Icon(icon, color: AppColors.surface),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     message,
                     style: AppTypography.bodyMedium
-                        .copyWith(color: Colors.white, fontSize: 15),
+                        .copyWith(color: AppColors.surface, fontSize: 15),
                   ),
                 ),
               ],
@@ -641,7 +712,7 @@ class _SyncBanner extends StatelessWidget {
               child: FilledButton(
                 onPressed: onAction,
                 style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
+                  backgroundColor: AppColors.surface,
                   foregroundColor: background,
                 ),
                 child: Text(actionLabel, style: AppTypography.labelNastaliq),
@@ -674,7 +745,7 @@ class _ProfileChip extends ConsumerWidget {
     // shown as a name ('مہمان' when nothing real is known).
     final name = ref.watch(displayNameProvider('مہمان'));
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: M360Spacing.xxs),
       // Semantics + Tooltip + 48px minimum height: announces as a button
       // («پروفائل») and meets the touch-target minimum.
       child: Semantics(
@@ -690,9 +761,10 @@ class _ProfileChip extends ConsumerWidget {
                 minHeight: M360TouchTarget.minHeight,
               ),
               alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: M360Spacing.xs, vertical: M360Spacing.xxs),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.12),
+                color: AppColors.surface.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Row(
@@ -700,12 +772,12 @@ class _ProfileChip extends ConsumerWidget {
                 children: [
                   CircleAvatar(
                     radius: 14,
-                    backgroundColor: Colors.white.withValues(alpha: 0.25),
+                    backgroundColor: AppColors.surface.withValues(alpha: 0.25),
                     child: Text(
                       name.isNotEmpty ? name.characters.first : 'م',
                       style: AppTypography.labelNastaliq.copyWith(
-                        fontSize: 13,
-                        color: Colors.white,
+                        fontSize: 15,
+                        color: AppColors.surface,
                       ),
                     ),
                   ),
@@ -720,8 +792,8 @@ class _ProfileChip extends ConsumerWidget {
                           child: Text(
                             name,
                             style: AppTypography.labelNastaliq.copyWith(
-                              fontSize: 13,
-                              color: Colors.white,
+                              fontSize: 15,
+                              color: AppColors.surface,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -734,8 +806,7 @@ class _ProfileChip extends ConsumerWidget {
                           builder: (context, snap) => Text(
                             snap.data ?? '…',
                             style: AppTypography.labelSmall.copyWith(
-                              fontSize: 10,
-                              color: Colors.white.withValues(alpha: 0.8),
+                              color: AppColors.surface.withValues(alpha: 0.8),
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

@@ -85,7 +85,8 @@ class _DelegationCreateScreenState
       children: [
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            padding: const EdgeInsets.fromLTRB(
+                M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.md),
             children: [
               const UxSectionTitle('صارف منتخب کریں',
                   icon: Icons.person_outline),
@@ -104,7 +105,8 @@ class _DelegationCreateScreenState
               const SizedBox(height: 8),
               for (final entry in grouped.entries) ...[
                 Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 4),
+                  padding: const EdgeInsets.only(
+                      top: M360Spacing.xs, bottom: M360Spacing.xxs),
                   child: Text(
                     entry.key,
                     style: AppTypography.labelSmall.copyWith(
@@ -238,7 +240,8 @@ class _DelegationCreateScreenState
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(M360Spacing.md,
+                      M360Spacing.sm, M360Spacing.md, M360Spacing.xs),
                   child: M360SearchField(
                     hint: 'نام سے تلاش کریں',
                     onChanged: (v) => setSheet(() => query = v),
@@ -262,7 +265,8 @@ class _DelegationCreateScreenState
                       }
                       return ListView.separated(
                         controller: scroll,
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                        padding: const EdgeInsets.fromLTRB(M360Spacing.md,
+                            M360Spacing.xxs, M360Spacing.md, M360Spacing.md),
                         itemCount: filtered.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 6),
                         itemBuilder: (_, i) {
@@ -344,7 +348,8 @@ class _DelegationCreateScreenState
     final ready =
         _delegateeId != null && _delegateeId!.isNotEmpty && _codes.isNotEmpty;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding:
+          const EdgeInsets.symmetric(horizontal: M360Spacing.md, vertical: 10),
       decoration: BoxDecoration(
         color: AppColors.surface,
         border: Border(top: BorderSide(color: AppColors.divider)),

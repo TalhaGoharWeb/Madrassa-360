@@ -22,10 +22,10 @@ import '../../widgets/dashboard/quick_actions.dart';
 import '../common/dashboard_guide_screen.dart';
 import '../../widgets/dashboard/dashboard_stat_card.dart';
 import '../../../core/design/m360.dart';
+import '../../shell/shell_nav.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/day_schedule_provider.dart';
 import '../../../providers/dashboard_data_provider.dart';
-import '../reports/reports_hub_screen.dart';
 import '../teacher/results_screen.dart';
 import 'exam_wizard_screen.dart';
 
@@ -211,7 +211,7 @@ class _ExamQuickActions extends ConsumerWidget {
         QuickActionItem(
           icon: Icons.bar_chart_outlined,
           label: 'رپورٹ',
-          onTap: () => go(const ReportsHubScreen()),
+          onTap: () => requestShellNav(ref, 'finance_reports'),
         ),
     ];
 

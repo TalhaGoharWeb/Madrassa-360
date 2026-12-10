@@ -135,8 +135,7 @@ ref, during a maintenance window if the migration rewrites tables.
 
 ## 4. Edge Functions
 
-Functions live in `supabase/functions/` (`provision-tenant`, `manage-tenant`,
-`export-tenant`, `send-notification`; `_shared/` is library code). CI runs
+Functions live in `supabase/functions/` (`provision-tenant`, `manage-tenant`, `manage-users`, `manage-demo-data`, `upload-image`, `send-notification`; `_shared/` is library code). CI runs
 `deno check` + `deno lint` on every `*/index.ts`.
 
 ### Deploy
@@ -144,9 +143,13 @@ Functions live in `supabase/functions/` (`provision-tenant`, `manage-tenant`,
 ```bash
 supabase functions deploy provision-tenant --project-ref <ref>
 supabase functions deploy manage-tenant    --project-ref <ref>
-supabase functions deploy export-tenant    --project-ref <ref>
+supabase functions deploy manage-users     --project-ref <ref>
+supabase functions deploy manage-demo-data --project-ref <ref>
+supabase functions deploy upload-image     --project-ref <ref>
 supabase functions deploy send-notification --project-ref <ref>
 ```
+
+> `export-tenant` was removed in Wave 5 (REG-P3-033 / REG-P3-049) — see `docs/BACKUP_RESTORE.md` §6. Do not deploy it.
 
 ### Secrets per environment
 
@@ -234,8 +237,8 @@ in the staging run log before proceeding to prod.
    Review `010_tenant_seed.sql` before running — it contains seed data.
    `018_platform_config.sql` creates the `platform_config` row the
    auto-update check reads.
-2. **Deploy the Edge Functions** (4: `provision-tenant`, `manage-tenant`,
-   `export-tenant`, `send-notification` — see §4) and set the per-project
+2. **Deploy the Edge Functions** (6: `provision-tenant`, `manage-tenant`,
+   `manage-users`, `manage-demo-data`, `upload-image`, `send-notification` — see §4) and set the per-project
    secrets (`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`) with `supabase secrets set`.
 3. **Bootstrap the first platform owner** via the SQL in §4
    (`insert into public.platform_admins … 'platform_owner'`). There is no

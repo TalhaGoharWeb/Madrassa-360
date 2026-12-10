@@ -280,7 +280,7 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
         actions: [MaStatusChip(status: status)],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(M360Spacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -319,7 +319,7 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
 
   Widget _kv(String label, Object? value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: M360Spacing.xxs),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [

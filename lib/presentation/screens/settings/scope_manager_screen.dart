@@ -72,7 +72,8 @@ class ScopeManagerScreen extends ConsumerWidget {
         },
         icon: const Icon(Icons.add),
         label: Text('دائرہ کار مقرر کریں',
-            style: AppTypography.labelNastaliq.copyWith(color: Colors.white)),
+            style:
+                AppTypography.labelNastaliq.copyWith(color: AppColors.surface)),
       ),
     );
   }
@@ -126,7 +127,7 @@ class _ScopeDirectoryState extends ConsumerState<_ScopeDirectory> {
           byUser[x]!.first.userName.compareTo(byUser[y]!.first.userName));
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(M360Spacing.md),
       children: [
         if (result.fromCache) _staleBanner(result.fetchedAt),
         M360SearchField(
@@ -153,7 +154,7 @@ class _ScopeDirectoryState extends ConsumerState<_ScopeDirectory> {
         ? 'آخری تازہ کاری معلوم نہیں'
         : 'آخری تازہ کاری: ${formatAuditDayUrdu(fetchedAt)}';
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: M360Spacing.sm),
       child: UxCard(
         child: Row(
           children: [
@@ -182,7 +183,7 @@ class _ScopeDirectoryState extends ConsumerState<_ScopeDirectory> {
   Widget _userGroup(List<ScopeAssignment> assignments) {
     final first = assignments.first;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: M360Spacing.sm),
       child: UxCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -228,7 +229,7 @@ class _ScopeDirectoryState extends ConsumerState<_ScopeDirectory> {
       ...a.studentNames.values,
     }.toList();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: M360Spacing.xs),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -395,7 +396,7 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
               hint: 'پہلے کوئی مدرسہ منتخب کریں۔',
             )
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(M360Spacing.md),
               children: [
                 _granterNotice(),
                 const SizedBox(height: 12),
@@ -654,7 +655,7 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
   Widget _scopeOption(String value) {
     final selected = _type == value;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: M360Spacing.xs),
       child: UxCard(
         onTap: () => setState(() => _type = value),
         child: Row(
@@ -751,7 +752,7 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
         ),
         if (_studentIds.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.only(top: M360Spacing.xs),
             child: Text('${_studentIds.length} طالب علم منتخب',
                 style: AppTypography.bodyMedium
                     .copyWith(color: AppColors.primary)),

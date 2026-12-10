@@ -82,6 +82,12 @@ import 'package:madrasa_360/presentation/screens/admin/staff_list_screen.dart'
     show StaffListScreen;
 import 'package:madrasa_360/presentation/screens/settings/user_management_hub.dart'
     show UserManagementHubScreen;
+import 'package:madrasa_360/presentation/screens/settings/madrassa_logo_screen.dart'
+    show MadrassaLogoScreen;
+import 'package:madrasa_360/presentation/screens/settings/demo_data_screen.dart'
+    show DemoDataScreen;
+import 'package:madrasa_360/presentation/screens/settings/delegation_screen.dart'
+    show DelegationScreen;
 
 // ════════════════════════════════════════════════════════════════════════════
 // Badge hooks
@@ -454,6 +460,36 @@ const List<NavGroup> kNavGroups = [
           AppPermissions.assignRoles,
         ],
       ),
+      // REG-P3-055: settings live in ONE place — this group. These
+      // three used to be tiles inside ProfileScreen; they are
+      // destinations here now (same permission gates as the tiles had).
+      NavDestination(
+        id: 'madrassa-logo',
+        labelUr: 'مدرسے کا لوگو',
+        icon: Icons.image_outlined,
+        builder: _madrassaLogoBuilder,
+        requiredPermissions: [
+          AppPermissions.manageSettings,
+        ],
+      ),
+      NavDestination(
+        id: 'demo-data',
+        labelUr: 'ڈیمو ڈیٹا',
+        icon: Icons.science_outlined,
+        builder: _demoDataBuilder,
+        requiredPermissions: [
+          AppPermissions.manageSettings,
+        ],
+      ),
+      NavDestination(
+        id: 'delegation',
+        labelUr: 'اختیار سونپنا',
+        icon: Icons.handshake_outlined,
+        builder: _delegationBuilder,
+        requiredPermissions: [
+          AppPermissions.assignRoles,
+        ],
+      ),
       NavDestination(
         id: 'certificates',
         labelUr: 'اسناد',
@@ -546,6 +582,9 @@ Widget _staffBuilder(BuildContext context) => const StaffListScreen();
 Widget _libraryBuilder(BuildContext context) => const LibraryScreen();
 Widget _userMgmtBuilder(BuildContext context) =>
     const UserManagementHubScreen();
+Widget _madrassaLogoBuilder(BuildContext context) => const MadrassaLogoScreen();
+Widget _demoDataBuilder(BuildContext context) => const DemoDataScreen();
+Widget _delegationBuilder(BuildContext context) => const DelegationScreen();
 Widget _aboutBuilder(BuildContext context) => const AboutScreen();
 Widget _profileBuilder(BuildContext context) => const ProfileScreen();
 Widget _backupBuilder(BuildContext context) => const BackupScreen();

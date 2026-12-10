@@ -45,7 +45,8 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: const EdgeInsets.fromLTRB(
+              M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
           child: M360SearchField(
             controller: _searchController,
             hint: 'طالب علم تلاش کریں…',
@@ -95,7 +96,7 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
 
   Widget _totalBanner(double total, int count) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: M360Spacing.sm),
       child: M360StatCard(
         value: formatPK(total),
         label: 'کل واجبات (روپے) • $count طلبہ',
@@ -109,7 +110,7 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
     final canCollect =
         ref.watch(hasPermissionProvider(AppPermissions.collectFees));
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: M360Spacing.xs),
       child: M360Card(
         child: InkWell(
           borderRadius: BorderRadius.circular(M360Radius.md),
@@ -167,7 +168,7 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
                     'روپے بقایا',
                     style: TextStyle(
                         color: AppColors.textSecondary,
-                        fontSize: 11,
+                        fontSize: 15,
                         fontFamily: AppTypography.nastaliqFamily,
                         fontFamilyFallback: [AppTypography.naskhFamily],
                         fontWeight: FontWeight.w500,
@@ -210,7 +211,7 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
   Widget _dueRow(Fee record, bool canCollect) {
     final view = FeeRecordView(record);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: M360Spacing.xs),
       child: Row(
         children: [
           Expanded(
@@ -226,7 +227,7 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
                 Text(
                   'بقایا: ${view.remainingLabel} روپے',
                   textDirection: TextDirection.rtl,
-                  style: const TextStyle(color: AppColors.error, fontSize: 12),
+                  style: const TextStyle(color: AppColors.error, fontSize: 15),
                 ),
               ],
             ),

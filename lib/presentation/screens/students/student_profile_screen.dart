@@ -146,7 +146,7 @@ class _IdentityHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.all(16),
+      margin: const EdgeInsets.all(M360Spacing.md),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topRight,
@@ -177,12 +177,12 @@ class _IdentityHeader extends StatelessWidget {
                       Text(
                         student.name,
                         style: AppTypography.titleLarge
-                            .copyWith(color: Colors.white),
+                            .copyWith(color: AppColors.surface),
                       ),
                       Text(
                         'بن ${student.fatherName}',
-                        style: AppTypography.bodySmall
-                            .copyWith(color: Colors.white70),
+                        style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.surface.withValues(alpha: 0.7)),
                       ),
                       const SizedBox(height: 6),
                       Wrap(
@@ -247,14 +247,15 @@ class _HeaderChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding:
+          const EdgeInsets.symmetric(horizontal: 10, vertical: M360Spacing.xxs),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
+        color: AppColors.surface.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         label,
-        style: AppTypography.labelSmall.copyWith(color: Colors.white),
+        style: AppTypography.labelSmall.copyWith(color: AppColors.surface),
       ),
     );
   }
@@ -280,10 +281,10 @@ class _QuickAction extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.15),
+            color: AppColors.surface.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.35),
+              color: AppColors.surface.withValues(alpha: 0.35),
             ),
           ),
           child: Column(
@@ -296,7 +297,7 @@ class _QuickAction extends StatelessWidget {
               Text(
                 label,
                 style: AppTypography.labelNastaliq
-                    .copyWith(fontSize: 14, color: Colors.white),
+                    .copyWith(fontSize: 15, color: AppColors.surface),
                 textAlign: TextAlign.center,
               ),
             ],
@@ -319,7 +320,7 @@ class _OverviewTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(M360Spacing.md),
       children: [
         const M360SectionHeader(
           title: 'خلاصہ',
@@ -488,7 +489,7 @@ class _PersonalInfoTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(M360Spacing.md),
       children: [
         M360SectionHeader(
           title: 'ذاتی معلومات',
@@ -618,7 +619,7 @@ class _AttendanceTab extends ConsumerWidget {
     }
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(M360Spacing.md),
       children: [
         const M360SectionHeader(
           title: 'حاضری کا خلاصہ',
@@ -659,9 +660,9 @@ class _AttendanceTab extends ConsumerWidget {
           )
         else
           ...dayRecords.map((d) => M360Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                margin: const EdgeInsets.only(bottom: M360Spacing.xs),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: M360Spacing.md, vertical: 10),
                 child: Row(
                   children: [
                     const Icon(Icons.calendar_today,
@@ -703,7 +704,7 @@ class _CountChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: M360Spacing.sm),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
@@ -714,7 +715,7 @@ class _CountChip extends StatelessWidget {
               style: AppTypography.titleMedium.copyWith(color: color)),
           Text(label,
               style: AppTypography.labelNastaliq
-                  .copyWith(fontSize: 14, color: color)),
+                  .copyWith(fontSize: 15, color: color)),
         ],
       ),
     );
@@ -748,7 +749,7 @@ class _FeesTab extends ConsumerWidget {
         final balance = totalDue - totalPaid;
 
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(M360Spacing.md),
           children: [
             M360SectionHeader(
               title: 'فیس کی صورتحال',
@@ -798,9 +799,9 @@ class _FeesTab extends ConsumerWidget {
               )
             else
               ...sorted.map((f) => M360Card(
-                    margin: const EdgeInsets.only(bottom: 8),
+                    margin: const EdgeInsets.only(bottom: M360Spacing.xs),
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
+                        horizontal: M360Spacing.md, vertical: M360Spacing.sm),
                     child: Row(
                       children: [
                         Expanded(
@@ -868,7 +869,7 @@ class _ExamsTab extends ConsumerWidget {
           );
         }
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(M360Spacing.md),
           children: [
             const M360SectionHeader(
               title: 'امتحانی نتائج',
@@ -893,7 +894,7 @@ class _ExamCard extends StatelessWidget {
     final pct = result.percentage;
     final color = pct >= 60 ? AppColors.success : AppColors.error;
     return M360Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: M360Spacing.sm),
       child: ExpansionTile(
         tilePadding: EdgeInsets.zero,
         title: Text(result.examName,
@@ -903,7 +904,8 @@ class _ExamCard extends StatelessWidget {
           style: AppTypography.bodySmall,
         ),
         trailing: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.symmetric(
+              horizontal: M360Spacing.sm, vertical: 6),
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(8),

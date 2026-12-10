@@ -276,7 +276,8 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
       onPressed: _exporting ? null : _exportPdf,
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth < 480) {
@@ -466,7 +467,8 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
 
   Widget _filtersBar() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.xxs),
       child: Column(
         children: [
           Row(
@@ -615,14 +617,14 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
       );
     }
     return ListView.separated(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(M360Spacing.md),
       itemCount: _logs.length + (_hasMore ? 1 : 0),
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (context, i) {
         if (i == _logs.length) {
           _loadMore();
           return const Padding(
-            padding: EdgeInsets.all(16),
+            padding: EdgeInsets.all(M360Spacing.md),
             child: Center(child: CircularProgressIndicator()),
           );
         }
@@ -663,7 +665,8 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
         ),
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            padding: const EdgeInsets.fromLTRB(
+                M360Spacing.md, 0, M360Spacing.md, M360Spacing.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -686,7 +689,8 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
     if (diffs.isEmpty) return const [];
     return [
       Padding(
-        padding: const EdgeInsets.only(top: 8, bottom: 4),
+        padding:
+            const EdgeInsets.only(top: M360Spacing.xs, bottom: M360Spacing.xxs),
         child: Text('تبدیلیاں',
             style: AppTypography.bodyMedium
                 .copyWith(color: AppColors.textSecondary)),
@@ -741,7 +745,8 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
     if (entries.isEmpty) return const [];
     return [
       Padding(
-        padding: const EdgeInsets.only(top: 8, bottom: 4),
+        padding:
+            const EdgeInsets.only(top: M360Spacing.xs, bottom: M360Spacing.xxs),
         child: Text('اضافی معلومات',
             style: AppTypography.bodyMedium
                 .copyWith(color: AppColors.textSecondary)),

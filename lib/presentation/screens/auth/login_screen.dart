@@ -208,7 +208,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               child: SlideTransition(
                 position: _slideAnimation,
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(M360Spacing.lg),
                   child: Form(
                     key: _formKey,
                     // Groups the e-mail + password fields so the OS password
@@ -253,7 +253,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(28),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.9),
+              color: AppColors.surface.withValues(alpha: 0.9),
               width: 3,
             ),
             boxShadow: [
@@ -283,7 +283,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                   child: Text(
                     '360',
                     style: AppTypography.labelNastaliq.copyWith(
-                      color: Colors.white,
+                      color: AppColors.surface,
                       fontSize: 36,
                       fontWeight: FontWeight.bold,
                     ),
@@ -298,7 +298,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         Text(
           AppStrings.appName,
           style: AppTypography.headingLarge.copyWith(
-            color: Colors.white,
+            color: AppColors.surface,
             fontSize: 36,
           ),
         ),
@@ -306,7 +306,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         Text(
           AppStrings.appTagline,
           style: AppTypography.labelNastaliq.copyWith(
-            color: Colors.white70,
+            color: AppColors.surface.withValues(alpha: 0.7),
             fontSize: 18,
           ),
         ),
@@ -317,9 +317,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   Widget _buildLoginCard() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(M360Spacing.lg),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
@@ -467,7 +467,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     return Text(
       'Madrasa 360',
       style: AppTypography.bodySmall.copyWith(
-        color: Colors.white54,
+        color: AppColors.surface.withValues(alpha: 0.54),
         letterSpacing: 0.5,
       ),
     );

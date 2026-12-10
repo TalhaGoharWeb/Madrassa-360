@@ -56,7 +56,8 @@ extension _ExamWizardSteps on _ExamWizardScreenState {
             total += m ?? 0;
             cells.add(
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: M360Spacing.xs, vertical: M360Spacing.xxs),
                 decoration: BoxDecoration(
                   color: m == null
                       ? AppColors.warning.withValues(alpha: 0.15)
@@ -74,7 +75,7 @@ extension _ExamWizardSteps on _ExamWizardScreenState {
           rows.add(
             Card(
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(M360Spacing.sm),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -266,7 +267,7 @@ extension _ExamWizardSteps on _ExamWizardScreenState {
               icon: const Icon(Icons.publish_outlined),
               label: Text('نتائج شائع کریں',
                   style: AppTypography.labelNastaliq.copyWith(
-                    color: Colors.white,
+                    color: AppColors.surface,
                   )),
             ),
           ),
@@ -287,7 +288,7 @@ extension _ExamWizardSteps on _ExamWizardScreenState {
               icon: const Icon(Icons.lock_outlined),
               label: Text('نتائج لاک کریں',
                   style: AppTypography.labelNastaliq.copyWith(
-                    color: Colors.white,
+                    color: AppColors.surface,
                   )),
             ),
           ),
@@ -313,7 +314,7 @@ extension _ExamWizardSteps on _ExamWizardScreenState {
             icon: const Icon(Icons.assessment_outlined),
             label: Text('نتائج دیکھیں',
                 style: AppTypography.labelNastaliq.copyWith(
-                  color: Colors.white,
+                  color: AppColors.surface,
                 )),
           ),
         ),

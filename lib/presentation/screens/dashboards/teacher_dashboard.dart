@@ -162,7 +162,7 @@ class _Cards extends ConsumerWidget {
       children: [
         const M360SectionHeader(
           title: 'آج کی تدریس',
-          padding: EdgeInsets.only(bottom: 8),
+          padding: EdgeInsets.only(bottom: M360Spacing.xs),
         ),
         Row(
           children: [

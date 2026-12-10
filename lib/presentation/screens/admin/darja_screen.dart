@@ -8,6 +8,7 @@ import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../data/models/models.dart';
 import '../../../providers/darja_provider.dart';
+import '../../shell/shell_nav.dart';
 
 /// درجات — m360 redesign (Phase 10)
 ///
@@ -24,6 +25,17 @@ class DarjaScreen extends ConsumerStatefulWidget {
 }
 
 class _DarjaScreenState extends ConsumerState<DarjaScreen> {
+  /// REG-P3-014: search filter — also the command-palette deep-link
+  /// target, so a tapped darja opens this list filtered to that darja.
+  String _query = '';
+  final _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -53,10 +65,34 @@ class _DarjaScreenState extends ConsumerState<DarjaScreen> {
     ];
   }
 
+  /// REG-P3-014: consume a pending command-palette deep link — the
+  /// list opens pre-filtered to the tapped darja instead of the
+  /// unfiltered register. The link clears itself on consume.
+  void _consumeDeepLink() {
+    final deepLink = ref.watch(listDeepLinkProvider);
+    if (deepLink == null || deepLink.destinationId != 'darjas') return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(listDeepLinkProvider) == null) return;
+      ref.read(listDeepLinkProvider.notifier).state = null;
+      setState(() {
+        _searchController.text = deepLink.query;
+        _query = deepLink.query;
+      });
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    _consumeDeepLink();
     final state = ref.watch(darjaProvider);
-    final darjas = state.darjas;
+    final darjas = _query.isEmpty
+        ? state.darjas
+        : state.darjas.where((d) {
+            final q = _query.toLowerCase();
+            return d.nameUrdu.toLowerCase().contains(q) ||
+                d.nameEnglish.toLowerCase().contains(q);
+          }).toList();
 
     // Group by level.
     final grouped = <String, List<Darja>>{};
@@ -78,50 +114,70 @@ class _DarjaScreenState extends ConsumerState<DarjaScreen> {
           ),
         ]),
       ),
+      // The search field stays mounted above the empty state: a query
+      // with zero matches must keep the field visible so the user can
+      // clear it (REG-P3-014).
       child: state.isLoading
           ? const M360LoadingState()
-          : darjas.isEmpty
-              ? M360EmptyState(
-                  icon: Icons.class_outlined,
-                  title: 'کوئی درجہ نہیں',
-                  description: 'پہلا درجہ بنا کر جماعتوں کی تنظیم شروع کریں۔',
-                  actionLabel: 'نیا درجہ بنائیں',
-                  onAction: () => _showAddDarjaDialog(context),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final level in levels)
-                      if (grouped.containsKey(level)) ...[
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
+                  child: M360SearchField(
+                    controller: _searchController,
+                    hint: 'درجہ تلاش کریں…',
+                    onChanged: (v) => setState(() => _query = v.trim()),
+                  ),
+                ),
+                if (darjas.isEmpty)
+                  M360EmptyState(
+                    icon: Icons.class_outlined,
+                    title: _query.isEmpty
+                        ? 'کوئی درجہ نہیں'
+                        : 'کوئی درجہ نہیں ملا',
+                    description: _query.isEmpty
+                        ? 'پہلا درجہ بنا کر جماعتوں کی تنظیم شروع کریں۔'
+                        : 'تلاش تبدیل کر کے دوبارہ کوشش کریں۔',
+                    actionLabel: _query.isEmpty ? 'نیا درجہ بنائیں' : null,
+                    onAction: _query.isEmpty
+                        ? () => _showAddDarjaDialog(context)
+                        : null,
+                  )
+                else
+                  for (final level in levels)
+                    if (grouped.containsKey(level)) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(
+                            top: M360Spacing.xs, bottom: M360Spacing.xxs),
+                        child: Row(
+                          children: [
+                            _LevelBadge(
+                              label: _levelLabel(level),
+                              color: _levelColors[level] ?? AppColors.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '${grouped[level]!.length} درجے',
+                              style: AppTypography.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      for (final darja in grouped[level]!)
                         Padding(
-                          padding: const EdgeInsets.only(top: 8, bottom: 4),
-                          child: Row(
-                            children: [
-                              _LevelBadge(
-                                label: _levelLabel(level),
-                                color: _levelColors[level] ?? AppColors.primary,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                '${grouped[level]!.length} درجے',
-                                style: AppTypography.bodySmall,
-                              ),
-                            ],
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _DarjaCard(
+                            darja: darja,
+                            color: _levelColors[level] ?? AppColors.primary,
+                            madrasaId: widget.madrasaId,
                           ),
                         ),
-                        for (final darja in grouped[level]!)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: _DarjaCard(
-                              darja: darja,
-                              color: _levelColors[level] ?? AppColors.primary,
-                              madrasaId: widget.madrasaId,
-                            ),
-                          ),
-                        const SizedBox(height: 8),
-                      ],
-                  ],
-                ),
+                      const SizedBox(height: 8),
+                    ],
+              ],
+            ),
     );
   }
 
@@ -202,7 +258,8 @@ class _DarjaCard extends ConsumerWidget {
         ),
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            padding: const EdgeInsets.fromLTRB(
+                M360Spacing.md, 0, M360Spacing.md, M360Spacing.sm),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -503,7 +560,8 @@ class _LevelBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding:
+          const EdgeInsets.symmetric(horizontal: 10, vertical: M360Spacing.xxs),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8),

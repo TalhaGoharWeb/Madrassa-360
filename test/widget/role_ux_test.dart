@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:madrasa_360/core/services/tenant_context.dart';
 import 'package:madrasa_360/data/role_ux_repository.dart';
 import 'package:madrasa_360/presentation/screens/common/profile_screen.dart';
+import 'package:madrasa_360/presentation/shell/nav_destinations.dart';
 import 'package:madrasa_360/presentation/screens/settings/user_management_hub.dart';
 import 'package:madrasa_360/presentation/screens/settings/user_wizard_screen.dart';
 import 'package:madrasa_360/providers/auth_provider.dart';
@@ -320,7 +321,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(
       url: 'http://127.0.0.1:54321',
-      anonKey: 'widget-test-anon-key',
+      publishableKey: 'widget-test-anon-key',
     );
   });
 
@@ -385,10 +386,24 @@ void main() {
     });
   });
 
-  // ── widget: permission-gated settings entry ─────────────────
+  // ── permission-gated settings entry ─────────────────────────
+  //
+  // REG-P3-055: settings live in ONE place — the nav Settings group.
+  // The users/roles entry moved out of ProfileScreen into the
+  // 'users-roles' nav destination (same 'users.view' gate); Profile
+  // keeps only account + support tiles.
 
   group('settings entry', () {
-    testWidgets('visible with users.view, hidden without', (tester) async {
+    test('users-roles destination is gated by users.view', () {
+      final dest = kNavGroups
+          .expand((g) => g.destinations)
+          .firstWhere((d) => d.id == 'users-roles');
+      expect(dest.isVisible({'users.view'}, const []), isTrue);
+      expect(dest.isVisible(const {}, const []), isFalse);
+    });
+
+    testWidgets('profile no longer carries the users/roles tile',
+        (tester) async {
       final repo = StubRoleUxRepository(
         users: _users(),
         roles: _roles(),
@@ -397,20 +412,6 @@ void main() {
       await tester.pumpWidget(_scope(
         repo: repo,
         permissions: const {'users.view'},
-        child: const ProfileScreen(),
-      ));
-      await tester.pumpAndSettle();
-      // skipOffstage: the redesigned taller header pushes the admin group
-      // below the fold at the default 800x600 test size; gating (not scroll
-      // position) is what this test asserts.
-      expect(
-        find.text('صارفین اور ذمہ داریاں', skipOffstage: false),
-        findsOneWidget,
-      );
-
-      await tester.pumpWidget(_scope(
-        repo: repo,
-        permissions: const {},
         child: const ProfileScreen(),
       ));
       await tester.pumpAndSettle();

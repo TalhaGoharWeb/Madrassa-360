@@ -86,7 +86,7 @@ class _ModulesScreenState extends State<ModulesScreen> {
                     ? 3
                     : 2;
             return GridView.builder(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(M360Spacing.md),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: cols,
                 childAspectRatio: 1.25,
@@ -99,7 +99,7 @@ class _ModulesScreenState extends State<ModulesScreen> {
                 final nameUrdu = (m['name_urdu'] as String?) ?? '';
                 return M360Card(
                   margin: EdgeInsets.zero,
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(M360Spacing.sm),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -120,7 +120,7 @@ class _ModulesScreenState extends State<ModulesScreen> {
                       ),
                       if (nameUrdu.isNotEmpty)
                         Padding(
-                          padding: const EdgeInsets.only(top: 4),
+                          padding: const EdgeInsets.only(top: M360Spacing.xxs),
                           child: Text(nameUrdu,
                               style: AppTypography.bodyMedium,
                               textDirection: TextDirection.rtl),

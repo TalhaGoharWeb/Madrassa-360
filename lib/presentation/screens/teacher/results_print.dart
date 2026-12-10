@@ -72,7 +72,7 @@ extension _ResultsPrint on _ResultsScreenState {
   }) {
     return M360TappableCard(
       onTap: onTap,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(M360Spacing.md),
       child: Row(
         children: [
           Icon(

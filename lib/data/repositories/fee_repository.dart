@@ -41,6 +41,7 @@ import '../../data/local/app_database.dart' hide SyncQueue;
 import '../../core/sync/sync_engine.dart';
 import '../../core/services/supabase_service.dart';
 import '../models/fee.dart';
+import '../models/finance.dart';
 
 // ─────────────────────────────────────────────
 // Idempotent payment result
@@ -69,6 +70,13 @@ class FeePaymentResult {
   /// sync engine (trigger mints the receipt + applies the atomic increment).
   final bool pending;
 
+  /// True when the cumulative totals are UNKNOWN (REG-P3-066): the
+  /// timeout-ambiguity probe found the payment but the fee row could
+  /// not be fetched, so [newAmountPaid] / [newBalance] are 0 as
+  /// "unknown", NOT as fact. Callers must keep the previously known
+  /// totals (never display paid 0 / full remaining) when this is set.
+  final bool totalsUnknown;
+
   const FeePaymentResult({
     required this.paymentId,
     required this.receiptNumber,
@@ -76,6 +84,7 @@ class FeePaymentResult {
     required this.newBalance,
     this.wasDuplicate = false,
     this.pending = false,
+    this.totalsUnknown = false,
   });
 }
 
@@ -111,12 +120,19 @@ abstract class IFeeRepository {
   /// `fee_id` + the idempotency key). The server trigger
   /// `trg_payments_fee_apply` mints the receipt and applies the atomic
   /// increment when the queue drains. Returns `pending: true`.
+  /// [paymentMethod] is recorded in the OFFLINE payload only (REG-P3-052):
+  /// the online `fee_apply_payment` RPC has no `p_method` parameter and
+  /// migration 048 hardcodes `'cash'` server-side, so a non-cash method
+  /// reaches the server only through the queued `payments` insert (which
+  /// the trigger applies). Recording non-cash online needs a migration
+  /// change — follow-up, not this client.
   Future<FeePaymentResult> applyPayment({
     required String feeId,
     required String studentId,
     required int amountPaisa,
     required String tenantId,
     String? idempotencyKey,
+    PaymentMethod paymentMethod = PaymentMethod.cash,
   });
 }
 
@@ -257,6 +273,7 @@ class LocalFeeRepository implements IFeeRepository {
     required int amountPaisa,
     required String tenantId,
     String? idempotencyKey,
+    PaymentMethod paymentMethod = PaymentMethod.cash,
   }) async {
     if (amountPaisa <= 0) {
       throw ArgumentError('amountPaisa must be positive');
@@ -290,6 +307,7 @@ class LocalFeeRepository implements IFeeRepository {
         tenantId: tenantId,
         idempotencyKey: key,
         userId: userId,
+        paymentMethod: paymentMethod,
       );
     } on TimeoutException catch (e) {
       AppLogger().warning('LocalFeeRepository.applyPayment failed', error: e);
@@ -306,6 +324,7 @@ class LocalFeeRepository implements IFeeRepository {
         tenantId: tenantId,
         idempotencyKey: key,
         userId: userId,
+        paymentMethod: paymentMethod,
       );
     }
   }
@@ -326,6 +345,13 @@ class LocalFeeRepository implements IFeeRepository {
   /// Scoped by (tenant_id, idempotency_key, fee_id) — the shared dedupe
   /// contract (REG-P3-022): the same key must never resolve to another
   /// fee's payment. Returns null when offline or not found.
+  ///
+  /// Cumulative totals come from the FEE row (REG-P3-066): the payment
+  /// row alone carries no cumulative paid/balance, so the old code's
+  /// 0/0 was zero presented as fact — the receipt step rendered
+  /// "paid 0 / full remaining". When the fee row cannot be fetched the
+  /// result is returned with [FeePaymentResult.totalsUnknown] set and
+  /// callers must keep the previously known totals.
   Future<FeePaymentResult?> _findPaymentByKey(
       String key, String tenantId, String feeId) async {
     try {
@@ -338,14 +364,44 @@ class LocalFeeRepository implements IFeeRepository {
           .maybeSingle()
           .timeout(const Duration(seconds: 15));
       if (row == null) return null;
-      // The payment exists; balances are refreshed on next pull. Report
-      // the payment itself as a duplicate hit.
+      final paymentId = row['id'] as String;
+      final receiptNumber = (row['receipt_number'] as String?) ?? '';
+      try {
+        final feeRow = await _client
+            .from('fees')
+            .select('amount_due, amount_paid')
+            .eq('tenant_id', tenantId)
+            .eq('id', feeId)
+            .maybeSingle()
+            .timeout(const Duration(seconds: 15));
+        if (feeRow != null) {
+          // Server NUMERIC rupees -> integer paisa (exact for
+          // 2-decimal values; never keep the double).
+          final paidPaisa =
+              (((feeRow['amount_paid'] as num?) ?? 0) * 100).round();
+          final duePaisa =
+              (((feeRow['amount_due'] as num?) ?? 0) * 100).round();
+          return FeePaymentResult(
+            paymentId: paymentId,
+            receiptNumber: receiptNumber,
+            newAmountPaid: paidPaisa,
+            newBalance: duePaisa - paidPaisa,
+            wasDuplicate: true,
+          );
+        }
+      } catch (e) {
+        AppLogger().warning(
+            'LocalFeeRepository._findPaymentByKey fee fetch failed',
+            error: e);
+      }
+      // Fee row unavailable: totals are UNKNOWN — never 0-as-fact.
       return FeePaymentResult(
-        paymentId: row['id'] as String,
-        receiptNumber: (row['receipt_number'] as String?) ?? '',
+        paymentId: paymentId,
+        receiptNumber: receiptNumber,
         newAmountPaid: 0,
         newBalance: 0,
         wasDuplicate: true,
+        totalsUnknown: true,
       );
     } catch (e) {
       AppLogger()
@@ -374,6 +430,7 @@ class LocalFeeRepository implements IFeeRepository {
     required String tenantId,
     required String idempotencyKey,
     required String? userId,
+    PaymentMethod paymentMethod = PaymentMethod.cash,
   }) async {
     final paymentId = const Uuid().v4();
     final now = DateTime.now();
@@ -395,7 +452,10 @@ class LocalFeeRepository implements IFeeRepository {
         'fee_id': feeId,
         'amount': amountRupees,
         'payment_date': dateStr,
-        'method': 'cash',
+        // REG-P3-052: the collector's actually-selected method — never
+        // a hardcoded 'cash' (the online RPC still hardcodes it
+        // server-side; see applyPayment — migration follow-up).
+        'method': paymentMethod.dbValue,
         'status': 'posted',
         'notes': 'Fee collection (queued offline)',
         'created_by': userId,

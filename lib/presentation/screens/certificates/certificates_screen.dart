@@ -53,7 +53,8 @@ class CertificatesScreen extends ConsumerWidget {
       child: Column(
         children: [
           const Padding(
-            padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+            padding: EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
+                M360Spacing.md, M360Spacing.xxs),
             child: PageHeader(
               title: 'اسناد',
               description: 'کردار اور منتقلی سرٹیفکیٹ تیار کریں',
@@ -242,7 +243,7 @@ class _IssueTabState extends ConsumerState<_IssueTab> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(M360Spacing.md),
       children: [
         const M360SectionHeader(
           title: 'سند کی قسم',
@@ -322,7 +323,7 @@ class _IssueTabState extends ConsumerState<_IssueTab> {
         if (_notice != null) ...[
           const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(M360Spacing.sm),
             decoration: BoxDecoration(
               color: (_noticeIsError ? AppColors.error : AppColors.success)
                   .withValues(alpha: 0.1),
@@ -465,7 +466,8 @@ class CertificatePreviewScreen extends StatelessWidget {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            padding: const EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
+                M360Spacing.md, M360Spacing.xxs),
             child: PageHeader(title: title),
           ),
           Expanded(

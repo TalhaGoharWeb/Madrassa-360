@@ -62,7 +62,8 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: const EdgeInsets.fromLTRB(
+              M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
           child: Row(
             children: [
               Expanded(
@@ -110,7 +111,8 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
     final options = <DocStatus?>[null, ...DocStatus.values];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.md, vertical: M360Spacing.xs),
       child: Row(
         children: [
           for (final s in options) ...[
@@ -154,7 +156,7 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
       itemBuilder: (context, i) {
         if (i == 0) {
           return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: M360Spacing.sm),
             child: Row(
               children: [
                 Expanded(
@@ -186,7 +188,7 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
   Widget _expenseTile(ExpenseEntry expense, bool canApprove) {
     final view = ExpenseView(expense);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: M360Spacing.xs),
       child: M360Card(
         child: InkWell(
           borderRadius: BorderRadius.circular(M360Radius.md),
@@ -261,11 +263,11 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
             _kv('تفصیل', expense.description!),
           if (expense.status == DocStatus.posted)
             const Padding(
-              padding: EdgeInsets.only(top: 8),
+              padding: EdgeInsets.only(top: M360Spacing.xs),
               child: Text(
                 'حتمی اخراجات ناقابل ترمیم ہیں — تصحیح واپسی (reversal) اندراج سے ہوتی ہے۔',
                 textDirection: TextDirection.rtl,
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 15, color: AppColors.textSecondary),
               ),
             ),
         ],
@@ -303,7 +305,7 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
 
   Widget _kv(String k, String v) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: M360Spacing.xxs),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -415,7 +417,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
         const Text(
           'خرچ مسودے کے طور پر محفوظ ہو گا — منظوری کے بعد حتمی ہو گا۔',
           textDirection: TextDirection.rtl,
-          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          style: TextStyle(fontSize: 15, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 16),
         Row(

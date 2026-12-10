@@ -625,6 +625,18 @@ async function handleCreateUser(
     logServerError("manage-users", cid, "create_user", error);
     // 409 kept for client UX, but the driver message never leaves the
     // server (SEC-H14). The existence oracle itself is tracked as SEC-M10.
+    // REG-P4-017 (Wave 5, 2026-12-10): residual 409 enumeration oracle
+    // ACCEPTED. A distinguishable response is required for the
+    // create-then-assign flow (the client needs the new user id, and a
+    // generic "maybe created" response cannot carry it); making the
+    // response indistinguishable would break user creation, not just
+    // its error message. Mitigations in place: create_user is
+    // writers-only (users.create/update, roles.assign, or owner/admin
+    // rank), throttled at 30/hr per caller on top of the 120/hr
+    // general bucket, and every failure is server-logged with a
+    // correlation id. Bulk enumeration at 30/hr through a compromised
+    // writer account is not a practical oracle; revisit if the
+    // create-then-assign flow is ever redesigned.
     const alreadyExists = /already/i.test(error?.message ?? "");
     return json(
       {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:madrasa_360/core/constants/app_colors.dart';
+import 'package:madrasa_360/core/design/design_tokens.dart';
 
 /// مدرسہ 360 — شیل کے اندر صفحے کا خول
 /// Interim page wrapper for in-shell destination screens.
@@ -110,7 +111,8 @@ class _SlimToolbar extends StatelessWidget {
     return Padding(
       // Symmetric horizontal insets: with the default 8px IconButton
       // padding this yields 24px of visual gutter on both sides.
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
       child: Row(
         children: [
           if (showBack)

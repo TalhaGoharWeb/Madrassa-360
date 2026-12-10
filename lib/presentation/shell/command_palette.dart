@@ -11,18 +11,20 @@ import 'package:madrasa_360/providers/staff_provider.dart';
 import 'package:madrasa_360/providers/student_provider.dart';
 
 import 'nav_destinations.dart';
+import 'shell_nav.dart';
 
 /// مدرسہ 360 — کمانڈ پیلیٹ (Ctrl+K)
 ///
 /// Global command search for the shell: pages, quick commands, and data
 /// (students / staff / darjas / fees) in one palette.
 ///
-/// * Data comes from the same already-loaded client-side providers as
-///   [GlobalSearchPage] — the documented limitation applies: only cached
-///   data is searchable.
+/// * Data comes from the already-loaded client-side providers — the
+///   documented limitation applies: only cached data is searchable.
 /// * Keyboard: ↑/↓ move, Enter activates, Esc closes.
 /// * Page/command selection drives the shell via [onSelectDestination];
-///   data results jump to the relevant in-shell list destination.
+///   data results (REG-P3-014) set a [ListDeepLink] and then navigate,
+///   so the list opens pre-filtered to the tapped record instead of
+///   the unfiltered register.
 class CommandPalette extends ConsumerStatefulWidget {
   /// Shows the palette as a dialog. Returns nothing.
   static Future<void> show(
@@ -130,6 +132,15 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
     widget.onSelectDestination(destinationId);
   }
 
+  /// Data-hit navigation (REG-P3-014): the list opens pre-filtered to
+  /// the tapped record — the deep link is set before navigating so the
+  /// list screen can consume it on arrival (or immediately, when the
+  /// user is already on that destination).
+  void _goRecord(String destinationId, String query) {
+    requestListDeepLink(ref, destinationId, query);
+    _go(destinationId);
+  }
+
   List<_PaletteEntry> _pageEntries() {
     final q = _query.trim();
     return [
@@ -180,7 +191,10 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
         icon: Icons.school_outlined,
         title: s.name,
         subtitle: 'طالب علم • ${s.darjaName}',
-        onActivate: () => _go('student-list'),
+        onActivate: () => _goRecord(
+          'student-list',
+          s.rollNo.isNotEmpty ? s.rollNo : s.name,
+        ),
       ));
     }
 
@@ -194,7 +208,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
         icon: Icons.badge_outlined,
         title: s.name,
         subtitle: 'عملہ • ${s.designation}',
-        onActivate: () => _go('staff'),
+        onActivate: () => _goRecord('staff', s.name),
       ));
     }
 
@@ -208,7 +222,10 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
         icon: Icons.layers_outlined,
         title: d.nameUrdu,
         subtitle: 'درجہ',
-        onActivate: () => _go('darjas'),
+        onActivate: () => _goRecord(
+          'darjas',
+          d.nameUrdu.isNotEmpty ? d.nameUrdu : d.nameEnglish,
+        ),
       ));
     }
 
@@ -222,7 +239,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
         icon: Icons.receipt_long_outlined,
         title: f.studentName,
         subtitle: 'فیس • ${f.month}',
-        onActivate: () => _go('student_fees'),
+        onActivate: () => _goRecord('student_fees', f.studentName),
       ));
     }
     return entries;

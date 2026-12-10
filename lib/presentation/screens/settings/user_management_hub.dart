@@ -89,7 +89,7 @@ class _UserManagementHubScreenState
               icon: const Icon(Icons.person_add_alt),
               label: Text('نیا صارف',
                   style: AppTypography.labelNastaliq
-                      .copyWith(color: Colors.white)),
+                      .copyWith(color: AppColors.surface)),
             )
           : const SizedBox.shrink(),
       child: _UsersTab(
@@ -148,7 +148,8 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          padding: const EdgeInsets.fromLTRB(
+              M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.xs),
           child: Row(
             children: [
               Expanded(
@@ -265,7 +266,8 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
 
   Widget _bulkBar() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding:
+          const EdgeInsets.symmetric(horizontal: M360Spacing.md, vertical: 10),
       decoration: BoxDecoration(
         color: AppColors.surface,
         border: Border(top: BorderSide(color: AppColors.divider)),
@@ -374,7 +376,7 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
       builder: (ctx) => SafeArea(
         child: ListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(M360Spacing.md),
           children: [
             const UxSectionTitle('نئی ذمہ داری منتخب کریں',
                 icon: Icons.badge_outlined),

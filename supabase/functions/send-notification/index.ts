@@ -142,6 +142,55 @@ function escHtml(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
+/**
+ * Best-effort audit row for a completed send (REG-P3-032).
+ * Audit must never break the notification: a failed insert is logged
+ * server-side (console) and swallowed. No PII is recorded — only the
+ * notification type, broadcast/targeted flag, target id, and the
+ * per-channel outcome summary (sent/status/counts, never titles,
+ * bodies, or recipient addresses).
+ */
+async function audit(
+  supabase: SupabaseClient,
+  tenantId: string,
+  callerId: string,
+  notificationId: string,
+  type: string,
+  isBroadcast: boolean,
+  targetUserId: string | null,
+  results: Record<string, ChannelResult>,
+): Promise<void> {
+  try {
+    const channels: Record<string, unknown> = {};
+    for (const [name, r] of Object.entries(results)) {
+      channels[name] = {
+        sent: r.sent,
+        status: r.status,
+        delivered: r.delivered ?? 0,
+        total: r.total ?? 0,
+      };
+    }
+    await supabase.from("audit_logs").insert({
+      tenant_id: tenantId,
+      user_id: callerId,
+      action: "send-notification.send",
+      entity: "notification",
+      entity_id: notificationId,
+      new_data: {
+        type,
+        broadcast: isBroadcast,
+        target_user_id: targetUserId,
+        channels,
+      },
+    });
+  } catch (e) {
+    console.error(
+      "[send-notification] audit insert failed (send already completed):",
+      e instanceof Error ? e.message : String(e),
+    );
+  }
+}
+
 Deno.serve(async (req: Request): Promise<Response> => {
   const pf = preflight(req);
   if (pf) return pf;
@@ -514,6 +563,20 @@ Deno.serve(async (req: Request): Promise<Response> => {
       }
     }
   }
+
+  // REG-P3-032: every completed send writes an audit row (best-effort —
+  // the send already happened; a failed audit insert must not turn a
+  // successful send into an error for the caller).
+  await audit(
+    supabase,
+    tenantId,
+    callerId,
+    notificationId,
+    type,
+    isBroadcast,
+    targetUserId,
+    results,
+  );
 
   return json({ notification_id: notificationId, channels: results });
 });

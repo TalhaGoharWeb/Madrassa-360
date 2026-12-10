@@ -22,6 +22,18 @@ const _statusFilters = [
   'archived',
 ];
 
+/// Urdu chip labels for [_statusFilters] — the filter VALUES stay the
+/// English status codes the query needs (REG-P3-011: 'All' showed in
+/// the Urdu-only UI); only the displayed label is Urdu.
+const _statusLabels = {
+  'all': 'سب',
+  'active': 'فعال',
+  'trial': 'آزمائشی',
+  'expired': 'ختم شدہ',
+  'suspended': 'معطل',
+  'archived': 'محفوظ شدہ',
+};
+
 const _pageSize = 25;
 
 class MadrasaListScreen extends StatefulWidget {
@@ -157,7 +169,8 @@ class _MadrasaListScreenState extends State<MadrasaListScreen> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            padding: const EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.xxs,
+                M360Spacing.md, M360Spacing.xs),
             child: M360SearchField(
               controller: _searchCtrl,
               hint: 'نام، کوڈ یا شہر سے تلاش کریں…',
@@ -167,7 +180,8 @@ class _MadrasaListScreenState extends State<MadrasaListScreen> {
           // the strip grows naturally with large text scales.
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            padding: const EdgeInsets.symmetric(
+                horizontal: M360Spacing.md, vertical: M360Spacing.xxs),
             child: Row(
               children: [
                 for (int i = 0; i < _statusFilters.length; i++) ...[
@@ -176,7 +190,7 @@ class _MadrasaListScreenState extends State<MadrasaListScreen> {
                     final s = _statusFilters[i];
                     final selected = s == _status;
                     return ChoiceChip(
-                      label: Text(s == 'all' ? 'All' : s),
+                      label: Text(_statusLabels[s] ?? s),
                       selected: selected,
                       selectedColor: AppColors.primary.withValues(alpha: 0.15),
                       onSelected: (_) {
@@ -224,7 +238,7 @@ class _MadrasaListScreenState extends State<MadrasaListScreen> {
           // Trigger next page once, then show a loader row.
           _loadMore();
           return const Padding(
-            padding: EdgeInsets.all(16),
+            padding: EdgeInsets.all(M360Spacing.md),
             child: Center(child: CircularProgressIndicator()),
           );
         }
@@ -233,7 +247,7 @@ class _MadrasaListScreenState extends State<MadrasaListScreen> {
         final nameUrdu = (t['name_urdu'] as String?) ?? '';
         return M360Card(
           margin: EdgeInsets.zero,
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(M360Spacing.xs),
           child: ListTile(
             leading: Container(
               width: 48,

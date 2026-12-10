@@ -124,7 +124,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            padding: const EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
+                M360Spacing.md, M360Spacing.xxs),
             child: PageHeader(
               title: _isUrdu ? 'اطلاعات' : 'Notifications',
               description: unread > 0
@@ -156,7 +157,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   );
                 }
                 return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  padding: const EdgeInsets.fromLTRB(M360Spacing.md,
+                      M360Spacing.xxs, M360Spacing.md, M360Spacing.lg),
                   itemCount: rows.length,
                   itemBuilder: (context, i) => _NotificationCard(
                     notification: rows[i],

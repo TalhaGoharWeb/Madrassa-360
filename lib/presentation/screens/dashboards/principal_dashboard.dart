@@ -7,7 +7,8 @@
 ///   role + today's date in Urdu (Gregorian + Hijri — rendered by the
 ///   scaffold itself).
 /// * App-bar search entry + a tappable "تلاش کریں..." field opening
-///   [GlobalSearchPage] (global_search.dart).
+///   the shell command palette (REG-P4-006: the [GlobalSearchPage]
+///   duplicate was removed — search has one surface now).
 /// * "آج کا انتظامی خلاصہ": five tappable key metrics (کل طلبہ، آج کی
 ///   حاضری، آج کی فیس وصولی، بقایا فیس، فعال کلاسز) — each card jumps to
 ///   the relevant workflow screen.
@@ -42,7 +43,7 @@ import '../../widgets/dashboard/schedule_slot.dart';
 import '../../widgets/dashboard/dashboard_stat_card.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/utils/money_format.dart';
-import '../../widgets/global_search.dart';
+import '../../shell/shell_nav.dart';
 import '../../../providers/admin_dashboard_provider.dart';
 import '../../../providers/announcement_provider.dart';
 import '../../../providers/auth_provider.dart';
@@ -60,7 +61,6 @@ import '../admin/student_list_screen.dart';
 import '../settings/user_management_hub.dart';
 import '../common/announcements_screen.dart';
 import '../common/dashboard_guide_screen.dart';
-import '../reports/reports_hub_screen.dart';
 import '../teacher/attendance_screen.dart';
 import '../teacher/results_screen.dart';
 import 'exam_dashboard.dart';
@@ -103,7 +103,7 @@ class PrincipalDashboardScreen extends ConsumerWidget {
           IconButton(
             tooltip: 'تلاش کریں',
             icon: const Icon(Icons.search_outlined),
-            onPressed: () => _openSearch(context),
+            onPressed: () => _openSearch(ref),
           ),
           const DashboardGuideButton(roleKey: 'principal'),
         ],
@@ -121,10 +121,9 @@ class PrincipalDashboardScreen extends ConsumerWidget {
     );
   }
 
-  static void _openSearch(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const GlobalSearchPage()),
-    );
+  /// Opens the shell command palette (REG-P4-006).
+  static void _openSearch(WidgetRef ref) {
+    requestShellPalette(ref);
   }
 }
 
@@ -224,8 +223,7 @@ class _KeyMetrics extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Tappable search entry (app-bar search icon mirrors this).
-        _SearchEntry(
-            onTap: () => PrincipalDashboardScreen._openSearch(context)),
+        _SearchEntry(onTap: () => PrincipalDashboardScreen._openSearch(ref)),
         const SizedBox(height: 16),
         const M360SectionHeader(
           title: 'آج کا انتظامی خلاصہ',
@@ -290,7 +288,7 @@ class _KeyMetrics extends ConsumerWidget {
   }
 }
 
-/// Tappable fake search field: "تلاش کریں..." — opens [GlobalSearchPage].
+/// Tappable fake search field: "تلاش کریں..." — opens the command palette.
 class _SearchEntry extends StatelessWidget {
   final VoidCallback onTap;
 
@@ -305,7 +303,8 @@ class _SearchEntry extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          padding: const EdgeInsets.symmetric(
+              horizontal: M360Spacing.md, vertical: 13),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: AppColors.divider.withValues(alpha: 0.4)),
@@ -659,7 +658,7 @@ class _MiniCount extends StatelessWidget {
       // No outer margin: inter-tile spacing is provided by the parent Row,
       // so the tiles align flush with full-width elements above/below.
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.symmetric(vertical: M360Spacing.xs),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(8),
@@ -751,7 +750,7 @@ class _PendingFeesSection extends ConsumerWidget {
                 ),
               if (pending.length > 3)
                 Padding(
-                  padding: const EdgeInsets.only(top: 4),
+                  padding: const EdgeInsets.only(top: M360Spacing.xxs),
                   child: Text(
                     'اور ${pending.length - 3} بقایا جات…',
                     style: AppTypography.labelSmall,
@@ -1034,14 +1033,14 @@ class _UpcomingExamsSection extends ConsumerWidget {
 /// Permission-gated navigation tiles (existing DashboardSection widgets).
 /// Kept collapsed so the command centre stays focused; deep-links into
 /// every module the role may access.
-class _DepartmentsSection extends StatelessWidget {
+class _DepartmentsSection extends ConsumerWidget {
   final bool Function(String) can;
   final bool Function(String) moduleOk;
 
   const _DepartmentsSection({required this.can, required this.moduleOk});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     void go(Widget screen) => pushM360Page(context, screen);
 
     final tiles = [
@@ -1086,13 +1085,13 @@ class _DepartmentsSection extends StatelessWidget {
           icon: Icons.account_balance_outlined,
           label: 'مالی حساب',
           onTap: () =>
-              go(const FinanceHubScreen(section: FinanceSection.dashboard)),
+              requestShellNav(ref, FinanceSection.dashboard.destinationId),
         ),
       if (can(AppPermissions.viewReports))
         SectionTile(
           icon: Icons.bar_chart_outlined,
           label: 'رپورٹس',
-          onTap: () => go(const ReportsHubScreen()),
+          onTap: () => requestShellNav(ref, 'finance_reports'),
         ),
       if (can(AppPermissions.viewStaff))
         SectionTile(

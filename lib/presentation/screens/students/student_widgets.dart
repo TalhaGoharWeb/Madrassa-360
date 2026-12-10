@@ -114,7 +114,8 @@ class SectionDivider extends StatelessWidget {
     return Container(
       height: 3,
       width: 48,
-      margin: const EdgeInsets.only(top: 4, bottom: 12),
+      margin:
+          const EdgeInsets.only(top: M360Spacing.xxs, bottom: M360Spacing.sm),
       decoration: BoxDecoration(
         color: AppColors.gold,
         borderRadius: BorderRadius.circular(2),

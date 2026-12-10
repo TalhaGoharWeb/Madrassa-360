@@ -119,14 +119,16 @@ void showUxSnack(BuildContext context, String message, {bool isError = false}) {
         child: Material(
           color: Colors.transparent,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: const EdgeInsets.symmetric(
+                horizontal: 14, vertical: M360Spacing.sm),
             decoration: BoxDecoration(
               color: isError ? AppColors.error : AppColors.success,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
               message,
-              style: AppTypography.bodyMedium.copyWith(color: Colors.white),
+              style:
+                  AppTypography.bodyMedium.copyWith(color: AppColors.surface),
               textAlign: TextAlign.center,
             ),
           ),

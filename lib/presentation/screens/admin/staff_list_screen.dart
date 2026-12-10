@@ -18,6 +18,7 @@ import '../../../core/utils/money_format.dart';
 import '../../../data/models/staff.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/staff_provider.dart';
+import '../../shell/shell_nav.dart';
 
 /// عملہ کی فہرست — m360 redesign (Phase 10)
 ///
@@ -73,8 +74,23 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
     ];
   }
 
+  /// REG-P3-014: consume a pending command-palette deep link — the
+  /// list opens pre-filtered to the tapped staff member instead of the
+  /// unfiltered register. The link clears itself on consume.
+  void _consumeDeepLink() {
+    final deepLink = ref.watch(listDeepLinkProvider);
+    if (deepLink == null || deepLink.destinationId != 'staff') return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(listDeepLinkProvider) == null) return;
+      ref.read(listDeepLinkProvider.notifier).state = null;
+      setState(() => _searchController.text = deepLink.query);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    _consumeDeepLink();
     final staffAsync = ref.watch(allStaffProvider);
 
     return PageContainer(
@@ -106,7 +122,8 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              padding: const EdgeInsets.fromLTRB(
+                  M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
               child: M360SearchField(
                 controller: _searchController,
                 hint: 'عملہ تلاش کریں…',
@@ -133,7 +150,8 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
     // strip grows naturally with large text scales instead of clipping.
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.md, vertical: M360Spacing.xs),
       child: Row(
         children: [
           for (int index = 0; index < departments.length; index++) ...[
@@ -164,7 +182,8 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
     final totalSalary =
         staffList.fold<double>(0, (sum, s) => sum + (s.salary ?? 0));
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.md, M360Spacing.xxs, M360Spacing.md, M360Spacing.xs),
       child: Row(
         children: [
           Expanded(
@@ -226,7 +245,8 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 24, top: 4),
+      padding:
+          const EdgeInsets.only(bottom: M360Spacing.lg, top: M360Spacing.xxs),
       itemCount: filtered.length,
       itemBuilder: (context, index) => _staffTile(filtered[index]),
     );
@@ -235,8 +255,9 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
   Widget _staffTile(Staff staff) {
     return M360TappableCard(
       onTap: () => _showStaffDetails(staff),
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.md, vertical: M360Spacing.xxs),
+      padding: const EdgeInsets.all(M360Spacing.sm),
       child: Row(
         children: [
           _Avatar(name: staff.name, size: 55),
@@ -330,7 +351,7 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
           builder: (context, scrollController) {
             return SingleChildScrollView(
               controller: scrollController,
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(M360Spacing.lg),
               child: Column(
                 children: [
                   Container(
@@ -512,7 +533,7 @@ class _Avatar extends StatelessWidget {
       child: Center(
         child: Text(
           name.isEmpty ? '؟' : name.substring(0, 1),
-          style: AppTypography.titleLarge.copyWith(color: Colors.white),
+          style: AppTypography.titleLarge.copyWith(color: AppColors.surface),
         ),
       ),
     );
@@ -536,11 +557,11 @@ class _DetailRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = iconColor ?? AppColors.primary;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: M360Spacing.xs),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(M360Spacing.xs),
             decoration: BoxDecoration(
               color: color.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(8),
@@ -695,7 +716,8 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
                     child: CircleAvatar(
                       radius: 12,
                       backgroundColor: AppColors.primary,
-                      child: Icon(Icons.edit, color: Colors.white, size: 14),
+                      child:
+                          Icon(Icons.edit, color: AppColors.surface, size: 14),
                     ),
                   ),
                 ],
@@ -810,7 +832,8 @@ class _StaffRoleBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding:
+          const EdgeInsets.symmetric(horizontal: M360Spacing.sm, vertical: 6),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8),

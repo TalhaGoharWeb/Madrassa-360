@@ -248,7 +248,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           : RefreshIndicator(
               onRefresh: _refresh,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: const EdgeInsets.fromLTRB(M360Spacing.md,
+                    M360Spacing.xs, M360Spacing.md, M360Spacing.lg),
                 children: [
                   M360Card(
                     child: Column(
@@ -286,7 +287,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                   M360SectionHeader(
                     title: 'محفوظ بیک اپ',
                     subtitle: '${_backups.length} فائلیں',
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(vertical: M360Spacing.xs),
                   ),
                   if (_backups.isEmpty)
                     M360Card(
@@ -378,7 +380,8 @@ class _CloudBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding:
+          const EdgeInsets.symmetric(horizontal: 10, vertical: M360Spacing.xxs),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8),

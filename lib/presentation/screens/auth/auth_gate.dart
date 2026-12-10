@@ -162,12 +162,12 @@ class _Splash extends StatelessWidget {
               Text(
                 'مدرسہ 360',
                 style: AppTypography.headingLarge.copyWith(
-                  color: Colors.white,
+                  color: AppColors.surface,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: 24),
-              const CircularProgressIndicator(color: Colors.white),
+              const CircularProgressIndicator(color: AppColors.surface),
             ],
           ),
         ),
