@@ -122,10 +122,23 @@ CREATE TRIGGER tenants_set_updated_at
 
 
 -- ── RLS ────────────────────────────────────────────────────────
--- NOTE: public.is_platform_admin() at this point is the legacy 06_rbac.sql
--- version (profiles.role IN ('superAdmin','franchiseManager')). It is
--- redefined against public.platform_admins in 004_memberships.sql; policies
--- are evaluated at query time, so they pick up the new definition.
+-- NOTE (2026-12-11 staging fix): the legacy 06_rbac.sql definition this
+-- NOTE used to assume no longer exists in this numbering (006 is
+-- tenant_retrofit), so a fresh install failed here — the function is first
+-- defined in 004_memberships.sql. This stub exists only so 001–003's
+-- policies can be created; 004 replaces it with the real
+-- platform_admins-based definition (same signature), and policies are
+-- evaluated at query time, so they pick up the new definition. Live
+-- end-state is unchanged: the function and these policies already exist
+-- live via 004/023.
+CREATE OR REPLACE FUNCTION public.is_platform_admin()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$ SELECT FALSE $$;
+
 ALTER TABLE public.tenants ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "platform admins manage tenants" ON public.tenants;
