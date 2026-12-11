@@ -7,6 +7,7 @@
 /// Mounted behind MasterAdminGuard on the '/master' route.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:madrasa_360/core/design/m360.dart';
@@ -36,6 +37,10 @@ class MasterAdminShell extends StatefulWidget {
 
 class _MasterAdminShellState extends State<MasterAdminShell> {
   String _selectedId = 'dashboard';
+
+  /// Guards the exit dialog: a second system-back press while the dialog
+  /// is open must not stack a second dialog.
+  bool _exitDialogOpen = false;
   String? _role;
 
   @override
@@ -150,55 +155,78 @@ class _MasterAdminShellState extends State<MasterAdminShell> {
       onOpenProfile: _openProfile,
     );
 
-    return Scaffold(
-      appBar: M360AppBar(
-        // Section-aware title: the operator always knows where they are.
-        title: _currentDestination.urduLabel,
-        // The rail owns navigation here; a back arrow would wrongly
-        // imply this console is a pushed deep screen.
-        showBack: false,
-        actions: [
-          const DashboardGuideButton(roleKey: 'master'),
-          // Always-visible exit back to the tenant app — the rail footer
-          // now holds the profile button, so this is the way out.
-          M360IconButton(
-            icon: Icons.home_outlined,
-            tooltip: 'Back to app',
-            onPressed: _backToApp,
-          ),
-        ],
-      ),
-      drawer: isDesktop
-          ? null
-          : Drawer(
-              child: Builder(
-                builder: (drawerContext) => MasterAdminNavRail(
-                  selectedId: _selectedId,
-                  onSelect: (id) {
-                    Navigator.of(drawerContext).pop();
-                    _handleSelect(id);
-                  },
-                  inDrawer: true,
-                  onCloseDrawer: () => Navigator.of(drawerContext).pop(),
-                  role: _role,
-                  operatorEmail: _operatorEmail,
-                  onOpenProfile: () {
-                    Navigator.of(drawerContext).pop();
-                    _openProfile();
-                  },
+    // Phase 5: system back at the console root asks before closing the
+    // app. A pushed detail/profile/wizard route pops first (same as the
+    // "Back to app" button); only the console root shows the dialog.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop || _exitDialogOpen) return;
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+          return;
+        }
+        _exitDialogOpen = true;
+        final confirmed = await showM360ConfirmDialog(
+          context,
+          title: 'ایپ بند کریں؟',
+          message: 'کیا آپ واقعی ایپ بند کرنا چاہتے ہیں؟',
+          confirmLabel: 'ہاں، بند کریں',
+          cancelLabel: 'منسوخ کریں',
+        );
+        _exitDialogOpen = false;
+        if (confirmed && context.mounted) SystemNavigator.pop();
+      },
+      child: Scaffold(
+        appBar: M360AppBar(
+          // Section-aware title: the operator always knows where they are.
+          title: _currentDestination.urduLabel,
+          // The rail owns navigation here; a back arrow would wrongly
+          // imply this console is a pushed deep screen.
+          showBack: false,
+          actions: [
+            const DashboardGuideButton(roleKey: 'master'),
+            // Always-visible exit back to the tenant app — the rail footer
+            // now holds the profile button, so this is the way out.
+            M360IconButton(
+              icon: Icons.home_outlined,
+              tooltip: 'Back to app',
+              onPressed: _backToApp,
+            ),
+          ],
+        ),
+        drawer: isDesktop
+            ? null
+            : Drawer(
+                child: Builder(
+                  builder: (drawerContext) => MasterAdminNavRail(
+                    selectedId: _selectedId,
+                    onSelect: (id) {
+                      Navigator.of(drawerContext).pop();
+                      _handleSelect(id);
+                    },
+                    inDrawer: true,
+                    onCloseDrawer: () => Navigator.of(drawerContext).pop(),
+                    role: _role,
+                    operatorEmail: _operatorEmail,
+                    onOpenProfile: () {
+                      Navigator.of(drawerContext).pop();
+                      _openProfile();
+                    },
+                  ),
                 ),
               ),
-            ),
-      body: isDesktop
-          ? Row(
-              children: [
-                // First child in forced-RTL renders on the RIGHT.
-                rail,
-                const VerticalDivider(width: 1),
-                Expanded(child: _screen),
-              ],
-            )
-          : _screen,
+        body: isDesktop
+            ? Row(
+                children: [
+                  // First child in forced-RTL renders on the RIGHT.
+                  rail,
+                  const VerticalDivider(width: 1),
+                  Expanded(child: _screen),
+                ],
+              )
+            : _screen,
+      ),
     );
   }
 }

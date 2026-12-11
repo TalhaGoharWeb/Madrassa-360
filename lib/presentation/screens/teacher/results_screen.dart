@@ -210,108 +210,125 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
             classes.any((c) => c.id == _entryClassId) ? _entryClassId : null;
         final subjects = _entrySubjects(assignments);
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(M360Spacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Class + exam type selection
-              M360Card(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const M360SectionHeader(title: 'جماعت اور امتحان'),
-                    const SizedBox(height: 12),
-                    M360Dropdown<String>(
-                      label: 'جماعت منتخب کریں',
-                      items: [
-                        for (final c in classes)
-                          M360DropdownItem(value: c.id, label: c.name),
-                      ],
-                      value: validEntryValue,
-                      onChanged: (v) => setState(() => _entryClassId = v ?? ''),
-                    ),
-                    const SizedBox(height: 12),
-                    M360Dropdown<String>(
-                      label: 'امتحان کی قسم',
-                      items: const [
-                        M360DropdownItem(
-                            value: 'ماہانہ امتحان', label: 'ماہانہ امتحان'),
-                        M360DropdownItem(
-                            value: 'ہفتہ وار ٹیسٹ', label: 'ہفتہ وار ٹیسٹ'),
-                        M360DropdownItem(
-                            value: 'سالانہ امتحان', label: 'سالانہ امتحان'),
-                      ],
-                      value: _entryExamType,
-                      onChanged: (v) => setState(() => _entryExamType = v),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              // Student Entry Cards — real roster of the selected class,
-              // subjects from the teacher's assignments (never hard-coded).
-              const M360SectionHeader(title: 'طلباء کے نمبرات'),
-              const SizedBox(height: 12),
-
-              if (_entryClassId.isEmpty)
-                const M360EmptyState(
-                  icon: Icons.class_outlined,
-                  title: 'جماعت منتخب کریں',
-                  description: 'نمبرات درج کرنے کے لیے پہلے جماعت منتخب کریں',
-                )
-              else if (subjects.isEmpty)
-                const M360EmptyState(
-                  icon: Icons.subject_outlined,
-                  title: 'کوئی مضمون درج نہیں',
-                  description:
-                      'اس جماعت کے لیے آپ کی اسائنمنٹ میں کوئی مضمون درج نہیں — منتظم سے رابطہ کریں',
-                )
-              else
-                Consumer(
-                  builder: (context, ref, _) {
-                    final studentsAsync =
-                        ref.watch(teacherClassStudentsProvider(_entryClassId));
-                    return studentsAsync.when(
-                      loading: () => const M360LoadingState(),
-                      error: (_, __) => M360ErrorState(
-                        message: 'طلباء لوڈ کرنے میں خطا',
-                        onRetry: () => ref.invalidate(
-                            teacherClassStudentsProvider(_entryClassId)),
+        // Phase 5: pull-to-refresh reloads the assigned classes and
+        // assignments from the server (same invalidate as the error
+        // retry); errors are swallowed here because the AsyncValue
+        // error state renders them.
+        return RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(teacherAssignedClassesProvider);
+            ref.invalidate(teacherAssignmentsProvider);
+            try {
+              await ref.read(teacherAssignedClassesProvider.future);
+              await ref.read(teacherAssignmentsProvider.future);
+            } catch (_) {}
+          },
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(M360Spacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Class + exam type selection
+                M360Card(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const M360SectionHeader(title: 'جماعت اور امتحان'),
+                      const SizedBox(height: 12),
+                      M360Dropdown<String>(
+                        label: 'جماعت منتخب کریں',
+                        items: [
+                          for (final c in classes)
+                            M360DropdownItem(value: c.id, label: c.name),
+                        ],
+                        value: validEntryValue,
+                        onChanged: (v) =>
+                            setState(() => _entryClassId = v ?? ''),
                       ),
-                      data: (students) => students.isEmpty
-                          ? const M360EmptyState(
-                              icon: Icons.people_outline,
-                              title: 'کوئی طالب علم نہیں',
-                              description:
-                                  'اس جماعت میں کوئی طالب علم درج نہیں',
-                            )
-                          : Column(
-                              children: [
-                                for (final s in students)
-                                  _buildStudentEntryCard(s, subjects),
-                              ],
-                            ),
-                    );
-                  },
+                      const SizedBox(height: 12),
+                      M360Dropdown<String>(
+                        label: 'امتحان کی قسم',
+                        items: const [
+                          M360DropdownItem(
+                              value: 'ماہانہ امتحان', label: 'ماہانہ امتحان'),
+                          M360DropdownItem(
+                              value: 'ہفتہ وار ٹیسٹ', label: 'ہفتہ وار ٹیسٹ'),
+                          M360DropdownItem(
+                              value: 'سالانہ امتحان', label: 'سالانہ امتحان'),
+                        ],
+                        value: _entryExamType,
+                        onChanged: (v) => setState(() => _entryExamType = v),
+                      ),
+                    ],
+                  ),
                 ),
 
-              const SizedBox(height: 24),
+                const SizedBox(height: 16),
 
-              // Save — the single primary CTA of this screen (orange).
-              M360PrimaryButton(
-                label: 'نتائج محفوظ کریں',
-                icon: Icons.save,
-                fullWidth: true,
-                isLoading: _savingEntry,
-                onPressed:
-                    (_entryClassId.isEmpty || subjects.isEmpty || _savingEntry)
-                        ? null
-                        : _saveEntryResults,
-              ),
-            ],
+                // Student Entry Cards — real roster of the selected class,
+                // subjects from the teacher's assignments (never hard-coded).
+                const M360SectionHeader(title: 'طلباء کے نمبرات'),
+                const SizedBox(height: 12),
+
+                if (_entryClassId.isEmpty)
+                  const M360EmptyState(
+                    icon: Icons.class_outlined,
+                    title: 'جماعت منتخب کریں',
+                    description: 'نمبرات درج کرنے کے لیے پہلے جماعت منتخب کریں',
+                  )
+                else if (subjects.isEmpty)
+                  const M360EmptyState(
+                    icon: Icons.subject_outlined,
+                    title: 'کوئی مضمون درج نہیں',
+                    description:
+                        'اس جماعت کے لیے آپ کی اسائنمنٹ میں کوئی مضمون درج نہیں — منتظم سے رابطہ کریں',
+                  )
+                else
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final studentsAsync = ref
+                          .watch(teacherClassStudentsProvider(_entryClassId));
+                      return studentsAsync.when(
+                        loading: () => const M360LoadingState(),
+                        error: (_, __) => M360ErrorState(
+                          message: 'طلباء لوڈ کرنے میں خطا',
+                          onRetry: () => ref.invalidate(
+                              teacherClassStudentsProvider(_entryClassId)),
+                        ),
+                        data: (students) => students.isEmpty
+                            ? const M360EmptyState(
+                                icon: Icons.people_outline,
+                                title: 'کوئی طالب علم نہیں',
+                                description:
+                                    'اس جماعت میں کوئی طالب علم درج نہیں',
+                              )
+                            : Column(
+                                children: [
+                                  for (final s in students)
+                                    _buildStudentEntryCard(s, subjects),
+                                ],
+                              ),
+                      );
+                    },
+                  ),
+
+                const SizedBox(height: 24),
+
+                // Save — the single primary CTA of this screen (orange).
+                M360PrimaryButton(
+                  label: 'نتائج محفوظ کریں',
+                  icon: Icons.save,
+                  fullWidth: true,
+                  isLoading: _savingEntry,
+                  onPressed: (_entryClassId.isEmpty ||
+                          subjects.isEmpty ||
+                          _savingEntry)
+                      ? null
+                      : _saveEntryResults,
+                ),
+              ],
+            ),
           ),
         );
       },

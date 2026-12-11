@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modify this file to customize your launch splash screen -->
+<!-- Branded launch splash (phase 5): brand-green background with the
+     app's launcher icon centred. Shown by LaunchTheme while the Flutter
+     engine starts; the Flutter splash (lib/.../auth/splash_screen.dart)
+     takes over from the first frame, so there is no white flash.
+     The 192dp icon size needs API 23+ (item width/height); minSdk is 24. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@android:color/white" />
+    <item android:drawable="@color/brand_primary" />
 
-    <!-- You can insert your own image assets here -->
-    <!-- <item>
+    <item
+        android:width="192dp"
+        android:height="192dp"
+        android:gravity="center">
         <bitmap
-            android:gravity="center"
-            android:src="@mipmap/launch_image" />
-    </item> -->
+            android:gravity="fill"
+            android:src="@mipmap/ic_launcher" />
+    </item>
 </layer-list>

@@ -85,69 +85,97 @@ class _ModulesScreenState extends State<ModulesScreen> {
                 : width >= 720
                     ? 3
                     : 2;
+            // Cell height is content-derived, never the old fixed
+            // `childAspectRatio: 1.25` (phase 5 fixed-card audit): a
+            // card holds title 32 + Urdu name 36 + description 60
+            // (2 lines) + gap 4 + key 30 + padding 24 = 186dp, +4 slack
+            // = 190dp at text scale 1.0. The 1.25 ratio gave 127dp
+            // cells at 360dp and overflowed by ~59dp; it only fit on
+            // wide screens. Realised through the aspect ratio so the
+            // height follows the width; text scale grows the cells
+            // (same clamp as M360StatGrid).
+            final cellWidth =
+                (width - 2 * M360Spacing.md - (cols - 1) * 10) / cols;
+            final scale =
+                MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3);
             return GridView.builder(
               padding: const EdgeInsets.all(M360Spacing.md),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: cols,
-                childAspectRatio: 1.25,
+                childAspectRatio: cellWidth / (190.0 * scale),
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
               ),
               itemCount: _modules.length,
-              itemBuilder: (context, i) {
-                final m = _modules[i];
-                final nameUrdu = (m['name_urdu'] as String?) ?? '';
-                return M360Card(
-                  margin: EdgeInsets.zero,
-                  padding: const EdgeInsets.all(M360Spacing.sm),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.extension,
-                              color: AppColors.primary, size: 22),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              (m['name'] as String?) ?? (m['module'] as String),
-                              style: AppTypography.titleSmall
-                                  .copyWith(fontWeight: FontWeight.bold),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (nameUrdu.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: M360Spacing.xxs),
-                          child: Text(nameUrdu,
-                              style: AppTypography.bodyMedium,
-                              textDirection: TextDirection.rtl),
-                        ),
-                      const Spacer(),
-                      Text(
-                        (m['description'] as String?) ?? '',
-                        style: AppTypography.bodySmall
-                            .copyWith(color: AppColors.textSecondary),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        m['module'] as String,
-                        style: AppTypography.labelSmall.copyWith(
-                          color: AppColors.textSecondary,
-                          fontFamily: AppTypography.nastaliqFamily,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+              itemBuilder: (context, i) => ModuleCard(module: _modules[i]),
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+/// One module catalog card.
+///
+/// Extracted from the grid builder (phase 5) so the card can be pumped
+/// on its own in a widget test at 360dp. Content unchanged: title row,
+/// Urdu name, description (max 2 lines), module key. The `Spacer`
+/// absorbs any spare height so short cards (no Urdu name) still fill
+/// their cell evenly.
+class ModuleCard extends StatelessWidget {
+  const ModuleCard({super.key, required this.module});
+
+  final Map<String, dynamic> module;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = module;
+    final nameUrdu = (m['name_urdu'] as String?) ?? '';
+    return M360Card(
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.all(M360Spacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.extension, color: AppColors.primary, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  (m['name'] as String?) ?? (m['module'] as String),
+                  style: AppTypography.titleSmall
+                      .copyWith(fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          if (nameUrdu.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: M360Spacing.xxs),
+              child: Text(nameUrdu,
+                  style: AppTypography.bodyMedium,
+                  textDirection: TextDirection.rtl),
+            ),
+          const Spacer(),
+          Text(
+            (m['description'] as String?) ?? '',
+            style: AppTypography.bodySmall
+                .copyWith(color: AppColors.textSecondary),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            m['module'] as String,
+            style: AppTypography.labelSmall.copyWith(
+              color: AppColors.textSecondary,
+              fontFamily: AppTypography.nastaliqFamily,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -132,6 +132,15 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
       // cannot live inside a tight Expanded (it overflowed by 115px at
       // 360px with 15 students).
       scrollable: true,
+      // Phase 5: pull-to-refresh reloads the register from the server
+      // (same invalidate as the header refresh button); errors are
+      // swallowed here because the AsyncValue error state renders them.
+      onRefresh: () async {
+        ref.invalidate(studentRegisterViewProvider(_filter));
+        try {
+          await ref.read(studentRegisterViewProvider(_filter).future);
+        } catch (_) {}
+      },
       header: PageHeader(
         title: 'طلبہ',
         breadcrumb: 'منتظم',
@@ -463,44 +472,51 @@ class _ChipRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 56,
-      child: Row(
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(
-                right: M360Spacing.md, left: M360Spacing.xs),
-            child: Text(title,
-                style: AppTypography.labelNastaliq.copyWith(fontSize: 15)),
-          ),
-          Expanded(
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(vertical: M360Spacing.xs),
-              itemCount: chips.length,
-              itemBuilder: (context, index) {
-                final chip = chips[index];
-                final isSelected = selectedId == chip['id'];
-                final accent = statusColors[chip['id']] ?? AppColors.primary;
-                return Padding(
-                  padding: const EdgeInsets.only(left: M360Spacing.xs),
-                  child: FilterChip(
-                    label: Text(chip['label']!),
-                    selected: isSelected,
-                    onSelected: (_) => onChanged(chip['id']!),
-                    selectedColor: accent.withValues(alpha: 0.18),
-                    checkmarkColor: accent,
-                    labelStyle: AppTypography.labelNastaliq.copyWith(
-                      fontSize: 15,
-                      color: isSelected ? accent : AppColors.textSecondary,
-                    ),
+    // Height is content-derived, never the old fixed 56dp (phase 5
+    // fixed-card audit): the horizontal chip list sizes itself from the
+    // chip labels, so large text scales no longer clip the chips.
+    return Row(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(
+              right: M360Spacing.md, left: M360Spacing.xs),
+          child: Text(title,
+              style: AppTypography.labelNastaliq.copyWith(fontSize: 15)),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(vertical: M360Spacing.xs),
+            child: Row(
+              children: [
+                for (final chip in chips)
+                  Builder(
+                    builder: (context) {
+                      final isSelected = selectedId == chip['id'];
+                      final accent =
+                          statusColors[chip['id']] ?? AppColors.primary;
+                      return Padding(
+                        padding: const EdgeInsets.only(left: M360Spacing.xs),
+                        child: FilterChip(
+                          label: Text(chip['label']!),
+                          selected: isSelected,
+                          onSelected: (_) => onChanged(chip['id']!),
+                          selectedColor: accent.withValues(alpha: 0.18),
+                          checkmarkColor: accent,
+                          labelStyle: AppTypography.labelNastaliq.copyWith(
+                            fontSize: 15,
+                            color:
+                                isSelected ? accent : AppColors.textSecondary,
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

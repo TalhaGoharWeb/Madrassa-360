@@ -207,13 +207,19 @@ class _ShimmerBoxState extends State<_ShimmerBox>
 ///
 /// Renders a responsive grid of skeleton cards (e.g. for dashboard stat
 /// cards or gallery views) while content loads. Pure presentation.
+///
+/// Cell size comes from the width (aspect ratio), never from a fixed
+/// pixel height: the old `mainAxisExtent: cardHeight` (120dp) crowded
+/// neighbours whenever the real cards grew (phase 5 fixed-card audit).
+/// The default ratio 1.3 preserves the old proportions at 360dp
+/// (158dp-wide cells ≈ 120dp tall).
 class M360CardGridSkeleton extends StatelessWidget {
   /// Creates a skeleton card grid.
   const M360CardGridSkeleton({
     super.key,
     this.itemCount = 6,
     this.crossAxisCount = 2,
-    this.cardHeight = 120,
+    this.childAspectRatio = 1.3,
     this.padding = const EdgeInsets.all(M360Spacing.md),
   });
 
@@ -224,8 +230,8 @@ class M360CardGridSkeleton extends StatelessWidget {
   /// for breakpoint-driven counts.
   final int crossAxisCount;
 
-  /// Skeleton card height.
-  final double cardHeight;
+  /// Cell width ÷ cell height; cells size from the available width.
+  final double childAspectRatio;
 
   /// Outer padding.
   final EdgeInsetsGeometry padding;
@@ -240,7 +246,7 @@ class M360CardGridSkeleton extends StatelessWidget {
         crossAxisCount: crossAxisCount,
         crossAxisSpacing: M360Spacing.sm,
         mainAxisSpacing: M360Spacing.sm,
-        mainAxisExtent: cardHeight,
+        childAspectRatio: childAspectRatio,
       ),
       itemCount: itemCount,
       itemBuilder: (_, __) => const _ShimmerBox(

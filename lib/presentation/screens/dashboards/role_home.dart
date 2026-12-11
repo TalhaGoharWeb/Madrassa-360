@@ -140,6 +140,24 @@ class RoleHomeScreen extends ConsumerWidget {
 class GenericDashboardScreen extends ConsumerWidget {
   const GenericDashboardScreen({super.key});
 
+  /// Phase 5: pull-to-refresh reloads the dashboard data from the
+  /// server (announcements + the parent portal when shown). The plain
+  /// announcements provider is invalidated only; the FutureProviders
+  /// are also awaited so the indicator settles when the reload
+  /// finishes. Errors are swallowed here because the dashboard renders
+  /// its own AsyncValue error states.
+  static Future<void> _refresh(WidgetRef ref) async {
+    ref.invalidate(parentChildrenProvider);
+    ref.invalidate(parentResultsProvider);
+    ref.invalidate(announcementListProvider);
+    try {
+      await Future.wait([
+        ref.read(parentChildrenProvider.future),
+        ref.read(parentResultsProvider.future),
+      ]);
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Display name contract: local profile edit wins; never an email.
@@ -153,6 +171,7 @@ class GenericDashboardScreen extends ConsumerWidget {
     return DashboardScaffold(
       greeting: 'السلام علیکم ورحمۃ اللہ',
       userName: userName,
+      onRefresh: () => _refresh(ref),
       schedule: const DayTimeline(),
       stats: _RoleInfoCard(),
       sections: isParent ? const [_ParentPortalSection()] : const [],

@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/constants/app_colors.dart';
 import '../../../core/observability/app_logger.dart';
-import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../providers/auth_provider.dart';
@@ -10,6 +8,7 @@ import 'auth_routing.dart';
 import 'change_password_screen.dart';
 import 'login_screen.dart';
 import 'set_new_password_screen.dart';
+import 'splash_screen.dart';
 
 /// Auth gate — the app's cold-start entry point.
 ///
@@ -117,7 +116,7 @@ class _AuthGateState extends ConsumerState<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_restoreDone || !_gateCheckDone) return const _Splash();
+    if (!_restoreDone || !_gateCheckDone) return const SplashScreen();
 
     // SEC-H13: password-recovery mode takes precedence over every other
     // route — the user must set a new password before entering the app.
@@ -137,41 +136,5 @@ class _AuthGateState extends ConsumerState<AuthGate> {
     // Single routing decision shared with the login screen: platform
     // admins go directly to the platform console.
     return postAuthDestination(auth) ?? const LoginScreen();
-  }
-}
-
-/// Minimal branded splash shown while the session restore settles.
-class _Splash extends StatelessWidget {
-  const _Splash();
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AppColors.primary, AppColors.primaryDark],
-          ),
-        ),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'مدرسہ 360',
-                style: AppTypography.headingLarge.copyWith(
-                  color: AppColors.surface,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 24),
-              const CircularProgressIndicator(color: AppColors.surface),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }

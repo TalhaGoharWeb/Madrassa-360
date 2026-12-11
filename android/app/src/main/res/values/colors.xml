@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand colours for the native launch splash. Keep in sync with
+         lib/core/constants/app_colors.dart: AppColors.primary is
+         Color(0xFF0F6B63) — the app's brand green. -->
+    <color name="brand_primary">#FF0F6B63</color>
+</resources>

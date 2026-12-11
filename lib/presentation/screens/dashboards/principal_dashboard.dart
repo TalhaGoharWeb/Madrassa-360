@@ -70,6 +70,35 @@ import 'exam_wizard_screen.dart';
 class PrincipalDashboardScreen extends ConsumerWidget {
   const PrincipalDashboardScreen({super.key});
 
+  /// Phase 5: pull-to-refresh reloads the dashboard data from the
+  /// server. Plain providers are invalidated only; FutureProviders are
+  /// also awaited so the indicator settles when the reload finishes.
+  /// Errors are swallowed here because the dashboard renders its own
+  /// AsyncValue error states.
+  static Future<void> _refresh(WidgetRef ref) async {
+    ref.invalidate(dashboardStatsProvider);
+    ref.invalidate(feeSummaryProvider);
+    ref.invalidate(todayCollectionProvider);
+    ref.invalidate(examsWithoutResultsProvider);
+    ref.invalidate(newAdmissionsProvider);
+    ref.invalidate(allFeesProvider);
+    ref.invalidate(allExamsProvider);
+    ref.invalidate(tenantModulesProvider);
+    ref.invalidate(announcementListProvider);
+    try {
+      await Future.wait([
+        ref.read(dashboardStatsProvider.future),
+        ref.read(feeSummaryProvider.future),
+        ref.read(todayCollectionProvider.future),
+        ref.read(examsWithoutResultsProvider.future),
+        ref.read(newAdmissionsProvider.future),
+        ref.read(allFeesProvider.future),
+        ref.read(allExamsProvider.future),
+        ref.read(tenantModulesProvider.future),
+      ]);
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Display name contract: local profile edit wins; never an email.
@@ -99,6 +128,7 @@ class PrincipalDashboardScreen extends ConsumerWidget {
       builder: (context, snap) => DashboardScaffold(
         greeting: 'السلام علیکم ورحمۃ اللہ',
         userName: userName,
+        onRefresh: () => _refresh(ref),
         roleLabel: snap.data?.isEmpty == true ? null : snap.data,
         actions: [
           IconButton(

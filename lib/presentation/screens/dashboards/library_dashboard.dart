@@ -28,6 +28,21 @@ import '../admin/library_screen.dart';
 class LibraryDashboardScreen extends ConsumerWidget {
   const LibraryDashboardScreen({super.key});
 
+  /// Phase 5: pull-to-refresh reloads the dashboard data from the
+  /// server; the indicator settles when the reload finishes. Errors are
+  /// swallowed here because the dashboard renders its own AsyncValue
+  /// error states.
+  static Future<void> _refresh(WidgetRef ref) async {
+    ref.invalidate(libraryOverviewProvider);
+    ref.invalidate(tenantModulesProvider);
+    try {
+      await Future.wait([
+        ref.read(libraryOverviewProvider.future),
+        ref.read(tenantModulesProvider.future),
+      ]);
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Display name contract: local profile edit wins; never an email.
@@ -52,6 +67,7 @@ class LibraryDashboardScreen extends ConsumerWidget {
       builder: (context, snap) => DashboardScaffold(
         greeting: 'السلام علیکم ورحمۃ اللہ',
         userName: userName,
+        onRefresh: () => _refresh(ref),
         roleLabel: snap.data?.isEmpty == true ? null : snap.data,
         actions: const [DashboardGuideButton(roleKey: 'librarian')],
         schedule: const DayTimeline(),

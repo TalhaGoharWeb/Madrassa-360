@@ -67,13 +67,28 @@ extension _ResultsView on _ResultsScreenState {
                       title: 'کوئی نتیجہ نہیں',
                       description: 'ابھی کوئی نتیجہ دستیاب نہیں',
                     )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(M360Spacing.md,
-                          M360Spacing.xxs, M360Spacing.md, M360Spacing.md),
-                      itemCount: filtered.length,
-                      itemBuilder: (context, index) {
-                        return _buildResultCard(filtered[index]);
+                  // Phase 5: pull-to-refresh reloads the results and
+                  // assigned classes from the server (same invalidate as
+                  // the error retry); errors are swallowed here because
+                  // the AsyncValue error state renders them.
+                  : RefreshIndicator(
+                      onRefresh: () async {
+                        ref.invalidate(allResultsProvider);
+                        ref.invalidate(teacherAssignedClassesProvider);
+                        try {
+                          await ref.read(allResultsProvider.future);
+                          await ref.read(teacherAssignedClassesProvider.future);
+                        } catch (_) {}
                       },
+                      child: ListView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(M360Spacing.md,
+                            M360Spacing.xxs, M360Spacing.md, M360Spacing.md),
+                        itemCount: filtered.length,
+                        itemBuilder: (context, index) {
+                          return _buildResultCard(filtered[index]);
+                        },
+                      ),
                     ),
             ),
           ],

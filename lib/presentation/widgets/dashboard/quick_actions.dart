@@ -44,6 +44,17 @@ class QuickActionGrid extends StatelessWidget {
                 ? 4
                 : 3;
         final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
+        // Cell height is content-derived, never a fixed pixel extent
+        // (phase 5 fixed-card audit): icon circle 46 (10 padding + 26
+        // icon + 10 padding) + 8 gap + two Nastaleeq label lines
+        // (16sp, height 2.0 → 32dp each) + 6 slack = 60 + 64 × scale.
+        // The old fixed `mainAxisExtent: 124 + 52 * (scale - 1)`
+        // under-grew at large text scales (176dp at scale 2.0 against
+        // 182dp of content) and clipped the second label line; it also
+        // gave every width the same height. Realised through the
+        // delegate's aspect ratio so wide tiles don't stretch tall.
+        final cellWidth = (width - (cols - 1) * 10) / cols;
+        final contentHeight = 60 + 64 * scale;
         return GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -51,8 +62,7 @@ class QuickActionGrid extends StatelessWidget {
             crossAxisCount: cols,
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
-            // Tall enough for two Nastaliq label lines (16sp, height 2.0).
-            mainAxisExtent: 124 + 52 * (scale - 1),
+            childAspectRatio: cellWidth / contentHeight,
           ),
           itemCount: items.length,
           itemBuilder: (context, index) {

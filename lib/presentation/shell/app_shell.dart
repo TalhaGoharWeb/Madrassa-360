@@ -77,6 +77,10 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// stack instead of always jumping to the dashboard.
   final List<String> _history = [];
 
+  /// Guards the exit dialog: a second system-back press while the dialog
+  /// is open must not stack a second dialog.
+  bool _exitDialogOpen = false;
+
   /// Last palette-request counter value already acted on (REG-P4-006).
   int _lastPaletteRequest = 0;
 
@@ -248,18 +252,42 @@ class _AppShellState extends ConsumerState<AppShell> {
             const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
                 _openSearch(visible),
           },
-          child: Scaffold(
-            key: _scaffoldKey,
-            // Desktop uses the persistent rail; smaller screens use the drawer.
-            drawer: isDesktop ? null : drawer,
-            body: SafeArea(child: body),
-            bottomNavigationBar: isMobile
-                ? MobileNavBar(
-                    selectedId: active,
-                    onSelect: _select,
-                    onMore: () => _scaffoldKey.currentState?.openDrawer(),
-                  )
-                : null,
+          child: PopScope(
+            canPop: false,
+            // Phase 5: system back asks before closing the app. The
+            // in-shell history (REG-P3-016) pops first; the dialog only
+            // appears at the shell root, with nothing left to go back
+            // to. Confirming exits via SystemNavigator.pop().
+            onPopInvokedWithResult: (didPop, result) async {
+              if (didPop || _exitDialogOpen) return;
+              if (_history.isNotEmpty) {
+                _goBack(visible.map((d) => d.id).toSet());
+                return;
+              }
+              _exitDialogOpen = true;
+              final confirmed = await showM360ConfirmDialog(
+                context,
+                title: 'ایپ بند کریں؟',
+                message: 'کیا آپ واقعی ایپ بند کرنا چاہتے ہیں؟',
+                confirmLabel: 'ہاں، بند کریں',
+                cancelLabel: 'منسوخ کریں',
+              );
+              _exitDialogOpen = false;
+              if (confirmed && context.mounted) SystemNavigator.pop();
+            },
+            child: Scaffold(
+              key: _scaffoldKey,
+              // Desktop uses the persistent rail; smaller screens use the drawer.
+              drawer: isDesktop ? null : drawer,
+              body: SafeArea(child: body),
+              bottomNavigationBar: isMobile
+                  ? MobileNavBar(
+                      selectedId: active,
+                      onSelect: _select,
+                      onMore: () => _scaffoldKey.currentState?.openDrawer(),
+                    )
+                  : null,
+            ),
           ),
         );
       },

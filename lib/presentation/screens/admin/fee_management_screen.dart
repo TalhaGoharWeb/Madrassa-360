@@ -143,47 +143,61 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
     // full measured height: the fixed height squeezed the list instead
     // of scrolling. The header is item 0, so the fee tiles stay lazy
     // (ListView.builder) and the empty state scrolls with the header.
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: M360Spacing.md),
-      itemCount: filtered.length + 1,
-      itemBuilder: (context, i) {
-        if (i == 0) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _summaryCards(records),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
-                child: M360SearchField(
-                  controller: _searchController,
-                  hint: 'طالب علم یا جماعت تلاش کریں…',
-                  onChanged: (v) => setState(() => _searchQuery = v.trim()),
-                ),
-              ),
-              _statusChips(),
-              if (filtered.isEmpty)
-                M360EmptyState(
-                  icon: Icons.receipt_long_outlined,
-                  title: records.isEmpty
-                      ? 'کوئی فیس ریکارڈ نہیں'
-                      : 'کوئی ریکارڈ نہیں ملا',
-                  description: records.isEmpty
-                      ? 'نیا واؤچر بنا کر فیس کا ریکارڈ شروع کریں۔'
-                      : 'تلاش یا فلٹر تبدیل کر کے دوبارہ کوشش کریں۔',
-                  actionLabel:
-                      records.isEmpty && canCreate ? 'نیا واؤچر بنائیں' : null,
-                  onAction:
-                      records.isEmpty && canCreate ? _showVoucherDialog : null,
-                ),
-            ],
-          );
-        }
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
-          child: _feeTile(filtered[i - 1], canCollect, canCreate),
-        );
+    // Phase 5: pull-to-refresh reloads the register from the server
+    // (same invalidate as the fees error retry); errors are swallowed
+    // here because the AsyncValue error state renders them.
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(allFeesProvider);
+        try {
+          await ref.read(allFeesProvider.future);
+        } catch (_) {}
       },
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: M360Spacing.md),
+        itemCount: filtered.length + 1,
+        itemBuilder: (context, i) {
+          if (i == 0) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _summaryCards(records),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
+                  child: M360SearchField(
+                    controller: _searchController,
+                    hint: 'طالب علم یا جماعت تلاش کریں…',
+                    onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                  ),
+                ),
+                _statusChips(),
+                if (filtered.isEmpty)
+                  M360EmptyState(
+                    icon: Icons.receipt_long_outlined,
+                    title: records.isEmpty
+                        ? 'کوئی فیس ریکارڈ نہیں'
+                        : 'کوئی ریکارڈ نہیں ملا',
+                    description: records.isEmpty
+                        ? 'نیا واؤچر بنا کر فیس کا ریکارڈ شروع کریں۔'
+                        : 'تلاش یا فلٹر تبدیل کر کے دوبارہ کوشش کریں۔',
+                    actionLabel: records.isEmpty && canCreate
+                        ? 'نیا واؤچر بنائیں'
+                        : null,
+                    onAction: records.isEmpty && canCreate
+                        ? _showVoucherDialog
+                        : null,
+                  ),
+              ],
+            );
+          }
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
+            child: _feeTile(filtered[i - 1], canCollect, canCreate),
+          );
+        },
+      ),
     );
   }
 

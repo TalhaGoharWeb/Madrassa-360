@@ -57,6 +57,24 @@ class _TeacherDashboardScreenState
   /// real data; toggling back to the derived value clears the override.
   final Map<int, bool> _overrides = {};
 
+  /// Phase 5: pull-to-refresh reloads the dashboard data from the
+  /// server. The plain providers (class ids, announcements) are
+  /// invalidated only; the FutureProviders are also awaited so the
+  /// indicator settles when the reload finishes. Errors are swallowed
+  /// here because the dashboard renders its own AsyncValue error states.
+  Future<void> _refresh() async {
+    ref.invalidate(teacherAssignedClassIdsProvider);
+    ref.invalidate(teacherStudentCountProvider);
+    ref.invalidate(teacherTodayAttendanceStatusProvider);
+    ref.invalidate(announcementListProvider);
+    try {
+      await Future.wait([
+        ref.read(teacherStudentCountProvider.future),
+        ref.read(teacherTodayAttendanceStatusProvider.future),
+      ]);
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {
     // Display name contract: local profile edit wins; never an email.
@@ -98,6 +116,7 @@ class _TeacherDashboardScreenState
     return DashboardScaffold(
       greeting: 'السلام علیکم استاد محترم',
       userName: teacherName,
+      onRefresh: _refresh,
       roleLabel: 'آج کی تدریس',
       schedule: ScheduleSlot(scheduleProvider: teacherDayScheduleProvider),
       stats: _Cards(

@@ -32,6 +32,17 @@ import 'exam_wizard_screen.dart';
 class ExamDashboardScreen extends ConsumerWidget {
   const ExamDashboardScreen({super.key});
 
+  /// Phase 5: pull-to-refresh reloads the dashboard data from the
+  /// server; the indicator settles when the reload finishes. Errors are
+  /// swallowed here because the dashboard renders its own AsyncValue
+  /// error states.
+  static Future<void> _refresh(WidgetRef ref) async {
+    ref.invalidate(examSummaryProvider);
+    try {
+      await ref.read(examSummaryProvider.future);
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Display name contract: local profile edit wins; never an email.
@@ -49,6 +60,7 @@ class ExamDashboardScreen extends ConsumerWidget {
       builder: (context, snap) => DashboardScaffold(
         greeting: 'السلام علیکم ورحمۃ اللہ',
         userName: userName,
+        onRefresh: () => _refresh(ref),
         roleLabel: snap.data?.isEmpty == true ? null : snap.data,
         actions: const [DashboardGuideButton(roleKey: 'exam')],
         schedule: ScheduleSlot(scheduleProvider: examDayScheduleProvider),

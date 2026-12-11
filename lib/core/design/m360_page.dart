@@ -115,6 +115,7 @@ class PageContainer extends StatelessWidget {
     required this.child,
     this.scrollable = true,
     this.maxWidth,
+    this.onRefresh,
   });
 
   /// The page's [PageHeader].
@@ -130,6 +131,12 @@ class PageContainer extends StatelessWidget {
   /// Max content width override; defaults to the desktop layout max.
   final double? maxWidth;
 
+  /// Pull-to-refresh handler (phase 5). When provided, the scrollable
+  /// content is wrapped in a [RefreshIndicator] so the user can drag
+  /// down to reload from the server; screens that are not scrollable
+  /// (or have no server reload) leave this null.
+  final Future<void> Function()? onRefresh;
+
   @override
   Widget build(BuildContext context) {
     return M360ConstrainedWidth(
@@ -139,17 +146,22 @@ class PageContainer extends StatelessWidget {
         children: [
           header,
           Expanded(
-            child: scrollable
-                ? SingleChildScrollView(
-                    padding: const EdgeInsets.only(
-                      bottom: M360Spacing.lg,
-                    ),
-                    child: child,
-                  )
-                : child,
+            child: scrollable ? _buildScrollable(context) : child,
           ),
         ],
       ),
     );
+  }
+
+  Widget _buildScrollable(BuildContext context) {
+    final scrollView = SingleChildScrollView(
+      physics: onRefresh != null ? const AlwaysScrollableScrollPhysics() : null,
+      padding: const EdgeInsets.only(
+        bottom: M360Spacing.lg,
+      ),
+      child: child,
+    );
+    if (onRefresh == null) return scrollView;
+    return RefreshIndicator(onRefresh: onRefresh!, child: scrollView);
   }
 }

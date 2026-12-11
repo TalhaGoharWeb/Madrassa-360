@@ -15,6 +15,7 @@ import '../../../core/design/m360.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../data/models/fee.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../providers/fee_provider.dart';
 import '../../viewmodels/finance/finance_overview_provider.dart';
 import '../../viewmodels/finance/financial_views.dart';
 import 'collect_fee_screen.dart';
@@ -84,13 +85,27 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
       );
     }
     final total = filtered.fold<double>(0, (s, d) => s + d.remaining);
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-      itemCount: filtered.length + 1,
-      itemBuilder: (context, i) {
-        if (i == 0) return _totalBanner(total, filtered.length);
-        return _dueTile(filtered[i - 1]);
+    // Phase 5: pull-to-refresh reloads the dues from the server. The
+    // dues are derived from [allFeesProvider] (a plain Provider over
+    // the fee rows), so the reload invalidates the fee rows themselves;
+    // errors are swallowed here because the AsyncValue error state
+    // renders them.
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(allFeesProvider);
+        try {
+          await ref.read(allFeesProvider.future);
+        } catch (_) {}
       },
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        itemCount: filtered.length + 1,
+        itemBuilder: (context, i) {
+          if (i == 0) return _totalBanner(total, filtered.length);
+          return _dueTile(filtered[i - 1]);
+        },
+      ),
     );
   }
 

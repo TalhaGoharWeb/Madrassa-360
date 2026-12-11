@@ -416,7 +416,24 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
         return Column(
           children: [
             _actionHeader(records),
-            Expanded(child: _studentList(records)),
+            // Phase 5: pull-to-refresh reloads the roster from the
+            // server (same invalidate as the header refresh button and
+            // the error retry). Local edits are keyed by student id and
+            // re-applied on top of the reloaded records, so a refresh
+            // never silently drops unsaved marks.
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: () async {
+                  final params =
+                      AttendanceParams(classId: _classId!, date: _date);
+                  ref.invalidate(classAttendanceProvider(params));
+                  try {
+                    await ref.read(classAttendanceProvider(params).future);
+                  } catch (_) {}
+                },
+                child: _studentList(records),
+              ),
+            ),
           ],
         );
       },
@@ -490,6 +507,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   /// control (حاضر / چھٹی / غیر حاضر / تاخیر).
   Widget _studentList(List<AttendanceRecord> base) {
     return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding:
           const EdgeInsets.only(top: M360Spacing.xs, bottom: M360Spacing.sm),
       itemCount: base.length,

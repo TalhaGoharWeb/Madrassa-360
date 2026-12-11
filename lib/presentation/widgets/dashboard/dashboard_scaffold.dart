@@ -61,6 +61,12 @@ class DashboardScaffold extends StatelessWidget {
   /// so dashboard actions live here now.
   final List<Widget>? actions;
 
+  /// Pull-to-refresh handler (phase 5). When provided, the dashboard
+  /// scroll view is wrapped in a [RefreshIndicator] so the user can
+  /// drag down to reload the dashboard data from the server; dashboards
+  /// with no server data (hostel) leave this null.
+  final Future<void> Function()? onRefresh;
+
   const DashboardScaffold({
     super.key,
     required this.greeting,
@@ -75,6 +81,7 @@ class DashboardScaffold extends StatelessWidget {
     this.quickActionsTitle,
     this.sections = const [],
     this.actions,
+    this.onRefresh,
   });
 
   @override
@@ -90,52 +97,59 @@ class DashboardScaffold extends StatelessWidget {
     // removed; [actions] (e.g. the dashboard guide button) now render in a
     // slim row at the top of the body instead.
     return PatternBackground(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (actions != null && actions!.isNotEmpty)
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: actions!,
-                ),
+      child: _buildScrollView(dateLine, hijriLine),
+    );
+  }
+
+  Widget _buildScrollView(String dateLine, String hijriLine) {
+    final scrollView = SingleChildScrollView(
+      physics: onRefresh != null ? const AlwaysScrollableScrollPhysics() : null,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (actions != null && actions!.isNotEmpty)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: actions!,
               ),
-            _Header(
-              greeting: greeting,
-              userName: userName,
-              roleLabel: roleLabel,
-              dateLine: dateLine,
-              hijriLine: hijriLine,
             ),
-            if (schedule != null) ...[
-              const SizedBox(height: 16),
-              schedule!,
-            ],
+          _Header(
+            greeting: greeting,
+            userName: userName,
+            roleLabel: roleLabel,
+            dateLine: dateLine,
+            hijriLine: hijriLine,
+          ),
+          if (schedule != null) ...[
             const SizedBox(height: 16),
-            stats,
-            if (alerts != null) ...[
-              const SizedBox(height: 8),
-              _SlotTitle(title: alertsTitle ?? 'اہم امور'),
-              alerts!,
-            ],
-            if (quickActions != null) ...[
-              const SizedBox(height: 8),
-              _SlotTitle(title: quickActionsTitle ?? 'فوری عمل'),
-              quickActions!,
-            ],
-            if (todayTasks != null) ...[
-              const SizedBox(height: 16),
-              todayTasks!,
-            ],
-            ...sections,
-            const SizedBox(height: 32),
+            schedule!,
           ],
-        ),
+          const SizedBox(height: 16),
+          stats,
+          if (alerts != null) ...[
+            const SizedBox(height: 8),
+            _SlotTitle(title: alertsTitle ?? 'اہم امور'),
+            alerts!,
+          ],
+          if (quickActions != null) ...[
+            const SizedBox(height: 8),
+            _SlotTitle(title: quickActionsTitle ?? 'فوری عمل'),
+            quickActions!,
+          ],
+          if (todayTasks != null) ...[
+            const SizedBox(height: 16),
+            todayTasks!,
+          ],
+          ...sections,
+          const SizedBox(height: 32),
+        ],
       ),
     );
+    if (onRefresh == null) return scrollView;
+    return RefreshIndicator(onRefresh: onRefresh!, child: scrollView);
   }
 }
 

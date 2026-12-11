@@ -44,6 +44,25 @@ class _AccountantDashboardScreenState
     extends ConsumerState<AccountantDashboardScreen> {
   final List<bool> _done = [false, false, false];
 
+  /// Phase 5: pull-to-refresh reloads the dashboard data from the
+  /// server; the indicator settles when the reload finishes. Errors are
+  /// swallowed here because the dashboard renders its own AsyncValue
+  /// error states.
+  Future<void> _refresh() async {
+    ref.invalidate(feeSummaryProvider);
+    ref.invalidate(financeOverviewProvider);
+    ref.invalidate(todayCollectionProvider);
+    ref.invalidate(tenantModulesProvider);
+    try {
+      await Future.wait([
+        ref.read(feeSummaryProvider.future),
+        ref.read(financeOverviewProvider.future),
+        ref.read(todayCollectionProvider.future),
+        ref.read(tenantModulesProvider.future),
+      ]);
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {
     // Display name contract: local profile edit wins; never an email.
@@ -68,6 +87,7 @@ class _AccountantDashboardScreenState
       builder: (context, snap) => DashboardScaffold(
         greeting: 'السلام علیکم ورحمۃ اللہ',
         userName: userName,
+        onRefresh: _refresh,
         roleLabel: snap.data?.isEmpty == true ? null : snap.data,
         actions: const [DashboardGuideButton(roleKey: 'accountant')],
         schedule: ScheduleSlot(scheduleProvider: accountantDayScheduleProvider),
