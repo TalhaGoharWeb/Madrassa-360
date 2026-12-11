@@ -98,87 +98,70 @@ class _AcademicStats extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         M360SectionHeader(title: 'تعلیمی جائزہ'),
-        Row(
+        // One uniform grid (M360StatGrid): the old hand-built Rows sized
+        // each card to its own content, so the subtitle cards rendered
+        // taller than their row-mates — and the fifth card sat alone in
+        // a full-width Row. The grid gives all five the same cell size
+        // and centres a lone last card; the permission `if`s stay on the
+        // cards themselves.
+        M360StatGrid(
           children: [
             if (canSeeDarjas)
-              Expanded(
-                child: DashboardStatCard(
-                  icon: Icons.school_outlined,
-                  label: 'درجات',
-                  value: '${overview.darjas}',
-                  color: AppColors.primary,
-                  onTap: () => go(const DarjaScreen()),
-                ),
+              DashboardStatCard(
+                icon: Icons.school_outlined,
+                label: 'درجات',
+                value: '${overview.darjas}',
+                color: AppColors.primary,
+                onTap: () => go(const DarjaScreen()),
               ),
-            if (canSeeDarjas) const SizedBox(width: 10),
             if (canSeeTeachers)
-              Expanded(
-                child: DashboardStatCard(
-                  icon: Icons.person_outline,
-                  label: 'اساتذہ',
-                  value: '${overview.teachers}',
-                  color: AppColors.info,
-                  onTap: () => go(const StaffListScreen()),
-                ),
+              DashboardStatCard(
+                icon: Icons.person_outline,
+                label: 'اساتذہ',
+                value: '${overview.teachers}',
+                color: AppColors.info,
+                onTap: () => go(const StaffListScreen()),
               ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
             if (canSeeStudents)
-              Expanded(
-                child: DashboardStatCard(
-                  icon: Icons.people_outline,
-                  label: 'طلبہ',
-                  value: '${overview.students}',
-                  color: AppColors.primary,
-                  onTap: () => go(const StudentListScreen()),
-                ),
+              DashboardStatCard(
+                icon: Icons.people_outline,
+                label: 'طلبہ',
+                value: '${overview.students}',
+                color: AppColors.primary,
+                onTap: () => go(const StudentListScreen()),
               ),
-            if (canSeeStudents) const SizedBox(width: 10),
             if (canSeeAttendance)
-              Expanded(
-                child: DashboardStatCard(
-                  icon: Icons.fact_check_outlined,
-                  label: 'آج حاضری',
-                  value: overview.attendancePct == null
-                      ? '—'
-                      : '${overview.attendancePct!.round()}٪',
-                  color: AppColors.present,
-                  subtitle: overview.attendancePct == null
-                      ? 'ابھی شروع نہیں ہوئی'
-                      : null,
-                  onTap: overview.attendancePct == null
-                      ? () => go(const AttendanceScreen())
-                      : null,
-                ),
+              DashboardStatCard(
+                icon: Icons.fact_check_outlined,
+                label: 'آج حاضری',
+                value: overview.attendancePct == null
+                    ? '—'
+                    : '${overview.attendancePct!.round()}٪',
+                color: AppColors.present,
+                subtitle: overview.attendancePct == null
+                    ? 'ابھی شروع نہیں ہوئی'
+                    : null,
+                onTap: overview.attendancePct == null
+                    ? () => go(const AttendanceScreen())
+                    : null,
+              ),
+            if (canSeeResults)
+              DashboardStatCard(
+                icon: Icons.assessment_outlined,
+                label: 'زیرِ تکمیل نتائج',
+                value: '${overview.pendingResults}',
+                color: overview.pendingResults > 0
+                    ? AppColors.warning
+                    : AppColors.success,
+                subtitle: overview.pendingResults == 0
+                    ? 'سب نتائج درج ہیں'
+                    : 'امتحانات کے نتائج باقی',
+                onTap: overview.pendingResults > 0
+                    ? () => go(const ResultsScreen())
+                    : null,
               ),
           ],
         ),
-        if (canSeeResults) ...[
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: DashboardStatCard(
-                  icon: Icons.assessment_outlined,
-                  label: 'زیرِ تکمیل نتائج',
-                  value: '${overview.pendingResults}',
-                  color: overview.pendingResults > 0
-                      ? AppColors.warning
-                      : AppColors.success,
-                  subtitle: overview.pendingResults == 0
-                      ? 'سب نتائج درج ہیں'
-                      : 'امتحانات کے نتائج باقی',
-                  onTap: overview.pendingResults > 0
-                      ? () => go(const ResultsScreen())
-                      : null,
-                ),
-              ),
-            ],
-          ),
-        ],
       ],
     );
   }

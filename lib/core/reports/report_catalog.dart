@@ -29,7 +29,7 @@ class ReportCatalog {
       descriptionEn:
           'CR80-size ID card with photo placeholder and tenant branding.',
       descriptionUr:
-          'کرایہ سائز کا شناختی کارڈ بمعہ تصویر کی جگہ اور ادارے کی شناخت۔',
+          'کارڈ سائز کا شناختی کارڈ بمعہ تصویر کی جگہ اور ادارے کی شناخت۔',
       category: ReportCategory.student,
       needsStudent: true,
     ),

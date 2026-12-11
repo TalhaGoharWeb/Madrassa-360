@@ -87,49 +87,38 @@ class _LibraryStats extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         M360SectionHeader(title: 'کتب خانے کا جائزہ'),
-        Row(
+        // One uniform grid (M360StatGrid): the old two plain Rows sized
+        // each card to its own content — and the third card sat alone in
+        // a full-width Row. The grid gives all three the same cell size
+        // and centres a lone last card.
+        M360StatGrid(
           children: [
-            Expanded(
-              child: DashboardStatCard(
-                icon: Icons.menu_book_outlined,
-                label: 'کل کتب',
-                value: '${overview.totalBooks}',
-                color: AppColors.primary,
-                subtitle:
-                    overview.totalBooks == 0 ? 'ابھی کوئی کتاب درج نہیں' : null,
-                onTap: () => go(const LibraryScreen()),
-              ),
+            DashboardStatCard(
+              icon: Icons.menu_book_outlined,
+              label: 'کل کتب',
+              value: '${overview.totalBooks}',
+              color: AppColors.primary,
+              subtitle:
+                  overview.totalBooks == 0 ? 'ابھی کوئی کتاب درج نہیں' : null,
+              onTap: () => go(const LibraryScreen()),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: DashboardStatCard(
-                icon: Icons.outbox_outlined,
-                label: 'جاری شدہ',
-                value: '${overview.issued}',
-                color: AppColors.info,
-                onTap: () => go(const LibraryScreen()),
-              ),
+            DashboardStatCard(
+              icon: Icons.outbox_outlined,
+              label: 'جاری شدہ',
+              value: '${overview.issued}',
+              color: AppColors.info,
+              onTap: () => go(const LibraryScreen()),
             ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: DashboardStatCard(
-                icon: Icons.assignment_return_outlined,
-                label: 'واپسی باقی',
-                value: '${overview.overdue}',
-                color: overview.overdue > 0
-                    ? AppColors.warning
-                    : AppColors.success,
-                subtitle: overview.overdue == 0
-                    ? 'کوئی تاخیر نہیں'
-                    : 'تاخیر سے واپسی',
-                onTap: overview.overdue > 0
-                    ? () => go(const LibraryScreen())
-                    : null,
-              ),
+            DashboardStatCard(
+              icon: Icons.assignment_return_outlined,
+              label: 'واپسی باقی',
+              value: '${overview.overdue}',
+              color:
+                  overview.overdue > 0 ? AppColors.warning : AppColors.success,
+              subtitle:
+                  overview.overdue == 0 ? 'کوئی تاخیر نہیں' : 'تاخیر سے واپسی',
+              onTap:
+                  overview.overdue > 0 ? () => go(const LibraryScreen()) : null,
             ),
           ],
         ),

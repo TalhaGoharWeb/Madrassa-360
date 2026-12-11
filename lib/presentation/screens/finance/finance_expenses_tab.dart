@@ -157,24 +157,22 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
         if (i == 0) {
           return Padding(
             padding: const EdgeInsets.only(bottom: M360Spacing.sm),
-            child: Row(
+            // One uniform grid (M360StatGrid): the old Row sized each
+            // card to its own content. The grid gives both the same
+            // cell size.
+            child: M360StatGrid(
               children: [
-                Expanded(
-                  child: M360StatCard(
-                    value: formatPK(posted / 100),
-                    label: 'حتمی اخراجات (روپے)',
-                    icon: Icons.shopping_cart_outlined,
-                    valueColor: AppColors.error,
-                  ),
+                M360StatCard(
+                  value: formatPK(posted / 100),
+                  label: 'حتمی اخراجات (روپے)',
+                  icon: Icons.shopping_cart_outlined,
+                  valueColor: AppColors.error,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: M360StatCard(
-                    value: formatPK(pending / 100),
-                    label: 'زیر التواء (روپے)',
-                    icon: Icons.pending_outlined,
-                    valueColor: AppColors.warning,
-                  ),
+                M360StatCard(
+                  value: formatPK(pending / 100),
+                  label: 'زیر التواء (روپے)',
+                  icon: Icons.pending_outlined,
+                  valueColor: AppColors.warning,
                 ),
               ],
             ),

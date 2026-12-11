@@ -44,6 +44,7 @@ import '../../widgets/dashboard/dashboard_stat_card.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/utils/money_format.dart';
 import '../../shell/shell_nav.dart';
+import '../../viewmodels/finance/financial_views.dart';
 import '../../../providers/admin_dashboard_provider.dart';
 import '../../../providers/announcement_provider.dart';
 import '../../../providers/auth_provider.dart';
@@ -194,7 +195,7 @@ class _KeyMetrics extends ConsumerWidget {
         DashboardStatCard(
           icon: Icons.payments_outlined,
           label: 'آج کی فیس وصولی',
-          value: formatRs(todayCollection),
+          value: formatPK(todayCollection),
           color: AppColors.success,
           onTap: () => go(const FeeManagementScreen()),
         ),
@@ -202,7 +203,7 @@ class _KeyMetrics extends ConsumerWidget {
         DashboardStatCard(
           icon: Icons.account_balance_wallet_outlined,
           label: 'بقایا فیس',
-          value: feeSummary == null ? '…' : formatRs(feeSummary.totalDue),
+          value: feeSummary == null ? '…' : formatPK(feeSummary.totalDue),
           color: AppColors.warning,
           subtitle: feeSummary == null
               ? null
@@ -239,50 +240,12 @@ class _KeyMetrics extends ConsumerWidget {
                   description: 'اس حصے کو دیکھنے کی اجازت نہیں ہے',
                 ),
         if (cards.isNotEmpty)
-          LayoutBuilder(
-            builder: (context, constraints) {
-              // Desktop: all metrics in one row. Mobile: manual 2-per-row
-              // layout (rows size to the tallest card — no fixed heights,
-              // so Nastaliq labels never clip).
-              if (constraints.maxWidth >= 720) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (var i = 0; i < cards.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 10),
-                      Expanded(child: cards[i]),
-                    ],
-                  ],
-                );
-              }
-              final rows = <Widget>[];
-              for (var i = 0; i < cards.length; i += 2) {
-                final end = (i + 2).clamp(0, cards.length);
-                final rowCards = cards.sublist(i, end);
-                rows.add(
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var j = 0; j < rowCards.length; j++) ...[
-                          if (j > 0) const SizedBox(width: 10),
-                          Expanded(child: rowCards[j]),
-                        ],
-                      ],
-                    ),
-                  ),
-                );
-              }
-              return Column(
-                children: [
-                  for (var i = 0; i < rows.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 10),
-                    rows[i],
-                  ],
-                ],
-              );
-            },
-          ),
+          // One uniform grid (M360StatGrid): the old hand-chunked rows
+          // sized each row to its own tallest card, so rows came out
+          // uneven whenever only one row had a subtitle card. The grid
+          // gives all cards the same cell size (2 per row below 600dp,
+          // 3 above); the permission `if`s stay on the cards list.
+          M360StatGrid(children: cards),
       ],
     );
   }
@@ -389,7 +352,7 @@ class _TodayTasks extends ConsumerWidget {
         tasks.add(AlertCard(
           icon: Icons.payments_outlined,
           message:
-              '${summary.pendingCount} بقایا جات — ${formatRs(summary.totalDue)} وصول کرنا ہے',
+              '${summary.pendingCount} بقایا جات — ${formatPK(summary.totalDue)} وصول کرنا ہے',
           actionLabel: 'فیس وصول کریں',
           onAction: () => go(const FeeManagementScreen()),
         ));
@@ -732,7 +695,7 @@ class _PendingFeesSection extends ConsumerWidget {
                     ),
                   ),
                   Text(
-                    formatRs(totalDue),
+                    formatPK(totalDue),
                     style: AppTypography.customBody(
                       fontWeight: FontWeight.bold,
                       color: AppColors.warning,
@@ -805,7 +768,7 @@ class _FeeRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 Text(
-                  month,
+                  monthLabelUrdu(month),
                   style: AppTypography.labelSmall,
                 ),
               ],
@@ -814,7 +777,7 @@ class _FeeRow extends StatelessWidget {
           M360StatusChip.fee(fee: _chipStatus),
           const SizedBox(width: 8),
           Text(
-            formatRs(remaining),
+            formatPK(remaining),
             style: AppTypography.customBody(
               fontWeight: FontWeight.w600,
               color: AppColors.textPrimary,

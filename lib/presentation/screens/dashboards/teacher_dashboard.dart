@@ -155,8 +155,6 @@ class _Cards extends ConsumerWidget {
     final attTotal = attendance?.total ?? 0;
     final attComplete = attTotal > 0 && attDone == attTotal;
 
-    Widget card(Widget child) => Expanded(child: child);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -164,28 +162,26 @@ class _Cards extends ConsumerWidget {
           title: 'آج کی تدریس',
           padding: EdgeInsets.only(bottom: M360Spacing.xs),
         ),
-        Row(
+        // One uniform grid (M360StatGrid): the old two plain Rows sized
+        // each card to its own content, so the subtitle cards rendered
+        // taller than their row-mates. The grid gives all four the same
+        // cell size.
+        M360StatGrid(
           children: [
-            card(DashboardStatCard(
+            DashboardStatCard(
               icon: Icons.school_outlined,
               label: 'میری جماعتیں',
               value: '$classCount',
               color: AppColors.primary,
-            )),
-            const SizedBox(width: 10),
-            card(DashboardStatCard(
+            ),
+            DashboardStatCard(
               icon: Icons.people_outline,
               label: 'میرے طلبہ',
               value: studentCount == null ? '—' : '$studentCount',
               color: AppColors.info,
               onTap: studentCount == null ? null : onViewStudents,
-            )),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            card(DashboardStatCard(
+            ),
+            DashboardStatCard(
               icon: Icons.fact_check_outlined,
               label: 'آج کی حاضری',
               value: attTotal == 0
@@ -198,17 +194,16 @@ class _Cards extends ConsumerWidget {
                   : '$attDone میں سے $attTotal جماعتیں',
               color: attComplete ? AppColors.present : AppColors.warning,
               onTap: attTotal == 0 ? null : onMarkAttendance,
-            )),
-            const SizedBox(width: 10),
+            ),
             // No lesson-logging source exists yet — honest empty state
             // (§37), never an invented number.
-            card(const DashboardStatCard(
+            const DashboardStatCard(
               icon: Icons.menu_book_outlined,
               label: 'آج کے اسباق',
               value: '—',
               subtitle: 'ابھی کوئی سبق درج نہیں',
               color: AppColors.textSecondary,
-            )),
+            ),
           ],
         ),
       ],

@@ -78,50 +78,39 @@ class _HostelStats extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: const [
         M360SectionHeader(title: 'دارالاقامہ کا جائزہ'),
-        Row(
+        // One uniform grid (M360StatGrid): the old two plain Rows sized
+        // each card to its own content, so the subtitle cards rendered
+        // taller than their row-mates. The grid gives all four the same
+        // cell size.
+        M360StatGrid(
           children: [
-            Expanded(
-              child: DashboardStatCard(
-                icon: Icons.people_outline,
-                label: 'رہائشی طلبہ',
-                value: '—',
-                color: AppColors.textSecondary,
-                subtitle: 'ابھی دستیاب نہیں',
-              ),
+            DashboardStatCard(
+              icon: Icons.people_outline,
+              label: 'رہائشی طلبہ',
+              value: '—',
+              color: AppColors.textSecondary,
+              subtitle: 'ابھی دستیاب نہیں',
             ),
-            SizedBox(width: 10),
-            Expanded(
-              child: DashboardStatCard(
-                icon: Icons.check_circle_outline,
-                label: 'آج حاضر',
-                value: '—',
-                color: AppColors.textSecondary,
-                subtitle: 'ابھی دستیاب نہیں',
-              ),
+            DashboardStatCard(
+              icon: Icons.check_circle_outline,
+              label: 'آج حاضر',
+              value: '—',
+              color: AppColors.textSecondary,
+              subtitle: 'ابھی دستیاب نہیں',
             ),
-          ],
-        ),
-        SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: DashboardStatCard(
-                icon: Icons.time_to_leave_outlined,
-                label: 'چھٹی پر',
-                value: '—',
-                color: AppColors.textSecondary,
-                subtitle: 'ابھی دستیاب نہیں',
-              ),
+            DashboardStatCard(
+              icon: Icons.time_to_leave_outlined,
+              label: 'چھٹی پر',
+              value: '—',
+              color: AppColors.textSecondary,
+              subtitle: 'ابھی دستیاب نہیں',
             ),
-            SizedBox(width: 10),
-            Expanded(
-              child: DashboardStatCard(
-                icon: Icons.cancel_outlined,
-                label: 'غیر حاضر',
-                value: '—',
-                color: AppColors.textSecondary,
-                subtitle: 'ابھی دستیاب نہیں',
-              ),
+            DashboardStatCard(
+              icon: Icons.cancel_outlined,
+              label: 'غیر حاضر',
+              value: '—',
+              color: AppColors.textSecondary,
+              subtitle: 'ابھی دستیاب نہیں',
             ),
           ],
         ),

@@ -327,11 +327,12 @@ class _OverviewTab extends ConsumerWidget {
           padding: EdgeInsets.zero,
         ),
         const SizedBox(height: 8),
-        Row(
+        // One uniform grid (M360StatGrid): the old Row sized each card
+        // to its own content. The grid gives both the same cell size.
+        M360StatGrid(
           children: [
-            Expanded(child: _AttendanceStatCard(student: student)),
-            const SizedBox(width: 12),
-            Expanded(child: _FeeDueStatCard(studentId: student.id)),
+            _AttendanceStatCard(student: student),
+            _FeeDueStatCard(studentId: student.id),
           ],
         ),
         const SizedBox(height: 12),
@@ -441,7 +442,7 @@ class _FeeDueStatCard extends ConsumerWidget {
     return M360StatCard(
       icon: Icons.receipt_long,
       label: 'فیس بقایا',
-      value: 'ر ${formatPK(due)}',
+      value: formatPK(due),
       valueColor: due > 0 ? AppColors.error : AppColors.success,
     );
   }
@@ -759,30 +760,28 @@ class _FeesTab extends ConsumerWidget {
                   StudentDialogs.showFeeCollection(context, ref, student),
             ),
             const SizedBox(height: 8),
-            Row(
+            // One uniform grid (M360StatGrid): the old Row sized each
+            // card to its own content. The grid gives all three the same
+            // cell size and centres a lone last card.
+            M360StatGrid(
               children: [
-                Expanded(
-                    child: M360StatCard(
-                        icon: Icons.payments,
-                        label: 'کل واجب',
-                        value: 'ر ${formatPK(totalDue)}',
-                        valueColor: AppColors.info)),
-                const SizedBox(width: 12),
-                Expanded(
-                    child: M360StatCard(
-                        icon: Icons.check_circle,
-                        label: 'کل ادا',
-                        value: 'ر ${formatPK(totalPaid)}',
-                        valueColor: AppColors.success)),
-                const SizedBox(width: 12),
-                Expanded(
-                    child: M360StatCard(
-                        icon: Icons.warning,
-                        label: 'بقایا',
-                        value: 'ر ${formatPK(balance)}',
-                        valueColor: balance > 0
-                            ? AppColors.error
-                            : AppColors.textSecondary)),
+                M360StatCard(
+                    icon: Icons.payments,
+                    label: 'کل واجب',
+                    value: formatPK(totalDue),
+                    valueColor: AppColors.info),
+                M360StatCard(
+                    icon: Icons.check_circle,
+                    label: 'کل ادا',
+                    value: formatPK(totalPaid),
+                    valueColor: AppColors.success),
+                M360StatCard(
+                    icon: Icons.warning,
+                    label: 'بقایا',
+                    value: formatPK(balance),
+                    valueColor: balance > 0
+                        ? AppColors.error
+                        : AppColors.textSecondary),
               ],
             ),
             const SizedBox(height: 20),
@@ -814,7 +813,7 @@ class _FeesTab extends ConsumerWidget {
                                     .copyWith(fontSize: 16),
                               ),
                               Text(
-                                'ر ${formatPK(f.amountPaid)} / ر ${formatPK(f.amountDue)}',
+                                '${formatPK(f.amountPaid)} / ${formatPK(f.amountDue)}',
                                 style: AppTypography.bodySmall,
                               ),
                             ],

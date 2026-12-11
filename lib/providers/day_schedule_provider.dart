@@ -119,7 +119,7 @@ final accountantDayScheduleProvider =
     DayScheduleEvent(
       title: 'آج کی وصولی',
       subtitle: collected > 0
-          ? '${formatRs(collected)} وصول ہو چکے'
+          ? '${formatPK(collected)} وصول ہو چکے'
           : 'ابھی کوئی وصولی نہیں ہوئی',
       state: collected > 0 ? DayScheduleState.done : DayScheduleState.upcoming,
     ),
@@ -128,7 +128,7 @@ final accountantDayScheduleProvider =
     events.add(DayScheduleEvent(
       title: 'بقایا فیس کی وصولی',
       subtitle:
-          '${summary.pendingCount} فیس بقایا ہے — ${formatRs(summary.totalDue)}',
+          '${summary.pendingCount} فیس بقایا ہے — ${formatPK(summary.totalDue)}',
       state: DayScheduleState.upcoming,
     ));
   }

@@ -184,32 +184,27 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
           M360Spacing.md, M360Spacing.xxs, M360Spacing.md, M360Spacing.xs),
-      child: Row(
+      // One uniform grid (M360StatGrid): the old Row sized each card to
+      // its own content. The grid gives all three the same cell size
+      // and centres a lone last card.
+      child: M360StatGrid(
         children: [
-          Expanded(
-            child: M360StatCard(
-              value: '${staffList.length}',
-              label: 'کل عملہ',
-              icon: Icons.people,
-            ),
+          M360StatCard(
+            value: '${staffList.length}',
+            label: 'کل عملہ',
+            icon: Icons.people,
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: M360StatCard(
-              value: '$teachers',
-              label: 'اساتذہ',
-              icon: Icons.school,
-              iconBackground: AppColors.info.withValues(alpha: 0.12),
-            ),
+          M360StatCard(
+            value: '$teachers',
+            label: 'اساتذہ',
+            icon: Icons.school,
+            iconBackground: AppColors.info.withValues(alpha: 0.12),
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: M360StatCard(
-              value: formatPK(totalSalary),
-              label: 'ماہانہ تنخواہ (روپے)',
-              icon: Icons.payments,
-              iconBackground: AppColors.success.withValues(alpha: 0.12),
-            ),
+          M360StatCard(
+            value: formatPK(totalSalary),
+            label: 'ماہانہ تنخواہ (روپے)',
+            icon: Icons.payments,
+            iconBackground: AppColors.success.withValues(alpha: 0.12),
           ),
         ],
       ),

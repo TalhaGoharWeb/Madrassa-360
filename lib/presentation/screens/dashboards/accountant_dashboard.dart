@@ -113,65 +113,53 @@ class _FinanceSummary extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         M360SectionHeader(title: 'آج کا مالی خلاصہ'),
-        Row(
+        // One uniform grid (M360StatGrid): the old two plain Rows sized
+        // each card to its own content, so the subtitle cards rendered
+        // taller than their row-mates. The grid gives all four the same
+        // cell size; the permission `if`s stay on the cards themselves.
+        M360StatGrid(
           children: [
             if (canSeeFees)
-              Expanded(
-                child: DashboardStatCard(
-                  icon: Icons.payments_outlined,
-                  label: 'آج کی وصولی',
-                  value: formatRs(todayCollection),
-                  color: AppColors.success,
-                  subtitle:
-                      todayCollection == 0 ? 'ابھی کوئی وصولی نہیں' : null,
-                  onTap: () => go(const FeeManagementScreen()),
-                ),
+              DashboardStatCard(
+                icon: Icons.payments_outlined,
+                label: 'آج کی وصولی',
+                value: formatPK(todayCollection),
+                color: AppColors.success,
+                subtitle: todayCollection == 0 ? 'ابھی کوئی وصولی نہیں' : null,
+                onTap: () => go(const FeeManagementScreen()),
               ),
-            if (canSeeFees) const SizedBox(width: 10),
             if (canSeeFinance)
-              Expanded(
-                child: DashboardStatCard(
-                  icon: Icons.shopping_cart_outlined,
-                  label: 'آج کے اخراجات',
-                  value: formatRs(overview.todayExpenses),
-                  color: AppColors.warning,
-                  subtitle:
-                      overview.todayExpenses == 0 ? 'ابھی کوئی خرچ نہیں' : null,
-                  onTap: () => requestShellNav(
-                      ref, FinanceSection.expenses.destinationId),
-                ),
+              DashboardStatCard(
+                icon: Icons.shopping_cart_outlined,
+                label: 'آج کے اخراجات',
+                value: formatPK(overview.todayExpenses),
+                color: AppColors.warning,
+                subtitle:
+                    overview.todayExpenses == 0 ? 'ابھی کوئی خرچ نہیں' : null,
+                onTap: () =>
+                    requestShellNav(ref, FinanceSection.expenses.destinationId),
               ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
             if (canSeeFees)
-              Expanded(
-                child: DashboardStatCard(
-                  icon: Icons.hourglass_empty_outlined,
-                  label: 'بقایا فیس',
-                  value: formatRs(feeSummary?.totalDue ?? 0),
-                  color: AppColors.error,
-                  subtitle: (feeSummary != null && feeSummary.pendingCount > 0)
-                      ? '${feeSummary.pendingCount} طلبہ کی باقی'
-                      : 'کوئی بقایا نہیں',
-                  onTap: (feeSummary != null && feeSummary.pendingCount > 0)
-                      ? () => go(const FeeManagementScreen())
-                      : null,
-                ),
+              DashboardStatCard(
+                icon: Icons.hourglass_empty_outlined,
+                label: 'بقایا فیس',
+                value: formatPK(feeSummary?.totalDue ?? 0),
+                color: AppColors.error,
+                subtitle: (feeSummary != null && feeSummary.pendingCount > 0)
+                    ? '${feeSummary.pendingCount} طلبہ کی باقی'
+                    : 'کوئی بقایا نہیں',
+                onTap: (feeSummary != null && feeSummary.pendingCount > 0)
+                    ? () => go(const FeeManagementScreen())
+                    : null,
               ),
-            if (canSeeFees) const SizedBox(width: 10),
             if (canSeeFinance)
-              Expanded(
-                child: DashboardStatCard(
-                  icon: Icons.account_balance_wallet_outlined,
-                  label: 'نقد رقم',
-                  value: formatRs(overview.cashBalance),
-                  color: AppColors.primary,
-                  onTap: () =>
-                      requestShellNav(ref, FinanceSection.ledger.destinationId),
-                ),
+              DashboardStatCard(
+                icon: Icons.account_balance_wallet_outlined,
+                label: 'نقد رقم',
+                value: formatPK(overview.cashBalance),
+                color: AppColors.primary,
+                onTap: () =>
+                    requestShellNav(ref, FinanceSection.ledger.destinationId),
               ),
           ],
         ),
@@ -200,7 +188,7 @@ class _FinanceAlerts extends ConsumerWidget {
         alerts.add(AlertCard(
           icon: Icons.hourglass_empty_outlined,
           message: '${summary.pendingCount} طلبہ کی فیس باقی ہے '
-              '(${formatRs(summary.totalDue)})',
+              '(${formatPK(summary.totalDue)})',
           actionLabel: 'وصول کریں',
           onAction: () => go(const FeeManagementScreen()),
         ));
@@ -212,7 +200,7 @@ class _FinanceAlerts extends ConsumerWidget {
       if (overview != null && overview.todayExpenses > 0) {
         alerts.add(AlertCard(
           icon: Icons.shopping_cart_outlined,
-          message: 'آج ${formatRs(overview.todayExpenses)} خرچ ہوئے',
+          message: 'آج ${formatPK(overview.todayExpenses)} خرچ ہوئے',
           actionLabel: 'دیکھیں',
           onAction: () =>
               requestShellNav(ref, FinanceSection.expenses.destinationId),
@@ -323,7 +311,7 @@ class _FinanceTasks extends ConsumerWidget {
         task: TodayTask(
           label: 'آج کی وصولی مکمل کریں',
           subtitle: todayCollection > 0
-              ? '${formatRs(todayCollection)} وصول ہو چکے'
+              ? '${formatPK(todayCollection)} وصول ہو چکے'
               : 'ابھی کوئی وصولی نہیں',
           done: false,
         ),
@@ -336,7 +324,7 @@ class _FinanceTasks extends ConsumerWidget {
         task: TodayTask(
           label: 'آج کے اخراجات درج کریں',
           subtitle: (overview != null && overview.todayExpenses > 0)
-              ? '${formatRs(overview.todayExpenses)} درج ہیں'
+              ? '${formatPK(overview.todayExpenses)} درج ہیں'
               : 'ابھی کوئی خرچ درج نہیں',
           done: false,
         ),
@@ -351,7 +339,7 @@ class _FinanceTasks extends ConsumerWidget {
           label: 'بقایا فیس کا جائزہ لیں',
           subtitle: feeSummary == null
               ? null
-              : '${formatRs(feeSummary.totalDue)} باقی',
+              : '${formatPK(feeSummary.totalDue)} باقی',
           done: false,
         ),
         action: () => go(const FeeManagementScreen()),

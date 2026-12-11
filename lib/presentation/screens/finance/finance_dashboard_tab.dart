@@ -103,36 +103,21 @@ class FinanceDashboardTab extends ConsumerWidget {
         color: AppColors.error,
       ),
     ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final cols = constraints.maxWidth > 720 ? 3 : 2;
-        // Grow the fixed cell height with the text scale so the 28sp stat
-        // value never wraps into clipping at large text sizes. Base 156dp
-        // fits the narrow card layout (icon + value row, full-width label
-        // below) with a two-line Urdu label — the old 132dp only fit the
-        // horizontal layout, whose single-line label truncated at 360dp.
-        final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: cols,
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            mainAxisExtent: 156 + 48 * (scale - 1),
+    // One uniform grid (M360StatGrid): the old GridView used a fixed
+    // pixel mainAxisExtent (132dp, then 156dp in phase 2) — a fixed height
+    // that crowded neighbouring content whenever the card content grew.
+    // Cell height now comes from the width (aspect ratio), never from a
+    // fixed pixel height.
+    return M360StatGrid(
+      children: [
+        for (final c in cards)
+          M360StatCard(
+            value: c.value,
+            label: c.label,
+            icon: c.icon,
+            valueColor: c.color,
           ),
-          itemCount: cards.length,
-          itemBuilder: (context, i) {
-            final c = cards[i];
-            return M360StatCard(
-              value: c.value,
-              label: c.label,
-              icon: c.icon,
-              valueColor: c.color,
-            );
-          },
-        );
-      },
+      ],
     );
   }
 

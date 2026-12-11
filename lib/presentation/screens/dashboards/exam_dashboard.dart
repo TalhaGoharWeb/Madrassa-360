@@ -83,58 +83,47 @@ class _ExamStats extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         M360SectionHeader(title: 'امتحانات کا جائزہ'),
-        Row(
+        // One uniform grid (M360StatGrid): the old two plain Rows sized
+        // each card to its own content, so the cards with a subtitle
+        // ('سب درج ہیں' / 'ریکارڈ موجود نہیں') rendered taller than
+        // their row-mates. The grid gives all four the same cell size.
+        M360StatGrid(
           children: [
-            Expanded(
-              child: DashboardStatCard(
-                icon: Icons.assignment_outlined,
-                label: 'جاری امتحانات',
-                value: '${summary.ongoing}',
-                color: AppColors.primary,
-              ),
+            DashboardStatCard(
+              icon: Icons.assignment_outlined,
+              label: 'جاری امتحانات',
+              value: '${summary.ongoing}',
+              color: AppColors.primary,
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: DashboardStatCard(
-                icon: Icons.edit_note_outlined,
-                label: 'نمبر درج ہونا باقی',
-                value: '${summary.pendingMarks}',
-                color: summary.pendingMarks > 0
-                    ? AppColors.warning
-                    : AppColors.success,
-                subtitle: summary.pendingMarks == 0 ? 'سب درج ہیں' : null,
-                onTap: (summary.pendingMarks > 0 &&
-                        can(AppPermissions.enterResults))
-                    ? () => go(const ResultsScreen())
-                    : null,
-              ),
+            DashboardStatCard(
+              icon: Icons.edit_note_outlined,
+              label: 'نمبر درج ہونا باقی',
+              value: '${summary.pendingMarks}',
+              color: summary.pendingMarks > 0
+                  ? AppColors.warning
+                  : AppColors.success,
+              subtitle: summary.pendingMarks == 0 ? 'سب درج ہیں' : null,
+              onTap:
+                  (summary.pendingMarks > 0 && can(AppPermissions.enterResults))
+                      ? () => go(const ResultsScreen())
+                      : null,
             ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: DashboardStatCard(
-                icon: Icons.check_circle_outline,
-                label: 'نتائج تیار',
-                value: '${summary.ready}',
-                color: AppColors.success,
-                onTap: can(AppPermissions.viewResults)
-                    ? () => go(const ResultsScreen())
-                    : null,
-              ),
+            DashboardStatCard(
+              icon: Icons.check_circle_outline,
+              label: 'نتائج تیار',
+              value: '${summary.ready}',
+              color: AppColors.success,
+              onTap: can(AppPermissions.viewResults)
+                  ? () => go(const ResultsScreen())
+                  : null,
             ),
-            const SizedBox(width: 10),
             // Honest empty state: no publish flag exists in the schema.
-            Expanded(
-              child: const DashboardStatCard(
-                icon: Icons.publish_outlined,
-                label: 'نتائج شائع شدہ',
-                value: '—',
-                color: AppColors.textSecondary,
-                subtitle: 'ریکارڈ موجود نہیں',
-              ),
+            const DashboardStatCard(
+              icon: Icons.publish_outlined,
+              label: 'نتائج شائع شدہ',
+              value: '—',
+              color: AppColors.textSecondary,
+              subtitle: 'ریکارڈ موجود نہیں',
             ),
           ],
         ),

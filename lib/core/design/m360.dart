@@ -39,6 +39,7 @@ export 'm360_ltr.dart';
 export 'm360_page.dart';
 export 'm360_search.dart';
 export 'm360_select.dart';
+export 'm360_stat_grid.dart';
 export 'm360_states.dart';
 export 'm360_status.dart';
 export 'm360_table.dart';

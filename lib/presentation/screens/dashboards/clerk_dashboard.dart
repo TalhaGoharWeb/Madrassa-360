@@ -109,55 +109,44 @@ class _ClerkStats extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         M360SectionHeader(title: 'دفتر کا جائزہ'),
-        Row(
+        // One uniform grid (M360StatGrid): the old two plain Rows sized
+        // each card to its own content, so the subtitle cards rendered
+        // taller than their row-mates. The grid gives all four the same
+        // cell size; the permission `if`s stay on the cards themselves.
+        M360StatGrid(
           children: [
             if (canSeeStudents)
-              Expanded(
-                child: DashboardStatCard(
-                  icon: Icons.person_add_outlined,
-                  label: 'نئے داخلے',
-                  value: '${admissions.length}',
-                  color: AppColors.primary,
-                  subtitle: admissions.isEmpty
-                      ? 'اس ہفتے کوئی نیا داخلہ نہیں'
-                      : 'اس ہفتے',
-                  onTap: () => go(const StudentListScreen()),
-                ),
+              DashboardStatCard(
+                icon: Icons.person_add_outlined,
+                label: 'نئے داخلے',
+                value: '${admissions.length}',
+                color: AppColors.primary,
+                subtitle: admissions.isEmpty
+                    ? 'اس ہفتے کوئی نیا داخلہ نہیں'
+                    : 'اس ہفتے',
+                onTap: () => go(const StudentListScreen()),
               ),
-            if (canSeeStudents) const SizedBox(width: 10),
-            Expanded(
-              child: const DashboardStatCard(
-                icon: Icons.pending_actions_outlined,
-                label: 'زیرِ تکمیل داخلے',
-                value: '—',
-                color: AppColors.textSecondary,
-                subtitle: 'ریکارڈ موجود نہیں',
-              ),
+            const DashboardStatCard(
+              icon: Icons.pending_actions_outlined,
+              label: 'زیرِ تکمیل داخلے',
+              value: '—',
+              color: AppColors.textSecondary,
+              subtitle: 'ریکارڈ موجود نہیں',
             ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
             if (canSeeFees)
-              Expanded(
-                child: DashboardStatCard(
-                  icon: Icons.payments_outlined,
-                  label: 'آج کی فیس',
-                  value: formatRs(todayCollection),
-                  color: AppColors.success,
-                  onTap: () => go(const FeeManagementScreen()),
-                ),
+              DashboardStatCard(
+                icon: Icons.payments_outlined,
+                label: 'آج کی فیس',
+                value: formatPK(todayCollection),
+                color: AppColors.success,
+                onTap: () => go(const FeeManagementScreen()),
               ),
-            if (canSeeFees) const SizedBox(width: 10),
-            Expanded(
-              child: const DashboardStatCard(
-                icon: Icons.folder_outlined,
-                label: 'دستاویزات باقی',
-                value: '—',
-                color: AppColors.textSecondary,
-                subtitle: 'ریکارڈ موجود نہیں',
-              ),
+            const DashboardStatCard(
+              icon: Icons.folder_outlined,
+              label: 'دستاویزات باقی',
+              value: '—',
+              color: AppColors.textSecondary,
+              subtitle: 'ریکارڈ موجود نہیں',
             ),
           ],
         ),
@@ -186,7 +175,7 @@ class _ClerkAlerts extends ConsumerWidget {
         alerts.add(AlertCard(
           icon: Icons.payments_outlined,
           message: '${summary.pendingCount} طلبہ کی فیس باقی ہے '
-              '(${formatRs(summary.totalDue)})',
+              '(${formatPK(summary.totalDue)})',
           actionLabel: 'دیکھیں',
           onAction: () => go(const FeeManagementScreen()),
         ));

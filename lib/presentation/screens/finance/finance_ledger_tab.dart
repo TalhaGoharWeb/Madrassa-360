@@ -171,24 +171,22 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
         if (i == 0) {
           return Padding(
             padding: const EdgeInsets.only(bottom: M360Spacing.sm),
-            child: Row(
+            // One uniform grid (M360StatGrid): the old Row sized each
+            // card to its own content. The grid gives both the same
+            // cell size.
+            child: M360StatGrid(
               children: [
-                Expanded(
-                  child: M360StatCard(
-                    value: formatPK(income / 100),
-                    label: 'آمدن (روپے)',
-                    icon: Icons.trending_up,
-                    valueColor: AppColors.success,
-                  ),
+                M360StatCard(
+                  value: formatPK(income / 100),
+                  label: 'آمدن (روپے)',
+                  icon: Icons.trending_up,
+                  valueColor: AppColors.success,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: M360StatCard(
-                    value: formatPK(expense / 100),
-                    label: 'اخراجات (روپے)',
-                    icon: Icons.trending_down,
-                    valueColor: AppColors.error,
-                  ),
+                M360StatCard(
+                  value: formatPK(expense / 100),
+                  label: 'اخراجات (روپے)',
+                  icon: Icons.trending_down,
+                  valueColor: AppColors.error,
                 ),
               ],
             ),

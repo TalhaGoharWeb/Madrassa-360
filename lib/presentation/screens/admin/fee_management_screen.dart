@@ -137,23 +137,33 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
 
   Widget _buildRegister(List<Fee> records, bool canCollect, bool canCreate) {
     final filtered = _applyFilters(records);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _summaryCards(records),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-              M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
-          child: M360SearchField(
-            controller: _searchController,
-            hint: 'طالب علم یا جماعت تلاش کریں…',
-            onChanged: (v) => setState(() => _searchQuery = v.trim()),
-          ),
-        ),
-        _statusChips(),
-        Expanded(
-          child: filtered.isEmpty
-              ? M360EmptyState(
+    // The whole register scrolls as one list, header first. The old
+    // fixed-height Column (summary + search + chips + an Expanded list)
+    // overflowed by 55px once the uniform grid gave the summary its
+    // full measured height: the fixed height squeezed the list instead
+    // of scrolling. The header is item 0, so the fee tiles stay lazy
+    // (ListView.builder) and the empty state scrolls with the header.
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: M360Spacing.md),
+      itemCount: filtered.length + 1,
+      itemBuilder: (context, i) {
+        if (i == 0) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _summaryCards(records),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
+                child: M360SearchField(
+                  controller: _searchController,
+                  hint: 'طالب علم یا جماعت تلاش کریں…',
+                  onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                ),
+              ),
+              _statusChips(),
+              if (filtered.isEmpty)
+                M360EmptyState(
                   icon: Icons.receipt_long_outlined,
                   title: records.isEmpty
                       ? 'کوئی فیس ریکارڈ نہیں'
@@ -165,16 +175,15 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
                       records.isEmpty && canCreate ? 'نیا واؤچر بنائیں' : null,
                   onAction:
                       records.isEmpty && canCreate ? _showVoucherDialog : null,
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(M360Spacing.md,
-                      M360Spacing.xxs, M360Spacing.md, M360Spacing.md),
-                  itemCount: filtered.length,
-                  itemBuilder: (context, i) =>
-                      _feeTile(filtered[i], canCollect, canCreate),
                 ),
-        ),
-      ],
+            ],
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
+          child: _feeTile(filtered[i - 1], canCollect, canCreate),
+        );
+      },
     );
   }
 
@@ -207,52 +216,34 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
         .fold<double>(0, (s, r) => s + r.remaining);
     final pastDue = records.where((r) => r.status == FeeStatus.pastDue).length;
 
-    // Responsive 2-per-row cards: the old horizontal scroller showed
-    // the first card fully and the second cut off at the screen edge
-    // ("رو!" / "بقایا)") at 360px, which reads as broken — a half-visible
-    // card with clipped text. The width is derived from the available
-    // width (capped at the old 220dp so wide screens keep their flow).
+    // One uniform grid (M360StatGrid): the old Wrap sized each card to
+    // its own content and landed 3 cards 2+1 with a half-empty last row.
+    // The grid gives every card the same cell size and centres a lone
+    // last card; the 220dp width cap is gone with the Wrap.
     return Padding(
       padding: const EdgeInsets.symmetric(
           horizontal: M360Spacing.md, vertical: M360Spacing.xs),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final derived = (constraints.maxWidth - 8) / 2;
-          final width = derived > 220.0 ? 220.0 : derived;
-          return Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              SizedBox(
-                width: width,
-                child: M360StatCard(
-                  value: formatPK(collected),
-                  label: 'وصول شدہ (روپے)',
-                  icon: Icons.check_circle_outline,
-                  valueColor: AppColors.success,
-                ),
-              ),
-              SizedBox(
-                width: width,
-                child: M360StatCard(
-                  value: formatPK(due),
-                  label: 'بقایا (روپے)',
-                  icon: Icons.pending_outlined,
-                  valueColor: AppColors.warning,
-                ),
-              ),
-              SizedBox(
-                width: width,
-                child: M360StatCard(
-                  value: '$pastDue',
-                  label: 'واجب الادا ریکارڈ',
-                  icon: Icons.warning_amber_outlined,
-                  valueColor: AppColors.error,
-                ),
-              ),
-            ],
-          );
-        },
+      child: M360StatGrid(
+        children: [
+          M360StatCard(
+            value: formatPK(collected),
+            label: 'وصول شدہ (روپے)',
+            icon: Icons.check_circle_outline,
+            valueColor: AppColors.success,
+          ),
+          M360StatCard(
+            value: formatPK(due),
+            label: 'بقایا (روپے)',
+            icon: Icons.pending_outlined,
+            valueColor: AppColors.warning,
+          ),
+          M360StatCard(
+            value: '$pastDue',
+            label: 'واجب الادا ریکارڈ',
+            icon: Icons.warning_amber_outlined,
+            valueColor: AppColors.error,
+          ),
+        ],
       ),
     );
   }

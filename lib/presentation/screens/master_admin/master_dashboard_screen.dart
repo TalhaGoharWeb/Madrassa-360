@@ -207,25 +207,13 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
 
   String _stat(String? v) => v ?? '—';
 
-  /// Lays [cards] out two-per-row with the width derived from the available
-  /// width (capped at the old fixed 170dp so wide screens keep their
-  /// flow). A fixed 170dp card truncates real labels at 360dp — the Wrap
-  /// only fits one per row once the gutter is counted, and the horizontal
-  /// icon + text row inside the card squeezes the label to ~68dp.
+  /// Lays [cards] out in the one uniform stat grid (M360StatGrid):
+  /// same cell size for every card, 2 per row below 600dp, 3 above, a
+  /// lone last card centred. The old Wrap derived each card's width from
+  /// the available width (capped at 170dp) but sized every card to its
+  /// own content, so cards in one row came out uneven.
   Widget _statCardWrap(List<Widget> cards) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final derived = (constraints.maxWidth - 8) / 2;
-        final width = derived > 170.0 ? 170.0 : derived;
-        return Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final card in cards) SizedBox(width: width, child: card),
-          ],
-        );
-      },
-    );
+    return M360StatGrid(children: cards);
   }
 
   void _goToMadrasas() {
