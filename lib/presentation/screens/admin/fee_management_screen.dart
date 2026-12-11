@@ -333,7 +333,7 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
                     Text(
                       '${record.studentClass} - ${view.monthLabel}',
                       style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -403,7 +403,7 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
       case FinancialChipKind.draft:
       case FinancialChipKind.posted:
       case FinancialChipKind.cancelled:
-        return AppColors.textSecondary;
+        return Theme.of(context).colorScheme.onSurfaceVariant;
     }
   }
 

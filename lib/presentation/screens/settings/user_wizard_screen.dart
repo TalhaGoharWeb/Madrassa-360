@@ -380,7 +380,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(
           horizontal: M360Spacing.md, vertical: M360Spacing.sm),
-      color: AppColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       child: Row(
         children: List.generate(_stepTitles.length * 2 - 1, (i) {
           if (i.isOdd) {
@@ -388,7 +388,8 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
             return Expanded(
               child: Container(
                 height: 2,
-                color: done ? AppColors.primary : AppColors.divider,
+                color:
+                    done ? AppColors.primary : Theme.of(context).dividerColor,
               ),
             );
           }
@@ -411,7 +412,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
                         ? AppColors.success
                         : current
                             ? AppColors.primary
-                            : AppColors.divider,
+                            : Theme.of(context).dividerColor,
                   ),
                   child: done
                       ? const Icon(Icons.check,
@@ -428,8 +429,9 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.labelSmall.copyWith(
-                      color:
-                          current ? AppColors.primary : AppColors.textSecondary,
+                      color: current
+                          ? AppColors.primary
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
                       fontWeight:
                           current ? FontWeight.bold : FontWeight.normal),
                 ),
@@ -469,8 +471,8 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
             Text(widget.user!.name, style: AppTypography.titleMedium),
             if (widget.user!.email.isNotEmpty)
               Text(widget.user!.email,
-                  style: AppTypography.bodySmall
-                      .copyWith(color: AppColors.textSecondary)),
+                  style: AppTypography.bodySmall.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant)),
             const SizedBox(height: 8),
             Text(
               'نام، ای میل اور پاس ورڈ یہاں تبدیل نہیں ہوتے — صرف ذمہ داری، اختیارات اور دائرۂ کار تبدیل ہوں گے۔',
@@ -534,6 +536,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
             textAlign: TextAlign.right,
             style: AppTypography.bodyLarge,
             decoration: m360FieldDecoration(
+              context,
               label: 'پاس ورڈ *',
               hint: 'کم از کم 10 حروف',
               suffixIcon: IconButton(
@@ -612,7 +615,9 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
                                   r.description!.isNotEmpty)
                                 Text(r.description!,
                                     style: AppTypography.bodySmall.copyWith(
-                                        color: AppColors.textSecondary),
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis),
                               Text('${r.permissionCodes.length} اختیارات',
@@ -650,8 +655,8 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
         const SizedBox(height: 4),
         Text(
           'منتخب ذمہ داری کے اختیارات پہلے سے ٹک ہیں — ضرورت ہو تو کم یا زیادہ کریں۔',
-          style:
-              AppTypography.bodySmall.copyWith(color: AppColors.textSecondary),
+          style: AppTypography.bodySmall
+              .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: 12),
         for (final p in curated) _permissionTile(p),
@@ -703,8 +708,8 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
                   Text(p.labelUrdu, style: AppTypography.bodyMedium),
                   Text(
                     '${p.categoryUrdu}${fromTemplate ? ' • ذمہ داری کا اختیار' : ''}',
-                    style: AppTypography.labelSmall
-                        .copyWith(color: AppColors.textSecondary),
+                    style: AppTypography.labelSmall.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -822,8 +827,9 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
                 children: [
                   Text(title, style: AppTypography.titleSmall),
                   Text(hint,
-                      style: AppTypography.bodySmall
-                          .copyWith(color: AppColors.textSecondary)),
+                      style: AppTypography.bodySmall.copyWith(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant)),
                 ],
               ),
             ),
@@ -872,8 +878,8 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
               children: [
                 Text(_name.text.trim(), style: AppTypography.titleMedium),
                 Text(_email.text.trim(),
-                    style: AppTypography.bodySmall
-                        .copyWith(color: AppColors.textSecondary)),
+                    style: AppTypography.bodySmall.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 const SizedBox(height: 4),
                 // REG-P2-034 / REG-P3-056: the out-of-band password is
                 // single-use in practice — first login forces a change.
@@ -978,8 +984,8 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
     return Container(
       padding: const EdgeInsets.all(M360Spacing.md),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.divider)),
+        color: Theme.of(context).colorScheme.surface,
+        border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
       ),
       child: SafeArea(
         top: false,

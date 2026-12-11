@@ -62,7 +62,7 @@ class _UserManagementHubScreenState
       );
     }
     return ShellPageBody(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       actions: [
         IconButton(
           tooltip: 'ڈیٹا حدود',
@@ -258,7 +258,8 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
               ],
             ),
           ),
-          const Icon(Icons.chevron_left, color: AppColors.textSecondary),
+          Icon(Icons.chevron_left,
+              color: Theme.of(context).colorScheme.onSurfaceVariant),
         ],
       ),
     );
@@ -269,8 +270,8 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
       padding:
           const EdgeInsets.symmetric(horizontal: M360Spacing.md, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.divider)),
+        color: Theme.of(context).colorScheme.surface,
+        border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.08),

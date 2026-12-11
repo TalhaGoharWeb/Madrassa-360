@@ -126,7 +126,7 @@ class _MasterAdminGuardState extends State<MasterAdminGuard> {
                       'This section is restricted to platform operators only.',
                       textAlign: TextAlign.center,
                       style: AppTypography.bodyMedium.copyWith(
-                        color: AppColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 28),

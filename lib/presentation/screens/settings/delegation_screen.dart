@@ -88,7 +88,7 @@ class _DelegationList extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
             children: [
-              if (result.fromCache) _offlineBanner(),
+              if (result.fromCache) _offlineBanner(context),
               if (active.isEmpty)
                 const UxEmptyState(
                   icon: Icons.handshake_outlined,
@@ -112,7 +112,7 @@ class _DelegationList extends ConsumerWidget {
     return a.expiresAt!.compareTo(b.expiresAt!);
   }
 
-  Widget _offlineBanner() {
+  Widget _offlineBanner(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: M360Spacing.sm),
       padding:
@@ -130,7 +130,7 @@ class _DelegationList extends ConsumerWidget {
             child: Text(
               'آف لائن — آخری محفوظ فہرست دکھائی جا رہی ہے',
               style: AppTypography.bodyMedium
-                  .copyWith(color: AppColors.textPrimary),
+                  .copyWith(color: Theme.of(context).colorScheme.onSurface),
             ),
           ),
         ],
@@ -212,8 +212,9 @@ class _DelegationCard extends ConsumerWidget {
             const SizedBox(height: 8),
             Row(
               children: [
-                const Icon(Icons.key_outlined,
-                    size: 16, color: AppColors.textSecondary),
+                Icon(Icons.key_outlined,
+                    size: 16,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(label, style: AppTypography.bodyMedium),
@@ -223,8 +224,8 @@ class _DelegationCard extends ConsumerWidget {
             const SizedBox(height: 4),
             Text(
               'سونپنے والا: $delegatorName',
-              style: AppTypography.bodyMedium
-                  .copyWith(color: AppColors.textSecondary),
+              style: AppTypography.bodyMedium.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ],
         ),

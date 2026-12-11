@@ -505,8 +505,11 @@ class _ChipRow extends StatelessWidget {
                           checkmarkColor: accent,
                           labelStyle: AppTypography.labelNastaliq.copyWith(
                             fontSize: 15,
-                            color:
-                                isSelected ? accent : AppColors.textSecondary,
+                            color: isSelected
+                                ? accent
+                                : Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                           ),
                         ),
                       );

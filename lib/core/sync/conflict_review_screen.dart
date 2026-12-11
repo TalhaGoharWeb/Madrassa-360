@@ -224,7 +224,7 @@ class _DeadLetterCardState extends ConsumerState<_DeadLetterCard> {
                   child: Text(
                     '${_opLabel(l.operation)} • ${l.retryCount} کوششیں',
                     style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.textSecondary,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -236,7 +236,7 @@ class _DeadLetterCardState extends ConsumerState<_DeadLetterCard> {
                   // badges. At 15sp this date is ~152px and the header Row
                   // overflows 7.5px at 360px (chip 95 + gap 8 + date).
                   style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontSize: 12,
                   ),
                 ),
@@ -247,7 +247,7 @@ class _DeadLetterCardState extends ConsumerState<_DeadLetterCard> {
               Text(
                 l.lastError!,
                 style: AppTypography.bodySmall.copyWith(
-                  color: AppColors.textSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
@@ -412,7 +412,7 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
                   child: Text(
                     _shortId(c.entityId),
                     style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.textSecondary,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                     overflow: TextOverflow.ellipsis,
                     textDirection: TextDirection.ltr,
@@ -426,7 +426,7 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
                   // badges. At 15sp this date is ~152px and the header Row
                   // overflows 7.5px at 360px (chip 95 + gap 8 + date).
                   style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontSize: 12,
                   ),
                 ),
@@ -448,7 +448,7 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
                 'ہے کہ خودکار ضم کے بعد بھی سرور سے اختلاف رہا — نیچے سے '
                 'صحیح نشان منتخب کریں۔',
                 style: AppTypography.bodySmall.copyWith(
-                  color: AppColors.textSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -476,7 +476,7 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
   Widget _buildComparison() {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: Theme.of(context).scaffoldBackgroundColor,
         borderRadius: BorderRadius.circular(8),
       ),
       padding: const EdgeInsets.all(8),

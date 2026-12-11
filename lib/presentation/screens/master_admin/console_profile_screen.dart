@@ -89,7 +89,7 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
 
     return Scaffold(
       appBar: const M360AppBar(title: 'پروفائل'),
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -260,7 +260,7 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -282,7 +282,7 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.divider,
+                      color: Theme.of(context).dividerColor,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -444,7 +444,7 @@ class _FactRow extends StatelessWidget {
                       label,
                       style: AppTypography.labelNastaliq.copyWith(
                         fontSize: 15,
-                        color: AppColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     Text(
@@ -460,9 +460,9 @@ class _FactRow extends StatelessWidget {
           ),
         ),
         if (!isLast)
-          const Padding(
+          Padding(
             padding: EdgeInsetsDirectional.only(start: 70),
-            child: Divider(height: 1, color: AppColors.divider),
+            child: Divider(height: 1, color: Theme.of(context).dividerColor),
           ),
       ],
     );

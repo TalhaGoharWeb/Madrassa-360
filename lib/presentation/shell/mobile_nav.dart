@@ -88,7 +88,7 @@ class MobileNavBar extends ConsumerWidget {
         }
       },
       selectedItemColor: AppColors.primaryDark,
-      unselectedItemColor: AppColors.textSecondary,
+      unselectedItemColor: Theme.of(context).colorScheme.onSurfaceVariant,
       // Nav labels render in Nastaleeq (binding rule, user 2026-12-11:
       // ALL text in Nastaleeq; the theme's bottomNavigationBarTheme
       // says the same). navLabel sits

@@ -136,6 +136,7 @@ class _SetNewPasswordScreenState extends ConsumerState<SetNewPasswordScreen> {
               textDirection: TextDirection.rtl,
               style: AppTypography.bodyLarge,
               decoration: m360FieldDecoration(
+                context,
                 label: 'نیا پاس ورڈ',
                 hint: 'کم از کم 10 حروف',
                 prefixIcon:
@@ -162,6 +163,7 @@ class _SetNewPasswordScreenState extends ConsumerState<SetNewPasswordScreen> {
               textDirection: TextDirection.rtl,
               style: AppTypography.bodyLarge,
               decoration: m360FieldDecoration(
+                context,
                 label: 'پاس ورڈ کی تصدیق',
                 hint: 'نیا پاس ورڈ دوبارہ لکھیں',
                 prefixIcon:

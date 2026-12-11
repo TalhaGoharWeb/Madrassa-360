@@ -13,7 +13,7 @@ class _ProgressHeader extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(
           M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.sm),
-      color: AppColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -21,7 +21,7 @@ class _ProgressHeader extends StatelessWidget {
             'مرحلہ ${step + 1} از ${_stepTitles.length}',
             style: AppTypography.labelNastaliq.copyWith(
               fontSize: 15,
-              color: AppColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 6),
@@ -65,7 +65,7 @@ class _BottomBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(
           M360Spacing.md, M360Spacing.xs, M360Spacing.md, M360Spacing.md),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.06),
@@ -113,7 +113,7 @@ class _EmptyNote extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(M360Spacing.md),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
@@ -169,7 +169,9 @@ class _CheckRow extends StatelessWidget {
         children: [
           Icon(
             ok ? Icons.check_circle : Icons.cancel_outlined,
-            color: ok ? AppColors.success : AppColors.textSecondary,
+            color: ok
+                ? AppColors.success
+                : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           const SizedBox(width: 12),
           Expanded(

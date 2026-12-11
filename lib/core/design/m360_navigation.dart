@@ -8,8 +8,6 @@ library;
 
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
-
 /// Pushes [page] onto the navigator wrapped in a [Scaffold] with the
 /// standard app background.
 ///
@@ -19,7 +17,7 @@ Future<T?> pushM360Page<T>(BuildContext context, Widget page) {
   return Navigator.of(context).push<T>(
     MaterialPageRoute(
       builder: (_) => Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: SafeArea(child: page),
       ),
     ),

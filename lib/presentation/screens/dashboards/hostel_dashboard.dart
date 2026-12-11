@@ -10,7 +10,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
 import '../../../core/services/role_service.dart';
 import '../../widgets/dashboard/dashboard_scaffold.dart';
@@ -76,7 +75,7 @@ class _HostelStats extends StatelessWidget {
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: const [
+      children: [
         M360SectionHeader(title: 'دارالاقامہ کا جائزہ'),
         // One uniform grid (M360StatGrid): the old two plain Rows sized
         // each card to its own content, so the subtitle cards rendered
@@ -88,28 +87,28 @@ class _HostelStats extends StatelessWidget {
               icon: Icons.people_outline,
               label: 'رہائشی طلبہ',
               value: '—',
-              color: AppColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               subtitle: 'ابھی دستیاب نہیں',
             ),
             DashboardStatCard(
               icon: Icons.check_circle_outline,
               label: 'آج حاضر',
               value: '—',
-              color: AppColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               subtitle: 'ابھی دستیاب نہیں',
             ),
             DashboardStatCard(
               icon: Icons.time_to_leave_outlined,
               label: 'چھٹی پر',
               value: '—',
-              color: AppColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               subtitle: 'ابھی دستیاب نہیں',
             ),
             DashboardStatCard(
               icon: Icons.cancel_outlined,
               label: 'غیر حاضر',
               value: '—',
-              color: AppColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               subtitle: 'ابھی دستیاب نہیں',
             ),
           ],

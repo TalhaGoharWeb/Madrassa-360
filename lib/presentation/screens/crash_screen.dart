@@ -51,7 +51,7 @@ class _CrashScreenState extends State<CrashScreen> {
       home: Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
-          backgroundColor: AppColors.background,
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           body: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),

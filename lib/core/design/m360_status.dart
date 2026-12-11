@@ -165,7 +165,7 @@ class M360StatusChip extends StatelessWidget {
     // toward the same hue for a readable label; the tint + Urdu label keep
     // the status recognizable. Not color-alone: the text label carries the
     // meaning, and the semantics label announces it as a status.
-    final foreground = _darken(spec.color);
+    final foreground = _darken(spec.color, context);
     return Semantics(
       label: 'حالت: ${spec.label}',
       child: Container(
@@ -191,13 +191,17 @@ class M360StatusChip extends StatelessWidget {
     );
   }
 
-  /// Darkens [color] toward the same hue for an accessible text foreground
-  /// on the chip's light tinted background.
-  static Color _darken(Color color, [double amount = 0.32]) {
+  /// Accessible text foreground on the chip's tinted background.
+  ///
+  /// Light mode darkens [color] toward the same hue; dark mode lightens
+  /// it instead — darkening would render near-black text on a dark tint.
+  /// The muted statuses (grey token) are covered the same way.
+  static Color _darken(Color color, BuildContext context,
+      [double amount = 0.32]) {
     final hsl = HSLColor.fromColor(color);
-    return hsl
-        .withLightness((hsl.lightness - amount).clamp(0.0, 1.0))
-        .toColor();
+    final shift =
+        Theme.of(context).brightness == Brightness.dark ? amount : -amount;
+    return hsl.withLightness((hsl.lightness + shift).clamp(0.0, 1.0)).toColor();
   }
 }
 

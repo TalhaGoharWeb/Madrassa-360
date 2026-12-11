@@ -120,7 +120,9 @@ class SuspendedScreen extends ConsumerWidget {
                             Text(
                               tenantName,
                               style: AppTypography.titleMedium.copyWith(
-                                color: AppColors.textSecondary,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                               textAlign: TextAlign.center,
                             ),
@@ -137,7 +139,9 @@ class SuspendedScreen extends ConsumerWidget {
                             Text(
                               access.adminMessage!.trim(),
                               style: AppTypography.bodyMedium.copyWith(
-                                color: AppColors.textSecondary,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                               textAlign: TextAlign.center,
                             ),
@@ -149,7 +153,9 @@ class SuspendedScreen extends ConsumerWidget {
                                   ? 'میعاد ختم: ${app_dates.DateUtils.formatDate(access.expiresAt!)}'
                                   : 'معطلی کی میعاد: ${app_dates.DateUtils.formatDate(access.expiresAt!)}',
                               style: AppTypography.bodyMedium.copyWith(
-                                color: AppColors.textSecondary,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                               textAlign: TextAlign.center,
                             ),

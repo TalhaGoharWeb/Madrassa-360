@@ -247,8 +247,8 @@ class _DarjaCard extends ConsumerWidget {
         ),
         subtitle: Text(
           '${darja.nameEnglish} • گنجائش: ${darja.capacity}',
-          style:
-              AppTypography.labelSmall.copyWith(color: AppColors.textSecondary),
+          style: AppTypography.labelSmall
+              .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         trailing: M360IconButton(
           icon: Icons.delete_outline,
@@ -266,8 +266,8 @@ class _DarjaCard extends ConsumerWidget {
                 if (sections.isEmpty)
                   Text(
                     'کوئی سیکشن نہیں',
-                    style: AppTypography.labelMedium
-                        .copyWith(color: AppColors.textSecondary),
+                    style: AppTypography.labelMedium.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 for (final sec in sections)
                   ListTile(

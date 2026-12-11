@@ -99,8 +99,8 @@ class _DelegationCreateScreenState
               Text(
                 'صرف وہ اختیارات دکھائے گئے ہیں جو آپ کے پاس خود موجود '
                 'ہیں — آپ کوئی ایسا اختیار نہیں سونپ سکتے جو آپ کے پاس نہ ہو۔',
-                style: AppTypography.bodyMedium
-                    .copyWith(color: AppColors.textSecondary),
+                style: AppTypography.bodyMedium.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 8),
               for (final entry in grouped.entries) ...[
@@ -110,7 +110,7 @@ class _DelegationCreateScreenState
                   child: Text(
                     entry.key,
                     style: AppTypography.labelSmall.copyWith(
-                      color: AppColors.textSecondary,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -181,8 +181,8 @@ class _DelegationCreateScreenState
       ),
       error: (e, _) => UxCard(
         child: Text(delegationErrorMessage(e),
-            style: AppTypography.bodySmall
-                .copyWith(color: AppColors.textSecondary)),
+            style: AppTypography.bodySmall.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ),
       data: (users) {
         final eligible =
@@ -203,8 +203,9 @@ class _DelegationCreateScreenState
               Expanded(
                 child: selected == null
                     ? Text('صارف منتخب کریں…',
-                        style: AppTypography.bodyMedium
-                            .copyWith(color: AppColors.textSecondary))
+                        style: AppTypography.bodyMedium.copyWith(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant))
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -214,7 +215,8 @@ class _DelegationCreateScreenState
                         ],
                       ),
               ),
-              const Icon(Icons.chevron_left, color: AppColors.textSecondary),
+              Icon(Icons.chevron_left,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
             ],
           ),
         );
@@ -284,8 +286,10 @@ class _DelegationCreateScreenState
                             title:
                                 Text(u.name, style: AppTypography.bodyMedium),
                             subtitle: Text(u.roleUrdu,
-                                style: AppTypography.bodyMedium
-                                    .copyWith(color: AppColors.textSecondary)),
+                                style: AppTypography.bodyMedium.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant)),
                             onTap: () => Navigator.pop(ctx, u.id),
                           );
                         },
@@ -351,8 +355,8 @@ class _DelegationCreateScreenState
       padding:
           const EdgeInsets.symmetric(horizontal: M360Spacing.md, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.divider)),
+        color: Theme.of(context).colorScheme.surface,
+        border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
       ),
       child: SafeArea(
         top: false,

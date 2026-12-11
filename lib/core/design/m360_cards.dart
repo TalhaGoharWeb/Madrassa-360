@@ -52,7 +52,7 @@ class M360Card extends StatelessWidget {
     final card = Card(
       margin: margin,
       elevation: elevation,
-      color: AppColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(borderRadius),
         side: borderColor == null
@@ -109,7 +109,7 @@ class M360TappableCard extends StatelessWidget {
     final card = Card(
       margin: margin,
       elevation: elevation,
-      color: AppColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       shape: shape,
       child: InkWell(
         onTap: onTap,
@@ -146,7 +146,7 @@ class M360StatCard extends StatelessWidget {
     this.trendUp,
     this.actionLabel,
     this.onAction,
-    this.valueColor = AppColors.textPrimary,
+    this.valueColor,
     this.semanticLabel,
   });
 
@@ -175,8 +175,8 @@ class M360StatCard extends StatelessWidget {
   /// [actionLabel] are provided.
   final VoidCallback? onAction;
 
-  /// Metric color; defaults to primary text.
-  final Color valueColor;
+  /// Metric color; null (default) resolves to the theme's onSurface.
+  final Color? valueColor;
 
   /// Accessibility label; defaults to «label: value».
   final String? semanticLabel;
@@ -225,7 +225,7 @@ class M360StatCard extends StatelessWidget {
             style: AppTypography.bodyLarge.copyWith(
               fontSize: 28,
               fontWeight: FontWeight.w700,
-              color: valueColor,
+              color: valueColor ?? Theme.of(context).colorScheme.onSurface,
               height: 2.0,
             ),
           ),
@@ -301,7 +301,7 @@ class _TrendLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = up == null
-        ? AppColors.textSecondary
+        ? Theme.of(context).colorScheme.onSurfaceVariant
         : up!
             ? AppColors.success
             : AppColors.error;

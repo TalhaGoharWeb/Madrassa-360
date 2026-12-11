@@ -42,43 +42,48 @@ class M360EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasAction = actionLabel != null && onAction != null;
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(M360Spacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 96,
-              height: 96,
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
+      // Scrolls instead of overflowing when the space above shrinks
+      // (e.g. the notifications screen's «آج کی تنبیہات» section sits
+      // above the inbox empty state on a 360px phone).
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.all(M360Spacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 48, color: AppColors.primary),
               ),
-              child: Icon(icon, size: 48, color: AppColors.primary),
-            ),
-            const SizedBox(height: M360Spacing.md),
-            Text(
-              title,
-              textDirection: TextDirection.rtl,
-              textAlign: TextAlign.center,
-              style: AppTypography.titleSmall,
-            ),
-            const SizedBox(height: M360Spacing.xs),
-            Text(
-              description,
-              textDirection: TextDirection.rtl,
-              textAlign: TextAlign.center,
-              style: AppTypography.bodySmall,
-            ),
-            if (hasAction) ...[
-              const SizedBox(height: M360Spacing.lg),
-              M360SecondaryButton(
-                label: actionLabel!,
-                onPressed: onAction,
-                icon: Icons.add,
+              const SizedBox(height: M360Spacing.md),
+              Text(
+                title,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.center,
+                style: AppTypography.titleSmall,
               ),
+              const SizedBox(height: M360Spacing.xs),
+              Text(
+                description,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.center,
+                style: AppTypography.bodySmall,
+              ),
+              if (hasAction) ...[
+                const SizedBox(height: M360Spacing.lg),
+                M360SecondaryButton(
+                  label: actionLabel!,
+                  onPressed: onAction,
+                  icon: Icons.add,
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -177,7 +182,12 @@ class _ShimmerBoxState extends State<_ShimmerBox>
 
   @override
   Widget build(BuildContext context) {
-    final base = AppColors.divider.withValues(alpha: 0.45);
+    final base = Theme.of(context).dividerColor.withValues(alpha: 0.45);
+    // Light mode keeps the white sweep; dark mode sweeps a faint light
+    // tint so the shimmer stays visible on dark surfaces.
+    final highlight = Theme.of(context).brightness == Brightness.dark
+        ? Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.12)
+        : AppColors.surface;
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
@@ -193,7 +203,7 @@ class _ShimmerBoxState extends State<_ShimmerBox>
             gradient: LinearGradient(
               begin: Alignment(-1.0 + 2.0 * t, 0),
               end: Alignment(0.0 + 2.0 * t, 0),
-              colors: [base, AppColors.surface, base],
+              colors: [base, highlight, base],
               stops: const [0.0, 0.5, 1.0],
             ),
           ),

@@ -86,7 +86,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                 TabBar(
                   controller: _tabs,
                   labelColor: AppColors.primaryDark,
-                  unselectedLabelColor: AppColors.textSecondary,
+                  unselectedLabelColor:
+                      Theme.of(context).colorScheme.onSurfaceVariant,
                   indicatorColor: AppColors.primary,
                   tabs: const [
                     Tab(text: 'تمام کتابیں'),
@@ -189,17 +190,19 @@ class _BooksList extends ConsumerWidget {
                 Text(b.title, style: AppTypography.bodyLarge),
                 if ((b.author ?? '').isNotEmpty)
                   Text(b.author!,
-                      style: AppTypography.labelMedium
-                          .copyWith(color: AppColors.textSecondary)),
+                      style: AppTypography.labelMedium.copyWith(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant)),
                 if ((b.subject ?? '').isNotEmpty)
                   Text(b.subject!,
-                      style: AppTypography.labelSmall
-                          .copyWith(color: AppColors.textSecondary)),
+                      style: AppTypography.labelSmall.copyWith(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant)),
                 if ((b.isbn ?? '').isNotEmpty)
                   M360LatinText(
                     'ISBN: ${b.isbn}',
-                    style: AppTypography.labelSmall
-                        .copyWith(color: AppColors.textSecondary),
+                    style: AppTypography.labelSmall.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 const SizedBox(height: 6),
                 _LibBadge(
@@ -326,8 +329,8 @@ class _IssuesList extends ConsumerWidget {
                 Text(issue.bookTitle, style: AppTypography.bodyLarge),
                 Text(
                   '${issue.borrowerName} • ${_borrowerLabel(issue.borrowerType)}',
-                  style: AppTypography.labelSmall
-                      .copyWith(color: AppColors.textSecondary),
+                  style: AppTypography.labelSmall.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
                 if (isOverdue) ...[
                   const SizedBox(height: 4),

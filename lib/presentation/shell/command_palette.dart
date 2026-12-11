@@ -330,7 +330,8 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                               ? 'اوپر لکھ کر تلاش شروع کریں'
                               : '«$_query» کے لیے کوئی نتیجہ نہیں',
                           style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.textSecondary,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                       )
@@ -367,7 +368,9 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                                   child: Text(
                                     header,
                                     style: AppTypography.labelSmall.copyWith(
-                                      color: AppColors.textSecondary,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
                                     ),
                                   ),
                                 ),
@@ -377,14 +380,18 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                                   e.icon,
                                   color: active
                                       ? AppColors.primaryDark
-                                      : AppColors.textSecondary,
+                                      : Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
                                 ),
                                 title: Text(
                                   e.title,
                                   style: AppTypography.bodyMedium.copyWith(
                                     color: active
                                         ? AppColors.primaryDark
-                                        : AppColors.textPrimary,
+                                        : Theme.of(context)
+                                            .colorScheme
+                                            .onSurface,
                                     fontWeight: active
                                         ? FontWeight.bold
                                         : FontWeight.normal,
@@ -429,13 +436,13 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                     Text(
                       '↑↓ انتخاب • Enter کھولیں • Esc بند کریں',
                       style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     Text(
                       'Ctrl+K',
                       style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       textDirection: TextDirection.ltr,
                     ),

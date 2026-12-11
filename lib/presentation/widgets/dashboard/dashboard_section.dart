@@ -60,7 +60,7 @@ class DashboardSection extends StatelessWidget {
       // effects paint on the nearest Material — without this the framework
       // asserts (and splashes would hide behind the card's background).
       child: Material(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.antiAlias,
         child: Theme(
@@ -126,7 +126,8 @@ class DashboardSection extends StatelessWidget {
                             // Material above, so the ink splash renders above it.
                             child: Ink(
                               decoration: BoxDecoration(
-                                color: AppColors.background,
+                                color:
+                                    Theme.of(context).scaffoldBackgroundColor,
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Column(

@@ -169,8 +169,9 @@ class _ScopeDirectoryState extends ConsumerState<_ScopeDirectory> {
                           .copyWith(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 2),
                   Text(when,
-                      style: AppTypography.bodyMedium
-                          .copyWith(color: AppColors.textSecondary)),
+                      style: AppTypography.bodyMedium.copyWith(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant)),
                 ],
               ),
             ),
@@ -252,16 +253,16 @@ class _ScopeDirectoryState extends ConsumerState<_ScopeDirectory> {
                   Text(
                     names.take(3).join('، ') +
                         (names.length > 3 ? ' وغیرہ' : ''),
-                    style: AppTypography.bodyMedium
-                        .copyWith(color: AppColors.textSecondary),
+                    style: AppTypography.bodyMedium.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
                 const SizedBox(height: 2),
                 Text('لاگو از ${formatAuditDayUrdu(a.createdAt)}',
-                    style: AppTypography.bodyMedium
-                        .copyWith(color: AppColors.textSecondary)),
+                    style: AppTypography.bodyMedium.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant)),
               ],
             ),
           ),
@@ -488,8 +489,10 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
                   Text(u.name, style: AppTypography.titleMedium),
                   if (u.email.isNotEmpty)
                     Text(u.email,
-                        style: AppTypography.bodyMedium
-                            .copyWith(color: AppColors.textSecondary)),
+                        style: AppTypography.bodyMedium.copyWith(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant)),
                   const SizedBox(height: 4),
                   // Never surface a raw role key; the Urdu label map
                   // covers known keys and prettifies unknown ones.
@@ -532,8 +535,8 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
               final list = users.take(8).toList();
               if (list.isEmpty) {
                 return Text('کوئی صارف نہیں ملا۔',
-                    style: AppTypography.bodyMedium
-                        .copyWith(color: AppColors.textSecondary));
+                    style: AppTypography.bodyMedium.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant));
               }
               return Column(
                 children: [
@@ -548,8 +551,10 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
                         subtitle: u.email.isEmpty
                             ? null
                             : Text(u.email,
-                                style: AppTypography.bodyMedium
-                                    .copyWith(color: AppColors.textSecondary)),
+                                style: AppTypography.bodyMedium.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant)),
                         trailing: RoleBadge(label: u.roleUrdu),
                         onTap: () => setState(() => _user = u),
                       ),
@@ -573,8 +578,8 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
               icon: Icons.key_outlined),
           const SizedBox(height: 4),
           Text('دائرہ کار صرف حاضری اور نتائج کے اختیارات پر نافذ ہوتا ہے۔',
-              style: AppTypography.bodyMedium
-                  .copyWith(color: AppColors.textSecondary)),
+              style: AppTypography.bodyMedium.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const SizedBox(height: 8),
           catalogAsync.when(
             loading: () => const M360LoadingState(itemCount: 2),
@@ -588,8 +593,8 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
               ];
               if (scoped.isEmpty) {
                 return Text('اختیارات کی فہرست لوڈ نہیں ہو سکی۔',
-                    style: AppTypography.bodyMedium
-                        .copyWith(color: AppColors.textSecondary));
+                    style: AppTypography.bodyMedium.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant));
               }
               return Wrap(
                 spacing: 8,
@@ -672,8 +677,9 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
                               selected ? FontWeight.bold : FontWeight.normal)),
                   const SizedBox(height: 2),
                   Text(scopeTypeHintUrdu(value),
-                      style: AppTypography.bodyMedium
-                          .copyWith(color: AppColors.textSecondary)),
+                      style: AppTypography.bodyMedium.copyWith(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant)),
                 ],
               ),
             ),
@@ -693,8 +699,8 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
         }
         if (classes.isEmpty) {
           return Text('اس مدرسے میں ابھی کوئی جماعت درج نہیں۔',
-              style: AppTypography.bodyMedium
-                  .copyWith(color: AppColors.textSecondary));
+              style: AppTypography.bodyMedium.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant));
         }
         return Wrap(
           spacing: 8,

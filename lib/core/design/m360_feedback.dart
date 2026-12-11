@@ -99,6 +99,10 @@ class _ToastView extends StatelessWidget {
                 vertical: M360Spacing.sm,
               ),
               decoration: BoxDecoration(
+                // Fixed dark pill in both modes (like a snackbar): the
+                // white label stays readable. onSurface would turn the
+                // pill light in dark mode and hide the white text.
+                // NOTE: do not "migrate" this to onSurface.
                 color: isError ? AppColors.error : AppColors.textPrimary,
                 borderRadius: BorderRadius.circular(M360Radius.pill),
               ),

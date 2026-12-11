@@ -47,7 +47,7 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
     final rest = state.announcements.where((a) => !a.isPinned).toList();
 
     return ShellPageBody(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       floatingActionButton: isAdmin
           ? FloatingActionButton.extended(
               backgroundColor: AppColors.accentDark,
@@ -294,21 +294,22 @@ class _AnnouncementCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             a.body,
-            style: AppTypography.bodyMedium
-                .copyWith(color: AppColors.textSecondary),
+            style: AppTypography.bodyMedium.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
           Row(
             children: [
-              const Icon(Icons.person_outline,
-                  size: 16, color: AppColors.textSecondary),
+              Icon(Icons.person_outline,
+                  size: 16,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
                   a.postedByName ?? '',
                   style: AppTypography.labelNastaliq.copyWith(
                     fontSize: 15,
-                    color: AppColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -317,7 +318,9 @@ class _AnnouncementCard extends StatelessWidget {
                 M360IconButton(
                   icon: a.isPinned ? Icons.push_pin : Icons.push_pin_outlined,
                   tooltip: a.isPinned ? 'پن ہٹائیں' : 'پن کریں',
-                  color: a.isPinned ? AppColors.error : AppColors.textSecondary,
+                  color: a.isPinned
+                      ? AppColors.error
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
                   onPressed: () =>
                       ref.read(announcementProvider.notifier).togglePin(a),
                 ),

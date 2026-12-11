@@ -88,8 +88,8 @@ class StudentDialogs {
             if (options.isEmpty) {
               return Text(
                 'کوئی درجہ دستیاب نہیں — پہلے درجات شامل کریں',
-                style: AppTypography.labelMedium
-                    .copyWith(color: AppColors.textSecondary),
+                style: AppTypography.labelMedium.copyWith(
+                    color: Theme.of(ctx).colorScheme.onSurfaceVariant),
               );
             }
             // Resolve the current selection idempotently (no rebuild).

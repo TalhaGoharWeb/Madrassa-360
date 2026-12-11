@@ -187,8 +187,8 @@ class _LicensesScreenState extends State<LicensesScreen> {
           subtitle: Text(
             'پلان: ${r.planName ?? '—'}  •  '
             'اختتام: ${r.expiresAt != null ? _day(r.expiresAt!) : '—'}',
-            style: AppTypography.bodySmall
-                .copyWith(color: AppColors.textSecondary),
+            style: AppTypography.bodySmall.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           trailing: MaStatusChip(status: r.status),
         ),
@@ -375,8 +375,8 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label,
-              style: AppTypography.bodySmall
-                  .copyWith(color: AppColors.textSecondary)),
+              style: AppTypography.bodySmall.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const SizedBox(width: 12),
           Flexible(
             child: Text((value ?? '—').toString(),

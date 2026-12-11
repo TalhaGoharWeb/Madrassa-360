@@ -363,7 +363,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                 M360IconButton(
                   icon: Icons.refresh,
                   tooltip: 'Re-run checks',
-                  color: AppColors.textSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   onPressed: () async {
                     await _runHealthChecks();
                     if (mounted) setState(() {});

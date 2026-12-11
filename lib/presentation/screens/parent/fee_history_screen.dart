@@ -260,7 +260,8 @@ class FeeHistoryScreen extends StatelessWidget {
                         child: Text(
                           'ادائیگی: ${fee.paidDate}',
                           style: AppTypography.labelSmall.copyWith(
-                            color: AppColors.textSecondary,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -280,7 +281,9 @@ class FeeHistoryScreen extends StatelessWidget {
               Text(
                 formatPK(fee.amountDue),
                 style: AppTypography.titleMedium.copyWith(
-                  color: isPaid ? AppColors.success : AppColors.textPrimary,
+                  color: isPaid
+                      ? AppColors.success
+                      : Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               Container(
@@ -338,7 +341,7 @@ class FeeHistoryScreen extends StatelessWidget {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppColors.divider,
+                    color: Theme.of(context).dividerColor,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -359,7 +362,8 @@ class FeeHistoryScreen extends StatelessWidget {
                         child: Text(
                           row.$1,
                           style: AppTypography.bodyMedium.copyWith(
-                            color: AppColors.textSecondary,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),

@@ -229,7 +229,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       case 'pending':
         return _CloudBadge(label: 'کلاؤڈ: قطار میں', color: AppColors.warning);
       default:
-        return _CloudBadge(label: 'صرف مقامی', color: AppColors.textSecondary);
+        return _CloudBadge(
+            label: 'صرف مقامی',
+            color: Theme.of(context).colorScheme.onSurfaceVariant);
     }
   }
 
@@ -324,8 +326,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 : '${_fmtDate(m.exportedAt)} • '
                     '${BackupService.formatBytes(b.sizeBytes)} • '
                     '${m.totalRows} ریکارڈ',
-            style: AppTypography.bodySmall
-                .copyWith(color: AppColors.textSecondary),
+            style: AppTypography.bodySmall.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           if (b.note != null)
             Text(

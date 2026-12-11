@@ -541,7 +541,7 @@ class DashboardGuideScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final guide = dashboardGuides[roleKey] ?? dashboardGuides['generic']!;
     return ShellPageBody(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

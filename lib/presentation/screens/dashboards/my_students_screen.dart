@@ -36,19 +36,19 @@ class MyStudentsScreen extends ConsumerWidget {
     }
 
     return ShellPageBody(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       child: Builder(builder: (context) {
         if (classIds.isEmpty) {
-          return _empty('ابھی کوئی جماعت تفویض نہیں');
+          return _empty(context, 'ابھی کوئی جماعت تفویض نہیں');
         }
         if (loading && students.isEmpty) {
           return const Center(child: CircularProgressIndicator());
         }
         if (failed && students.isEmpty) {
-          return _empty('طلبہ لوڈ کرنے میں خطا');
+          return _empty(context, 'طلبہ لوڈ کرنے میں خطا');
         }
         if (students.isEmpty) {
-          return _empty('ابھی کوئی طالب علم نہیں');
+          return _empty(context, 'ابھی کوئی طالب علم نہیں');
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -74,7 +74,7 @@ class MyStudentsScreen extends ConsumerWidget {
                   return Container(
                     padding: const EdgeInsets.all(M360Spacing.sm),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: Theme.of(context).colorScheme.surface,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
@@ -132,7 +132,7 @@ class MyStudentsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _empty(String message) => Center(
+  Widget _empty(BuildContext context, String message) => Center(
         child: Padding(
           padding: const EdgeInsets.all(M360Spacing.xl),
           child: Text(
@@ -140,7 +140,7 @@ class MyStudentsScreen extends ConsumerWidget {
             style: AppTypography.labelNastaliq.copyWith(
               fontSize: 17,
               fontWeight: FontWeight.normal,
-              color: AppColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             textAlign: TextAlign.center,
           ),

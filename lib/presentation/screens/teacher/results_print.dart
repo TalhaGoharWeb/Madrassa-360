@@ -92,15 +92,15 @@ extension _ResultsPrint on _ResultsScreenState {
                 ),
                 Text(
                   subtitle,
-                  style: AppTypography.bodySmall
-                      .copyWith(color: AppColors.textSecondary),
+                  style: AppTypography.bodySmall.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ],
             ),
           ),
-          const Icon(
+          Icon(
             Icons.chevron_left,
-            color: AppColors.textSecondary,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ],
       ),

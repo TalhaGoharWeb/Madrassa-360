@@ -57,6 +57,25 @@ class AppColors {
   static const Color textSecondary = Color(0xFF616161); // Gray Text
   static const Color divider = Color(0xFFBDBDBD); // Divider Gray
 
+  // ─────────────────────────────────────────────────────────────
+  // Dark theme neutrals (phase 7) — dark green-charcoal surfaces in
+  // the brand family, so dark mode reads as the same app, not a
+  // different one. All pairs measured AA (≥ 4.5:1) — see
+  // test/unit/dark_theme_contrast_test.dart:
+  // * darkTextPrimary #EAF2F0 — 13.12:1 on darkSurface, 15.03:1 on
+  //   darkBackground.
+  // * darkTextSecondary #A9BCB7 — 7.51:1 on darkSurface, 8.60:1 on
+  //   darkBackground.
+  // * primaryLight #4DB6AC (primary-coloured text/icons on dark) —
+  //   6.12:1 on darkSurface. NEVER use [primary] as text on dark
+  //   (~2.3:1); it stays a fill colour (white on it is 6.36:1).
+  // * goldLight #F5D76E — 10.54:1 on darkSurface (gold accents).
+  static const Color darkBackground = Color(0xFF0C1F1C);
+  static const Color darkSurface = Color(0xFF152B27);
+  static const Color darkTextPrimary = Color(0xFFEAF2F0);
+  static const Color darkTextSecondary = Color(0xFFA9BCB7);
+  static const Color darkDivider = Color(0xFF2C423D);
+
   // Grey scale — solid greys for text, borders and muted surfaces
   // (REG-P3-005). Material grey values; grey400 == [divider], grey700 ==
   // [textSecondary], grey900 == [textPrimary] — the semantic aliases

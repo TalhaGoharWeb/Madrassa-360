@@ -221,3 +221,52 @@ final syncServerOutdatedProvider = StreamProvider<bool>((ref) async* {
     sub?.cancel();
   });
 });
+
+/// Shell badge state (phase 7): real connectivity + real queue + real
+/// last-sync time. The badge never invents a state — every field comes
+/// from the engine or the local queue.
+class SyncStatus {
+  const SyncStatus({
+    required this.isOnline,
+    required this.pendingCount,
+    required this.lastSyncAt,
+  });
+
+  /// True when the engine believes the device is online. Null (unknown)
+  /// is reported as online so the badge never flashes "offline" before
+  /// the engine's seed check completes.
+  final bool isOnline;
+
+  /// Actionable queue rows ([pendingSyncCountProvider]).
+  final int pendingCount;
+
+  /// Last completed sync, or null when no sync has finished yet.
+  final DateTime? lastSyncAt;
+}
+
+/// Connectivity from the engine's public stream (phase 7). Yields the
+/// last known value first, then live changes. True when there is no
+/// engine (logged out — the shell is not shown then, so the value is
+/// never displayed).
+final isOnlineProvider = StreamProvider<bool>((ref) async* {
+  final engine = ref.watch(syncEngineProvider);
+  if (engine == null) {
+    yield true;
+    return;
+  }
+  yield engine.isOnlineValue ?? true;
+  yield* engine.isOnlineStream;
+});
+
+/// Combined badge state for [_SyncStatusButton]: connectivity +
+/// pending queue rows + last completed sync.
+final syncStatusProvider = Provider<SyncStatus>((ref) {
+  final isOnline = ref.watch(isOnlineProvider).valueOrNull ?? true;
+  final pendingCount = ref.watch(pendingSyncCountProvider).valueOrNull ?? 0;
+  final lastSyncAt = ref.watch(lastSyncAtProvider).valueOrNull;
+  return SyncStatus(
+    isOnline: isOnline,
+    pendingCount: pendingCount,
+    lastSyncAt: lastSyncAt,
+  );
+});

@@ -162,8 +162,8 @@ class ModuleCard extends StatelessWidget {
           const Spacer(),
           Text(
             (m['description'] as String?) ?? '',
-            style: AppTypography.bodySmall
-                .copyWith(color: AppColors.textSecondary),
+            style: AppTypography.bodySmall.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -171,7 +171,7 @@ class ModuleCard extends StatelessWidget {
           Text(
             m['module'] as String,
             style: AppTypography.labelSmall.copyWith(
-              color: AppColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontFamily: AppTypography.nastaliqFamily,
             ),
           ),

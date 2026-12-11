@@ -85,7 +85,9 @@ class NoAccessScreen extends ConsumerWidget {
                               email,
                               textAlign: TextAlign.center,
                               style: AppTypography.bodyMedium.copyWith(
-                                color: AppColors.textSecondary,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                             ),
                           ],

@@ -93,9 +93,9 @@ class _M360SearchFieldState extends State<M360SearchField> {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(M360Radius.md),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: Theme.of(context).dividerColor),
       ),
       child: TextField(
         controller: _controller,
@@ -109,12 +109,12 @@ class _M360SearchFieldState extends State<M360SearchField> {
         decoration: InputDecoration(
           hintText: widget.hint,
           hintStyle: AppTypography.labelNastaliq.copyWith(
-            color: AppColors.textSecondary,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           hintTextDirection: TextDirection.rtl,
-          prefixIcon: const Icon(
+          prefixIcon: Icon(
             Icons.search,
-            color: AppColors.textSecondary,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           suffixIcon: Row(
             mainAxisSize: MainAxisSize.min,
@@ -122,9 +122,9 @@ class _M360SearchFieldState extends State<M360SearchField> {
               if (_controller.text.isNotEmpty)
                 IconButton(
                   tooltip: 'صاف کریں',
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.clear,
-                    color: AppColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                   onPressed: () {
                     _controller.clear();

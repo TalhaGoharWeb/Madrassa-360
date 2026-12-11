@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/theme/app_theme.dart';
+import 'core/constants/app_colors.dart';
 import 'core/constants/app_strings.dart';
 import 'core/observability/app_logger.dart';
 import 'core/observability/health_metrics.dart';
@@ -17,6 +18,7 @@ import 'core/sync/sync_providers.dart';
 import 'core/widgets/master_admin_guard.dart';
 import 'data/local/app_database.dart';
 import 'presentation/screens/crash_screen.dart';
+import 'providers/theme_provider.dart';
 import 'providers/tenant_branding_provider.dart';
 import 'providers/tenant_branding_cache.dart';
 import 'providers/auth_provider.dart';
@@ -175,6 +177,12 @@ void _runMainApp() {
         localProfileNameProvider.overrideWith(
           (ref) => StorageService.getString(kLocalProfileNameKey) ?? '',
         ),
+        // Seed the theme mode the same way (phase 7): the saved mode
+        // applies from the first frame — never a light flash before dark.
+        themeModeProvider.overrideWith(
+          (ref) =>
+              AppThemeMode.fromStorage(StorageService.getString(kThemeModeKey)),
+        ),
       ],
       // UpdateGate must sit inside ProviderScope (it is a ConsumerStatefulWidget).
       child: const UpdateGate(child: Madrasa360App()),
@@ -215,6 +223,10 @@ class Madrasa360App extends ConsumerStatefulWidget {
 
 class _Madrasa360AppState extends ConsumerState<Madrasa360App>
     with WidgetsBindingObserver {
+  /// Last effective brightness the system chrome was styled for, so the
+  /// overlay style is only re-applied when the theme actually flips.
+  bool? _chromeDark;
+
   @override
   void initState() {
     super.initState();
@@ -234,6 +246,33 @@ class _Madrasa360AppState extends ConsumerState<Madrasa360App>
     if (state == AppLifecycleState.resumed) {
       ref.read(syncEngineProvider)?.notifyAppResumed();
     }
+  }
+
+  /// Keeps the Android status / navigation bars in step with the
+  /// effective theme (phase 7): dark bars in dark mode, light bars in
+  /// light mode. `_bootstrap` sets the light style once at startup; this
+  /// re-applies it only when the effective brightness flips, so the
+  /// platform channel is not hit on every rebuild.
+  void _applySystemChrome(AppThemeMode mode) {
+    final isDark = switch (mode) {
+      AppThemeMode.dark => true,
+      AppThemeMode.light => false,
+      AppThemeMode.system =>
+        WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+            Brightness.dark,
+    };
+    if (_chromeDark == isDark) return;
+    _chromeDark = isDark;
+    SystemChrome.setSystemUIOverlayStyle(
+      SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        systemNavigationBarColor:
+            isDark ? AppColors.darkBackground : Colors.white,
+        systemNavigationBarIconBrightness:
+            isDark ? Brightness.light : Brightness.dark,
+      ),
+    );
   }
 
   @override
@@ -259,19 +298,26 @@ class _Madrasa360AppState extends ConsumerState<Madrasa360App>
         // fully offline with the madrassa's name and logo.
         ref.watch(tenantBrandingCacheSyncProvider);
         final branding = ref.watch(tenantBrandingProvider).valueOrNull;
-        final theme = branding == null
+        // Phase 7: theme mode (System / Light / Dark) from the persisted
+        // setting; both themes take the tenant branding (REG-P2-001's
+        // "no dark theme" is retired — the dark theme is real now).
+        final mode = ref.watch(themeModeProvider);
+        final lightTheme = branding == null
             ? AppTheme.lightTheme
             : AppTheme.lightTheme.withTenantBranding(branding);
+        final darkTheme = branding == null
+            ? AppTheme.darkTheme
+            : AppTheme.darkTheme.withTenantBranding(branding);
+        _applySystemChrome(mode);
         return MaterialApp(
           // App Info
           title: AppStrings.appName,
           debugShowCheckedModeBanner: false,
 
-          // Theme — tenant-driven accents. Light only (REG-P2-001):
-          // there is no dark theme, so no `darkTheme` / `themeMode`
-          // branch — the tenant `dark_mode_enabled` setting was removed
-          // rather than left promising a mode that does not exist.
-          theme: theme,
+          // Theme — tenant-driven accents, light + dark.
+          theme: lightTheme,
+          darkTheme: darkTheme,
+          themeMode: mode.themeMode,
 
           // ⭐ FORCE RTL (Right-to-Left) for Urdu
           locale: const Locale('ur', 'PK'),

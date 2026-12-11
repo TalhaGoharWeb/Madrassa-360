@@ -33,7 +33,9 @@ class AppCard extends StatelessWidget {
     final cardWidget = Container(
       margin: margin ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: gradient == null ? (color ?? AppColors.surface) : null,
+        color: gradient == null
+            ? (color ?? Theme.of(context).colorScheme.surface)
+            : null,
         gradient: gradient,
         borderRadius: BorderRadius.circular(borderRadius),
         border: border,
@@ -208,7 +210,7 @@ class EmptyState extends StatelessWidget {
               Text(
                 subtitle!,
                 style: AppTypography.labelNastaliq.copyWith(
-                  color: AppColors.textSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -248,7 +250,7 @@ class SearchField extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
@@ -266,9 +268,10 @@ class SearchField extends StatelessWidget {
           hintText: hintText,
           hintStyle: AppTypography.labelNastaliq.copyWith(
             fontSize: 15,
-            color: AppColors.textSecondary,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
-          prefixIcon: const Icon(Icons.search, color: AppColors.textSecondary),
+          prefixIcon: Icon(Icons.search,
+              color: Theme.of(context).colorScheme.onSurfaceVariant),
           suffixIcon: onFilterTap != null
               ? IconButton(
                   tooltip: 'فلٹر',

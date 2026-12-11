@@ -1,0 +1,159 @@
+/// In-app notifications — computed alerts (phase 7).
+///
+/// Live, aggregated alerts derived from EXISTING providers — no new
+/// backend, no new table, no Edge Function, no migration. Each alert
+/// aggregates a whole category into ONE row (never one row per student
+/// or exam), so the section stays short and honest:
+///
+/// * Fee due — students with an overdue fee row
+///   ([outstandingBalancesProvider], [FeeRecordView.isOverdue]).
+/// * Absence — today's absent count ([dashboardStatsProvider.todayAbsent]).
+/// * Results published — exams in `published`/`locked`
+///   ([allExamsProvider], migration 058 state machine).
+///
+/// An alert only exists while its condition is true; none published
+/// means no results alert (the exam dashboard's «—» card stays as-is).
+/// Alerts are live state, not inbox rows — no mark-read, no duplicates.
+/// Tapping one navigates via [requestShellNav]. Each alert is gated on
+/// the matching view permission, so a role that cannot see fees never
+/// sees the fee alert.
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/constants/app_permissions.dart';
+import '../../core/utils/money_format.dart';
+import '../../data/models/result.dart';
+import '../../presentation/shell/shell_nav.dart';
+import '../../presentation/viewmodels/finance/finance_overview_provider.dart';
+import '../../presentation/viewmodels/finance/financial_views.dart';
+import '../../providers/admin_dashboard_provider.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/result_provider.dart';
+
+/// One aggregated alert row.
+class ComputedAlert {
+  const ComputedAlert({
+    required this.id,
+    required this.icon,
+    required this.titleUrdu,
+    required this.titleEn,
+    required this.bodyUrdu,
+    required this.bodyEn,
+    required this.destinationId,
+  });
+
+  /// Stable id (`fee-due`, `absence-today`, `results-published`).
+  final String id;
+
+  final IconData icon;
+
+  final String titleUrdu;
+  final String titleEn;
+
+  final String bodyUrdu;
+  final String bodyEn;
+
+  /// Shell destination id ([requestShellNav]).
+  final String destinationId;
+
+  String titleFor({required bool urdu}) => urdu ? titleUrdu : titleEn;
+  String bodyFor({required bool urdu}) => urdu ? bodyUrdu : bodyEn;
+}
+
+/// Pure builder — unit-testable from fixture data without providers.
+///
+/// [balances] are the outstanding-fee views; only students with
+/// [OutstandingBalanceView.overdueCount] > 0 produce the fee alert, and
+/// the total is their combined remaining balance. [todayAbsent] is the
+/// tenant-wide count for today. [exams] contribute only when their
+/// status is [ExamStatus.published] or [ExamStatus.locked].
+List<ComputedAlert> buildComputedAlerts({
+  required List<OutstandingBalanceView> balances,
+  required int todayAbsent,
+  required List<Exam> exams,
+  required bool canViewFees,
+  required bool canViewAttendance,
+  required bool canViewResults,
+}) {
+  final alerts = <ComputedAlert>[];
+
+  if (canViewFees) {
+    final overdue =
+        balances.where((b) => b.overdueCount > 0).toList(growable: false);
+    if (overdue.isNotEmpty) {
+      final total = overdue.fold<double>(0, (s, b) => s + b.remaining);
+      final n = overdue.length;
+      alerts.add(ComputedAlert(
+        id: 'fee-due',
+        icon: Icons.payments_outlined,
+        titleUrdu: '$n طلبہ کی فیس واجب الادا',
+        titleEn: 'Fee due for $n students',
+        bodyUrdu: 'کل ${formatPK(total)} بقایا ہے — تفصیل کے لیے فیس کھولیں',
+        bodyEn: 'Total ${formatPK(total)} outstanding — open fees for details',
+        destinationId: 'student_fees',
+      ));
+    }
+  }
+
+  if (canViewAttendance && todayAbsent > 0) {
+    alerts.add(ComputedAlert(
+      id: 'absence-today',
+      icon: Icons.person_off_outlined,
+      titleUrdu: 'آج $todayAbsent طلبہ غیر حاضر',
+      titleEn: '$todayAbsent students absent today',
+      bodyUrdu: 'آج کی حاضری دیکھیں',
+      bodyEn: "See today's attendance",
+      destinationId: 'attendance',
+    ));
+  }
+
+  if (canViewResults) {
+    final published = exams
+        .where((e) =>
+            e.status == ExamStatus.published || e.status == ExamStatus.locked)
+        .toList(growable: false);
+    if (published.isNotEmpty) {
+      final n = published.length;
+      alerts.add(ComputedAlert(
+        id: 'results-published',
+        icon: Icons.emoji_events_outlined,
+        titleUrdu: '$n امتحانات کے نتائج شائع شدہ',
+        titleEn: 'Results published for $n exams',
+        bodyUrdu: 'نتائج دیکھیں',
+        bodyEn: 'See results',
+        destinationId: 'results',
+      ));
+    }
+  }
+
+  return alerts;
+}
+
+/// Live alerts for the notifications screen. Loading or failed sources
+/// simply contribute nothing — the section stays empty until data
+/// arrives (the inbox below keeps its own loading/error states).
+final computedAlertsProvider = Provider<List<ComputedAlert>>((ref) {
+  final balances = ref.watch(outstandingBalancesProvider).valueOrNull ??
+      const <OutstandingBalanceView>[];
+  final todayAbsent =
+      ref.watch(dashboardStatsProvider).valueOrNull?.todayAbsent ?? 0;
+  final exams = ref.watch(allExamsProvider).valueOrNull ?? const <Exam>[];
+  final canViewFees =
+      ref.watch(hasPermissionProvider(AppPermissions.viewFees)) ||
+          ref.watch(hasPermissionProvider(AppPermissions.collectFees));
+  final canViewAttendance =
+      ref.watch(hasPermissionProvider(AppPermissions.viewAttendance)) ||
+          ref.watch(hasPermissionProvider(AppPermissions.markAttendance));
+  final canViewResults =
+      ref.watch(hasPermissionProvider(AppPermissions.viewResults)) ||
+          ref.watch(hasPermissionProvider(AppPermissions.viewExams));
+  return buildComputedAlerts(
+    balances: balances,
+    todayAbsent: todayAbsent,
+    exams: exams,
+    canViewFees: canViewFees,
+    canViewAttendance: canViewAttendance,
+    canViewResults: canViewResults,
+  );
+});

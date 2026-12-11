@@ -507,8 +507,8 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
             labelText: 'امتحان کا نام',
             labelStyle: AppTypography.labelNastaliq,
             hintText: 'مثلاً: سہ ماہی امتحان',
-            hintStyle: AppTypography.labelNastaliq
-                .copyWith(color: AppColors.textSecondary),
+            hintStyle: AppTypography.labelNastaliq.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
             border: const OutlineInputBorder(),
           ),
         ),

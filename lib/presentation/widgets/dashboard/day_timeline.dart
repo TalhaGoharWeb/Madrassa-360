@@ -105,7 +105,7 @@ class DayTimeline extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
@@ -160,9 +160,9 @@ class _EmptyState extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.event_note_outlined,
-            color: AppColors.textSecondary,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
             size: 20,
           ),
           const SizedBox(width: 8),
@@ -190,10 +190,11 @@ class _TimelineRow extends StatelessWidget {
     required this.isLast,
   });
 
-  Color get _stateColor => switch (event.state) {
+  Color _stateColor(BuildContext context) => switch (event.state) {
         DayTimelineState.done => AppColors.present,
         DayTimelineState.now => AppColors.warning,
-        DayTimelineState.upcoming => AppColors.textSecondary,
+        DayTimelineState.upcoming =>
+          Theme.of(context).colorScheme.onSurfaceVariant,
       };
 
   @override
@@ -212,12 +213,12 @@ class _TimelineRow extends StatelessWidget {
               child: Column(
                 children: [
                   if (!isFirst)
-                    Container(width: 2, height: 8, color: _railColor())
+                    Container(width: 2, height: 8, color: _railColor(context))
                   else
                     const SizedBox(height: 8),
                   _StateDot(state: event.state),
                   if (!isLast)
-                    Container(width: 2, height: 28, color: _railColor())
+                    Container(width: 2, height: 28, color: _railColor(context))
                   else
                     const SizedBox(height: 28),
                 ],
@@ -233,7 +234,7 @@ class _TimelineRow extends StatelessWidget {
                       event.timeLabel!,
                       style: AppTypography.labelNastaliq.copyWith(
                         fontSize: 15,
-                        color: _stateColor,
+                        color: _stateColor(context),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -245,8 +246,8 @@ class _TimelineRow extends StatelessWidget {
                           ? FontWeight.w600
                           : FontWeight.normal,
                       color: event.state == DayTimelineState.done
-                          ? AppColors.textSecondary
-                          : AppColors.textPrimary,
+                          ? Theme.of(context).colorScheme.onSurfaceVariant
+                          : Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   if (event.subtitle != null && event.subtitle!.isNotEmpty)
@@ -254,7 +255,7 @@ class _TimelineRow extends StatelessWidget {
                       event.subtitle!,
                       style: AppTypography.labelNastaliq.copyWith(
                         fontSize: 15,
-                        color: AppColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                 ],
@@ -275,9 +276,9 @@ class _TimelineRow extends StatelessWidget {
     );
   }
 
-  Color _railColor() => event.state == DayTimelineState.done
+  Color _railColor(BuildContext context) => event.state == DayTimelineState.done
       ? AppColors.present.withValues(alpha: 0.4)
-      : AppColors.divider;
+      : Theme.of(context).dividerColor;
 }
 
 /// State dot: green check, pulsing amber, or hollow grey.
@@ -304,7 +305,9 @@ class _StateDot extends StatelessWidget {
           height: 18,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            border: Border.all(color: AppColors.textSecondary, width: 2),
+            border: Border.all(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                width: 2),
             color: AppColors.surface,
           ),
         ),

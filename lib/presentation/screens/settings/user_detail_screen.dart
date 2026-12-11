@@ -105,8 +105,9 @@ class _UserDetailScreenState extends ConsumerState<UserDetailScreen> {
                 if (_user.email.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(_user.email,
-                      style: AppTypography.bodySmall
-                          .copyWith(color: AppColors.textSecondary)),
+                      style: AppTypography.bodySmall.copyWith(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant)),
                 ],
                 const SizedBox(height: 8),
                 Wrap(
@@ -197,8 +198,8 @@ class _UserDetailScreenState extends ConsumerState<UserDetailScreen> {
                   effective.isEmpty
                       ? 'اس صارف کے پاس فی الحال کوئی خاص اختیار نہیں۔'
                       : 'اختیارات لوڈ ہو رہے ہیں…',
-                  style: AppTypography.bodySmall
-                      .copyWith(color: AppColors.textSecondary),
+                  style: AppTypography.bodySmall.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               for (final entry in grouped.entries) ...[
                 Padding(
@@ -206,7 +207,7 @@ class _UserDetailScreenState extends ConsumerState<UserDetailScreen> {
                       top: M360Spacing.xs, bottom: M360Spacing.xxs),
                   child: Text(entry.key,
                       style: AppTypography.labelSmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.bold)),
                 ),
                 for (final p in entry.value)
@@ -378,8 +379,10 @@ class _UserDetailScreenState extends ConsumerState<UserDetailScreen> {
                                 ),
                                 Text(
                                   _dateUrdu(r.createdAt),
-                                  style: AppTypography.labelSmall
-                                      .copyWith(color: AppColors.textSecondary),
+                                  style: AppTypography.labelSmall.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant),
                                 ),
                               ],
                             ),

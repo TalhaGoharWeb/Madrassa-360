@@ -65,7 +65,7 @@ class _ReportsHubScreenState extends ConsumerState<ReportsHubScreen>
         controller: _tabs,
         indicatorColor: AppColors.primary,
         labelColor: AppColors.primaryDark,
-        unselectedLabelColor: AppColors.textSecondary,
+        unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
         labelStyle: AppTypography.labelLarge,
         tabs: const [Tab(text: 'طلبہ'), Tab(text: 'انتظامیہ')],
       ),
@@ -148,14 +148,14 @@ class _ReportsHubScreenState extends ConsumerState<ReportsHubScreen>
                     M360LatinText(
                       r.titleEn,
                       style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       r.descriptionUr,
                       style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -163,7 +163,8 @@ class _ReportsHubScreenState extends ConsumerState<ReportsHubScreen>
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_left, color: AppColors.textSecondary),
+              Icon(Icons.chevron_left,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
             ],
           ),
         );
@@ -379,7 +380,7 @@ class _ReportFilterSheetState extends ConsumerState<_ReportFilterSheet> {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppColors.divider,
+                    color: Theme.of(context).dividerColor,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -396,8 +397,8 @@ class _ReportFilterSheetState extends ConsumerState<_ReportFilterSheet> {
               M360LatinText(
                 _def.titleEn,
                 textAlign: TextAlign.center,
-                style: AppTypography.bodySmall
-                    .copyWith(color: AppColors.textSecondary),
+                style: AppTypography.bodySmall.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 16),
               if (_def.needsStudent) ...[
@@ -422,8 +423,11 @@ class _ReportFilterSheetState extends ConsumerState<_ReportFilterSheet> {
                             vertical: 10, horizontal: M360Spacing.xxs),
                         child: Row(
                           children: [
-                            const Icon(Icons.person_outline,
-                                size: 20, color: AppColors.textSecondary),
+                            Icon(Icons.person_outline,
+                                size: 20,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Column(
@@ -433,7 +437,9 @@ class _ReportFilterSheetState extends ConsumerState<_ReportFilterSheet> {
                                   Text(
                                     'رول: ${s.rollNo ?? '—'} | ${s.className ?? ''}',
                                     style: AppTypography.bodySmall.copyWith(
-                                      color: AppColors.textSecondary,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
                                     ),
                                   ),
                                 ],
@@ -528,7 +534,7 @@ class _ReportFilterSheetState extends ConsumerState<_ReportFilterSheet> {
                     Text(
                       'رپورٹ تیار ہو رہی ہے…',
                       style: AppTypography.labelNastaliq.copyWith(
-                        color: AppColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],

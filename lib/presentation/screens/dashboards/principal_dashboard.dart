@@ -290,7 +290,7 @@ class _SearchEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -300,17 +300,19 @@ class _SearchEntry extends StatelessWidget {
               horizontal: M360Spacing.md, vertical: 13),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.divider.withValues(alpha: 0.4)),
+            border: Border.all(
+                color: Theme.of(context).dividerColor.withValues(alpha: 0.4)),
           ),
           child: Row(
             children: [
-              const Icon(Icons.search_outlined, color: AppColors.textSecondary),
+              Icon(Icons.search_outlined,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   'تلاش کریں...',
                   style: AppTypography.labelNastaliq.copyWith(
-                    color: AppColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.normal,
                   ),
                 ),
@@ -810,7 +812,7 @@ class _FeeRow extends StatelessWidget {
             formatPK(remaining),
             style: AppTypography.customBody(
               fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
         ],
@@ -928,7 +930,7 @@ class _AnnouncementsSection extends ConsumerWidget {
                           : Icons.campaign_outlined,
                       color: a.isPinned
                           ? AppColors.warning
-                          : AppColors.textSecondary,
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
                       size: 20,
                     ),
                     title: Text(

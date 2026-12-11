@@ -351,8 +351,8 @@ class _ParentChildCard extends ConsumerWidget {
           if (subtitle.isNotEmpty) ...[
             const SizedBox(height: 2),
             Text(subtitle,
-                style: AppTypography.bodySmall
-                    .copyWith(color: AppColors.textSecondary)),
+                style: AppTypography.bodySmall.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ],
           const SizedBox(height: 8),
           attendanceAsync.when(
@@ -387,8 +387,8 @@ class _ParentChildCard extends ConsumerWidget {
             const Text('نتائج لوڈ ہو رہے ہیں…')
           else if (results.isEmpty)
             Text('ابھی کوئی نتیجہ درج نہیں ہوا۔',
-                style: AppTypography.bodySmall
-                    .copyWith(color: AppColors.textSecondary))
+                style: AppTypography.bodySmall.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant))
           else
             for (final r in results.take(3))
               Padding(

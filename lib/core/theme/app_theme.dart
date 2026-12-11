@@ -7,6 +7,33 @@ import '../constants/app_typography.dart';
 class AppTheme {
   AppTheme._();
 
+  /// Per-slot text-theme colours.
+  ///
+  /// [AppTypography] styles carry NO on-surface colour (phase 7): the
+  /// theme supplies it per brightness, and direct style uses inherit
+  /// the ambient DefaultTextStyle colour. [primary] is the main text
+  /// colour, [secondary] the muted text colour (bodySmall, labelMedium,
+  /// labelSmall) — the same split the styles hardcoded before.
+  static TextTheme _textTheme({
+    required Color primary,
+    required Color secondary,
+  }) {
+    return TextTheme(
+      headlineLarge: AppTypography.headingLarge.copyWith(color: primary),
+      headlineMedium: AppTypography.headingMedium.copyWith(color: primary),
+      headlineSmall: AppTypography.headingSmall.copyWith(color: primary),
+      titleLarge: AppTypography.titleLarge.copyWith(color: primary),
+      titleMedium: AppTypography.titleMedium.copyWith(color: primary),
+      titleSmall: AppTypography.titleSmall.copyWith(color: primary),
+      bodyLarge: AppTypography.bodyLarge.copyWith(color: primary),
+      bodyMedium: AppTypography.bodyMedium.copyWith(color: primary),
+      bodySmall: AppTypography.bodySmall.copyWith(color: secondary),
+      labelLarge: AppTypography.labelLarge.copyWith(color: primary),
+      labelMedium: AppTypography.labelMedium.copyWith(color: secondary),
+      labelSmall: AppTypography.labelSmall.copyWith(color: secondary),
+    );
+  }
+
   /// Light Theme (Primary Theme)
   static ThemeData get lightTheme {
     return ThemeData(
@@ -32,9 +59,14 @@ class AppTheme {
         onSecondary: Colors.white,
         surface: AppColors.surface,
         onSurface: AppColors.textPrimary,
+        onSurfaceVariant: AppColors.textSecondary,
         error: AppColors.error,
         onError: Colors.white,
+        outline: AppColors.divider,
       ),
+
+      // Divider colour (explicit — the theme lookup the migration uses).
+      dividerColor: AppColors.divider,
 
       // Scaffold
       scaffoldBackgroundColor: AppColors.background,
@@ -121,7 +153,8 @@ class AppTheme {
 
       // Chip Theme — short Urdu chip labels in Nafees Nastaleeq.
       chipTheme: ChipThemeData(
-        labelStyle: AppTypography.labelNastaliq,
+        labelStyle:
+            AppTypography.labelNastaliq.copyWith(color: AppColors.textPrimary),
       ),
 
       // Floating Action Button Theme — Warm Action Orange.
@@ -154,7 +187,8 @@ class AppTheme {
         ),
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        labelStyle: AppTypography.bodyMedium,
+        labelStyle:
+            AppTypography.bodyMedium.copyWith(color: AppColors.textPrimary),
         hintStyle:
             AppTypography.bodyMedium.copyWith(color: AppColors.textSecondary),
       ),
@@ -162,8 +196,10 @@ class AppTheme {
       // ListTile Theme
       listTileTheme: ListTileThemeData(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        titleTextStyle: AppTypography.titleMedium,
-        subtitleTextStyle: AppTypography.bodySmall,
+        titleTextStyle:
+            AppTypography.titleMedium.copyWith(color: AppColors.textPrimary),
+        subtitleTextStyle:
+            AppTypography.bodySmall.copyWith(color: AppColors.textSecondary),
         tileColor: AppColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
@@ -177,20 +213,11 @@ class AppTheme {
         space: 1,
       ),
 
-      // Text Theme with Urdu Font
-      textTheme: TextTheme(
-        headlineLarge: AppTypography.headingLarge,
-        headlineMedium: AppTypography.headingMedium,
-        headlineSmall: AppTypography.headingSmall,
-        titleLarge: AppTypography.titleLarge,
-        titleMedium: AppTypography.titleMedium,
-        titleSmall: AppTypography.titleSmall,
-        bodyLarge: AppTypography.bodyLarge,
-        bodyMedium: AppTypography.bodyMedium,
-        bodySmall: AppTypography.bodySmall,
-        labelLarge: AppTypography.labelLarge,
-        labelMedium: AppTypography.labelMedium,
-        labelSmall: AppTypography.labelSmall,
+      // Text Theme with Urdu Font — colours per slot (phase 7: the
+      // styles themselves carry no colour; see _textTheme).
+      textTheme: _textTheme(
+        primary: AppColors.textPrimary,
+        secondary: AppColors.textSecondary,
       ),
 
       // Icon Theme
@@ -212,9 +239,192 @@ class AppTheme {
     );
   }
 
-  // NOTE (REG-P2-001): there is NO dark theme — the previous `darkTheme`
-  // getter just returned `lightTheme` while the tenant setting promised
-  // dark mode. The dead getter and the `themeMode` branch in main.dart
-  // were removed rather than leaving the promise in place; a real dark
-  // theme is a separate build, not a remediation fix.
+  /// Dark Theme (phase 7).
+  ///
+  /// Same structure, font and layout as [lightTheme]; only the surfaces
+  /// and text colours change to the dark green-charcoal palette
+  /// ([AppColors.darkBackground] / [AppColors.darkSurface] /
+  /// [AppColors.darkTextPrimary] / [AppColors.darkTextSecondary]).
+  /// Every text/background pair is AA (≥ 4.5:1) — see
+  /// test/unit/dark_theme_contrast_test.dart.
+  ///
+  /// Primary-coloured TEXT and icons use [AppColors.primaryLight]
+  /// (6.12:1 on darkSurface); [AppColors.primary] itself stays a FILL
+  /// colour (app bar background, white text on it is 6.36:1) — it is
+  /// ~2.3:1 as text on dark and must never be used that way.
+  static ThemeData get darkTheme {
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      fontFamily: AppTypography.nastaliqFamily,
+
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: AppColors.primary,
+        brightness: Brightness.dark,
+        primary: AppColors.primaryLight,
+        onPrimary: const Color(0xFF062B27),
+        secondary: AppColors.primaryLight,
+        onSecondary: const Color(0xFF062B27),
+        surface: AppColors.darkSurface,
+        onSurface: AppColors.darkTextPrimary,
+        onSurfaceVariant: AppColors.darkTextSecondary,
+        error: const Color(0xFFFFB4AB),
+        onError: const Color(0xFF690005),
+        outline: AppColors.darkDivider,
+      ),
+
+      // Divider colour (explicit — the theme lookup the migration uses).
+      dividerColor: AppColors.darkDivider,
+
+      scaffoldBackgroundColor: AppColors.darkBackground,
+
+      appBarTheme: AppBarTheme(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: true,
+        titleTextStyle: AppTypography.appBarTitle,
+        iconTheme: const IconThemeData(color: Colors.white),
+      ),
+
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: AppColors.darkSurface,
+        selectedItemColor: AppColors.primaryLight,
+        unselectedItemColor: AppColors.darkTextSecondary,
+        type: BottomNavigationBarType.fixed,
+        elevation: 8,
+        selectedLabelStyle: AppTypography.navLabel,
+        unselectedLabelStyle: AppTypography.navLabel,
+      ),
+
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: AppColors.darkSurface,
+        indicatorColor: AppColors.primaryLight.withValues(alpha: 0.16),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return AppTypography.navLabel.copyWith(
+            color:
+                selected ? AppColors.primaryLight : AppColors.darkTextSecondary,
+            fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+          );
+        }),
+      ),
+
+      cardTheme: CardThemeData(
+        color: AppColors.darkSurface,
+        elevation: 2,
+        margin: const EdgeInsets.all(8),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.accentDark,
+          foregroundColor: Colors.white,
+          elevation: 2,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          textStyle: AppTypography.buttonNastaliq,
+        ),
+      ),
+
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.primaryLight,
+          textStyle: AppTypography.labelNastaliq
+              .copyWith(color: AppColors.primaryLight),
+        ),
+      ),
+
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.primaryLight,
+          textStyle: AppTypography.labelNastaliq
+              .copyWith(color: AppColors.primaryLight),
+        ),
+      ),
+
+      chipTheme: ChipThemeData(
+        labelStyle: AppTypography.labelNastaliq
+            .copyWith(color: AppColors.darkTextPrimary),
+      ),
+
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        backgroundColor: AppColors.accentDark,
+        foregroundColor: Colors.white,
+        elevation: 4,
+      ),
+
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppColors.darkSurface,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.darkDivider),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.darkDivider),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.primaryLight, width: 2),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFFFB4AB)),
+        ),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        labelStyle:
+            AppTypography.bodyMedium.copyWith(color: AppColors.darkTextPrimary),
+        hintStyle: AppTypography.bodyMedium
+            .copyWith(color: AppColors.darkTextSecondary),
+      ),
+
+      listTileTheme: ListTileThemeData(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        titleTextStyle: AppTypography.titleMedium
+            .copyWith(color: AppColors.darkTextPrimary),
+        subtitleTextStyle: AppTypography.bodySmall
+            .copyWith(color: AppColors.darkTextSecondary),
+        tileColor: AppColors.darkSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+        ),
+      ),
+
+      dividerTheme: const DividerThemeData(
+        color: AppColors.darkDivider,
+        thickness: 1,
+        space: 1,
+      ),
+
+      textTheme: _textTheme(
+        primary: AppColors.darkTextPrimary,
+        secondary: AppColors.darkTextSecondary,
+      ),
+
+      iconTheme: const IconThemeData(
+        color: AppColors.darkTextPrimary,
+        size: 24,
+      ),
+
+      // Inverted snackbar: light surface + dark text, so it stands out
+      // against the dark background.
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: AppColors.darkTextPrimary,
+        contentTextStyle:
+            AppTypography.bodyMedium.copyWith(color: AppColors.darkBackground),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
 }

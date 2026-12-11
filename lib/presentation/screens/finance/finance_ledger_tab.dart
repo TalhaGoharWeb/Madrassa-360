@@ -241,7 +241,8 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
                     Text(
                       '${entry.category.urduLabel} • ${app_date.DateUtils.formatDateUrdu(entry.entryDate)}',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.textSecondary,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                     ),
                   ],
@@ -278,12 +279,14 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
           _kv('تاریخ', app_date.DateUtils.formatDateUrdu(entry.entryDate)),
           _kv('تفصیل', view.title),
           if (entry.status == DocStatus.posted)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: M360Spacing.xs),
               child: Text(
                 'حتمی اندراجات ناقابل ترمیم ہیں — تصحیح واپسی (reversal) اندراج سے ہوتی ہے۔',
                 textDirection: TextDirection.rtl,
-                style: TextStyle(fontSize: 15, color: AppColors.textSecondary),
+                style: TextStyle(
+                    fontSize: 15,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ),
         ],
@@ -309,8 +312,8 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(k,
-              style: AppTypography.labelNastaliq
-                  .copyWith(color: AppColors.textSecondary)),
+              style: AppTypography.labelNastaliq.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
           Flexible(
             child: Text(v,
                 textDirection: TextDirection.rtl,
@@ -431,10 +434,12 @@ class _LedgerFormState extends ConsumerState<_LedgerForm> {
           maxLines: 2,
         ),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'اندراج حتمی (posted) ہو گا — بعد میں ترمیم ممکن نہیں۔',
           textDirection: TextDirection.rtl,
-          style: TextStyle(fontSize: 15, color: AppColors.textSecondary),
+          style: TextStyle(
+              fontSize: 15,
+              color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: 16),
         Row(

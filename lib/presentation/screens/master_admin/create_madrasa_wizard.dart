@@ -314,7 +314,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
                         decoration: BoxDecoration(
                           color: done || current
                               ? AppColors.primary
-                              : AppColors.divider,
+                              : Theme.of(context).dividerColor,
                           borderRadius: BorderRadius.circular(4),
                         ),
                       ),
@@ -324,7 +324,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
                         style: AppTypography.labelSmall.copyWith(
                           color: current
                               ? AppColors.primary
-                              : AppColors.textSecondary,
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
                           fontWeight:
                               current ? FontWeight.bold : FontWeight.normal,
                         ),
@@ -434,6 +434,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
         textAlign: TextAlign.right,
         style: AppTypography.bodyLarge,
         decoration: m360FieldDecoration(
+          context,
           label: label,
           suffixIcon: IconButton(
             tooltip: obscure ? 'پاس ورڈ دکھائیں' : 'پاس ورڈ چھپائیں',
@@ -562,8 +563,8 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
                   'طلبہ: ${p['max_students'] ?? '—'}  •  '
                   'صارفین: ${p['max_users'] ?? '—'}  •  '
                   '${p['price_monthly'] ?? '—'}/ماہ',
-                  style: AppTypography.bodySmall
-                      .copyWith(color: AppColors.textSecondary),
+                  style: AppTypography.bodySmall.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
                 isThreeLine: true,
               ),
@@ -662,7 +663,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
                 Expanded(
                   child: LinearProgressIndicator(
                     value: strength / 5,
-                    backgroundColor: AppColors.divider,
+                    backgroundColor: Theme.of(context).dividerColor,
                     valueColor: AlwaysStoppedAnimation<Color>(
                       strength <= 1
                           ? AppColors.error
@@ -701,8 +702,8 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
                   'یہ اکاؤنٹ نئے مدرسے کا tenant admin ہوگا۔ پاس ورڈ صرف '
                   'ایک بار یہیں درج ہوتا ہے — کامیابی کی اسکرین پر اسے '
                   'دوبارہ نہیں دکھایا جائے گا۔',
-                  style: AppTypography.bodySmall
-                      .copyWith(color: AppColors.textSecondary),
+                  style: AppTypography.bodySmall.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ),
             ],
@@ -734,8 +735,8 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
               'Tenant, settings, modules, plan, licenses اور admin '
               'اکاؤنٹ تیار ہو رہے ہیں۔ یہ اسکرین بند نہ کریں۔',
               textAlign: TextAlign.center,
-              style: AppTypography.bodyMedium
-                  .copyWith(color: AppColors.textSecondary),
+              style: AppTypography.bodyMedium.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -781,8 +782,8 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
               'حفاظتی نوٹ: ایڈمن کا پاس ورڈ یہاں ظاہر نہیں کیا گیا۔ '
               'اسے محفوظ طریقے سے مدرسے کے منتظم تک پہنچائیں۔',
               textAlign: TextAlign.center,
-              style: AppTypography.bodySmall
-                  .copyWith(color: AppColors.textSecondary),
+              style: AppTypography.bodySmall.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 24),
             M360PrimaryButton(
@@ -802,8 +803,8 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label,
-              style: AppTypography.bodyMedium
-                  .copyWith(color: AppColors.textSecondary)),
+              style: AppTypography.bodyMedium.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const SizedBox(width: 12),
           Flexible(
             child: SelectableText(value,

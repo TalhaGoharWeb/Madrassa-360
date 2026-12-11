@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'package:madrasa_360/core/constants/app_colors.dart';
 import 'package:madrasa_360/core/design/design_tokens.dart';
 
 /// مدرسہ 360 — شیل کے اندر صفحے کا خول
@@ -26,7 +25,7 @@ class ShellPageBody extends StatelessWidget {
   /// Creates the shell page body.
   const ShellPageBody({
     super.key,
-    this.backgroundColor = AppColors.background,
+    this.backgroundColor,
     this.actions = const [],
     this.tabBar,
     this.floatingActionButton,
@@ -34,8 +33,9 @@ class ShellPageBody extends StatelessWidget {
     required this.child,
   });
 
-  /// Page background (was `Scaffold.backgroundColor`).
-  final Color backgroundColor;
+  /// Page background (was `Scaffold.backgroundColor`); null resolves to
+  /// the theme's scaffold background.
+  final Color? backgroundColor;
 
   /// Former `AppBar.actions` — kept functional in a slim toolbar.
   final List<Widget> actions;
@@ -88,7 +88,7 @@ class ShellPageBody extends StatelessWidget {
     // chips — so ShellPageBody restores a transparent one. Inside AppShell
     // the outer Scaffold's Material already exists; this one is inert.
     return ColoredBox(
-      color: backgroundColor,
+      color: backgroundColor ?? Theme.of(context).scaffoldBackgroundColor,
       child: Material(
         type: MaterialType.transparency,
         child: body,

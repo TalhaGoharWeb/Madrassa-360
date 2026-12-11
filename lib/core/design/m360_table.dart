@@ -295,7 +295,8 @@ class _M360ResponsiveTableState<T> extends State<M360ResponsiveTable<T>> {
           sortAscending: _sortAscending,
           headingTextStyle: AppTypography.labelNastaliq,
           dataTextStyle: AppTypography.bodyMedium,
-          headingRowColor: WidgetStateProperty.all(AppColors.surface),
+          headingRowColor:
+              WidgetStateProperty.all(Theme.of(context).colorScheme.surface),
           dataRowMinHeight: 56,
           dataRowMaxHeight: 72,
           headingRowHeight: 56,
@@ -511,7 +512,7 @@ class _M360ResponsiveTableState<T> extends State<M360ResponsiveTable<T>> {
               IconButton(
                 tooltip: 'پچھلا صفحہ',
                 icon: const Icon(Icons.chevron_right),
-                color: AppColors.textSecondary,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 onPressed: page > 0 ? () => _goToPage(page - 1) : null,
               ),
               Text(
@@ -522,7 +523,7 @@ class _M360ResponsiveTableState<T> extends State<M360ResponsiveTable<T>> {
               IconButton(
                 tooltip: 'اگلا صفحہ',
                 icon: const Icon(Icons.chevron_left),
-                color: AppColors.textSecondary,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 onPressed:
                     page < totalPages - 1 ? () => _goToPage(page + 1) : null,
               ),
@@ -545,7 +546,8 @@ class _ActionsMenu<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     return PopupMenuButton<M360TableAction<T>>(
       tooltip: 'کارروائی',
-      icon: const Icon(Icons.more_vert, color: AppColors.textSecondary),
+      icon: Icon(Icons.more_vert,
+          color: Theme.of(context).colorScheme.onSurfaceVariant),
       onSelected: (action) => action.onTap(row),
       itemBuilder: (context) => [
         for (final action in actions)
@@ -556,8 +558,9 @@ class _ActionsMenu<T> extends StatelessWidget {
                 Icon(
                   action.icon,
                   size: 20,
-                  color:
-                      action.danger ? AppColors.error : AppColors.textPrimary,
+                  color: action.danger
+                      ? AppColors.error
+                      : Theme.of(context).colorScheme.onSurface,
                 ),
                 const SizedBox(width: M360Spacing.xs),
                 Text(
@@ -565,8 +568,9 @@ class _ActionsMenu<T> extends StatelessWidget {
                   textDirection: TextDirection.rtl,
                   style: AppTypography.labelNastaliq.copyWith(
                     fontSize: 15,
-                    color:
-                        action.danger ? AppColors.error : AppColors.textPrimary,
+                    color: action.danger
+                        ? AppColors.error
+                        : Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
               ],

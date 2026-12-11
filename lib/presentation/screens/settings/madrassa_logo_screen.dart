@@ -67,7 +67,7 @@ class _MadrassaLogoScreenState extends ConsumerState<MadrassaLogoScreen> {
               decoration: BoxDecoration(
                 color: AppColors.surface,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.divider),
+                border: Border.all(color: Theme.of(context).dividerColor),
               ),
               clipBehavior: Clip.antiAlias,
               child: Image.file(
@@ -85,7 +85,7 @@ class _MadrassaLogoScreenState extends ConsumerState<MadrassaLogoScreen> {
             Text(
               'کیا یہ لوگو اپ لوڈ کریں؟',
               style: AppTypography.bodyMedium.copyWith(
-                color: AppColors.textSecondary,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
               textAlign: TextAlign.center,
             ),
@@ -221,7 +221,8 @@ class _MadrassaLogoScreenState extends ConsumerState<MadrassaLogoScreen> {
                     color: AppColors.surface,
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                      color: AppColors.divider.withValues(alpha: 0.7),
+                      color:
+                          Theme.of(context).dividerColor.withValues(alpha: 0.7),
                     ),
                   ),
                   child: const Center(
@@ -243,7 +244,7 @@ class _MadrassaLogoScreenState extends ConsumerState<MadrassaLogoScreen> {
                       ? 'یہ لوگو ڈیش بورڈ اور دستاویزات پر نظر آئے گا'
                       : 'ابھی کوئی لوگو نہیں لگایا گیا',
                   style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -281,7 +282,7 @@ class _MadrassaLogoScreenState extends ConsumerState<MadrassaLogoScreen> {
                     'سرٹیفکیٹ، رزلٹ کارڈ، فیس رسید، داخلہ فارم، '
                     'شناختی کارڈ اور امتحانی پرچے',
                     style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.textSecondary,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -301,7 +302,7 @@ class _MadrassaLogoScreenState extends ConsumerState<MadrassaLogoScreen> {
                     'امتحانی پرچے کے سرنامے (ہیڈر) میں چھپے گا۔\n'
                     '• لوگو آف لائن بھی دستاویزات پر نظر آئے گا۔',
                     style: AppTypography.bodyMedium.copyWith(
-                      color: AppColors.textSecondary,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       height: 2.0,
                     ),
                   ),

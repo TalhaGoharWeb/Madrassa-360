@@ -277,7 +277,7 @@ extension _ExamWizardSteps on _ExamWizardScreenState {
             'لاک کرنے کے بعد نمبر تبدیل نہیں ہو سکیں گے — پہلے جانچ '
             'مکمل کر لیں',
             style: AppTypography.labelNastaliq.copyWith(
-              color: AppColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 8),

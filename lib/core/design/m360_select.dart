@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'package:madrasa_360/core/constants/app_colors.dart';
 import 'package:madrasa_360/core/constants/app_typography.dart';
 import 'm360_inputs.dart';
 
@@ -80,12 +79,13 @@ class M360Dropdown<T> extends StatelessWidget {
       onChanged: enabled ? onChanged : null,
       validator: validator,
       style: AppTypography.bodyLarge,
-      dropdownColor: AppColors.surface,
-      icon: const Icon(
+      dropdownColor: Theme.of(context).colorScheme.surface,
+      icon: Icon(
         Icons.arrow_drop_down,
-        color: AppColors.textSecondary,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
       decoration: m360FieldDecoration(
+        context,
         label: label,
         hint: hint,
         prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: 22),

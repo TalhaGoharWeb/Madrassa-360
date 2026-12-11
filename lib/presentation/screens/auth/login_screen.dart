@@ -319,7 +319,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       width: double.infinity,
       padding: const EdgeInsets.all(M360Spacing.lg),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
@@ -377,7 +377,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                   child: Text(
                     'مجھے یاد رکھیں',
                     style: AppTypography.labelNastaliq.copyWith(
-                      color: AppColors.textPrimary,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                 ),
@@ -401,7 +401,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             child: Text(
               'اکاؤنٹ نہیں ہے؟ اپنے ادارے کے منتظم سے رابطہ کریں',
               style: AppTypography.bodySmall.copyWith(
-                color: AppColors.textSecondary,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
               textAlign: TextAlign.center,
             ),
@@ -423,6 +423,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       autofillHints: const [AutofillHints.email],
       style: AppTypography.bodyLarge,
       decoration: m360FieldDecoration(
+        context,
         label: 'ای میل',
         hint: 'اپنا ای میل درج کریں',
         prefixIcon: const Icon(Icons.email_outlined, color: AppColors.primary),
@@ -442,6 +443,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       onEditingComplete: () => TextInput.finishAutofillContext(),
       style: AppTypography.bodyLarge,
       decoration: m360FieldDecoration(
+        context,
         label: 'پاس ورڈ',
         hint: 'اپنا پاس ورڈ درج کریں',
         prefixIcon: const Icon(Icons.lock, color: AppColors.primary),
@@ -453,7 +455,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             _obscurePassword
                 ? Icons.visibility_outlined
                 : Icons.visibility_off_outlined,
-            color: AppColors.textSecondary,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
         ),

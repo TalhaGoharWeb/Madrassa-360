@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'app_colors.dart';
 
 /// مدرسہ 360 - خطاطی
 /// Typography system — binding rule (user, 2026-12-11; supersedes
@@ -33,6 +32,11 @@ import 'app_colors.dart';
 ///   Nastaleeq, fallback Naskh for missing glyphs only. Nastaliq is
 ///   tall, so every style keeps line height ≥ 2.0 and no nuqta ever
 ///   clips. Nastaleeq stays legible at ≥ 15sp.
+/// * COLOURS are theme-supplied (phase 7, dark mode): on-surface styles
+///   carry NO colour here — [AppTheme] sets the per-slot colour in the
+///   light and dark text themes, and direct uses inherit the ambient
+///   DefaultTextStyle colour. Only styles that sit on a fixed dark fill
+///   (white button/app-bar/hero labels) hardcode white.
 /// * Hero (main greeting header): Nafees regular. The Jameel Kasheeda
 ///   subset was removed with the font swap (REG-P3-019) — Kasheeda is
 ///   Jameel-licensed too, so there is no kasheedaFamily any more;
@@ -92,42 +96,36 @@ class AppTypography {
   static TextStyle get headingLarge => _displayBase.copyWith(
         fontSize: 34,
         fontWeight: FontWeight.bold,
-        color: AppColors.textPrimary,
         height: 2.0,
       );
 
   static TextStyle get headingMedium => _displayBase.copyWith(
         fontSize: 28,
         fontWeight: FontWeight.bold,
-        color: AppColors.textPrimary,
         height: 2.0,
       );
 
   static TextStyle get headingSmall => _displayBase.copyWith(
         fontSize: 24,
         fontWeight: FontWeight.w600,
-        color: AppColors.textPrimary,
         height: 2.0,
       );
 
   static TextStyle get titleLarge => _displayBase.copyWith(
         fontSize: 22,
         fontWeight: FontWeight.w600,
-        color: AppColors.textPrimary,
         height: 2.0,
       );
 
   static TextStyle get titleMedium => _displayBase.copyWith(
         fontSize: 19,
         fontWeight: FontWeight.w500,
-        color: AppColors.textPrimary,
         height: 2.0,
       );
 
   static TextStyle get titleSmall => _displayBase.copyWith(
         fontSize: 16,
         fontWeight: FontWeight.w500,
-        color: AppColors.textPrimary,
         height: 2.0,
       );
 
@@ -150,7 +148,6 @@ class AppTypography {
   static TextStyle get labelNastaliq => _displayBase.copyWith(
         fontSize: 16,
         fontWeight: FontWeight.w500,
-        color: AppColors.textPrimary,
         height: 2.0,
       );
 
@@ -184,13 +181,11 @@ class AppTypography {
   static TextStyle get bodyLarge => _bodyBase.copyWith(
         fontSize: 17,
         fontWeight: FontWeight.normal,
-        color: AppColors.textPrimary,
       );
 
   static TextStyle get bodyMedium => _bodyBase.copyWith(
         fontSize: 16,
         fontWeight: FontWeight.normal,
-        color: AppColors.textPrimary,
       );
 
   /// Nastaleeq legibility floor: Urdu text never renders below 15sp
@@ -201,25 +196,21 @@ class AppTypography {
   static TextStyle get bodySmall => _bodyBase.copyWith(
         fontSize: 15,
         fontWeight: FontWeight.normal,
-        color: AppColors.textSecondary,
       );
 
   static TextStyle get labelLarge => _bodyBase.copyWith(
         fontSize: 16,
         fontWeight: FontWeight.w500,
-        color: AppColors.textPrimary,
       );
 
   static TextStyle get labelMedium => _bodyBase.copyWith(
         fontSize: 15,
         fontWeight: FontWeight.w500,
-        color: AppColors.textSecondary,
       );
 
   static TextStyle get labelSmall => _bodyBase.copyWith(
         fontSize: 15,
         fontWeight: FontWeight.w500,
-        color: AppColors.textSecondary,
       );
 
   static TextStyle get buttonText => _bodyBase.copyWith(
@@ -258,7 +249,7 @@ class AppTypography {
   static TextStyle custom({
     double fontSize = 15,
     FontWeight fontWeight = FontWeight.normal,
-    Color color = AppColors.textPrimary,
+    Color? color,
     double height = 2.0,
   }) {
     return _displayBase.copyWith(
@@ -273,7 +264,7 @@ class AppTypography {
   static TextStyle customBody({
     double fontSize = 16,
     FontWeight fontWeight = FontWeight.normal,
-    Color color = AppColors.textPrimary,
+    Color? color,
     double height = 2.0,
   }) {
     return _bodyBase.copyWith(

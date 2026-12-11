@@ -166,8 +166,9 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
                 selectedColor: AppColors.primary.withValues(alpha: 0.2),
                 checkmarkColor: AppColors.primary,
                 labelStyle: AppTypography.labelMedium.copyWith(
-                  color:
-                      isSelected ? AppColors.primary : AppColors.textSecondary,
+                  color: isSelected
+                      ? AppColors.primary
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               );
             }),
@@ -308,7 +309,8 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 12, color: AppColors.textSecondary),
+        Icon(icon,
+            size: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
         const SizedBox(width: 4),
         Flexible(
           child: Text(
@@ -353,7 +355,7 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.divider,
+                      color: Theme.of(context).dividerColor,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),

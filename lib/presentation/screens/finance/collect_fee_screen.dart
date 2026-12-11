@@ -289,7 +289,8 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
   Widget _stepDot(int i) {
     final done = i < _step;
     final active = i == _step;
-    final color = (done || active) ? AppColors.primary : AppColors.divider;
+    final color =
+        (done || active) ? AppColors.primary : Theme.of(context).dividerColor;
     return Column(
       children: [
         Container(
@@ -309,8 +310,9 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
                 : Text(
                     '${i + 1}',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color:
-                              active ? Colors.white : AppColors.textSecondary,
+                          color: active
+                              ? Colors.white
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.bold,
                         ),
                   ),
@@ -322,7 +324,7 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 color: (done || active)
                     ? AppColors.primary
-                    : AppColors.textSecondary,
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
                 fontWeight: active ? FontWeight.bold : FontWeight.normal,
               ),
         ),
@@ -372,7 +374,8 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
                     Text(
                       '${fee.studentClass} - ${view.monthLabel}',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: AppColors.textSecondary,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                     ),
                   ],
@@ -568,14 +571,15 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
-          Icon(icon, color: iconColor ?? AppColors.textSecondary, size: 20),
+          Icon(icon,
+              color:
+                  iconColor ?? Theme.of(context).colorScheme.onSurfaceVariant,
+              size: 20),
           const SizedBox(width: 12),
           Expanded(
             child: Text(label,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
-                    ?.copyWith(color: AppColors.textSecondary)),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ),
           Text(value,
               style: Theme.of(context)
@@ -766,10 +770,10 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: Theme.of(context).colorScheme.surface,
           border: Border(
             top: BorderSide(
-              color: AppColors.divider.withValues(alpha: 0.5),
+              color: Theme.of(context).dividerColor.withValues(alpha: 0.5),
             ),
           ),
         ),

@@ -15,7 +15,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 import 'package:madrasa_360/core/errors/error_boundary.dart';
 
-import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/observability/app_logger.dart';
 import 'widgets/ma_widgets.dart';
@@ -324,8 +323,8 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label,
-              style: AppTypography.bodyMedium
-                  .copyWith(color: AppColors.textSecondary)),
+              style: AppTypography.bodyMedium.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
           Flexible(
             child: Text(
               (value ?? '—').toString(),
@@ -411,7 +410,7 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
           ? Text(
               '—',
               style: AppTypography.bodySmall.copyWith(
-                color: AppColors.textSecondary,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             )
           : Column(
@@ -435,7 +434,7 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
           ? Text(
               'Module catalog unavailable.',
               style: AppTypography.bodySmall.copyWith(
-                color: AppColors.textSecondary,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             )
           : Column(

@@ -61,7 +61,7 @@ class TodayTasks extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
@@ -116,8 +116,10 @@ class TodayTasks extends StatelessWidget {
                               decoration:
                                   task.done ? TextDecoration.lineThrough : null,
                               color: task.done
-                                  ? AppColors.textSecondary
-                                  : AppColors.textPrimary,
+                                  ? Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant
+                                  : Theme.of(context).colorScheme.onSurface,
                             ),
                           ),
                           if (task.subtitle != null &&
@@ -126,7 +128,9 @@ class TodayTasks extends StatelessWidget {
                               task.subtitle!,
                               style: AppTypography.labelNastaliq.copyWith(
                                 fontSize: 15,
-                                color: AppColors.textSecondary,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                             ),
                         ],

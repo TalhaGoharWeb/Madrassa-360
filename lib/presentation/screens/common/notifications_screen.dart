@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/notifications/computed_alerts.dart';
 import '../../../core/notifications/in_app_channel.dart';
 import '../../../core/notifications/notification_models.dart';
 import '../../../core/notifications/notification_providers.dart';
@@ -19,6 +20,7 @@ import '../../../core/services/supabase_service.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../data/local/app_database.dart';
 import '../../../data/local/database_provider.dart';
+import '../../shell/shell_nav.dart';
 import '../../shell/shell_page_body.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
@@ -106,6 +108,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   Widget build(BuildContext context) {
     final inbox = ref.watch(inboxNotificationsProvider);
     final unread = ref.watch(unreadNotificationsCountProvider).valueOrNull ?? 0;
+    // Phase 7 — computed alerts (live state, not inbox rows).
+    final alerts = ref.watch(computedAlertsProvider);
 
     return ShellPageBody(
       actions: [
@@ -137,6 +141,24 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                       : 'Latest fee, result and announcement updates'),
             ),
           ),
+          // «آج کی تنبیہات» — computed alerts above the inbox list.
+          // Hidden entirely when there is nothing to alert (honest: no
+          // alert is ever invented to fill the section).
+          if (alerts.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
+                  M360Spacing.md, M360Spacing.xxs),
+              child: Text(
+                _isUrdu ? 'آج کی تنبیہات' : "Today's alerts",
+                style: AppTypography.titleMedium,
+              ),
+            ),
+            ...alerts.map((a) => _ComputedAlertCard(
+                  alert: a,
+                  isUrdu: _isUrdu,
+                  onTap: () => requestShellNav(ref, a.destinationId),
+                )),
+          ],
           Expanded(
             child: inbox.when(
               loading: () => const M360LoadingState(),
@@ -178,6 +200,84 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 }
 
 // ─────────────────────────────────────────────────────────────────
+/// Phase 7 computed-alert row.
+///
+/// Live state, not an inbox row: no unread dot, no mark-read — tapping
+/// navigates to the destination ([ComputedAlert.destinationId]) where the
+/// underlying data lives. The amber tint marks it as an alert rather
+/// than a received message.
+class _ComputedAlertCard extends StatelessWidget {
+  const _ComputedAlertCard({
+    required this.alert,
+    required this.isUrdu,
+    required this.onTap,
+  });
+
+  final ComputedAlert alert;
+  final bool isUrdu;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.md, M360Spacing.xxs, M360Spacing.md, 0),
+      child: M360TappableCard(
+        margin: const EdgeInsets.only(bottom: 10),
+        onTap: onTap,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: AppColors.warning.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                alert.icon,
+                size: 22,
+                color: AppColors.warning,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    alert.titleFor(urdu: isUrdu),
+                    style: AppTypography.labelNastaliq.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    alert.bodyFor(urdu: isUrdu),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              Icons.chevron_left,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────
 class _NotificationCard extends StatelessWidget {
   const _NotificationCard({
     required this.notification,
@@ -202,7 +302,9 @@ class _NotificationCard extends StatelessWidget {
             : AppTypography.bodyMedium)
         .copyWith(
       fontWeight: read ? FontWeight.normal : FontWeight.bold,
-      color: read ? AppColors.textSecondary : AppColors.textPrimary,
+      color: read
+          ? Theme.of(context).colorScheme.onSurfaceVariant
+          : Theme.of(context).colorScheme.onSurface,
     );
 
     return M360TappableCard(
@@ -218,14 +320,16 @@ class _NotificationCard extends StatelessWidget {
                 height: 48,
                 decoration: BoxDecoration(
                   color: read
-                      ? AppColors.divider.withValues(alpha: 0.4)
+                      ? Theme.of(context).dividerColor.withValues(alpha: 0.4)
                       : AppColors.primary.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   icon,
                   size: 22,
-                  color: read ? AppColors.textSecondary : AppColors.primary,
+                  color: read
+                      ? Theme.of(context).colorScheme.onSurfaceVariant
+                      : AppColors.primary,
                 ),
               ),
               if (!read)
@@ -256,7 +360,7 @@ class _NotificationCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.textSecondary,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -264,7 +368,7 @@ class _NotificationCard extends StatelessWidget {
                 Text(
                   timeAgo,
                   style: AppTypography.labelSmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],

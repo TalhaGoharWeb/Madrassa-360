@@ -110,6 +110,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
               autocorrect: false,
               style: AppTypography.bodyLarge,
               decoration: m360FieldDecoration(
+                context,
                 label: 'ای میل',
                 hint: 'اپنا ای میل درج کریں',
                 prefixIcon:

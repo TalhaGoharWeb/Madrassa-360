@@ -163,7 +163,8 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
                     Text(
                       '${due.studentClass} • ${due.monthCount} ماہ بقایا',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.textSecondary,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                     ),
                   ],
@@ -179,19 +180,20 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
                           fontWeight: FontWeight.bold,
                         ),
                   ),
-                  const Text(
+                  Text(
                     'روپے بقایا',
                     style: TextStyle(
-                        color: AppColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 15,
                         fontFamily: AppTypography.nastaliqFamily,
-                        fontFamilyFallback: [AppTypography.naskhFamily],
+                        fontFamilyFallback: const [AppTypography.naskhFamily],
                         fontWeight: FontWeight.w500,
                         height: 2.0),
                   ),
                 ],
               ),
-              const Icon(Icons.chevron_left, color: AppColors.textSecondary),
+              Icon(Icons.chevron_left,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
             ],
           ),
         ),

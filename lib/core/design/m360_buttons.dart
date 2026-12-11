@@ -60,7 +60,7 @@ class M360PrimaryButton extends StatelessWidget {
         // measured 3.19:1 — below AA for normal text.)
         backgroundColor: AppColors.accentDark,
         foregroundColor: AppColors.surface,
-        disabledBackgroundColor: AppColors.divider,
+        disabledBackgroundColor: Theme.of(context).dividerColor,
         disabledForegroundColor: AppColors.surface,
         minimumSize: const Size(88, M360TouchTarget.minHeight),
         padding: const EdgeInsets.symmetric(
@@ -129,7 +129,7 @@ class M360SecondaryButton extends StatelessWidget {
       onPressed: _disabled ? null : onPressed,
       style: OutlinedButton.styleFrom(
         foregroundColor: AppColors.primary,
-        disabledForegroundColor: AppColors.textSecondary,
+        disabledForegroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
         minimumSize: const Size(88, M360TouchTarget.minHeight),
         padding: const EdgeInsets.symmetric(
           horizontal: M360Spacing.lg,
@@ -199,7 +199,7 @@ class M360DangerButton extends StatelessWidget {
       style: ElevatedButton.styleFrom(
         backgroundColor: AppColors.error,
         foregroundColor: AppColors.surface,
-        disabledBackgroundColor: AppColors.divider,
+        disabledBackgroundColor: Theme.of(context).dividerColor,
         disabledForegroundColor: AppColors.surface,
         minimumSize: const Size(88, M360TouchTarget.minHeight),
         padding: const EdgeInsets.symmetric(
@@ -267,7 +267,7 @@ class M360TertiaryButton extends StatelessWidget {
       onPressed: _disabled ? null : onPressed,
       style: TextButton.styleFrom(
         foregroundColor: AppColors.primary,
-        disabledForegroundColor: AppColors.textSecondary,
+        disabledForegroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
         minimumSize:
             const Size(M360TouchTarget.minWidth, M360TouchTarget.minHeight),
         padding: const EdgeInsets.symmetric(
@@ -343,7 +343,8 @@ class M360IconButton extends StatelessWidget {
               height: M360TouchTarget.minHeight,
               child: Icon(
                 icon,
-                color: onPressed == null ? AppColors.divider : color,
+                color:
+                    onPressed == null ? Theme.of(context).dividerColor : color,
                 size: 24,
               ),
             ),

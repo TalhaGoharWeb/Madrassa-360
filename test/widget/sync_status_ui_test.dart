@@ -157,11 +157,18 @@ void main() {
       ];
 
   /// Sync providers stubbed at the provider boundary (no engine, no DB).
+  /// Phase 7: the badge also reads [pendingSyncCountProvider],
+  /// [lastSyncAtProvider] and [isOnlineProvider] via [syncStatusProvider],
+  /// so those are stubbed here too — the shell must never touch the real
+  /// database in these tests.
   List<Override> stubbedSyncOverrides({
     List<SyncConflict> conflicts = const [],
     List<DeadLetter> deadLetters = const [],
     bool authRequired = false,
     bool serverOutdated = false,
+    int pendingCount = 0,
+    DateTime? lastSyncAt,
+    bool isOnline = true,
   }) =>
       [
         syncConflictsProvider.overrideWith((ref) => Stream.value(conflicts)),
@@ -171,6 +178,10 @@ void main() {
             .overrideWith((ref) => Stream.value(authRequired)),
         syncServerOutdatedProvider
             .overrideWith((ref) => Stream.value(serverOutdated)),
+        pendingSyncCountProvider
+            .overrideWith((ref) => Stream.value(pendingCount)),
+        lastSyncAtProvider.overrideWith((ref) => Stream.value(lastSyncAt)),
+        isOnlineProvider.overrideWith((ref) => Stream.value(isOnline)),
         syncEngineProvider.overrideWithValue(null),
       ];
 
@@ -189,13 +200,13 @@ void main() {
       // Badge on the shell button: 1 unresolved conflict.
       expect(
         find.descendant(
-          of: find.byTooltip('سنک تنازعات'),
+          of: find.byTooltip('ہم آہنگ'),
           matching: find.text('1'),
         ),
         findsOneWidget,
       );
 
-      await tester.tap(find.byTooltip('سنک تنازعات'));
+      await tester.tap(find.byTooltip('ہم آہنگ'));
       await tester.pumpAndSettle();
 
       expect(find.byType(ConflictReviewScreen), findsOneWidget);
@@ -221,13 +232,13 @@ void main() {
 
       expect(
         find.descendant(
-          of: find.byTooltip('سنک تنازعات'),
+          of: find.byTooltip('ہم آہنگ'),
           matching: find.text('0'),
         ),
         findsNothing,
       );
 
-      await tester.tap(find.byTooltip('سنک تنازعات'));
+      await tester.tap(find.byTooltip('ہم آہنگ'));
       await tester.pumpAndSettle();
 
       expect(find.byType(ConflictReviewScreen), findsOneWidget);
@@ -259,12 +270,82 @@ void main() {
 
       expect(
         find.descendant(
-          of: find.byTooltip('سنک تنازعات'),
+          of: find.byTooltip('ہم آہنگ'),
           matching: find.text('1'),
         ),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Phase 7 — offline/sync badge states', () {
+    testWidgets('offline: cloud_off icon, tooltip carries the pending count',
+        (tester) async {
+      await _pumpShell(
+        tester,
+        overrides: [
+          ...baseOverrides(),
+          ...stubbedSyncOverrides(isOnline: false, pendingCount: 3),
+        ],
+      );
+      expect(tester.takeException(), isNull);
+
+      expect(find.byTooltip('آف لائن — 3 زیر التواء'), findsOneWidget);
+      expect(find.byIcon(Icons.cloud_off), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byTooltip('آف لائن — 3 زیر التواء'),
+          matching: find.text('3'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('online with pending rows: sync icon, pending badge wins',
+        (tester) async {
+      await _pumpShell(
+        tester,
+        overrides: [
+          ...baseOverrides(),
+          ...stubbedSyncOverrides(
+            isOnline: true,
+            pendingCount: 2,
+            conflicts: [_attendanceConflict],
+          ),
+        ],
+      );
+      expect(tester.takeException(), isNull);
+
+      // Pending (2) wins over the review count (1 conflict).
+      expect(
+        find.byTooltip('2 زیر التواء — ہم آہنگ ہو رہا ہے'),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.sync), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byTooltip('2 زیر التواء — ہم آہنگ ہو رہا ہے'),
+          matching: find.text('2'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('synced: cloud_done icon, last-sync time in the tooltip',
+        (tester) async {
+      final lastSync = DateTime(2026, 12, 12, 9, 30);
+      await _pumpShell(
+        tester,
+        overrides: [
+          ...baseOverrides(),
+          ...stubbedSyncOverrides(isOnline: true, lastSyncAt: lastSync),
+        ],
+      );
+      expect(tester.takeException(), isNull);
+
+      expect(find.byTooltip('ہم آہنگ — آخری سنک 09:30'), findsOneWidget);
+      expect(find.byIcon(Icons.cloud_done_outlined), findsOneWidget);
     });
   });
 

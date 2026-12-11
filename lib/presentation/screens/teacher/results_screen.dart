@@ -99,7 +99,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
         controller: _tabController,
         indicatorColor: AppColors.primary,
         labelColor: AppColors.primaryDark,
-        unselectedLabelColor: AppColors.textSecondary,
+        unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
         labelStyle: AppTypography.labelLarge,
         tabs: const [
           Tab(text: 'نتائج'),
@@ -147,7 +147,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
       case 'فیل':
         return AppColors.error;
       default:
-        return AppColors.textSecondary;
+        return Theme.of(context).colorScheme.onSurfaceVariant;
     }
   }
 
@@ -554,8 +554,9 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
                 selectedColor: AppColors.primary.withValues(alpha: 0.2),
                 checkmarkColor: AppColors.primary,
                 labelStyle: AppTypography.labelMedium.copyWith(
-                  color:
-                      isSelected ? AppColors.primary : AppColors.textSecondary,
+                  color: isSelected
+                      ? AppColors.primary
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               );
             }),

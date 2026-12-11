@@ -620,24 +620,50 @@ class _NotificationsBell extends ConsumerWidget {
 // ── Sync status button with conflict / dead-letter badge ───────────────
 
 /// REG-P1-003 — the reachable entry point for the sync conflict review
-/// screen.
+/// screen. Phase 7 extends it into the offline/sync badge:
 ///
-/// Badge = unresolved `sync_conflicts` + dead letters for the active
-/// tenant. The button is always visible (even at zero — the review screen
-/// itself shows the honest empty state); the badge appears only when
-/// there is something to review, so parked conflicts can never be
-/// invisible again. Tapping opens [ConflictReviewScreen].
+/// * Icon by real state: offline → [Icons.cloud_off]; pending queue
+///   rows → [Icons.sync]; otherwise [Icons.cloud_done_outlined].
+/// * Badge = pending queue rows when > 0, else the unresolved
+///   `sync_conflicts` + dead letters (REG-P1-003 behaviour preserved);
+///   hidden at zero.
+/// * Tooltip carries the state + last completed sync time.
+/// * The button is always visible; tapping opens [ConflictReviewScreen].
+///
+/// The icon stays white (the app-bar icon language — a red icon on the
+/// teal bar would be unreadable); the cloud shape + tooltip carry the
+/// offline state.
 class _SyncStatusButton extends ConsumerWidget {
   const _SyncStatusButton();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(syncStatusProvider);
     final conflicts = ref.watch(syncConflictsProvider).valueOrNull ?? const [];
     final deadLetters =
         ref.watch(syncDeadLettersProvider).valueOrNull ?? const [];
-    final count = conflicts.length + deadLetters.length;
+    final reviewCount = conflicts.length + deadLetters.length;
+    final badgeCount =
+        status.pendingCount > 0 ? status.pendingCount : reviewCount;
+    final String lastSync = status.lastSyncAt == null
+        ? ''
+        : ' — آخری سنک ${_clockTime(status.lastSyncAt!)}';
+    final IconData icon;
+    final String tooltip;
+    if (!status.isOnline) {
+      icon = Icons.cloud_off;
+      tooltip = status.pendingCount > 0
+          ? 'آف لائن — ${status.pendingCount} زیر التواء'
+          : 'آف لائن$lastSync';
+    } else if (status.pendingCount > 0) {
+      icon = Icons.sync;
+      tooltip = '${status.pendingCount} زیر التواء — ہم آہنگ ہو رہا ہے';
+    } else {
+      icon = Icons.cloud_done_outlined;
+      tooltip = 'ہم آہنگ$lastSync';
+    }
     return IconButton(
-      tooltip: 'سنک تنازعات',
+      tooltip: tooltip,
       onPressed: () {
         Navigator.of(context).push(
           MaterialPageRoute(
@@ -646,14 +672,18 @@ class _SyncStatusButton extends ConsumerWidget {
         );
       },
       icon: Badge(
-        isLabelVisible: count > 0,
-        label: Text('$count'),
+        isLabelVisible: badgeCount > 0,
+        label: Text('$badgeCount'),
         backgroundColor: AppColors.error,
-        child: const Icon(Icons.sync_problem, color: AppColors.surface),
+        child: Icon(icon, color: AppColors.surface),
       ),
     );
   }
 }
+
+/// HH:mm clock time for the sync tooltip (no intl dependency).
+String _clockTime(DateTime dt) =>
+    '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
 
 // ── Sync pause banners ──────────────────────────────────────────────────
 
@@ -776,7 +806,7 @@ class _SyncBanner extends StatelessWidget {
               child: FilledButton(
                 onPressed: onAction,
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.surface,
+                  backgroundColor: Theme.of(context).colorScheme.surface,
                   foregroundColor: background,
                 ),
                 child: Text(actionLabel, style: AppTypography.labelNastaliq),

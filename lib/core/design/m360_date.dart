@@ -38,15 +38,17 @@ Future<DateTime?> showM360DatePicker(
     confirmText: confirmText ?? 'منتخب کریں',
     builder: (context, child) => Theme(
       data: Theme.of(context).copyWith(
-        colorScheme: const ColorScheme.light(
-          primary: AppColors.primary,
-          onPrimary: AppColors.surface,
-          surface: AppColors.surface,
-          onSurface: AppColors.textPrimary,
-        ),
+        // Keep the brand primary as the picker header in both modes
+        // (white onPrimary stays readable on it); the surface and
+        // onSurface follow the current theme so the picker is dark
+        // in dark mode instead of a hardcoded light sheet.
+        colorScheme: Theme.of(context).colorScheme.copyWith(
+              primary: AppColors.primary,
+              onPrimary: AppColors.surface,
+            ),
         textButtonTheme: TextButtonThemeData(
           style: TextButton.styleFrom(
-            foregroundColor: AppColors.primary,
+            foregroundColor: Theme.of(context).colorScheme.primary,
           ),
         ),
       ),
@@ -120,6 +122,7 @@ class M360DatePicker extends StatelessWidget {
           : null,
       child: InputDecorator(
         decoration: m360FieldDecoration(
+          context,
           label: label,
           hint: hint,
           prefixIcon: const Icon(

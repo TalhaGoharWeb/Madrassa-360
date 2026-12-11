@@ -130,11 +130,11 @@ class _ExamStats extends ConsumerWidget {
                   : null,
             ),
             // Honest empty state: no publish flag exists in the schema.
-            const DashboardStatCard(
+            DashboardStatCard(
               icon: Icons.publish_outlined,
               label: 'نتائج شائع شدہ',
               value: '—',
-              color: AppColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               subtitle: 'ریکارڈ موجود نہیں',
             ),
           ],

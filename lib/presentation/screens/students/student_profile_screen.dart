@@ -98,7 +98,8 @@ class _StudentProfileScreenState extends ConsumerState<StudentProfileScreen>
                 tabAlignment: TabAlignment.start,
                 indicatorColor: AppColors.primary,
                 labelColor: AppColors.primaryDark,
-                unselectedLabelColor: AppColors.textSecondary,
+                unselectedLabelColor:
+                    Theme.of(context).colorScheme.onSurfaceVariant,
                 labelStyle: AppTypography.labelNastaliq.copyWith(fontSize: 15),
                 unselectedLabelStyle:
                     AppTypography.labelNastaliq.copyWith(fontSize: 15),
@@ -409,11 +410,11 @@ class _AttendanceStatCard extends ConsumerWidget {
       }
     }
     if (pending > 0) {
-      return const M360StatCard(
+      return M360StatCard(
         icon: Icons.fact_check,
         label: 'حاضری (۳۰ دن)',
         value: '…',
-        valueColor: AppColors.textSecondary,
+        valueColor: Theme.of(context).colorScheme.onSurfaceVariant,
       );
     }
     final pct = total > 0 ? (present / total * 100) : 0.0;
@@ -460,11 +461,11 @@ class _ExamAverageCard extends ConsumerWidget {
         .where((r) => r.studentId == studentId)
         .toList();
     if (results.isEmpty) {
-      return const M360StatCard(
+      return M360StatCard(
         icon: Icons.school,
         label: 'امتحانی اوسط',
         value: '—',
-        valueColor: AppColors.textSecondary,
+        valueColor: Theme.of(context).colorScheme.onSurfaceVariant,
       );
     }
     final avg =
@@ -666,8 +667,9 @@ class _AttendanceTab extends ConsumerWidget {
                     horizontal: M360Spacing.md, vertical: 10),
                 child: Row(
                   children: [
-                    const Icon(Icons.calendar_today,
-                        size: 18, color: AppColors.textSecondary),
+                    Icon(Icons.calendar_today,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -781,7 +783,7 @@ class _FeesTab extends ConsumerWidget {
                     value: formatPK(balance),
                     valueColor: balance > 0
                         ? AppColors.error
-                        : AppColors.textSecondary),
+                        : Theme.of(context).colorScheme.onSurfaceVariant),
               ],
             ),
             const SizedBox(height: 20),

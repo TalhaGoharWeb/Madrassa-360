@@ -216,12 +216,12 @@ class _Cards extends ConsumerWidget {
             ),
             // No lesson-logging source exists yet — honest empty state
             // (§37), never an invented number.
-            const DashboardStatCard(
+            DashboardStatCard(
               icon: Icons.menu_book_outlined,
               label: 'آج کے اسباق',
               value: '—',
               subtitle: 'ابھی کوئی سبق درج نہیں',
-              color: AppColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ],
         ),

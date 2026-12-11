@@ -25,7 +25,7 @@ class MyClassesScreen extends ConsumerWidget {
     final assignmentsAsync = ref.watch(teacherAssignmentsProvider);
 
     return ShellPageBody(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       child: assignmentsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, __) => Center(
@@ -42,7 +42,7 @@ class MyClassesScreen extends ConsumerWidget {
                 child: Text(
                   'ابھی کوئی جماعت تفویض نہیں',
                   style: AppTypography.labelNastaliq.copyWith(
-                    color: AppColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -91,7 +91,7 @@ class MyClassesScreen extends ConsumerWidget {
                 child: Container(
                   padding: const EdgeInsets.all(M360Spacing.md),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(12),
                     boxShadow: [
                       BoxShadow(
@@ -124,14 +124,16 @@ class MyClassesScreen extends ConsumerWidget {
                               Text(subtitle,
                                   style: AppTypography.labelNastaliq.copyWith(
                                     fontSize: 15,
-                                    color: AppColors.textSecondary,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                   )),
                           ],
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.chevron_left,
-                        color: AppColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ],
                   ),

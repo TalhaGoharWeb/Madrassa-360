@@ -25,6 +25,7 @@ import '../../../core/services/role_service.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/tenant_branding_provider.dart';
+import '../../../providers/theme_provider.dart';
 import '../../shell/shell_page_body.dart';
 import '../auth/login_screen.dart';
 import '../auth/change_password_screen.dart';
@@ -89,8 +90,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final themeMode = ref.watch(themeModeProvider);
     return ShellPageBody(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -116,6 +118,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     label: 'اطلاعات',
                     subtitle: 'کون سی اطلاعات ملیں، کنٹرول کریں',
                     onTap: () => _showNotificationSettings(context),
+                  ),
+                  _SettingsTile(
+                    icon: Icons.dark_mode_outlined,
+                    label: 'ظہور',
+                    subtitle: 'موجودہ: ${themeMode.labelUrdu}',
+                    onTap: () => _showThemeSettings(context),
                   ),
                   _SettingsTile(
                     icon: Icons.lock_outline,
@@ -179,8 +187,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 Center(
                   child: Text(
                     'Madrasa 360',
-                    style: AppTypography.labelSmall
-                        .copyWith(color: AppColors.textSecondary),
+                    style: AppTypography.labelSmall.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -417,7 +425,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -440,7 +448,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.divider,
+                      color: Theme.of(context).dividerColor,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -535,6 +543,50 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  /// Theme-mode picker (phase 7, dark mode): System / Light / Dark.
+  /// Tapping an option persists it immediately ([setThemeMode]) and the
+  /// whole app re-themes at once; the dialog closes so the user sees
+  /// the new mode straight away.
+  void _showThemeSettings(BuildContext context) {
+    showM360Dialog<void>(
+      context,
+      title: 'ظہور',
+      icon: Icons.dark_mode_outlined,
+      content: Consumer(
+        builder: (context, ref, _) {
+          final current = ref.watch(themeModeProvider);
+          return RadioGroup<AppThemeMode>(
+            groupValue: current,
+            onChanged: (value) async {
+              if (value == null) return;
+              await setThemeMode(ref, value);
+              if (context.mounted) Navigator.of(context).pop();
+            },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final mode in AppThemeMode.values)
+                  RadioListTile<AppThemeMode>(
+                    title: Text(
+                      mode.labelUrdu,
+                      style: AppTypography.labelNastaliq,
+                    ),
+                    value: mode,
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+      actions: [
+        M360TertiaryButton(
+          label: 'بند کریں',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
     );
   }
 
@@ -668,7 +720,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         subtitle,
         style: AppTypography.labelNastaliq.copyWith(
           fontSize: 15,
-          color: AppColors.textSecondary,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
       value: enabled,
@@ -797,7 +849,9 @@ class _SettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colour = isDestructive ? AppColors.error : AppColors.primary;
-    final textColour = isDestructive ? AppColors.error : AppColors.textPrimary;
+    final textColour = isDestructive
+        ? AppColors.error
+        : Theme.of(context).colorScheme.onSurface;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -836,25 +890,27 @@ class _SettingsTile extends StatelessWidget {
                           subtitle!,
                           style: AppTypography.labelNastaliq.copyWith(
                             fontSize: 15,
-                            color: AppColors.textSecondary,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_left,
-                    color: AppColors.textSecondary, size: 20),
+                Icon(Icons.chevron_left,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    size: 20),
               ],
             ),
           ),
         ),
         if (!isLast)
-          const Padding(
+          Padding(
             // Inset the divider to align with the text column (below the
             // 40px icon + 14px gap + 16px outer padding). Direction-aware
             // so it stays aligned in RTL.
             padding: EdgeInsetsDirectional.only(start: 70),
-            child: Divider(height: 1, color: AppColors.divider),
+            child: Divider(height: 1, color: Theme.of(context).dividerColor),
           ),
       ],
     );

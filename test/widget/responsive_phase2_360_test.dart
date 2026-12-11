@@ -283,7 +283,10 @@ void _assertAppBarChrome(WidgetTester tester) {
       reason: 'back chevron missing');
   expect(find.text('مدرسہ 360'), findsOneWidget, reason: 'tenant chip missing');
   expect(find.byIcon(Icons.search), findsWidgets, reason: 'search missing');
-  expect(find.byIcon(Icons.sync_problem), findsOneWidget,
+  // Phase 7: the sync button icon is state-based (cloud_off offline,
+  // sync while pending, cloud_done_outlined when synced). This harness
+  // stubs an empty queue + no engine, so the synced icon shows.
+  expect(find.byIcon(Icons.cloud_done_outlined), findsOneWidget,
       reason: 'sync button missing');
   expect(find.byIcon(Icons.notifications_outlined), findsOneWidget,
       reason: 'bell missing');

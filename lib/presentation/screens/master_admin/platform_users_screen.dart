@@ -112,8 +112,8 @@ class _PlatformUsersScreenState extends State<PlatformUsersScreen> {
           Text(
             'Supabase Dashboard → Authentication → Users سے UUID کاپی '
             'کریں۔ صارف کو کم از کم ایک بار سائن اِن ہونا چاہیے۔',
-            style: AppTypography.bodySmall
-                .copyWith(color: AppColors.textSecondary),
+            style: AppTypography.bodySmall.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ],
       ),
@@ -294,7 +294,7 @@ class _PlatformUsersScreenState extends State<PlatformUsersScreen> {
                       subtitle: M360LatinText(
                         '${a['user_id']}',
                         style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontFamily: AppTypography.nastaliqFamily,
                         ),
                       ),
@@ -311,7 +311,9 @@ class _PlatformUsersScreenState extends State<PlatformUsersScreen> {
                               child: Text(
                                 '(you)',
                                 style: AppTypography.bodySmall.copyWith(
-                                  color: AppColors.textSecondary,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                 ),
                               ),
                             ),

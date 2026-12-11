@@ -231,13 +231,15 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
                     Text(
                       '${view.studentLabel} • ${view.methodLabel}',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.textSecondary,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                     ),
                     Text(
                       app_date.DateUtils.formatDateUrdu(payment.paymentDate),
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: AppColors.textSecondary,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                     ),
                   ],
@@ -286,10 +288,12 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
           _kv('تاریخ', app_date.DateUtils.formatDateUrdu(payment.paymentDate)),
           if ((payment.notes ?? '').isNotEmpty) _kv('نوٹس', payment.notes!),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'حتمی ادائیگیاں ناقابل ترمیم ہیں — تصحیح واپسی (reversal) اندراج سے ہوتی ہے۔',
             textDirection: TextDirection.rtl,
-            style: TextStyle(fontSize: 15, color: AppColors.textSecondary),
+            style: TextStyle(
+                fontSize: 15,
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ],
       ),
@@ -314,8 +318,8 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(k,
-              style: AppTypography.labelNastaliq
-                  .copyWith(color: AppColors.textSecondary)),
+              style: AppTypography.labelNastaliq.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
           Flexible(
             child: Text(v,
                 textDirection: TextDirection.rtl,

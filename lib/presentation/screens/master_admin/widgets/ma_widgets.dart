@@ -129,7 +129,7 @@ class MaHealthTile extends StatelessWidget {
         statusLabel = 'Down';
         break;
       case MaHealth.unknown:
-        color = AppColors.textSecondary;
+        color = Theme.of(context).colorScheme.onSurfaceVariant;
         icon = Icons.help_outline;
         statusLabel = 'Unknown';
         break;
@@ -148,7 +148,7 @@ class MaHealthTile extends StatelessWidget {
                 Text(
                   detail,
                   style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],

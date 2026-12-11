@@ -152,7 +152,7 @@ class _DemoDataScreenState extends ConsumerState<DemoDataScreen> {
 
     return Scaffold(
       appBar: const M360AppBar(title: 'ڈیمو ڈیٹا'),
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null

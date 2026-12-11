@@ -310,8 +310,9 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                     children: [
                       Text(
                         AppConfig.appNameEnglish,
-                        style: AppTypography.bodySmall
-                            .copyWith(color: AppColors.textSecondary),
+                        style: AppTypography.bodySmall.copyWith(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 24),
                     ],
@@ -342,9 +343,9 @@ class _LanguageToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: Theme.of(context).dividerColor),
       ),
       padding: const EdgeInsets.all(M360Spacing.xxs),
       child: Row(
@@ -396,7 +397,9 @@ class _Tab extends StatelessWidget {
                     ? AppTypography.labelNastaliq
                     : AppTypography.labelLarge)
                 .copyWith(
-              color: active ? AppColors.surface : AppColors.textSecondary,
+              color: active
+                  ? AppColors.surface
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
               fontWeight: active ? FontWeight.bold : FontWeight.normal,
             ),
           ),
@@ -545,8 +548,8 @@ class _ContactButton extends StatelessWidget {
                 ),
                 M360LatinText(
                   subtitle,
-                  style: AppTypography.bodySmall
-                      .copyWith(color: AppColors.textSecondary),
+                  style: AppTypography.bodySmall.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ],
             ),
@@ -584,7 +587,9 @@ class _InfoRow extends StatelessWidget {
                   style: (isUrdu
                           ? AppTypography.labelNastaliq.copyWith(fontSize: 15)
                           : AppTypography.bodySmall)
-                      .copyWith(color: AppColors.textSecondary)),
+                      .copyWith(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant)),
             ),
             Expanded(
               flex: 3,

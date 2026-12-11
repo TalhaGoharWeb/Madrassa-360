@@ -70,9 +70,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
   Color _expiryColor(String? expiresAt, String status) {
     if (status == 'expired' || status == 'cancelled') return AppColors.error;
-    if (expiresAt == null) return AppColors.textSecondary;
+    if (expiresAt == null)
+      return Theme.of(context).colorScheme.onSurfaceVariant;
     final dt = DateTime.tryParse(expiresAt);
-    if (dt == null) return AppColors.textSecondary;
+    if (dt == null) return Theme.of(context).colorScheme.onSurfaceVariant;
     final days = dt.difference(DateTime.now()).inDays;
     if (days < 0) return AppColors.error;
     if (days <= 30) return AppColors.warning;
@@ -164,8 +165,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                 'کوڈ: ${(tenant?['tenant_code'] as String?) ?? '—'}\n'
                 'شروع: ${(r['started_at'] as String?)?.substring(0, 10) ?? '—'}  •  '
                 'اختتام: ${expiresAt?.substring(0, 10) ?? '—'}',
-                style: AppTypography.bodySmall
-                    .copyWith(color: AppColors.textSecondary),
+                style: AppTypography.bodySmall.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               isThreeLine: true,
               trailing: MaStatusChip(status: status),

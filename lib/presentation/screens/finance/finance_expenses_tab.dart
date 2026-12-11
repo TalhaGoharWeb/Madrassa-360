@@ -222,7 +222,8 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
                     Text(
                       '${view.recipientLabel} • ${app_date.DateUtils.formatDateUrdu(expense.expenseDate)}',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.textSecondary,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                     ),
                   ],
@@ -260,12 +261,14 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
           if ((expense.description ?? '').isNotEmpty)
             _kv('تفصیل', expense.description!),
           if (expense.status == DocStatus.posted)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: M360Spacing.xs),
               child: Text(
                 'حتمی اخراجات ناقابل ترمیم ہیں — تصحیح واپسی (reversal) اندراج سے ہوتی ہے۔',
                 textDirection: TextDirection.rtl,
-                style: TextStyle(fontSize: 15, color: AppColors.textSecondary),
+                style: TextStyle(
+                    fontSize: 15,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ),
         ],
@@ -308,8 +311,8 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(k,
-              style: AppTypography.labelNastaliq
-                  .copyWith(color: AppColors.textSecondary)),
+              style: AppTypography.labelNastaliq.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
           Flexible(
             child: Text(v,
                 textDirection: TextDirection.rtl,
@@ -412,10 +415,12 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
           maxLines: 2,
         ),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'خرچ مسودے کے طور پر محفوظ ہو گا — منظوری کے بعد حتمی ہو گا۔',
           textDirection: TextDirection.rtl,
-          style: TextStyle(fontSize: 15, color: AppColors.textSecondary),
+          style: TextStyle(
+              fontSize: 15,
+              color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: 16),
         Row(

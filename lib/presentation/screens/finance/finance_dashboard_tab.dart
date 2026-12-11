@@ -57,9 +57,9 @@ class FinanceDashboardTab extends ConsumerWidget {
       children: [
         _statGrid(o),
         const FinanceSectionHeader(title: 'فوری توجہ کے بقایا جات'),
-        _topDuesCard(ref, o),
+        _topDuesCard(context, ref, o),
         const FinanceSectionHeader(title: 'حالیہ ادائیگیاں'),
-        _recentPaymentsCard(ref, o),
+        _recentPaymentsCard(context, ref, o),
       ],
     );
   }
@@ -121,7 +121,8 @@ class FinanceDashboardTab extends ConsumerWidget {
     );
   }
 
-  Widget _topDuesCard(WidgetRef ref, FinanceHubOverview o) {
+  Widget _topDuesCard(
+      BuildContext context, WidgetRef ref, FinanceHubOverview o) {
     if (o.topDues.isEmpty) {
       return M360Card(
         child: Row(
@@ -175,8 +176,11 @@ class FinanceDashboardTab extends ConsumerWidget {
                           Text(
                             '${o.topDues[i].monthCount} ریکارڈ بقایا',
                             textDirection: TextDirection.rtl,
-                            style: const TextStyle(
-                                color: AppColors.textSecondary, fontSize: 15),
+                            style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                                fontSize: 15),
                           ),
                         ],
                       ),
@@ -188,8 +192,8 @@ class FinanceDashboardTab extends ConsumerWidget {
                         color: AppColors.error,
                       ),
                     ),
-                    const Icon(Icons.chevron_left,
-                        color: AppColors.textSecondary),
+                    Icon(Icons.chevron_left,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ],
                 ),
               ),
@@ -201,12 +205,14 @@ class FinanceDashboardTab extends ConsumerWidget {
     );
   }
 
-  Widget _recentPaymentsCard(WidgetRef ref, FinanceHubOverview o) {
+  Widget _recentPaymentsCard(
+      BuildContext context, WidgetRef ref, FinanceHubOverview o) {
     if (o.recentPayments.isEmpty) {
       return M360Card(
         child: Row(
           children: [
-            Icon(Icons.info_outline, color: AppColors.textSecondary),
+            Icon(Icons.info_outline,
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
             SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -257,8 +263,11 @@ class FinanceDashboardTab extends ConsumerWidget {
                             Text(
                               '${p.receiptLabel} • ${urduTimeAgo(p.payment.paymentDate)}',
                               textDirection: TextDirection.rtl,
-                              style: const TextStyle(
-                                  color: AppColors.textSecondary, fontSize: 15),
+                              style: TextStyle(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                  fontSize: 15),
                             ),
                           ],
                         ),

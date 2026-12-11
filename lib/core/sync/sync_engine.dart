@@ -139,6 +139,26 @@ class SyncEngine {
   /// Latest value of [lastSyncAt] (null until the first completed sync).
   DateTime? get lastSyncValue => _lastSyncValue;
 
+  // ── phase 7: public connectivity state for the shell badge ──────────
+  //
+  // The engine has listened to connectivity since phase 5 but never
+  // exposed it, so the UI could not tell offline from synced. The badge
+  // reads this stream; sync logic itself is unchanged.
+
+  final _isOnlineController = StreamController<bool>.broadcast();
+
+  /// Broadcast connectivity state (true = online). Seeded by an initial
+  /// [_isOnline] check in [start] and re-emitted on every listener event
+  /// that changes the value.
+  Stream<bool> get isOnlineStream => _isOnlineController.stream;
+
+  bool? _isOnlineValue;
+
+  /// Latest known connectivity (null until the seed check in [start]
+  /// completes — callers treat null as online so the badge never flashes
+  /// "offline" before the first check).
+  bool? get isOnlineValue => _isOnlineValue;
+
   StreamSubscription<dynamic>? _connectivitySub;
   bool _started = false;
   bool _syncRunning = false;
@@ -206,12 +226,17 @@ class SyncEngine {
     // Crash safety: rows left 'in_progress' by a dead process (lease
     // expired) go back to 'pending'.
     _fireAndForget(_reclaimStaleClaims(), 'reclaimStaleClaims');
+    // Phase 7: seed the public connectivity state (the listener below
+    // only fires on CHANGES, so without this the badge would not know
+    // the state at launch).
+    _fireAndForget(_seedIsOnline(), 'isOnlineSeed');
     // Version-tolerant connectivity listener (connectivity_plus 5.x emits
     // List<ConnectivityResult>; older versions emit a single value).
     _connectivitySub = Connectivity().onConnectivityChanged.listen(
       (dynamic event) {
         final results = event is List ? event : [event];
         final online = results.any((r) => r != ConnectivityResult.none);
+        _emitIsOnline(online);
         if (online) _fireAndForget(syncNow(), 'syncNow');
       },
       onError: (Object e, StackTrace st) {
@@ -242,9 +267,25 @@ class SyncEngine {
     _connectivitySub?.cancel();
     _events.close();
     _lastSyncAt.close();
+    _isOnlineController.close();
   }
 
   // ── connectivity ───────────────────────────────────────────
+
+  /// Initial connectivity check for [isOnlineStream]; never throws
+  /// ([_isOnline] fails closed to false).
+  Future<void> _seedIsOnline() async {
+    if (_disposed) return;
+    _emitIsOnline(await _isOnline());
+  }
+
+  /// Records + emits a connectivity change (no-op when unchanged, so the
+  /// badge does not rebuild on duplicate events).
+  void _emitIsOnline(bool online) {
+    if (_disposed || _isOnlineValue == online) return;
+    _isOnlineValue = online;
+    _isOnlineController.add(online);
+  }
 
   Future<bool> _isOnline() async {
     if (_isOnlineOverride != null) {

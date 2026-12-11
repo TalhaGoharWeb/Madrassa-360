@@ -471,8 +471,9 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                     style: AppTypography.labelNastaliq,
                   ),
                 ),
-                const Icon(Icons.edit_calendar,
-                    color: AppColors.textSecondary, size: 18),
+                Icon(Icons.edit_calendar,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    size: 18),
               ],
             ),
           ),
@@ -687,10 +688,10 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: Theme.of(context).colorScheme.surface,
           border: Border(
             top: BorderSide(
-              color: AppColors.divider.withValues(alpha: 0.5),
+              color: Theme.of(context).dividerColor.withValues(alpha: 0.5),
             ),
           ),
           boxShadow: [

@@ -377,10 +377,11 @@ class _IssueTabState extends ConsumerState<_IssueTab> {
         ),
         if (!widget.canIssue) ...[
           const SizedBox(height: 12),
-          const Text(
+          Text(
             'آپ کو سند جاری کرنے کی اجازت نہیں ہے۔',
             textDirection: TextDirection.rtl,
-            style: TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ],
       ],
@@ -433,7 +434,8 @@ class _TypeCard extends StatelessWidget {
                 Text(
                   def.descriptionUr,
                   textDirection: TextDirection.rtl,
-                  style: const TextStyle(color: AppColors.textSecondary),
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ],
             ),

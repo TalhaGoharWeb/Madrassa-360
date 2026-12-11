@@ -146,11 +146,11 @@ class _ClerkStats extends ConsumerWidget {
                     : 'اس ہفتے',
                 onTap: () => go(const StudentListScreen()),
               ),
-            const DashboardStatCard(
+            DashboardStatCard(
               icon: Icons.pending_actions_outlined,
               label: 'زیرِ تکمیل داخلے',
               value: '—',
-              color: AppColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               subtitle: 'ریکارڈ موجود نہیں',
             ),
             if (canSeeFees)
@@ -161,11 +161,11 @@ class _ClerkStats extends ConsumerWidget {
                 color: AppColors.success,
                 onTap: () => go(const FeeManagementScreen()),
               ),
-            const DashboardStatCard(
+            DashboardStatCard(
               icon: Icons.folder_outlined,
               label: 'دستاویزات باقی',
               value: '—',
-              color: AppColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               subtitle: 'ریکارڈ موجود نہیں',
             ),
           ],

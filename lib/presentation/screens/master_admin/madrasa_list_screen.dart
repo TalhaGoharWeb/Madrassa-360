@@ -274,7 +274,7 @@ class _MadrasaListScreenState extends State<MadrasaListScreen> {
                 Text(
                   '${t['tenant_code'] ?? ''}  •  ${t['city'] ?? ''}',
                   style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],

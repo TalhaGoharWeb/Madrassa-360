@@ -146,7 +146,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
           title: 'پاس ورڈ تبدیل کریں',
           showBack: !widget.forced || _done,
         ),
-        backgroundColor: AppColors.background,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: LoadingOverlay(
           isLoading: _isLoading,
           message: 'پاس ورڈ تبدیل کیا جا رہا ہے...',
@@ -187,6 +187,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
               enableSuggestions: false,
               style: AppTypography.bodyLarge,
               decoration: m360FieldDecoration(
+                context,
                 label: 'نیا پاس ورڈ',
                 hint: 'نیا پاس ورڈ درج کریں',
                 prefixIcon:
@@ -212,6 +213,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
               enableSuggestions: false,
               style: AppTypography.bodyLarge,
               decoration: m360FieldDecoration(
+                context,
                 label: 'پاس ورڈ کی تصدیق',
                 hint: 'نیا پاس ورڈ دوبارہ درج کریں',
                 prefixIcon:

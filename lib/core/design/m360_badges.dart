@@ -24,7 +24,7 @@ import 'design_tokens.dart';
 /// | [M360BadgeKind.due] | بقایا | [AppColors.pastDue] |
 /// | [M360BadgeKind.partial] | جزوی | [AppColors.pending] |
 /// | [M360BadgeKind.active] | فعال | [AppColors.primary] |
-/// | [M360BadgeKind.suspended] | معطل | [AppColors.textSecondary] |
+/// | [M360BadgeKind.suspended] | معطل | [Theme.of(context).colorScheme.onSurfaceVariant] |
 enum M360BadgeKind {
   /// حاضر — present (green).
   present,
@@ -135,18 +135,25 @@ class M360Badge extends StatelessWidget {
   String get _resolvedLabel => _label ?? _kind!.label;
   Color get _resolvedColor => _color ?? _kind!.color;
 
-  /// Darkens [color] for AA-safe small text on a light tint.
+  /// AA-safe small text on the badge tint.
   ///
   /// Derived from the token at build time — no hardcoded foregrounds.
-  static Color _accessibleForeground(Color color) {
+  /// Light mode darkens the token (dark text on a light tint); dark mode
+  /// lightens it instead — darkening would render near-black text on a
+  /// dark tint. The suspended/muted token (grey) is covered the same way.
+  static Color _accessibleForeground(Color color, BuildContext context) {
     final hsl = HSLColor.fromColor(color);
-    return hsl.withLightness((hsl.lightness - 0.28).clamp(0.0, 1.0)).toColor();
+    final amount =
+        Theme.of(context).brightness == Brightness.dark ? 0.28 : -0.28;
+    return hsl
+        .withLightness((hsl.lightness + amount).clamp(0.0, 1.0))
+        .toColor();
   }
 
   @override
   Widget build(BuildContext context) {
     final base = _resolvedColor;
-    final foreground = _accessibleForeground(base);
+    final foreground = _accessibleForeground(base, context);
     return Semantics(
       label: _resolvedLabel,
       child: Container(

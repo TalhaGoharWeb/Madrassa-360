@@ -394,7 +394,7 @@ class _NavTile extends StatelessWidget {
                         destination.englishLabel,
                         style: AppTypography.labelSmall.copyWith(
                           color: selected
-                              ? AppColors.textSecondary
+                              ? Theme.of(context).colorScheme.onSurfaceVariant
                               : AppColors.surface.withValues(alpha: 0.54),
                         ),
                       ),

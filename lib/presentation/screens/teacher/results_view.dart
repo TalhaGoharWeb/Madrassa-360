@@ -185,7 +185,7 @@ extension _ResultsView on _ResultsScreenState {
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: subject.percentage / 100,
-              backgroundColor: AppColors.background,
+              backgroundColor: Theme.of(context).scaffoldBackgroundColor,
               color: _getGradeColor(subject.grade),
               minHeight: 8,
             ),
@@ -257,7 +257,7 @@ extension _ResultsView on _ResultsScreenState {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.divider,
+                      color: Theme.of(context).dividerColor,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -397,11 +397,11 @@ extension _ResultsView on _ResultsScreenState {
                   // Subject Rows
                   Container(
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: Theme.of(context).colorScheme.surface,
                       borderRadius: const BorderRadius.vertical(
                         bottom: Radius.circular(12),
                       ),
-                      border: Border.all(color: AppColors.divider),
+                      border: Border.all(color: Theme.of(context).dividerColor),
                     ),
                     child: Column(
                       children: result.subjects.map((subject) {
@@ -413,7 +413,8 @@ extension _ResultsView on _ResultsScreenState {
                           decoration: BoxDecoration(
                             border: Border(
                               bottom: result.subjects.last != subject
-                                  ? const BorderSide(color: AppColors.divider)
+                                  ? BorderSide(
+                                      color: Theme.of(context).dividerColor)
                                   : BorderSide.none,
                             ),
                           ),

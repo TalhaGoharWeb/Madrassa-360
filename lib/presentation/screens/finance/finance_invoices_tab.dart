@@ -196,7 +196,8 @@ class _FinanceInvoicesTabState extends ConsumerState<FinanceInvoicesTab> {
                     Text(
                       '${view.studentLabel} • ${view.monthLabel}',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.textSecondary,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                     ),
                     const SizedBox(height: 4),
@@ -231,7 +232,8 @@ class _FinanceInvoicesTabState extends ConsumerState<FinanceInvoicesTab> {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_left, color: AppColors.textSecondary),
+              Icon(Icons.chevron_left,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
             ],
           ),
         ),
@@ -302,8 +304,8 @@ class _FinanceInvoicesTabState extends ConsumerState<FinanceInvoicesTab> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(k,
-              style: AppTypography.labelNastaliq
-                  .copyWith(color: AppColors.textSecondary)),
+              style: AppTypography.labelNastaliq.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
           Flexible(
             child: Text(v,
                 textDirection: TextDirection.rtl,
@@ -557,11 +559,11 @@ class _InvoiceFormState extends ConsumerState<_InvoiceForm> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(label,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 15,
-                    color: AppColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontFamily: AppTypography.nastaliqFamily,
-                    fontFamilyFallback: [AppTypography.naskhFamily],
+                    fontFamilyFallback: const [AppTypography.naskhFamily],
                     fontWeight: FontWeight.w500,
                     height: 2.0)),
             Text(app_date.DateUtils.formatDateUrdu(value),

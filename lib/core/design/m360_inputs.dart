@@ -120,6 +120,7 @@ class M360TextField extends StatelessWidget {
       textAlign: TextAlign.right,
       style: AppTypography.bodyLarge,
       decoration: m360FieldDecoration(
+        context,
         label: label,
         hint: hint,
         prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: 22),
@@ -134,7 +135,11 @@ class M360TextField extends StatelessWidget {
 ///
 /// Nastaleeq label + hint + error text, radius 12, teal focus ring.
 /// Fields must never build their own [InputDecoration].
-InputDecoration m360FieldDecoration({
+///
+/// Takes [context] (phase 7): border, fill and hint colours come from
+/// the current theme so fields render correctly in light and dark mode.
+InputDecoration m360FieldDecoration(
+  BuildContext context, {
   required String label,
   String? hint,
   Widget? prefixIcon,
@@ -146,27 +151,27 @@ InputDecoration m360FieldDecoration({
     hintText: hint,
     // Policy: hints MUST be Nastaleeq.
     hintStyle: AppTypography.labelNastaliq.copyWith(
-      color: AppColors.textSecondary,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
     ),
     hintTextDirection: TextDirection.rtl,
     floatingLabelBehavior: FloatingLabelBehavior.auto,
     prefixIcon: prefixIcon,
     suffixIcon: suffixIcon,
-    prefixIconColor: AppColors.textSecondary,
-    suffixIconColor: AppColors.textSecondary,
+    prefixIconColor: Theme.of(context).colorScheme.onSurfaceVariant,
+    suffixIconColor: Theme.of(context).colorScheme.onSurfaceVariant,
     filled: true,
-    fillColor: AppColors.surface,
+    fillColor: Theme.of(context).colorScheme.surface,
     contentPadding: const EdgeInsets.symmetric(
       horizontal: M360Spacing.md,
       vertical: M360Spacing.md,
     ),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(M360Radius.md),
-      borderSide: const BorderSide(color: AppColors.divider),
+      borderSide: BorderSide(color: Theme.of(context).dividerColor),
     ),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(M360Radius.md),
-      borderSide: const BorderSide(color: AppColors.divider),
+      borderSide: BorderSide(color: Theme.of(context).dividerColor),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(M360Radius.md),
@@ -182,7 +187,8 @@ InputDecoration m360FieldDecoration({
     ),
     disabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(M360Radius.md),
-      borderSide: BorderSide(color: AppColors.divider.withValues(alpha: 0.6)),
+      borderSide: BorderSide(
+          color: Theme.of(context).dividerColor.withValues(alpha: 0.6)),
     ),
     errorStyle: AppTypography.bodySmall.copyWith(
       color: AppColors.error,

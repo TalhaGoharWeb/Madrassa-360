@@ -660,8 +660,8 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
         ),
         subtitle: Text(
           createdAt == null ? '—' : formatAuditDateUrdu(createdAt),
-          style:
-              AppTypography.bodyMedium.copyWith(color: AppColors.textSecondary),
+          style: AppTypography.bodyMedium
+              .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         children: [
           Padding(
@@ -692,8 +692,8 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
         padding:
             const EdgeInsets.only(top: M360Spacing.xs, bottom: M360Spacing.xxs),
         child: Text('تبدیلیاں',
-            style: AppTypography.bodyMedium
-                .copyWith(color: AppColors.textSecondary)),
+            style: AppTypography.bodyMedium.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ),
       for (final d in diffs)
         Padding(
@@ -704,20 +704,20 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
               SizedBox(
                 width: 110,
                 child: Text(d.labelUrdu,
-                    style: AppTypography.bodyMedium
-                        .copyWith(color: AppColors.textSecondary)),
+                    style: AppTypography.bodyMedium.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant)),
               ),
               Expanded(
                 child: RichText(
                   text: TextSpan(
-                    style: AppTypography.bodyMedium
-                        .copyWith(color: AppColors.textPrimary),
+                    style: AppTypography.bodyMedium.copyWith(
+                        color: Theme.of(context).colorScheme.onSurface),
                     children: [
                       TextSpan(
                         text: d.oldText,
                         style: AppTypography.bodyMedium.copyWith(
                           decoration: TextDecoration.lineThrough,
-                          color: AppColors.textSecondary,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                       const TextSpan(text: '  ←  '),
@@ -748,8 +748,8 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
         padding:
             const EdgeInsets.only(top: M360Spacing.xs, bottom: M360Spacing.xxs),
         child: Text('اضافی معلومات',
-            style: AppTypography.bodyMedium
-                .copyWith(color: AppColors.textSecondary)),
+            style: AppTypography.bodyMedium.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ),
       for (final e in entries) _kv(fieldLabelUrdu(e.key), e.value),
     ];
@@ -794,8 +794,8 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
           SizedBox(
             width: 90,
             child: Text(label,
-                style: AppTypography.bodyMedium
-                    .copyWith(color: AppColors.textSecondary)),
+                style: AppTypography.bodyMedium.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ),
           Expanded(
             child: SelectableText((value ?? '—').toString(),
