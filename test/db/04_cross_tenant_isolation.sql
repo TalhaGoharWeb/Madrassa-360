@@ -164,6 +164,21 @@ BEGIN
   ELSE
     RAISE NOTICE 'PASS (6): parameterized permission helpers revoked from authenticated';
   END IF;
+
+  -- ── (7) tenant_has_permission must stay granted to authenticated (065) ──
+  -- 031 revoked it along with the parameterized oracles; 115 RLS policies
+  -- call it, so the revoke locked every non-platform-admin user out of
+  -- the app (verified live 11 Dec 2026, 42501). The function is
+  -- auth.uid()-bound internally (049), so granting it opens no oracle:
+  -- a caller can only probe their own permissions.
+  IF to_regprocedure('public.tenant_has_permission(uuid,text)') IS NULL THEN
+    RAISE NOTICE 'SKIP (7): tenant_has_permission(uuid,text) not found';
+  ELSIF NOT has_function_privilege('authenticated',
+        'public.tenant_has_permission(uuid,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'FAIL (7/065): authenticated cannot execute tenant_has_permission — RLS policies 42501 for non-admin users';
+  ELSE
+    RAISE NOTICE 'PASS (7): tenant_has_permission granted to authenticated';
+  END IF;
 END $$;
 
 ROLLBACK;
