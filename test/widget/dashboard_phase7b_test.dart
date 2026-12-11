@@ -12,6 +12,7 @@
 // constructed.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madrasa_360/core/constants/app_permissions.dart';
@@ -70,6 +71,24 @@ ProviderContainer _container({
 }
 
 void main() {
+  // Real fonts — see dashboard_phase7a_test.dart: without them Urdu
+  // text is measured with the test fallback font (~2x wider than
+  // Nafees), which wraps stat-card labels and overflows the cards
+  // under the phase-4 Nastaleeq value height. Loading the bundled
+  // fonts makes these tests measure real rendering.
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    for (final (family, asset) in [
+      ('NafeesNastaleeq', 'assets/fonts/NafeesNastaleeq.ttf'),
+      ('NotoNaskhArabic', 'assets/fonts/NotoNaskhArabic-Regular.ttf'),
+      ('NotoNaskhArabic', 'assets/fonts/NotoNaskhArabic-Bold.ttf'),
+    ]) {
+      final loader = FontLoader(family);
+      loader.addFont(rootBundle.load(asset));
+      await loader.load();
+    }
+  });
+
   group('Phase 7b router mapping', () {
     testWidgets('daftar_dar routes to the clerk dashboard', (tester) async {
       await _pump(

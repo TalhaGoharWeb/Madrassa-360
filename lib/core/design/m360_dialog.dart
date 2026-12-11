@@ -157,7 +157,7 @@ class M360ConfirmDialog extends StatefulWidget {
   /// Urdu title (Nastaleeq).
   final String title;
 
-  /// Urdu explanation (Naskh).
+  /// Urdu explanation (Nastaleeq).
   final String message;
 
   /// Confirm button label.

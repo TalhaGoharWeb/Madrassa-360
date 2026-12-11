@@ -15,11 +15,11 @@ class AppTheme {
 
       // Default font — Nafees Nastaleeq. Every text element that does
       // not declare its own family (labels, hints, dialogs, dropdowns,
-      // tooltips, buttons, …) inherits this, so Urdu display text in the
-      // app renders in Nastaleeq. Body/label styles declare Naskh
-      // explicitly (AppTypography._bodyBase, REG-P4-004); the explicit
-      // textTheme below keeps its own families: ThemeData merges, never
-      // overwrites, provided styles.
+      // tooltips, buttons, …) inherits this, so all text in the app
+      // renders in Nastaleeq (binding rule, user 2026-12-11; supersedes
+      // REG-P4-004). Every AppTypography style uses Nafees as its
+      // primary family with Noto Naskh Arabic as the glyph fallback
+      // only (Nafees has no Latin letters — see app_typography.dart).
       fontFamily: AppTypography.nastaliqFamily,
 
       // Color Scheme

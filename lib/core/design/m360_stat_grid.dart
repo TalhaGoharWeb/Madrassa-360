@@ -18,9 +18,16 @@
 /// 158dp cell width (a scratch pump over every label/subtitle pair in
 /// the app): a plain card is 116dp, a two-line-label card 148–150dp,
 /// a card with a subtitle 158dp — nothing real combines a two-line
-/// label with a subtitle. So narrow cells are 166dp (158 + 8dp slack);
-/// wider cells step up gently (180dp, then 190dp) so a wide card does
-/// not look like a flat strip. The height is realised through the
+/// label with a subtitle. Those measurements were taken with the stat
+/// value at height 1.4 (Naskh-era); phase 4 raised the value to height
+/// 2.0 (Nastaleeq needs ≥ 1.9), adding ~17dp, so the tallest card is
+/// now ~175dp and narrow cells are 183dp (175 + 8dp slack); wider
+/// cells step up gently (180dp, then 190dp) so a wide card does not
+/// look like a flat strip. The floor math assumes the trend line is
+/// one line (maxLines: 1 in _TrendLine, m360_cards.dart) — a wrapping
+/// caption would need a taller cell. A scratch pump (phase 4) re-verified
+/// every real label/subtitle pair at 158/216/248/258dp cell widths
+/// against these floors with the real fonts: all fit. The height is realised through the
 /// delegate's aspect ratio (cell width ÷ target height), never as a
 /// `mainAxisExtent`. Text scale grows the cells (ratio divided by the
 /// clamped scale) so a larger system font never clips a value or label
@@ -69,13 +76,15 @@ class M360StatGrid extends StatelessWidget {
         final cols = maxWidth >= 600 ? 3 : 2;
         final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3);
         // Content-derived cell height (see class doc): the tallest
-        // real card measures 158dp, so narrow cells are 166dp; wider
-        // cells step up gently (180dp, 190dp) instead of growing into
-        // tall empty cards on desktop. The height is realised through
-        // the delegate's aspect ratio, never as a mainAxisExtent.
+        // real card measures ~175dp (158dp at the old 1.4 value height
+        // + ~17dp from the phase-4 value height 2.0), so narrow cells
+        // are 183dp; wider cells step up gently (180dp, 190dp) instead
+        // of growing into tall empty cards on desktop. The height is
+        // realised through the delegate's aspect ratio, never as a
+        // mainAxisExtent.
         final cellWidth = (maxWidth - (cols - 1) * spacing) / cols;
         final targetHeight = cellWidth < 200
-            ? 166.0
+            ? 183.0
             : cellWidth < 300
                 ? 180.0
                 : 190.0;

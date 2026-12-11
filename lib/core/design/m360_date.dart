@@ -55,7 +55,7 @@ Future<DateTime?> showM360DatePicker(
   );
 }
 
-/// Read-only date display field: shows the selected date as Naskh text and
+/// Read-only date display field: shows the selected date as Nastaleeq text and
 /// opens [showM360DatePicker] on tap. Use inside forms where dates are
 /// picked, not typed.
 ///

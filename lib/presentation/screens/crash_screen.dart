@@ -126,8 +126,10 @@ class _CrashScreenState extends State<CrashScreen> {
                             widget.details!,
                             style: const TextStyle(
                               fontSize: 13,
-                              fontFamily: 'monospace',
+                              fontFamily: AppTypography.nastaliqFamily,
+                              fontFamilyFallback: [AppTypography.naskhFamily],
                               color: AppColors.grey600,
+                              height: 2.0,
                             ),
                             textDirection: TextDirection.ltr,
                             maxLines: 4,

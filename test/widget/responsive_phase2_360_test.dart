@@ -10,9 +10,9 @@
 /// * the bottom-nav labels render whole in Nastaleeq (the theme's nav
 ///   family) at 360dp;
 /// * the fees summary cards all fit (no half-cut card at the edge);
-/// * every Urdu string on the pumped screens renders in an embedded
-///   font (Nafees Nastaleeq or Noto Naskh Arabic) — never the platform
-///   system font;
+/// * every Urdu string on the pumped screens renders in the embedded
+///   font (Nafees Nastaleeq only — binding rule, user 2026-12-11) —
+///   never the platform system font;
 /// * the delegation (role) form, reports hub and student list have no
 ///   overflow at 360dp, and the filter-chip rows scroll to their cut
 ///   chips;
@@ -125,14 +125,15 @@ void _assertWhole(
       reason: '"$text" wrapped to a second line');
 }
 
-/// Asserts every Urdu [Text] in the pumped tree renders in an embedded
-/// font (Nafees Nastaleeq or Noto Naskh Arabic). The effective family is
-/// the Text's own style, else the ambient DefaultTextStyle (which the
-/// MaterialApp theme sets), else the theme default (Nafees). A system
-/// fallback renders Urdu in the platform font — the "font didn't load"
-/// complaint — so any other family fails the test.
+/// Asserts every Urdu [Text] in the pumped tree renders in the embedded
+/// font (Nafees Nastaleeq only — binding rule, user 2026-12-11). The
+/// effective family is the Text's own style, else the ambient
+/// DefaultTextStyle (which the MaterialApp theme sets), else the theme
+/// default (Nafees). A system fallback renders Urdu in the platform
+/// font — the "font didn't load" complaint — so any other family fails
+/// the test.
 void _auditUrduFonts(WidgetTester tester) {
-  const allowed = {'NafeesNastaleeq', 'NotoNaskhArabic'};
+  const allowed = {'NafeesNastaleeq'};
   final failures = <String>[];
   for (final element in find.byType(Text).evaluate()) {
     final widget = element.widget as Text;

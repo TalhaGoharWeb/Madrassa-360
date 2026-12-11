@@ -36,7 +36,6 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 import 'fake_auth_repository.dart';
 
 const _nastaliq = 'NafeesNastaleeq';
-const _naskh = 'NotoNaskhArabic';
 
 void main() {
   setUpAll(() async {
@@ -98,10 +97,10 @@ void main() {
       expect(theme.textTheme.displayLarge!.fontFamily, _nastaliq);
     });
 
-    test('textTheme body/label slots all resolve to Naskh (REG-P4-004)', () {
-      // Resolved policy (2026-12-11): body/label slots render in Noto
-      // Naskh Arabic; only display/nav/short-label slots stay Nastaleeq.
-      // Height stays ≥ 2.0 — kept so the font change shifts no layout.
+    test('textTheme body/label slots all resolve to Nastaleeq (phase 4)', () {
+      // Binding rule (user, 2026-12-11; supersedes REG-P4-004): ALL
+      // text renders in Nafees Nastaleeq — the old Naskh body split is
+      // retired. Height stays ≥ 2.0 so nuqtas never clip.
       final styles = [
         theme.textTheme.bodyLarge,
         theme.textTheme.bodyMedium,
@@ -111,7 +110,7 @@ void main() {
         theme.textTheme.labelSmall,
       ];
       for (final s in styles) {
-        expect(s!.fontFamily, _naskh);
+        expect(s!.fontFamily, _nastaliq);
         expect(s.height, greaterThanOrEqualTo(2.0));
       }
     });

@@ -2,21 +2,37 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 
 /// مدرسہ 360 - خطاطی
-/// Typography system — resolved policy (REG-P4-004, 2026-12-11).
+/// Typography system — binding rule (user, 2026-12-11; supersedes
+/// REG-P4-004).
 ///
-/// Standing rule: Nafees Nastaleeq for display/nav/labels, Noto Naskh
-/// Arabic for body and small text. The v4 "Nastaleeq everywhere" policy
-/// was drift; this file now states the standing rule again.
+/// EVERY text element in the app renders in Nafees Nastaleeq — labels,
+/// hints, body, small text, buttons, chips, dropdowns, dialogs,
+/// snackbars, tooltips, table cells, empty states, English subtitles,
+/// numbers/dates. Nafees is the primary family on every style; there
+/// is no second PRIMARY family anywhere in UI code (the old split —
+/// Nastaleeq display/nav/labels, Noto Naskh Arabic body/small — is
+/// retired).
 ///
-/// * Display (headings, titles, app-bar title, nav labels, short Urdu
-///   labels, primary button labels, hero greetings): Nafees Nastaleeq.
-///   Nastaliq is tall, so every Nastaleeq style keeps line height ≥ 2.0
-///   and no nuqta ever clips. Nastaleeq stays legible at ≥ 15sp.
-/// * Body / labels / secondary buttons (bodyLarge/bodyMedium/bodySmall,
-///   labelLarge/labelMedium/labelSmall, buttonText, customBody): Noto
-///   Naskh Arabic, sizes unchanged (15–17sp). Naskh does not need the
-///   tall line height, but _bodyBase keeps height 2.0 so existing
-///   layouts do not shift with the font change.
+/// One measured exception, and it is a GLYPH fallback, not a second
+/// family: Nafees Nastaleeq has NO Latin letters (A–Z, a–z), no em/en
+/// dash (—/–) and no & — verified with fontTools on the bundled TTF
+/// (2026-12-11, phase 4; cmap 140 glyphs: Urdu + digits + basic
+/// punctuation only). English text ("Student ID Card"), roll numbers
+/// (D-2026-001) and "—" separators CANNOT render in Nafees — the
+/// glyphs do not exist. So every style carries
+/// `fontFamilyFallback: [naskhFamily]`: Noto Naskh Arabic (OFL,
+/// bundled, cmap 1551 glyphs: full Latin + Urdu) supplies exactly the
+/// glyphs Nafees lacks. Urdu and digits render in Nafees; Latin
+/// letters render in the embedded Naskh fallback — never the platform
+/// system font. Removing the fallback makes Latin text fall back to
+/// Roboto on phones (the "font didn't load" complaint) and render as
+/// zero-width blanks in tests (proven by stat_card_360_test, phase 4:
+/// "Total madrasas" collapsed to one line without it).
+///
+/// * All styles (headings, titles, body, labels, buttons, hero): Nafees
+///   Nastaleeq, fallback Naskh for missing glyphs only. Nastaliq is
+///   tall, so every style keeps line height ≥ 2.0 and no nuqta ever
+///   clips. Nastaleeq stays legible at ≥ 15sp.
 /// * Hero (main greeting header): Nafees regular. The Jameel Kasheeda
 ///   subset was removed with the font swap (REG-P3-019) — Kasheeda is
 ///   Jameel-licensed too, so there is no kasheedaFamily any more;
@@ -32,20 +48,22 @@ class AppTypography {
   /// (REG-P3-019, 2026-12-11).
   static const String nastaliqFamily = 'NafeesNastaleeq';
 
-  /// Noto Naskh Arabic — body and small text.
+  /// Noto Naskh Arabic — GLYPH FALLBACK ONLY, never a primary family.
+  ///
+  /// Supplies the glyphs Nafees Nastaleeq lacks (Latin letters, em/en
+  /// dash, & — fontTools-verified on the bundled TTF). No style uses
+  /// this as its [TextStyle.fontFamily]; it appears only in
+  /// `fontFamilyFallback` lists. The font-audit test
+  /// (test/font_audit_test.dart) enforces that.
   static const String naskhFamily = 'NotoNaskhArabic';
 
-  /// Base display style: Nafees Nastaleeq.
-  ///
-  /// Defensive fallback to the embedded Naskh family: if the Nastaliq file
-  /// ever lacks a glyph (Latin letters, digits), text still renders in an
-  /// embedded Urdu font — never the platform system font.
+  /// Base display style: Nafees Nastaleeq, Naskh glyph fallback.
   static TextStyle get _displayBase => const TextStyle(
         fontFamily: nastaliqFamily,
         fontFamilyFallback: [naskhFamily],
       );
 
-  /// Base hero style: Nafees regular (falls back to Naskh).
+  /// Base hero style: Nafees regular, Naskh glyph fallback.
   ///
   /// Formerly the Jameel Kasheeda subset; Kasheeda went with the font
   /// swap (REG-P3-019), so hero styles now use the regular Nafees
@@ -55,16 +73,15 @@ class AppTypography {
         fontFamilyFallback: [naskhFamily],
       );
 
-  /// Base body style: Noto Naskh Arabic.
+  /// Base body style: Nafees Nastaleeq (binding rule, user 2026-12-11),
+  /// Naskh glyph fallback.
   ///
-  /// Body, labels and secondary buttons render in Naskh per the
-  /// standing policy (REG-P4-004). The Nastaleeq family stays as a
-  /// defensive fallback for glyphs the Naskh file may lack. Height
-  /// stays 2.0 — Naskh does not strictly need it, but keeping it means
-  /// the font change does not shift any existing layout.
+  /// Body, labels and secondary buttons render in Nastaleeq like every
+  /// other text in the app. Height stays 2.0 — Nastaleeq needs it so
+  /// nuqtas never clip and lines never collide.
   static TextStyle get _bodyBase => const TextStyle(
-        fontFamily: naskhFamily,
-        fontFamilyFallback: [nastaliqFamily],
+        fontFamily: nastaliqFamily,
+        fontFamilyFallback: [naskhFamily],
         height: 2.0,
       );
 
@@ -117,8 +134,9 @@ class AppTypography {
   /// True when [text] contains Urdu/Arabic-script characters.
   ///
   /// Use for bilingual labels whose language is only known from the string
-  /// itself: pick [labelNastaliq] for Urdu text; Latin text in a Nastaleeq
-  /// style falls back gracefully through the embedded font chain.
+  /// itself: pick [labelNastaliq] for Urdu text; Latin text in a
+  /// Nastaleeq style renders through the Naskh glyph fallback (Nafees
+  /// has no Latin letters — see the class doc).
   static bool isUrduText(String text) => RegExp(
         r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]',
       ).hasMatch(text);
@@ -157,9 +175,10 @@ class AppTypography {
       );
 
   // ------------------------------------------------------------------
-  // Body / label / button styles — Noto Naskh Arabic.
-  // Every style below inherits the Naskh _bodyBase, so labels, hints,
-  // buttons, subtitles and body text all render in Naskh.
+  // Body / label / button styles — Nafees Nastaleeq, like everything
+  // else. Every style below inherits the Nastaleeq _bodyBase, so
+  // labels, hints, buttons, subtitles and body text all render in
+  // Nafees Nastaleeq.
   // ------------------------------------------------------------------
 
   static TextStyle get bodyLarge => _bodyBase.copyWith(
@@ -178,7 +197,7 @@ class AppTypography {
   /// (REG-P3-003). Every small Nastaleeq style sits exactly on the floor
   /// — do not lower these again; shrinking a label means switching the
   /// widget to a non-Urdu (Latin/digit) treatment, never a smaller
-  /// Nastaleeq size. Naskh body styles keep the same 15sp sizes.
+  /// Nastaleeq size. Body styles keep the same 15sp sizes.
   static TextStyle get bodySmall => _bodyBase.copyWith(
         fontSize: 15,
         fontWeight: FontWeight.normal,
@@ -213,9 +232,8 @@ class AppTypography {
   ///
   /// This is the themed default for filled buttons ([app_theme.dart]
   /// wires it into [elevatedButtonTheme]) so every Urdu primary-button
-  /// label in the app renders in Nastaleeq. [buttonText] is the Naskh
-  /// secondary-button style — the two are intentionally different
-  /// families under the resolved policy.
+  /// label in the app renders in Nastaleeq. [buttonText] is the
+  /// secondary-button style in the same family.
   static TextStyle get buttonNastaliq => _displayBase.copyWith(
         fontSize: 18,
         fontWeight: FontWeight.w600,
@@ -251,7 +269,7 @@ class AppTypography {
     );
   }
 
-  /// Helper to create a custom body style (Naskh).
+  /// Helper to create a custom body style (Nastaleeq).
   static TextStyle customBody({
     double fontSize = 16,
     FontWeight fontWeight = FontWeight.normal,

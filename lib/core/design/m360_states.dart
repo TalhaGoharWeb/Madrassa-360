@@ -8,9 +8,9 @@ import 'm360_buttons.dart';
 /// مدرسہ 360 — اسکرین اسٹیٹس
 /// Screen states: empty, loading (skeleton shimmer) and error.
 ///
-/// All copy is Urdu-first: titles in Nastaleeq, descriptions in Naskh.
+/// All copy is Urdu-first: titles and descriptions in Nastaleeq.
 
-/// Empty state: large tinted icon, Nastaleeq title, Naskh description and
+/// Empty state: large tinted icon, Nastaleeq title, description and
 /// an optional action button.
 class M360EmptyState extends StatelessWidget {
   /// Creates an empty state.
@@ -29,7 +29,7 @@ class M360EmptyState extends StatelessWidget {
   /// Urdu title, e.g. «کوئی طالب علم نہیں ملا».
   final String title;
 
-  /// Longer Naskh explanation, e.g. what to do next.
+  /// Longer Nastaleeq explanation, e.g. what to do next.
   final String description;
 
   /// Optional action label, e.g. «طالب علم شامل کریں».

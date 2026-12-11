@@ -89,8 +89,9 @@ class MobileNavBar extends ConsumerWidget {
       },
       selectedItemColor: AppColors.primaryDark,
       unselectedItemColor: AppColors.textSecondary,
-      // Nav labels render in Nastaleeq (REG-P4-004 display family; the
-      // theme's bottomNavigationBarTheme says the same). navLabel sits
+      // Nav labels render in Nastaleeq (binding rule, user 2026-12-11:
+      // ALL text in Nastaleeq; the theme's bottomNavigationBarTheme
+      // says the same). navLabel sits
       // exactly on the 15sp Nastaleeq floor with line height 2.0, so
       // nuqtas never clip — the old Naskh override contradicted the
       // theme and read as "the Urdu font didn't load" next to Nastaleeq

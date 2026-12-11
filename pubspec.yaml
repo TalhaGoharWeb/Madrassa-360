@@ -165,8 +165,15 @@ flutter:
   # replaced by Nafees Nastaleeq, whose CRULP licence (free
   # reproduction/distribution, including sale as part of a larger
   # package, with notice) is verified.
-  # NafeesNastaleeq → display/nav/labels (REG-P4-004 standing policy).
-  # NotoNaskhArabic → body and small text.
+  # Binding rule (user, 2026-12-11; supersedes REG-P4-004): ALL text
+  # in the app renders in Nafees Nastaleeq as its PRIMARY family.
+  # NotoNaskhArabic stays declared ONLY as the glyph fallback:
+  # Nafees has no Latin letters, em/en dash, or & (fontTools-verified,
+  # phase 4), so English text, roll numbers and "—" separators render
+  # through the Naskh fallback — never the platform system font. No
+  # style uses Naskh as its primary family; the PDF rasterises Urdu
+  # through the Flutter engine in Nafees
+  # (lib/core/reports/urdu_pdf.dart).
   fonts:
     - family: NafeesNastaleeq
       fonts:

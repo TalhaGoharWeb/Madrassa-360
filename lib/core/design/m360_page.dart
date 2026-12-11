@@ -37,7 +37,7 @@ class PageHeader extends StatelessWidget {
   /// Urdu page title (Nastaleeq), e.g. «طلبہ کی فہرست».
   final String title;
 
-  /// Optional one-line Naskh description under the title.
+  /// Optional one-line Nastaleeq description under the title.
   final String? description;
 
   /// Optional breadcrumb label, e.g. «طلبہ».

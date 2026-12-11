@@ -86,8 +86,10 @@ RenderParagraph _paragraph(WidgetTester tester, String text) =>
     tester.renderObject<RenderParagraph>(find.text(text));
 
 /// Label line height is 16sp × 2.0 = 32dp; value line height is
-/// 28sp × 1.4 ≈ 39dp. [lines] pins the exact visual line count, which
-/// also rules out mid-word breaks (a broken word costs an extra line).
+/// 28sp × 2.0 = 56dp (phase 4: Nastaleeq needs height ≥ 1.9 — the old
+/// 1.4 was sized for Naskh). [lines] pins the exact visual line count,
+/// which also rules out mid-word breaks (a broken word costs an extra
+/// line).
 void _expectLabelLines(WidgetTester tester, String label, int lines) {
   final paragraph = _paragraph(tester, label);
   expect(paragraph.didExceedMaxLines, isFalse, reason: '"$label" is truncated');
@@ -102,7 +104,9 @@ void _expectValueOneLine(WidgetTester tester, String value) {
   final paragraph = _paragraph(tester, value);
   expect(paragraph.didExceedMaxLines, isFalse,
       reason: 'value "$value" is truncated');
-  expect(paragraph.size.height, lessThan(55),
+  // One line is 56dp (28sp × 2.0); two lines would be 112dp — 84dp
+  // is the midpoint, robust to float rounding.
+  expect(paragraph.size.height, lessThan(84),
       reason: 'value "$value" wrapped to more than one line');
 }
 

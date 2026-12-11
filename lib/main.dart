@@ -34,7 +34,7 @@ import 'presentation/screens/master_admin/master_admin_shell.dart';
 ///
 /// Features:
 /// - RTL (Right-to-Left) Support for Urdu
-/// - Noto Nastaliq Urdu Font
+/// - Nafees Nastaleeq Urdu font (all text)
 /// - Riverpod State Management
 /// - Material 3 Design
 /// - Supabase Backend + Offline Cache

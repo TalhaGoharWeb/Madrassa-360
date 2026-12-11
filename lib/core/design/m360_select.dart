@@ -6,7 +6,7 @@ import 'm360_inputs.dart';
 
 /// مدرسہ 360 — ڈراپ ڈاؤن
 /// Single-select dropdown matching the [M360TextField] visual language:
-/// Nastaleeq label, Naskh selected value, RTL-native, radius 12.
+/// Nastaleeq label and selected value, RTL-native, radius 12.
 
 /// One dropdown option: the stored [value] and its Urdu [label].
 class M360DropdownItem<T> {

@@ -44,7 +44,7 @@ class M360TableColumn<T> {
   final String Function(T row) value;
 
   /// Optional custom cell (e.g. an [M360Badge]); defaults to [value] as
-  /// Naskh text.
+  /// Nastaleeq text.
   final Widget Function(T row)? cell;
 
   /// Whether the column shows a sort affordance.

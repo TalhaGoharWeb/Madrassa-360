@@ -138,7 +138,7 @@ class _ModulesScreenState extends State<ModulesScreen> {
                         m['module'] as String,
                         style: AppTypography.labelSmall.copyWith(
                           color: AppColors.textSecondary,
-                          fontFamily: 'monospace',
+                          fontFamily: AppTypography.nastaliqFamily,
                         ),
                       ),
                     ],

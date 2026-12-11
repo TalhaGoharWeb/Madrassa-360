@@ -1,11 +1,13 @@
-// Typography system tests — resolved policy (REG-P3-019 + REG-P4-004,
-// 2026-12-11).
+// Typography system tests — binding rule (user, 2026-12-11; supersedes
+// REG-P4-004).
 //
-// Locks the resolved type contract: Nafees Nastaleeq for display/nav/
-// labels/hero (height ≥ 2.0, ≥ 15sp), Noto Naskh Arabic for body/label/
-// secondary-button text (sizes unchanged, 15–17sp). The v4 "Nastaleeq
-// everywhere" contract this file used to lock is gone; the Jameel
-// families are removed from the bundle entirely.
+// Locks the type contract: EVERY text element in the app renders in
+// Nafees Nastaleeq as its PRIMARY family (height ≥ 2.0, ≥ 15sp) —
+// display, body, labels, buttons, hero. Noto Naskh Arabic survives
+// ONLY as the glyph fallback (Nafees has no Latin letters —
+// fontTools-verified, phase 4); it is never a primary family. The old
+// split (Nastaleeq display/nav/labels, Noto Naskh Arabic body/small)
+// is retired.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madrasa_360/core/constants/app_typography.dart';
@@ -57,7 +59,7 @@ void main() {
     });
   });
 
-  group('AppTypography body/label/button styles (Naskh)', () {
+  group('AppTypography body/label/button styles (Nafees Nastaleeq)', () {
     final body = {
       'bodyLarge': AppTypography.bodyLarge,
       'bodyMedium': AppTypography.bodyMedium,
@@ -69,14 +71,15 @@ void main() {
     };
 
     for (final entry in body.entries) {
-      test('${entry.key} uses NotoNaskhArabic', () {
+      test('${entry.key} uses NafeesNastaleeq with height ≥ 2.0', () {
         final s = entry.value;
-        expect(s.fontFamily, AppTypography.naskhFamily);
-        expect(s.fontFamily, 'NotoNaskhArabic');
+        expect(s.fontFamily, AppTypography.nastaliqFamily);
+        expect(s.fontFamily, 'NafeesNastaleeq');
+        expect(s.height, greaterThanOrEqualTo(2.0));
       });
     }
 
-    test('body sizes are unchanged by the font swap (15–17sp)', () {
+    test('body sizes are unchanged by the font switch (15–17sp)', () {
       expect(AppTypography.bodyLarge.fontSize, 17);
       expect(AppTypography.bodyMedium.fontSize, 16);
       expect(AppTypography.bodySmall.fontSize, 15);
@@ -86,14 +89,14 @@ void main() {
       expect(AppTypography.buttonText.fontSize, 18);
     });
 
-    test('Naskh body styles fall back to Nastaleeq, never system font', () {
-      for (final s in body.values) {
-        expect(s.fontFamilyFallback, contains(AppTypography.nastaliqFamily));
-      }
-    });
-
-    test('display styles still fall back to Naskh, never system font', () {
+    test('every style carries the Naskh glyph fallback, never as primary', () {
+      // Nafees has no Latin letters (fontTools-verified), so every
+      // style falls back to Naskh for exactly those glyphs — and Naskh
+      // is never the primary family. The font-audit test
+      // (test/font_audit_test.dart) enforces the same rule by source
+      // scan.
       final all = [
+        ...body.values,
         AppTypography.headingLarge,
         AppTypography.headingMedium,
         AppTypography.headingSmall,
@@ -104,10 +107,12 @@ void main() {
         AppTypography.buttonNastaliq,
         AppTypography.labelNastaliq,
         AppTypography.navLabel,
+        AppTypography.greetingKasheeda,
+        AppTypography.heroKasheeda,
       ];
       for (final s in all) {
         expect(s.fontFamily, AppTypography.nastaliqFamily);
-        expect(s.fontFamilyFallback, contains(AppTypography.naskhFamily));
+        expect(s.fontFamilyFallback, [AppTypography.naskhFamily]);
       }
     });
   });

@@ -86,25 +86,27 @@ class TenantBranding {
         language: 'ur',
       );
 
-  /// Maps a stored font name to a bundled family (REG-P3-019).
+  /// Maps a stored font name to a bundled family (REG-P3-019; phase 4).
   ///
   /// Tenant `tenant_settings.font` rows written before the font swap
   /// store 'JameelNooriNastaleeq' / 'JameelNooriKasheeda'; both Jameel
   /// TTFs were removed from the bundle, so those values would fall back
   /// to a platform system font. Normalize them to the bundled Nafees
-  /// family. Any other unbundled name normalizes to Nafees too: only the
-  /// two families declared in pubspec.yaml (Nafees Nastaleeq, Noto
-  /// Naskh Arabic) can resolve — anything else renders Urdu in the
-  /// platform system font, which reads as "the Urdu font didn't load".
+  /// family. 'NotoNaskhArabic' rows (written while the old policy split
+  /// body text to Naskh) also normalize to Nafees: the binding rule
+  /// (user, 2026-12-11) is Nastaleeq for ALL text, and Naskh is no
+  /// longer declared in pubspec.yaml. Only 'NafeesNastaleeq' can
+  /// resolve — anything else renders Urdu in the platform system font,
+  /// which reads as "the Urdu font didn't load".
   static String normalizeFontFamily(String? raw) {
     final v = raw?.trim();
     if (v == null || v.isEmpty) return 'NafeesNastaleeq';
     switch (v) {
       case 'JameelNooriNastaleeq':
       case 'JameelNooriKasheeda':
+      case 'NotoNaskhArabic':
         return 'NafeesNastaleeq';
       case 'NafeesNastaleeq':
-      case 'NotoNaskhArabic':
         return v;
       default:
         return 'NafeesNastaleeq';

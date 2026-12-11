@@ -6,7 +6,7 @@ import 'design_tokens.dart';
 import 'm360_buttons.dart';
 
 /// مدرسہ 360 — کارڈز
-/// Card surfaces. Titles in Nastaleeq, body text in Naskh.
+/// Card surfaces. Titles and body text in Nastaleeq.
 ///
 /// * [M360Card] — static content surface.
 /// * [M360TappableCard] — card with an ink ripple and tap handler.
@@ -131,7 +131,7 @@ class M360TappableCard extends StatelessWidget {
 /// Horizontal layout: tinted icon circle, then a label/value column. Radius
 /// 16 ([M360Radius.lg]) — not the generic card radius — with an optional
 /// subtitle/trend/action slot.
-/// The value renders in Naskh (digits/amounts), the label in Nastaleeq.
+/// The value and the label render in Nastaleeq.
 /// [actionLabel]/[onAction] render a text button — prefer wiring a real
 /// action («تفصیل دیکھیں») over a decorative stat.
 class M360StatCard extends StatelessWidget {
@@ -192,11 +192,10 @@ class M360StatCard extends StatelessWidget {
         // truncates real labels ("Total madrasas" → "Total m…",
         // "Suspended" → "…Suspen") and wraps values ("28" → "2/8").
         // The label gets the full card width here while the card stays
-        // short enough for fixed-height callers (the finance grid's
-        // 156dp cells, the fees register's fixed column): a fully
-        // stacked icon-above-text card is ~50dp taller per card and
-        // overflows both. Wide cards keep the horizontal layout
-        // exactly as before.
+        // short enough for the grid floor (M360StatGrid narrow cells,
+        // 183dp): a fully stacked icon-above-text card is ~50dp taller
+        // per card and overflows it. Wide cards keep the horizontal
+        // layout exactly as before.
         final narrow = constraints.maxWidth < 220;
         final iconWidget = icon == null
             ? null
@@ -211,7 +210,11 @@ class M360StatCard extends StatelessWidget {
                 child: Icon(icon, color: AppColors.primary, size: 24),
               );
         // A value must never wrap mid-number: shrink it to fit rather
-        // than breaking it across lines.
+        // than breaking it across lines. Height 2.0: the value is
+        // Nastaleeq (binding rule, user 2026-12-11) and Nastaleeq
+        // glyphs collide below ~1.9x line height — the old 1.4 was
+        // sized for Naskh. The grid floor (M360StatGrid) is measured
+        // with this height; keep the two in sync.
         final valueText = FittedBox(
           fit: BoxFit.scaleDown,
           alignment: AlignmentDirectional.centerStart,
@@ -223,7 +226,7 @@ class M360StatCard extends StatelessWidget {
               fontSize: 28,
               fontWeight: FontWeight.w700,
               color: valueColor,
-              height: 1.4,
+              height: 2.0,
             ),
           ),
         );
@@ -317,6 +320,11 @@ class _TrendLine extends StatelessWidget {
             text,
             textDirection: TextDirection.rtl,
             style: AppTypography.bodySmall.copyWith(color: color),
+            // One line, always: the ellipsis above only takes effect
+            // with maxLines set — without it a long caption wrapped to
+            // a second line and overflowed the card (phase 4: the
+            // taller Nastaleeq value left no slack for it).
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -325,7 +333,7 @@ class _TrendLine extends StatelessWidget {
   }
 }
 
-/// Section title row: Nastaleeq title, optional Naskh subtitle, optional
+/// Section title row: Nastaleeq title, optional Nastaleeq subtitle, optional
 /// trailing action («سب دیکھیں»).
 class M360SectionHeader extends StatelessWidget {
   /// Creates a section header.
@@ -344,7 +352,7 @@ class M360SectionHeader extends StatelessWidget {
   /// Urdu section title, e.g. «آج کی حاضری».
   final String title;
 
-  /// Optional longer explanation in Naskh.
+  /// Optional longer explanation in Nastaleeq.
   final String? subtitle;
 
   /// Optional trailing action label, e.g. «سب دیکھیں».

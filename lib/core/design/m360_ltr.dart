@@ -5,7 +5,7 @@ import 'package:madrasa_360/core/constants/app_typography.dart';
 /// مدرسہ 360 — لاطینی متن
 /// Technical text (emails, invoice numbers, ISBNs, URLs) inside RTL pages.
 ///
-/// [M360LatinText] forces LTR base direction and the Naskh-family rendering
+/// [M360LatinText] forces LTR base direction and Nastaleeq rendering
 /// so mixed content stays legible; [M360Email] is a semantic alias for
 /// emails/contact text.
 

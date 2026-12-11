@@ -191,7 +191,7 @@ There is **no named-route table** except `/master`; everything else is `Navigato
 - **Offline-first honesty**: pending-sync banners (`آف لائن: ہم آہنگی کے منتظر ریکارڈز`), save-failed messages, never-fake-data discipline in dashboards ("Empty feed renders as an empty section (never fake rows)").
 - **Tenant branding**: logo + name + primary colour threaded through drawer header, dashboard headers, login — multi-tenancy without per-client edits.
 - **Per-role dashboard guides** (`DashboardGuideScreen` + `DashboardGuideButton`): discoverable help; keep and extend.
-- **Typography system**: JameelNooriNastaleeq (display, height ≥ 2.0) + NotoNaskhArabic (body), with embedded-font fallbacks so Urdu never falls back to a system font. The contract (Nastaliq ≥15sp, Naskh for dense/long text) is already the right rule.
+- **Typography system**: Nafees Nastaleeq for ALL text as the primary family (binding rule, user 2026-12-11, supersedes REG-P4-004), with Noto Naskh Arabic as the glyph fallback only (Nafees has no Latin letters — fontTools-verified), so Urdu never falls back to a system font. The contract is Nastaliq ≥15sp, line height ≥ 2.0.
 - **Urdu-first strings discipline**: `AppStrings` centralizes attendance/auth vocabulary — extend it to cover the drift (طلبہ/طلباء, ہوم/ڈیش بورڈ).
 - **RoleHome never-blank guarantee** (GenericDashboard with greeting + announcements + profile): good failure UX; keep.
 

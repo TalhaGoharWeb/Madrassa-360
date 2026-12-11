@@ -295,7 +295,7 @@ class _PlatformUsersScreenState extends State<PlatformUsersScreen> {
                         '${a['user_id']}',
                         style: AppTypography.bodySmall.copyWith(
                           color: AppColors.textSecondary,
-                          fontFamily: 'monospace',
+                          fontFamily: AppTypography.nastaliqFamily,
                         ),
                       ),
                       trailing: Row(

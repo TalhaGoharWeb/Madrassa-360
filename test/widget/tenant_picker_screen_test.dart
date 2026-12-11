@@ -15,6 +15,7 @@
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madrasa_360/core/design/m360.dart';
@@ -32,6 +33,20 @@ import 'fake_auth_repository.dart';
 void main() {
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
+    // Real fonts — see dashboard_phase7a_test.dart: without them Urdu
+    // text is measured with the test fallback font (~2x wider than
+    // Nafees), which wraps stat-card labels and overflows the cards
+    // under the phase-4 Nastaleeq value height.
+    TestWidgetsFlutterBinding.ensureInitialized();
+    for (final (family, asset) in [
+      ('NafeesNastaleeq', 'assets/fonts/NafeesNastaleeq.ttf'),
+      ('NotoNaskhArabic', 'assets/fonts/NotoNaskhArabic-Regular.ttf'),
+      ('NotoNaskhArabic', 'assets/fonts/NotoNaskhArabic-Bold.ttf'),
+    ]) {
+      final loader = FontLoader(family);
+      loader.addFont(rootBundle.load(asset));
+      await loader.load();
+    }
     // Dummy init: only needed so SupabaseService.client exists.
     await Supabase.initialize(
       url: 'http://127.0.0.1:54321',

@@ -11,7 +11,7 @@ import 'design_tokens.dart';
 /// [showM360SnackBar]; [M360Toast] covers lightweight overlay toasts.
 ///
 /// Styling is fixed by the design system (never per-screen): floating
-/// snackbar, radius 12, teal-dark success / red error, white Naskh text,
+/// snackbar, radius 12, teal-dark success / red error, white Nastaleeq text,
 /// 3s success / 4s error.
 
 /// Shows the single canonical snackbar.

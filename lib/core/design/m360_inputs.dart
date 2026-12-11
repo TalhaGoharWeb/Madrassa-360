@@ -10,7 +10,7 @@ import 'design_tokens.dart';
 ///
 /// * labels → Nastaleeq ([AppTypography.labelNastaliq])
 /// * hints → Nastaleeq (never Naskh)
-/// * typed text → Naskh ([AppTypography.bodyLarge])
+/// * typed text → Nastaleeq ([AppTypography.bodyLarge])
 /// * fields are RTL-native: [TextDirection.rtl] with right-aligned text,
 ///   so Urdu shaping and cursor behaviour are correct even inside an
 ///   otherwise LTR subtree.
@@ -132,7 +132,7 @@ class M360TextField extends StatelessWidget {
 /// Shared field decoration for every design-system field ([M360TextField],
 /// [M360Dropdown], [M360DatePicker]).
 ///
-/// Nastaleeq label + hint, Naskh error text, radius 12, teal focus ring.
+/// Nastaleeq label + hint + error text, radius 12, teal focus ring.
 /// Fields must never build their own [InputDecoration].
 InputDecoration m360FieldDecoration({
   required String label,

@@ -11,6 +11,7 @@
 // ones (announcements) so no client is ever constructed.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madrasa_360/core/constants/app_permissions.dart';
@@ -62,6 +63,27 @@ ProviderContainer _container({
 }
 
 void main() {
+  // Real fonts: without them the test framework measures Urdu text with
+  // its fallback font, where every glyph is a full-em square — Urdu
+  // labels measure ~2x wider than in Nafees, so stat-card labels wrap
+  // to a second line and the taller Nastaleeq value (height 2.0,
+  // phase 4) overflows the card. That overflow is a test artefact,
+  // not a device bug (with the real fonts the same cards fit — see
+  // test/widget/font_phase4_360_test.dart). Loading the bundled fonts
+  // makes these tests measure real rendering.
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    for (final (family, asset) in [
+      ('NafeesNastaleeq', 'assets/fonts/NafeesNastaleeq.ttf'),
+      ('NotoNaskhArabic', 'assets/fonts/NotoNaskhArabic-Regular.ttf'),
+      ('NotoNaskhArabic', 'assets/fonts/NotoNaskhArabic-Bold.ttf'),
+    ]) {
+      final loader = FontLoader(family);
+      loader.addFont(rootBundle.load(asset));
+      await loader.load();
+    }
+  });
+
   group('DashboardStatCard', () {
     testWidgets('renders icon, Urdu label and value together', (tester) async {
       await _pump(
