@@ -213,8 +213,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final hasRealName = displayName != 'اپنا نام شامل کریں';
     final initial = hasRealName ? displayName.trim()[0] : '';
 
-    final roleKey =
-        roleKeys.isNotEmpty ? roleKeys.first : (user?.role.name ?? '');
+    final roleKey = roleKeys.isNotEmpty ? roleKeys.first : '';
+    // NOTE: when the user has no membership in the active tenant there
+    // are no role keys, so the badge shows "مہمان" (the empty-branch
+    // below). It must NOT fall back to `user?.role` here: the factory
+    // default for a missing profiles row is `teacher`, which would label
+    // a guest "استاد" while the dashboard calls the same user "مہمان". A
+    // teacher WITH a real profiles row still resolves via their
+    // membership role keys above.
     final madrasaName = branding?.displayName() ?? 'مدرسہ 360';
 
     return Container(

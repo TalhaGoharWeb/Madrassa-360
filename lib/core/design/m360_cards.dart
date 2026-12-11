@@ -184,68 +184,96 @@ class M360StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasAction = actionLabel != null && onAction != null;
-    return M360Card(
-      semanticLabel: semanticLabel ?? '$label: $value',
-      borderRadius: M360Radius.lg,
-      padding: const EdgeInsets.all(M360Spacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              if (icon != null)
-                Container(
-                  width: M360TouchTarget.minHeight,
-                  height: M360TouchTarget.minHeight,
-                  decoration: BoxDecoration(
-                    color: iconBackground ??
-                        AppColors.primary.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(icon, color: AppColors.primary, size: 24),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Narrow cards (< 220dp) stack the icon above the value/label:
+        // the horizontal icon + text row leaves ~68dp for the text column
+        // at 360dp, which truncates real labels ("Total madrasas" →
+        // "Total m…", "Suspended" → "…Suspen") and wraps values ("28" →
+        // "2/8"). The stacked layout gives the text the full card width
+        // while keeping the same radius, padding, colours and type.
+        // Wide cards keep the horizontal layout exactly as before.
+        final narrow = constraints.maxWidth < 220;
+        final iconWidget = icon == null
+            ? null
+            : Container(
+                width: M360TouchTarget.minHeight,
+                height: M360TouchTarget.minHeight,
+                decoration: BoxDecoration(
+                  color: iconBackground ??
+                      AppColors.primary.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
                 ),
-              if (icon != null) const SizedBox(width: M360Spacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      value,
-                      textDirection: TextDirection.rtl,
-                      style: AppTypography.bodyLarge.copyWith(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w700,
-                        color: valueColor,
-                        height: 1.4,
-                      ),
-                    ),
-                    Text(
-                      label,
-                      textDirection: TextDirection.rtl,
-                      style: AppTypography.labelNastaliq,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                child: Icon(icon, color: AppColors.primary, size: 24),
+              );
+        final textColumn = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // A value must never wrap mid-number: shrink it to fit rather
+            // than breaking it across lines.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                value,
+                softWrap: false,
+                textDirection: TextDirection.rtl,
+                style: AppTypography.bodyLarge.copyWith(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                  color: valueColor,
+                  height: 1.4,
                 ),
               ),
-            ],
-          ),
-          if (trendText != null || hasAction) ...[
-            const SizedBox(height: M360Spacing.sm),
-            Row(
-              children: [
-                if (trendText != null)
-                  Expanded(child: _TrendLine(text: trendText!, up: trendUp)),
-                if (hasAction)
-                  M360TertiaryButton(
-                    label: actionLabel!,
-                    onPressed: onAction,
-                  ),
-              ],
+            ),
+            Text(
+              label,
+              textDirection: TextDirection.rtl,
+              style: AppTypography.labelNastaliq,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
             ),
           ],
-        ],
-      ),
+        );
+        return M360Card(
+          semanticLabel: semanticLabel ?? '$label: $value',
+          borderRadius: M360Radius.lg,
+          padding: const EdgeInsets.all(M360Spacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (narrow) ...[
+                if (iconWidget != null) iconWidget,
+                if (iconWidget != null) const SizedBox(height: M360Spacing.sm),
+                textColumn,
+              ] else
+                Row(
+                  children: [
+                    if (iconWidget != null) iconWidget,
+                    if (iconWidget != null)
+                      const SizedBox(width: M360Spacing.sm),
+                    Expanded(child: textColumn),
+                  ],
+                ),
+              if (trendText != null || hasAction) ...[
+                const SizedBox(height: M360Spacing.sm),
+                Row(
+                  children: [
+                    if (trendText != null)
+                      Expanded(
+                          child: _TrendLine(text: trendText!, up: trendUp)),
+                    if (hasAction)
+                      M360TertiaryButton(
+                        label: actionLabel!,
+                        onPressed: onAction,
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }

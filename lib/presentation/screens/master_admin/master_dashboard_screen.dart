@@ -14,6 +14,7 @@ import 'package:madrasa_360/core/errors/error_boundary.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/observability/health_metrics.dart';
+import 'functions_health.dart';
 import 'madrasa_detail_screen.dart';
 import 'madrasa_list_screen.dart';
 import 'widgets/ma_widgets.dart';
@@ -173,26 +174,25 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
 
     // 4. Edge Functions: there is no safe no-op endpoint, so we probe the
     //    provision-tenant function with a deliberately invalid payload and
-    //    interpret the result HONESTLY — never a faked green.
+    //    interpret the result HONESTLY — never a faked green. The mapping
+    //    lives in [mapProvisionTenantProbe] (pure, unit-tested): any HTTP
+    //    status except 404 proves the function is deployed and answering.
     try {
       final res = await _client.functions
           .invoke('provision-tenant', body: const {'__health_probe': true});
-      _health['Functions'] = _HealthResult(
-        MaHealth.warning,
-        'provision-tenant responded (HTTP ${res.status}); probe payload '
-        'rejected or accepted upstream — treat as "reachable, unverified".',
-      );
+      final mapped = mapProvisionTenantProbe(httpStatus: res.status);
+      _health['Functions'] = _HealthResult(mapped.status, mapped.detail!);
     } on FunctionException catch (e, st) {
-      final msg = e.toString().toLowerCase();
-      if (msg.contains('404') || msg.contains('not found')) {
-        _health['Functions'] = const _HealthResult(
-            MaHealth.unknown, 'provision-tenant not deployed (404)');
-      } else {
-        _health['Functions'] = _HealthResult(
-          MaHealth.unknown,
-          ErrorBoundary.handleErrorSimple(e, st, tag: 'master/health/fn'),
-        );
-      }
+      // A relay failure proves nothing about the function itself — treat
+      // it like no response at all. A fetch failure carries status 0 and
+      // the mapper treats that as no response too.
+      final mapped = mapProvisionTenantProbe(
+        httpStatus: e is FunctionsRelayException ? null : e.status,
+      );
+      _health['Functions'] = mapped.detail == null
+          ? _HealthResult(MaHealth.unknown,
+              ErrorBoundary.handleErrorSimple(e, st, tag: 'master/health/fn'))
+          : _HealthResult(mapped.status, mapped.detail!);
     } catch (e, st) {
       _health['Functions'] = _HealthResult(MaHealth.unknown,
           ErrorBoundary.handleErrorSimple(e, st, tag: 'master/health/fn'));
@@ -206,6 +206,27 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
   }
 
   String _stat(String? v) => v ?? '—';
+
+  /// Lays [cards] out two-per-row with the width derived from the available
+  /// width (capped at the old fixed 170dp so wide screens keep their
+  /// flow). A fixed 170dp card truncates real labels at 360dp — the Wrap
+  /// only fits one per row once the gutter is counted, and the horizontal
+  /// icon + text row inside the card squeezes the label to ~68dp.
+  Widget _statCardWrap(List<Widget> cards) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final derived = (constraints.maxWidth - 8) / 2;
+        final width = derived > 170.0 ? 170.0 : derived;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final card in cards) SizedBox(width: width, child: card),
+          ],
+        );
+      },
+    );
+  }
 
   void _goToMadrasas() {
     // REG-P4-007: inside the console shell, switch to the shell's
@@ -259,92 +280,69 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // ── Madrasa stats ──
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                SizedBox(
-                  width: 170,
-                  child: MaStatCard(
-                    label: 'Total madrasas',
-                    value: '${t.total}',
-                    icon: Icons.account_balance,
-                    color: AppColors.primary,
-                    onTap: _goToMadrasas,
-                  ),
-                ),
-                SizedBox(
-                  width: 170,
-                  child: MaStatCard(
-                    label: 'Active',
-                    value: '${t.byStatus['active'] ?? 0}',
-                    icon: Icons.check_circle_outline,
-                    color: AppColors.success,
-                  ),
-                ),
-                SizedBox(
-                  width: 170,
-                  child: MaStatCard(
-                    label: 'Trial',
-                    value: '${t.byStatus['trial'] ?? 0}',
-                    icon: Icons.science_outlined,
-                    color: AppColors.info,
-                  ),
-                ),
-                SizedBox(
-                  width: 170,
-                  child: MaStatCard(
-                    label: 'Expired',
-                    value: '${t.byStatus['expired'] ?? 0}',
-                    icon: Icons.timer_off_outlined,
-                    color: AppColors.error,
-                  ),
-                ),
-                SizedBox(
-                  width: 170,
-                  child: MaStatCard(
-                    label: 'Suspended',
-                    value: '${t.byStatus['suspended'] ?? 0}',
-                    icon: Icons.pause_circle_outline,
-                    color: AppColors.warning,
-                  ),
-                ),
-              ],
-            ),
+            // Responsive 2-per-row cards: the width is derived from the
+            // available width (capped at the old 170dp so wide screens
+            // keep their flow) instead of a fixed 170dp, which truncated
+            // labels at 360dp.
+            _statCardWrap([
+              MaStatCard(
+                label: 'Total madrasas',
+                value: '${t.total}',
+                icon: Icons.account_balance,
+                color: AppColors.primary,
+                onTap: _goToMadrasas,
+              ),
+              MaStatCard(
+                label: 'Active',
+                value: '${t.byStatus['active'] ?? 0}',
+                icon: Icons.check_circle_outline,
+                color: AppColors.success,
+              ),
+              MaStatCard(
+                label: 'Trial',
+                value: '${t.byStatus['trial'] ?? 0}',
+                icon: Icons.science_outlined,
+                color: AppColors.info,
+              ),
+              MaStatCard(
+                label: 'Expired',
+                value: '${t.byStatus['expired'] ?? 0}',
+                icon: Icons.timer_off_outlined,
+                color: AppColors.error,
+              ),
+              MaStatCard(
+                label: 'Suspended',
+                value: '${t.byStatus['suspended'] ?? 0}',
+                icon: Icons.pause_circle_outline,
+                color: AppColors.warning,
+              ),
+            ]),
             const SizedBox(height: 16),
 
             // ── People stats ──
             MaSectionCard(
               title: 'People across all tenants',
               subtitle: 'Counts via platform-admin RLS',
-              child: Row(
-                children: [
-                  Expanded(
-                    child: MaStatCard(
-                      label: 'Students',
-                      value: _stat(_students?.toString()),
-                      icon: Icons.school_outlined,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  Expanded(
-                    child: MaStatCard(
-                      label: 'Staff',
-                      value: _stat(_staff?.toString()),
-                      icon: Icons.badge_outlined,
-                      color: AppColors.primaryDark,
-                    ),
-                  ),
-                  Expanded(
-                    child: MaStatCard(
-                      label: 'Users',
-                      value: _stat(_users?.toString()),
-                      icon: Icons.people_outline,
-                      color: AppColors.info,
-                    ),
-                  ),
-                ],
-              ),
+              child: _statCardWrap([
+                MaStatCard(
+                  label: 'Students',
+                  value: _stat(_students?.toString()),
+                  icon: Icons.school_outlined,
+                  color: AppColors.primary,
+                ),
+                MaStatCard(
+                  label: 'Staff',
+                  value: _stat(_staff?.toString()),
+                  icon: Icons.badge_outlined,
+                  color: AppColors.primaryDark,
+                ),
+                MaStatCard(
+                  label: 'Users',
+                  value: _stat(_users?.toString()),
+                  icon: Icons.people_outline,
+                  color: AppColors.info,
+                ),
+              ]),
             ),
 
             // ── Subscription stats ──
@@ -353,26 +351,20 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
               subtitle: _activeSubs == null
                   ? 'tenant_subscriptions table not provisioned yet'
                   : 'Active vs expiring within 30 days',
-              child: Row(
-                children: [
-                  Expanded(
-                    child: MaStatCard(
-                      label: 'Active subscriptions',
-                      value: _stat(_activeSubs?.toString()),
-                      icon: Icons.autorenew,
-                      color: AppColors.success,
-                    ),
-                  ),
-                  Expanded(
-                    child: MaStatCard(
-                      label: 'Expiring ≤ 30 days',
-                      value: _stat(_expiringSubs?.toString()),
-                      icon: Icons.schedule,
-                      color: AppColors.warning,
-                    ),
-                  ),
-                ],
-              ),
+              child: _statCardWrap([
+                MaStatCard(
+                  label: 'Active subscriptions',
+                  value: _stat(_activeSubs?.toString()),
+                  icon: Icons.autorenew,
+                  color: AppColors.success,
+                ),
+                MaStatCard(
+                  label: 'Expiring ≤ 30 days',
+                  value: _stat(_expiringSubs?.toString()),
+                  icon: Icons.schedule,
+                  color: AppColors.warning,
+                ),
+              ]),
             ),
 
             // ── System health ──
@@ -409,48 +401,32 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
               subtitle:
                   'On-device counters — crash_free_sessions counts sessions whose '
                   'previous run exited cleanly; failures are rolling 24h windows',
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  SizedBox(
-                    width: 170,
-                    child: MaStatCard(
-                      label: 'Crash-free sessions\nکریش فری سیشنز',
-                      value: '${_clientHealth['crash_free_sessions'] ?? 0}',
-                      icon: Icons.shield_outlined,
-                      color: AppColors.success,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 170,
-                    child: MaStatCard(
-                      label: 'Sync failures · 24h\nہم آہنگی ناکامیاں',
-                      value: '${_clientHealth['sync_failures_24h'] ?? 0}',
-                      icon: Icons.sync_problem_outlined,
-                      color: AppColors.warning,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 170,
-                    child: MaStatCard(
-                      label: 'Auth failures · 24h\nسائن ان ناکامیاں',
-                      value: '${_clientHealth['auth_failures_24h'] ?? 0}',
-                      icon: Icons.lock_outline,
-                      color: AppColors.error,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 170,
-                    child: MaStatCard(
-                      label: 'API errors · 24h\nاے پی آئی خرابیاں',
-                      value: '${_clientHealth['api_errors_24h'] ?? 0}',
-                      icon: Icons.cloud_off_outlined,
-                      color: AppColors.info,
-                    ),
-                  ),
-                ],
-              ),
+              child: _statCardWrap([
+                MaStatCard(
+                  label: 'Crash-free sessions\nکریش فری سیشنز',
+                  value: '${_clientHealth['crash_free_sessions'] ?? 0}',
+                  icon: Icons.shield_outlined,
+                  color: AppColors.success,
+                ),
+                MaStatCard(
+                  label: 'Sync failures · 24h\nہم آہنگی ناکامیاں',
+                  value: '${_clientHealth['sync_failures_24h'] ?? 0}',
+                  icon: Icons.sync_problem_outlined,
+                  color: AppColors.warning,
+                ),
+                MaStatCard(
+                  label: 'Auth failures · 24h\nسائن ان ناکامیاں',
+                  value: '${_clientHealth['auth_failures_24h'] ?? 0}',
+                  icon: Icons.lock_outline,
+                  color: AppColors.error,
+                ),
+                MaStatCard(
+                  label: 'API errors · 24h\nاے پی آئی خرابیاں',
+                  value: '${_clientHealth['api_errors_24h'] ?? 0}',
+                  icon: Icons.cloud_off_outlined,
+                  color: AppColors.info,
+                ),
+              ]),
             ),
           ],
         ),

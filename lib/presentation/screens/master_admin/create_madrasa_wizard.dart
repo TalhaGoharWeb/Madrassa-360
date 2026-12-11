@@ -285,12 +285,16 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
 
   // ── Steps UI ────────────────────────────────────────────────────────
   Widget _buildSteps() {
+    // Urdu-only short labels: the five bilingual labels ("ادارہ /
+    // Institution" …) do not fit their ~60dp columns at 360dp — the
+    // first wrapped mid-word ("Ins / titution") and two more truncated.
+    // Short Urdu words fit cleanly at this width.
     const titles = [
-      'ادارہ / Institution',
-      'پہلے سے طے شدہ / Defaults',
-      'پلان / Plan',
-      'ماڈیولز / Modules',
-      'ایڈمن اکاؤنٹ / Admin',
+      'ادارہ',
+      'طے شدہ',
+      'پلان',
+      'ماڈیولز',
+      'ایڈمن',
     ];
     return Column(
       children: [
