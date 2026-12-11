@@ -179,6 +179,24 @@ BEGIN
   ELSE
     RAISE NOTICE 'PASS (7): tenant_has_permission granted to authenticated';
   END IF;
+
+  -- ── (8) scope_allows + result_class_id must stay granted to authenticated (066) ──
+  -- 049 revoked them with 031's wrong assumption; 6 attendance/results
+  -- policies call scope_allows and 3 call result_class_id, so the
+  -- revoke 42501'd every non-admin attendance/results write.
+  IF to_regprocedure('public.scope_allows(uuid,uuid,text,uuid)') IS NULL THEN
+    RAISE NOTICE 'SKIP (8): scope_allows(uuid,uuid,text,uuid) not found';
+  ELSIF NOT has_function_privilege('authenticated',
+        'public.scope_allows(uuid,uuid,text,uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'FAIL (8/066): authenticated cannot execute scope_allows — attendance/results policies 42501';
+  ELSIF to_regprocedure('public.result_class_id(uuid,uuid)') IS NULL THEN
+    RAISE NOTICE 'SKIP (8): result_class_id(uuid,uuid) not found';
+  ELSIF NOT has_function_privilege('authenticated',
+        'public.result_class_id(uuid,uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'FAIL (8/066): authenticated cannot execute result_class_id — results policies 42501';
+  ELSE
+    RAISE NOTICE 'PASS (8): scope_allows + result_class_id granted to authenticated';
+  END IF;
 END $$;
 
 ROLLBACK;
