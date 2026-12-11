@@ -70,10 +70,13 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
   Color _expiryColor(String? expiresAt, String status) {
     if (status == 'expired' || status == 'cancelled') return AppColors.error;
-    if (expiresAt == null)
+    if (expiresAt == null) {
       return Theme.of(context).colorScheme.onSurfaceVariant;
+    }
     final dt = DateTime.tryParse(expiresAt);
-    if (dt == null) return Theme.of(context).colorScheme.onSurfaceVariant;
+    if (dt == null) {
+      return Theme.of(context).colorScheme.onSurfaceVariant;
+    }
     final days = dt.difference(DateTime.now()).inDays;
     if (days < 0) return AppColors.error;
     if (days <= 30) return AppColors.warning;
