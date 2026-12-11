@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Branded launch splash (phase 5): brand-green background with the
-     app's launcher icon centred. Shown by LaunchTheme while the Flutter
-     engine starts; the Flutter splash (lib/.../auth/splash_screen.dart)
-     takes over from the first frame, so there is no white flash.
+<!-- Branded launch splash (phase 6): brand-green background with the
+     app's transparent logo centred. Shown by LaunchTheme while the
+     Flutter engine starts; the Flutter splash (lib/.../auth/splash_screen.dart)
+     is flat brand green with the same logo at the same size and
+     centring, so the native -> Flutter handoff is invisible and the
+     user sees ONE continuous splash until the app is ready.
+     The logo is @drawable/splash_logo — the transparent app_logo.png
+     (RGBA, corners alpha 0). Do NOT use the mipmap launcher icon here: its
+     PNG is RGB with a white background baked in and shows as a white
+     square on the green background (seen on phone 12 Dec 2026).
      The 192dp icon size needs API 23+ (item width/height); minSdk is 24. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/brand_primary" />
@@ -13,6 +19,6 @@
         android:gravity="center">
         <bitmap
             android:gravity="fill"
-            android:src="@mipmap/ic_launcher" />
+            android:src="@drawable/splash_logo" />
     </item>
 </layer-list>
