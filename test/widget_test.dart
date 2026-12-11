@@ -89,8 +89,12 @@ void main() {
       expect(fromFont('NafeesNastaleeq').fontFamily, 'NafeesNastaleeq');
       expect(fromFont(null).fontFamily, 'NafeesNastaleeq');
       expect(fromFont('').fontFamily, 'NafeesNastaleeq');
-      // Unknown names pass through unchanged (a future bundled family).
-      expect(fromFont('SomeOtherFont').fontFamily, 'SomeOtherFont');
+      // Unknown names clamp to Nafees (P2-4a): a stored name that is
+      // not a bundled family would otherwise render in the platform
+      // system font — the "font didn't load" complaint. A future
+      // bundled family is added to the allow-list in
+      // normalizeFontFamily, never smuggled through a stored string.
+      expect(fromFont('SomeOtherFont').fontFamily, 'NafeesNastaleeq');
     });
   });
 

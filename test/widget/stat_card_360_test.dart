@@ -148,26 +148,37 @@ void main() {
         (tester) async {
       await _pumpCard(tester, width: 400, value: '2', label: 'Total madrasas');
       _expectLabelLines(tester, 'Total madrasas', 1);
-      // The horizontal layout is a Row inside the card; the narrow
-      // stacked layout has none.
+      // The label sits INSIDE the horizontal Row (in the text column
+      // beside the icon) — the wide layout is unchanged.
       expect(
-        find.descendant(
-          of: find.byType(M360StatCard),
+        find.ancestor(
+          of: find.text('Total madrasas'),
           matching: find.byType(Row),
         ),
         findsWidgets,
       );
     });
 
-    testWidgets('narrow card stacks the icon above the text', (tester) async {
+    testWidgets('narrow card puts icon + value on one row, label below',
+        (tester) async {
       await _pumpCard(tester, width: 160, value: '2', label: 'Total madrasas');
+      // The label is NOT inside a Row — it is a full-width row of its
+      // own below the icon + value row, so it gets the whole card width.
       expect(
-        find.descendant(
-          of: find.byType(M360StatCard),
+        find.ancestor(
+          of: find.text('Total madrasas'),
           matching: find.byType(Row),
         ),
         findsNothing,
       );
+      // Icon and value share a row: their vertical centres align.
+      final iconCenter = tester.getCenter(find.byIcon(Icons.school_outlined));
+      final valueCenter = tester.getCenter(find.text('2'));
+      expect((iconCenter.dy - valueCenter.dy).abs(), lessThan(2));
+      // The label sits below the value row.
+      final valueRect = tester.getRect(find.text('2'));
+      final labelRect = tester.getRect(find.text('Total madrasas'));
+      expect(labelRect.top, greaterThanOrEqualTo(valueRect.bottom));
     });
   });
 }

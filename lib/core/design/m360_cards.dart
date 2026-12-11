@@ -186,13 +186,17 @@ class M360StatCard extends StatelessWidget {
     final hasAction = actionLabel != null && onAction != null;
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Narrow cards (< 220dp) stack the icon above the value/label:
-        // the horizontal icon + text row leaves ~68dp for the text column
-        // at 360dp, which truncates real labels ("Total madrasas" →
-        // "Total m…", "Suspended" → "…Suspen") and wraps values ("28" →
-        // "2/8"). The stacked layout gives the text the full card width
-        // while keeping the same radius, padding, colours and type.
-        // Wide cards keep the horizontal layout exactly as before.
+        // Narrow cards (< 220dp) put the icon + value on one row and the
+        // label on its own full-width row below: the horizontal icon +
+        // text row leaves ~68dp for the text column at 360dp, which
+        // truncates real labels ("Total madrasas" → "Total m…",
+        // "Suspended" → "…Suspen") and wraps values ("28" → "2/8").
+        // The label gets the full card width here while the card stays
+        // short enough for fixed-height callers (the finance grid's
+        // 156dp cells, the fees register's fixed column): a fully
+        // stacked icon-above-text card is ~50dp taller per card and
+        // overflows both. Wide cards keep the horizontal layout
+        // exactly as before.
         final narrow = constraints.maxWidth < 220;
         final iconWidget = icon == null
             ? null
@@ -206,34 +210,29 @@ class M360StatCard extends StatelessWidget {
                 ),
                 child: Icon(icon, color: AppColors.primary, size: 24),
               );
-        final textColumn = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // A value must never wrap mid-number: shrink it to fit rather
-            // than breaking it across lines.
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(
-                value,
-                softWrap: false,
-                textDirection: TextDirection.rtl,
-                style: AppTypography.bodyLarge.copyWith(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w700,
-                  color: valueColor,
-                  height: 1.4,
-                ),
-              ),
+        // A value must never wrap mid-number: shrink it to fit rather
+        // than breaking it across lines.
+        final valueText = FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            value,
+            softWrap: false,
+            textDirection: TextDirection.rtl,
+            style: AppTypography.bodyLarge.copyWith(
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+              color: valueColor,
+              height: 1.4,
             ),
-            Text(
-              label,
-              textDirection: TextDirection.rtl,
-              style: AppTypography.labelNastaliq,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+          ),
+        );
+        final labelText = Text(
+          label,
+          textDirection: TextDirection.rtl,
+          style: AppTypography.labelNastaliq,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
         );
         return M360Card(
           semanticLabel: semanticLabel ?? '$label: $value',
@@ -243,16 +242,28 @@ class M360StatCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (narrow) ...[
-                if (iconWidget != null) iconWidget,
-                if (iconWidget != null) const SizedBox(height: M360Spacing.sm),
-                textColumn,
+                Row(
+                  children: [
+                    if (iconWidget != null) iconWidget,
+                    if (iconWidget != null)
+                      const SizedBox(width: M360Spacing.sm),
+                    Expanded(child: valueText),
+                  ],
+                ),
+                const SizedBox(height: M360Spacing.xxs),
+                labelText,
               ] else
                 Row(
                   children: [
                     if (iconWidget != null) iconWidget,
                     if (iconWidget != null)
                       const SizedBox(width: M360Spacing.sm),
-                    Expanded(child: textColumn),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [valueText, labelText],
+                      ),
+                    ),
                   ],
                 ),
               if (trendText != null || hasAction) ...[

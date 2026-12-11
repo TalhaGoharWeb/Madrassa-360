@@ -304,52 +304,88 @@ class _ShellAppBar extends ConsumerWidget {
     // profile chip do not fit in 360px, so search collapses to an icon,
     // the tenant name shortens, and the profile chip keeps only the avatar.
     final compact = MediaQuery.sizeOf(context).width < 600;
+    // Back affordance — pops the in-shell history (REG-P3-016).
+    // Hidden when there is no history: the shell starts on the
+    // dashboard, so a chevron there would be a dead control.
+    final backButton = onBack == null
+        ? null
+        : IconButton(
+            tooltip: backLabel == null ? 'واپس' : 'واپس: $backLabel',
+            onPressed: onBack,
+            // arrow_back auto-mirrors in RTL (points right).
+            icon: const Icon(Icons.arrow_back, color: AppColors.surface),
+          );
+    final titleColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (groupLabel != null)
+          Text(
+            groupLabel!,
+            style: AppTypography.labelSmall.copyWith(
+              color: AppColors.surface.withValues(alpha: 0.8),
+            ),
+            // Both title lines are single-line ellipsis: without a cap
+            // the group label wrapped mid-word ("حاضر" / "ی") at 360px.
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        Text(
+          destinationLabel,
+          style: AppTypography.appBarTitle.copyWith(fontSize: 22),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
+    );
     return Material(
       color: AppColors.primary,
       elevation: 2,
       child: Padding(
         padding:
             const EdgeInsets.symmetric(horizontal: M360Spacing.xs, vertical: 6),
-        child: Row(
-          children: [
-            // Back affordance — pops the in-shell history (REG-P3-016).
-            // Hidden when there is no history: the shell starts on the
-            // dashboard, so a chevron there would be a dead control.
-            if (onBack != null)
-              IconButton(
-                tooltip: backLabel == null ? 'واپس' : 'واپس: $backLabel',
-                onPressed: onBack,
-                // arrow_back auto-mirrors in RTL (points right).
-                icon: const Icon(Icons.arrow_back, color: AppColors.surface),
-              ),
-            _TenantChip(compact: compact),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: compact
+            // Compact (< 600px): the single row squeezes the title to
+            // ~0dp at 360px — back + tenant chip + four 48px buttons
+            // already exceed the width — so the group label wrapped
+            // mid-word and the destination truncated to a fragment
+            // ("حا…"). Two rows instead: the title keeps its own
+            // full-width row; every control stays visible and tappable,
+            // nothing is hidden to make room.
+            ? Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (groupLabel != null)
-                    Text(
-                      groupLabel!,
-                      style: AppTypography.labelSmall.copyWith(
-                        color: AppColors.surface.withValues(alpha: 0.8),
-                      ),
-                    ),
-                  Text(
-                    destinationLabel,
-                    style: AppTypography.appBarTitle.copyWith(fontSize: 22),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  Row(
+                    children: [
+                      if (backButton != null) backButton,
+                      Expanded(child: titleColumn),
+                      _ProfileChip(onSelect: onSelect, compact: true),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      _TenantChip(compact: true),
+                      const Expanded(child: SizedBox()),
+                      _SearchTrigger(onOpen: onOpenSearch, compact: true),
+                      _SyncStatusButton(),
+                      _NotificationsBell(onSelect: onSelect),
+                    ],
                   ),
                 ],
+              )
+            : Row(
+                children: [
+                  if (backButton != null) backButton,
+                  _TenantChip(compact: compact),
+                  Expanded(child: titleColumn),
+                  _SearchTrigger(onOpen: onOpenSearch, compact: compact),
+                  _SyncStatusButton(),
+                  _NotificationsBell(onSelect: onSelect),
+                  _ProfileChip(onSelect: onSelect, compact: compact),
+                ],
               ),
-            ),
-            _SearchTrigger(onOpen: onOpenSearch, compact: compact),
-            _SyncStatusButton(),
-            _NotificationsBell(onSelect: onSelect),
-            _ProfileChip(onSelect: onSelect, compact: compact),
-          ],
-        ),
       ),
     );
   }

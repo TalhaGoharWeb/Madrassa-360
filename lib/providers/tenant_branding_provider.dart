@@ -92,8 +92,10 @@ class TenantBranding {
   /// store 'JameelNooriNastaleeq' / 'JameelNooriKasheeda'; both Jameel
   /// TTFs were removed from the bundle, so those values would fall back
   /// to a platform system font. Normalize them to the bundled Nafees
-  /// family. Unknown names pass through unchanged (a future bundled
-  /// family must still resolve); null/empty means the default.
+  /// family. Any other unbundled name normalizes to Nafees too: only the
+  /// two families declared in pubspec.yaml (Nafees Nastaleeq, Noto
+  /// Naskh Arabic) can resolve — anything else renders Urdu in the
+  /// platform system font, which reads as "the Urdu font didn't load".
   static String normalizeFontFamily(String? raw) {
     final v = raw?.trim();
     if (v == null || v.isEmpty) return 'NafeesNastaleeq';
@@ -101,8 +103,11 @@ class TenantBranding {
       case 'JameelNooriNastaleeq':
       case 'JameelNooriKasheeda':
         return 'NafeesNastaleeq';
-      default:
+      case 'NafeesNastaleeq':
+      case 'NotoNaskhArabic':
         return v;
+      default:
+        return 'NafeesNastaleeq';
     }
   }
 

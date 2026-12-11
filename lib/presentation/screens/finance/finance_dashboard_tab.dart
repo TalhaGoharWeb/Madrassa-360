@@ -107,7 +107,10 @@ class FinanceDashboardTab extends ConsumerWidget {
       builder: (context, constraints) {
         final cols = constraints.maxWidth > 720 ? 3 : 2;
         // Grow the fixed cell height with the text scale so the 28sp stat
-        // value never wraps into clipping at large text sizes.
+        // value never wraps into clipping at large text sizes. Base 156dp
+        // fits the narrow card layout (icon + value row, full-width label
+        // below) with a two-line Urdu label — the old 132dp only fit the
+        // horizontal layout, whose single-line label truncated at 360dp.
         final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
         return GridView.builder(
           shrinkWrap: true,
@@ -116,7 +119,7 @@ class FinanceDashboardTab extends ConsumerWidget {
             crossAxisCount: cols,
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
-            mainAxisExtent: 132 + 48 * (scale - 1),
+            mainAxisExtent: 156 + 48 * (scale - 1),
           ),
           itemCount: cards.length,
           itemBuilder: (context, i) {

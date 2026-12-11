@@ -37,6 +37,17 @@ List<NavDestination> mobilePrimaryTabs(
   return tabs;
 }
 
+/// Short labels for the bottom bar only (nav_destinations keeps the
+/// full labels for the rail, palette and app bar). At 360px each tab
+/// gets ~72dp; the full labels truncate to fragments ("طلبہ کی فہرست"
+/// → "طلبہ کی فہ…", "حاضری لگائیں" and "طلبہ کی فیس" also exceed 72dp
+/// at 15sp). Short Urdu words fit whole.
+const Map<String, String> _shortNavLabels = {
+  'student-list': 'طلبہ',
+  'attendance': 'حاضری',
+  'student_fees': 'فیس',
+};
+
 /// Bottom navigation bar with 4–5 items: primaries + "مزید".
 ///
 /// This is a pure view: [AppShell] owns [selectedId] and [onSelect];
@@ -78,11 +89,16 @@ class MobileNavBar extends ConsumerWidget {
       },
       selectedItemColor: AppColors.primaryDark,
       unselectedItemColor: AppColors.textSecondary,
-      // Small labels render in Naskh: product policy keeps Nastaliq at
-      // >= 15sp, and 12sp Nastaliq with a tight line height clips nuqtas.
+      // Nav labels render in Nastaleeq (REG-P4-004 display family; the
+      // theme's bottomNavigationBarTheme says the same). navLabel sits
+      // exactly on the 15sp Nastaleeq floor with line height 2.0, so
+      // nuqtas never clip — the old Naskh override contradicted the
+      // theme and read as "the Urdu font didn't load" next to Nastaleeq
+      // everywhere else. The style's 15sp wins over the bar's 12/14sp
+      // defaults (SDK: labelStyle.fontSize takes precedence).
       selectedLabelStyle:
-          AppTypography.labelSmall.copyWith(color: AppColors.primaryDark),
-      unselectedLabelStyle: AppTypography.labelSmall,
+          AppTypography.navLabel.copyWith(color: AppColors.primaryDark),
+      unselectedLabelStyle: AppTypography.navLabel,
       items: [
         for (final t in tabs)
           BottomNavigationBarItem(
@@ -96,7 +112,7 @@ class MobileNavBar extends ConsumerWidget {
               ),
               child: Icon(t.icon, color: AppColors.primaryDark),
             ),
-            label: t.labelUr,
+            label: _shortNavLabels[t.id] ?? t.labelUr,
           ),
         const BottomNavigationBarItem(
           icon: Icon(Icons.menu),

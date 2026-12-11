@@ -384,11 +384,17 @@ class _ButtonContent extends StatelessWidget {
             ),
           ),
           const SizedBox(width: M360Spacing.xs),
-          Text(
-            label,
-            textDirection: TextDirection.rtl,
-            style: AppTypography.labelNastaliq
-                .copyWith(color: spinnerColor.withValues(alpha: 0.85)),
+          // The label must flex like the icon branch below: without it
+          // a long Nastaleeq label ("ادائیگی کی تصدیق کریں") overflows
+          // its button while saving at 360px.
+          Flexible(
+            child: Text(
+              label,
+              textDirection: TextDirection.rtl,
+              style: AppTypography.labelNastaliq
+                  .copyWith(color: spinnerColor.withValues(alpha: 0.85)),
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       );

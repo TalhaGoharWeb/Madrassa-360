@@ -207,42 +207,52 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
         .fold<double>(0, (s, r) => s + r.remaining);
     final pastDue = records.where((r) => r.status == FeeStatus.pastDue).length;
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    // Responsive 2-per-row cards: the old horizontal scroller showed
+    // the first card fully and the second cut off at the screen edge
+    // ("رو!" / "بقایا)") at 360px, which reads as broken — a half-visible
+    // card with clipped text. The width is derived from the available
+    // width (capped at the old 220dp so wide screens keep their flow).
+    return Padding(
       padding: const EdgeInsets.symmetric(
           horizontal: M360Spacing.md, vertical: M360Spacing.xs),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 220,
-            child: M360StatCard(
-              value: formatPK(collected),
-              label: 'وصول شدہ (روپے)',
-              icon: Icons.check_circle_outline,
-              valueColor: AppColors.success,
-            ),
-          ),
-          const SizedBox(width: 12),
-          SizedBox(
-            width: 220,
-            child: M360StatCard(
-              value: formatPK(due),
-              label: 'بقایا (روپے)',
-              icon: Icons.pending_outlined,
-              valueColor: AppColors.warning,
-            ),
-          ),
-          const SizedBox(width: 12),
-          SizedBox(
-            width: 220,
-            child: M360StatCard(
-              value: '$pastDue',
-              label: 'واجب الادا ریکارڈ',
-              icon: Icons.warning_amber_outlined,
-              valueColor: AppColors.error,
-            ),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final derived = (constraints.maxWidth - 8) / 2;
+          final width = derived > 220.0 ? 220.0 : derived;
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              SizedBox(
+                width: width,
+                child: M360StatCard(
+                  value: formatPK(collected),
+                  label: 'وصول شدہ (روپے)',
+                  icon: Icons.check_circle_outline,
+                  valueColor: AppColors.success,
+                ),
+              ),
+              SizedBox(
+                width: width,
+                child: M360StatCard(
+                  value: formatPK(due),
+                  label: 'بقایا (روپے)',
+                  icon: Icons.pending_outlined,
+                  valueColor: AppColors.warning,
+                ),
+              ),
+              SizedBox(
+                width: width,
+                child: M360StatCard(
+                  value: '$pastDue',
+                  label: 'واجب الادا ریکارڈ',
+                  icon: Icons.warning_amber_outlined,
+                  valueColor: AppColors.error,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
