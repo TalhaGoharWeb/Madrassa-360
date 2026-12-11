@@ -302,12 +302,19 @@ BEGIN
 END $$;
 
 -- ── REG-P2-015: seed 'fees.delete' + grant it ────────────────────
--- Seed row (005 pattern).
-INSERT INTO public.permissions (code, name, module, description) VALUES
-  ('fees.delete', 'Delete Fees', 'fees', 'Remove fee records')
+-- Seed row (005 pattern + 019 columns). label_urdu is NOT NULL since
+-- 019, so it must be in the INSERT itself — a later UPDATE backfill
+-- cannot save a row the INSERT never created (live failure 2026-12-11:
+-- 23502 null value in column "label_urdu" on the first 054 run).
+INSERT INTO public.permissions
+  (code, name, module, description, label_urdu, category_urdu, sort_order)
+VALUES
+  ('fees.delete', 'Delete Fees', 'fees', 'Remove fee records',
+   'فیس کا ریکارڈ ختم کرنا', 'فیس', 5)
 ON CONFLICT (code) DO NOTHING;
 
 -- 019 label backfill for the new code (sort_order 5: after fees.refund).
+-- Kept as a no-op safety net for any row seeded without labels.
 UPDATE public.permissions
    SET label_urdu    = 'فیس کا ریکارڈ ختم کرنا',
        category_urdu = 'فیس',

@@ -132,7 +132,9 @@ jobs:
           for d in supabase/functions/*/; do
             name=$(basename "$d")
             # _shared is a library imported by the functions, not an entrypoint.
-            if [ "$name" = "_shared" ]; then
+            # test_support is test harness code, not a deployable function
+            # (it has no index.ts; the deno-test job checks/lints it explicitly).
+            if [ "$name" = "_shared" ] || [ "$name" = "test_support" ]; then
               continue
             fi
             echo "=== $name ==="
@@ -176,6 +178,9 @@ jobs:
       # runtime library the real SyncEngine/Drift stack loads, libsecret
       # (flutter_secure_storage_linux), and xvfb — the GTK app cannot open
       # a display on a headless runner, so the test runs under `xvfb-run`.
+      # -d linux is required: the runner also exposes a Chrome device, and
+      # without it flutter aborts with "More than one device connected"
+      # (CI run 48695458251, 2026-12-11).
       # No emulator or device is needed: the test fakes only the outer
       # seams (Supabase HTTP transport, connectivity, sign-in) and drives
       # the real screens, providers and SyncEngine.
@@ -191,4 +196,4 @@ jobs:
           cache: true
       - run: flutter pub get --enforce-lockfile
       - run: dart run build_runner build --delete-conflicting-outputs
-      - run: xvfb-run -a flutter test integration_test/
+      - run: xvfb-run -a flutter test -d linux integration_test/
