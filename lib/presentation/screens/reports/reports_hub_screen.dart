@@ -667,9 +667,14 @@ class _PdfPreviewScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PageHeader(
-            title: title,
-            breadcrumb: 'رپورٹس',
+          // Horizontal gutter (phase 11): flush-to-edge header text
+          // clipped the breadcrumb at the screen edge.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
+            child: PageHeader(
+              title: title,
+              breadcrumb: 'رپورٹس',
+            ),
           ),
           Expanded(
             child: PdfPreview(

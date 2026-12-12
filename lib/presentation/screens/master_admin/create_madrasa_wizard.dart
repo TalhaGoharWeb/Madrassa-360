@@ -689,13 +689,14 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
         Container(
           padding: const EdgeInsets.all(M360Spacing.sm),
           decoration: BoxDecoration(
-            color: AppColors.warning.withValues(alpha: 0.1),
+            color: context.fg(AppColors.warning.withValues(alpha: 0.1)),
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+            border: Border.all(
+                color: context.fg(AppColors.warning.withValues(alpha: 0.4))),
           ),
           child: Row(
             children: [
-              const Icon(Icons.lock_outline, color: AppColors.warning),
+              Icon(Icons.lock_outline, color: context.fg(AppColors.warning)),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

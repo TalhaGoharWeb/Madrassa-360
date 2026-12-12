@@ -395,15 +395,16 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: financial
+                    color: context.fg(financial
                         ? AppColors.warning.withValues(alpha: 0.15)
-                        : AppColors.info.withValues(alpha: 0.15),
+                        : AppColors.info.withValues(alpha: 0.15)),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     ConflictReviewScreen.entityLabel(c.entity),
                     style: AppTypography.labelMedium.copyWith(
-                      color: financial ? AppColors.warning : AppColors.info,
+                      color: context
+                          .fg(financial ? AppColors.warning : AppColors.info),
                     ),
                   ),
                 ),
@@ -571,22 +572,23 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: AppColors.warning.withValues(alpha: 0.12),
+        color: context.fg(AppColors.warning.withValues(alpha: 0.12)),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+        border: Border.all(
+            color: context.fg(AppColors.warning.withValues(alpha: 0.4))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const Icon(Icons.lock, size: 18, color: AppColors.warning),
+              Icon(Icons.lock, size: 18, color: context.fg(AppColors.warning)),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   'مالیاتی ریکارڈ محفوظ ہے — سرور کا ڈیٹا تبدیل نہیں ہوا',
                   style: AppTypography.labelMedium
-                      .copyWith(color: AppColors.warning),
+                      .copyWith(color: context.fg(AppColors.warning)),
                 ),
               ),
             ],

@@ -102,8 +102,8 @@ class MobileNavBar extends ConsumerWidget {
       // Nav labels render in Nastaleeq (binding rule, user 2026-12-11:
       // ALL text in Nastaleeq; the theme's bottomNavigationBarTheme
       // says the same). navLabel sits
-      // exactly on the 15sp Nastaleeq floor with line height 2.0, so
-      // nuqtas never clip — the old Naskh override contradicted the
+      // exactly on the 15sp Nastaleeq floor with centred single-line
+      // metrics (phase 11) — the old Naskh override contradicted the
       // theme and read as "the Urdu font didn't load" next to Nastaleeq
       // everywhere else. The style's 15sp wins over the bar's 12/14sp
       // defaults (SDK: labelStyle.fontSize takes precedence).

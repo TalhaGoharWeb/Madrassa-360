@@ -6,6 +6,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
+import '../../../core/utils/meta_join.dart';
 import '../../../data/models/models.dart';
 import '../../../providers/library_provider.dart';
 import '../../../providers/auth_provider.dart';
@@ -328,7 +329,8 @@ class _IssuesList extends ConsumerWidget {
               children: [
                 Text(issue.bookTitle, style: AppTypography.bodyLarge),
                 Text(
-                  '${issue.borrowerName} • ${_borrowerLabel(issue.borrowerType)}',
+                  joinMeta(
+                      [issue.borrowerName, _borrowerLabel(issue.borrowerType)]),
                   style: AppTypography.labelSmall.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),

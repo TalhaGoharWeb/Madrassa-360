@@ -126,10 +126,16 @@ class FinanceHubScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PageHeader(
-            title: section.labelUr,
-            breadcrumb: 'مالی',
-            description: _description,
+          // Horizontal gutter matching the tab content below: without
+          // it the header text sat flush to the screen edge and the
+          // «مالی» eyebrow clipped (phase 11, user screenshot).
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
+            child: PageHeader(
+              title: section.labelUr,
+              breadcrumb: 'مالی',
+              description: _description,
+            ),
           ),
           _SectionChips(active: section),
           Expanded(child: _sectionBody()),
@@ -141,9 +147,9 @@ class FinanceHubScreen extends ConsumerWidget {
   String get _description {
     switch (section) {
       case FinanceSection.dashboard:
-        return 'آمدن، اخراجات، واجبات اور بقایا جات کا خلاصہ';
+        return 'آمدن، اخراجات، واجبات اور بقایاجات کا خلاصہ';
       case FinanceSection.dues:
-        return 'طلبہ کے بقایا جات اور واجب الادا فیس';
+        return 'طلبہ کے بقایاجات اور واجب الادا فیس';
       case FinanceSection.invoices:
         return 'انوائسز — مسودہ، جاری اور منسوخی';
       case FinanceSection.payments:
@@ -195,7 +201,16 @@ class _SectionChips extends ConsumerWidget {
           for (final s in FinanceSection.values) ...[
             ChoiceChip(
               label: Text(s.labelUr),
-              avatar: Icon(s.icon, size: 18),
+              // Avatar icon follows selection (phase 11): the theme
+              // default left it muted teal-grey on the selected chip,
+              // dimmer than its label.
+              avatar: Icon(
+                s.icon,
+                size: 18,
+                color: s == active
+                    ? context.fg(AppColors.primary)
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
               selected: s == active,
               onSelected: (_) {
                 if (s != active) requestShellNav(ref, s.destinationId);

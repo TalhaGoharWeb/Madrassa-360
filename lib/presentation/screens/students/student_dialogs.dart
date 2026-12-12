@@ -931,8 +931,10 @@ class _PhotoPicker extends StatelessWidget {
               right: 0,
               child: Container(
                 padding: const EdgeInsets.all(6),
+                // accentDark, not gold: white icon on gold measured
+                // 2.42:1 in both modes (phase 11); accentDark is 5.02:1.
                 decoration: const BoxDecoration(
-                  color: AppColors.gold,
+                  color: AppColors.accentDark,
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(Icons.add_a_photo,

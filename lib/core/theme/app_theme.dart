@@ -62,7 +62,13 @@ class AppTheme {
         onSurfaceVariant: AppColors.textSecondary,
         error: AppColors.error,
         onError: Colors.white,
-        outline: AppColors.divider,
+        // Phase 11: divider #BDBDBD is 1.88:1 on white — input and
+        // chip boundaries were effectively invisible in light mode
+        // (mirror of the phase-10 dark finding). lightOutline is
+        // 3.45:1 on white, 3.25:1 on the mint background.
+        // dividerColor below stays divider: separators stay subtle,
+        // boundaries show.
+        outline: AppColors.lightOutline,
       ),
 
       // Divider colour (explicit — the theme lookup the migration uses).
@@ -115,12 +121,20 @@ class AppTheme {
         ),
       ),
 
-      // Tab Bar Theme — indicator only; label colours stay the M3
-      // defaults (onSurface / onSurfaceVariant) exactly as before.
+      // Tab Bar Theme — brand indicator + selected label (dark theme
+      // mirrors with primaryLight). Phase 11: labels use the centred
+      // single-line style so Nastaleeq ink sits in the middle of the
+      // 48dp tab instead of high in its line box.
       // Screens must not override indicatorColor locally (phase 10:
       // the hardcoded primary indicator was 2.35:1 in dark mode).
-      tabBarTheme: const TabBarThemeData(
+      tabBarTheme: TabBarThemeData(
         indicatorColor: AppColors.primary,
+        labelColor: AppColors.primary,
+        unselectedLabelColor: AppColors.textSecondary,
+        labelStyle: AppTypography.labelCentered
+            .copyWith(color: AppColors.primary, fontWeight: FontWeight.w600),
+        unselectedLabelStyle: AppTypography.labelCentered
+            .copyWith(color: AppColors.textSecondary),
       ),
 
       // Elevated Button Theme — Warm Action Orange for primary CTAs (10%).
@@ -146,7 +160,7 @@ class AppTheme {
         style: TextButton.styleFrom(
           foregroundColor: AppColors.primary,
           textStyle:
-              AppTypography.labelNastaliq.copyWith(color: AppColors.primary),
+              AppTypography.labelCentered.copyWith(color: AppColors.primary),
         ),
       ),
 
@@ -155,14 +169,21 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.primary,
           textStyle:
-              AppTypography.labelNastaliq.copyWith(color: AppColors.primary),
+              AppTypography.labelCentered.copyWith(color: AppColors.primary),
         ),
       ),
 
-      // Chip Theme — short Urdu chip labels in Nafees Nastaleeq.
+      // Chip Theme — short Urdu chip labels in Nafees Nastaleeq,
+      // optically centred (phase 11). Selected state explicit (was
+      // seed-scheme defaults): primary tint + primary checkmark
+      // (5.10:1 on the tint) + visible side, mirroring dark.
       chipTheme: ChipThemeData(
         labelStyle:
-            AppTypography.labelNastaliq.copyWith(color: AppColors.textPrimary),
+            AppTypography.labelCentered.copyWith(color: AppColors.textPrimary),
+        backgroundColor: AppColors.surface,
+        selectedColor: AppColors.primary.withValues(alpha: 0.15),
+        checkmarkColor: AppColors.primary,
+        side: const BorderSide(color: AppColors.lightOutline),
       ),
 
       // Floating Action Button Theme — Warm Action Orange.
@@ -177,13 +198,15 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surface,
+        // Phase 11: field boundaries use lightOutline (3.45:1), not
+        // divider (1.88:1 — fields had no visible edge in light).
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.divider),
+          borderSide: const BorderSide(color: AppColors.lightOutline),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.divider),
+          borderSide: const BorderSide(color: AppColors.lightOutline),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -196,9 +219,9 @@ class AppTheme {
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         labelStyle:
-            AppTypography.bodyMedium.copyWith(color: AppColors.textPrimary),
-        hintStyle:
-            AppTypography.bodyMedium.copyWith(color: AppColors.textSecondary),
+            AppTypography.labelCentered.copyWith(color: AppColors.textPrimary),
+        hintStyle: AppTypography.labelCentered
+            .copyWith(color: AppColors.textSecondary),
       ),
 
       // ListTile Theme
@@ -333,11 +356,16 @@ class AppTheme {
 
       // Tab Bar Theme (phase 10) — selected tab reads brand-bright,
       // matching the bottom nav; the old hardcoded primary indicator
-      // on screens measured 2.35:1 on dark surfaces.
-      tabBarTheme: const TabBarThemeData(
+      // on screens measured 2.35:1 on dark surfaces. Phase 11:
+      // centred single-line label style, mirroring light.
+      tabBarTheme: TabBarThemeData(
         indicatorColor: AppColors.primaryLight,
         labelColor: AppColors.primaryLight,
         unselectedLabelColor: AppColors.darkNavUnselected,
+        labelStyle: AppTypography.labelCentered.copyWith(
+            color: AppColors.primaryLight, fontWeight: FontWeight.w600),
+        unselectedLabelStyle: AppTypography.labelCentered
+            .copyWith(color: AppColors.darkNavUnselected),
       ),
 
       // Date picker (phase 10) — the today ring follows the bright
@@ -363,7 +391,7 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppColors.primaryLight,
-          textStyle: AppTypography.labelNastaliq
+          textStyle: AppTypography.labelCentered
               .copyWith(color: AppColors.primaryLight),
         ),
       ),
@@ -371,13 +399,13 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.primaryLight,
-          textStyle: AppTypography.labelNastaliq
+          textStyle: AppTypography.labelCentered
               .copyWith(color: AppColors.primaryLight),
         ),
       ),
 
       chipTheme: ChipThemeData(
-        labelStyle: AppTypography.labelNastaliq
+        labelStyle: AppTypography.labelCentered
             .copyWith(color: AppColors.darkTextPrimary),
         // Phase 10: selected chips were a 12–15% primary tint
         // (1.12:1 against the card — indistinguishable from
@@ -417,9 +445,9 @@ class AppTheme {
         ),
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        labelStyle:
-            AppTypography.bodyMedium.copyWith(color: AppColors.darkTextPrimary),
-        hintStyle: AppTypography.bodyMedium
+        labelStyle: AppTypography.labelCentered
+            .copyWith(color: AppColors.darkTextPrimary),
+        hintStyle: AppTypography.labelCentered
             .copyWith(color: AppColors.darkTextSecondary),
       ),
 

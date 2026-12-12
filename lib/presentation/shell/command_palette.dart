@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madrasa_360/core/constants/app_colors.dart';
 import 'package:madrasa_360/core/constants/app_typography.dart';
 import 'package:madrasa_360/core/design/m360.dart';
+import '../../core/utils/meta_join.dart';
 import 'package:madrasa_360/providers/dashboard_data_provider.dart';
 import 'package:madrasa_360/providers/fee_provider.dart';
 import 'package:madrasa_360/providers/staff_provider.dart';
@@ -190,7 +191,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
       entries.add(_PaletteEntry(
         icon: Icons.school_outlined,
         title: s.name,
-        subtitle: 'طالب علم • ${s.darjaName}',
+        subtitle: joinMeta(['طالب علم', s.darjaName]),
         onActivate: () => _goRecord(
           'student-list',
           s.rollNo.isNotEmpty ? s.rollNo : s.name,
@@ -207,7 +208,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
       entries.add(_PaletteEntry(
         icon: Icons.badge_outlined,
         title: s.name,
-        subtitle: 'عملہ • ${s.designation}',
+        subtitle: joinMeta(['عملہ', s.designation]),
         onActivate: () => _goRecord('staff', s.name),
       ));
     }
@@ -237,8 +238,8 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
         .take(5)) {
       entries.add(_PaletteEntry(
         icon: Icons.receipt_long_outlined,
-        title: f.studentName,
-        subtitle: 'فیس • ${f.month}',
+        title: f.studentName.trim().isEmpty ? 'نام درج نہیں' : f.studentName,
+        subtitle: joinMeta(['فیس', f.month]),
         onActivate: () => _goRecord('student_fees', f.studentName),
       ));
     }

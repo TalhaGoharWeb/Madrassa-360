@@ -158,7 +158,8 @@ class _ScopeDirectoryState extends ConsumerState<_ScopeDirectory> {
       child: UxCard(
         child: Row(
           children: [
-            const Icon(Icons.cloud_off_outlined, color: AppColors.warning),
+            Icon(Icons.cloud_off_outlined,
+                color: context.fg(AppColors.warning)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/utils/money_format.dart';
+import '../../../core/utils/meta_join.dart';
 import '../../../data/models/fee.dart';
 import '../../../providers/parent_portal_provider.dart';
 import '../../shell/shell_page_body.dart';
@@ -87,10 +88,7 @@ class FeeHistoryScreen extends StatelessWidget {
     final totalDue = fees.fold<double>(0, (sum, f) => sum + f.amountDue);
     final totalPaid = fees.fold<double>(0, (sum, f) => sum + f.amountPaid);
     final remaining = totalDue - totalPaid;
-    final subtitle = [
-      if (childClass != null && childClass.isNotEmpty) childClass,
-      if (rollLine != null) rollLine,
-    ].join(' - ');
+    final subtitle = joinMeta([childClass, rollLine]);
     return Container(
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(20),

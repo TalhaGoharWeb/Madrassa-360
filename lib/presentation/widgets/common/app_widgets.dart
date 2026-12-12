@@ -369,7 +369,7 @@ class StatusBadge extends StatelessWidget {
           Text(
             label,
             style: (AppTypography.isUrduText(label)
-                    ? AppTypography.labelNastaliq
+                    ? AppTypography.labelCentered
                     : (isLarge
                         ? AppTypography.labelLarge
                         : AppTypography.labelSmall))

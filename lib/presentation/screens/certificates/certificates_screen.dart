@@ -442,7 +442,8 @@ class _TypeCard extends StatelessWidget {
               ],
             ),
           ),
-          if (selected) const Icon(Icons.check_circle, color: AppColors.accent),
+          if (selected)
+            Icon(Icons.check_circle, color: context.fg(AppColors.accent)),
         ],
       ),
     );

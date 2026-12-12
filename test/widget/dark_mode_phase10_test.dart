@@ -9,7 +9,8 @@
 /// light mode and maps failing tokens to dark-bright variants in dark.
 ///
 /// This file pins:
-/// * the resolver mapping + light identity (light mode unchanged),
+/// * the resolver mapping (dark-bright in dark; phase 11 added the
+///   light-dark mirror for status tokens that fail AA on white),
 /// * AA contrast for every resolved dark foreground on the dark card
 ///   and on its own badge tint,
 /// * the four screenshot defects as widget regressions at 360px,
@@ -87,7 +88,7 @@ Future<void> _pump(
 void main() {
   setUpAll(_loadRealFonts);
 
-  group('resolver — light identity, dark mapping', () {
+  group('resolver — light/dark mapping', () {
     const tokens = [
       AppColors.primary,
       AppColors.primaryDark,
@@ -105,12 +106,24 @@ void main() {
       AppColors.leave,
     ];
 
-    test('light mode is the identity for every token (unchanged)', () {
+    test('light mode: identity except AA-failing status tokens', () {
+      // Phase 11 mirror: success/warning/info/leave/accent/gold as
+      // light-mode text measured 1.63–3.12:1 on white, so they map
+      // to same-hue dark variants. Every other token is unchanged.
+      final lightMapped = {
+        AppColors.success: AppColors.successDark,
+        AppColors.info: AppColors.infoDark,
+        AppColors.accent: AppColors.accentDark,
+        AppColors.warning: AppColors.warningDark,
+        AppColors.gold: AppColors.goldDark,
+        AppColors.leave: AppColors.leaveDark,
+      };
       for (final c in tokens) {
-        expect(AppColors.foreground(c, Brightness.light), c);
+        final expected = lightMapped[c] ?? c;
+        expect(AppColors.foreground(c, Brightness.light), expected);
         expect(
           AppColors.foreground(c.withValues(alpha: 0.12), Brightness.light),
-          c.withValues(alpha: 0.12),
+          expected.withValues(alpha: 0.12),
         );
       }
     });
@@ -241,7 +254,8 @@ void main() {
       }
     });
 
-    testWidgets('1b. quick-action icons unchanged in light', (tester) async {
+    testWidgets('1b. quick-action icons in light (accent AA-resolved)',
+        (tester) async {
       final grid = QuickActionGrid(items: [
         QuickActionItem(
             icon: Icons.remove_circle_outline, label: 'خرچ', onTap: () {}),
@@ -254,7 +268,9 @@ void main() {
       await _pump(tester, grid, mode: ThemeMode.light);
       final lightIcons = tester.widgetList<Icon>(find.byType(Icon)).toList();
       expect(lightIcons[0].color, AppColors.primary);
-      expect(lightIcons[1].color, AppColors.accent);
+      // Phase 11: accent as a light-mode icon was 2.45:1 on white;
+      // it now resolves to accentDark (5.02:1).
+      expect(lightIcons[1].color, AppColors.accentDark);
     });
 
     testWidgets('2+3. stat-card icon and «نقد رقم» value are bright in dark',

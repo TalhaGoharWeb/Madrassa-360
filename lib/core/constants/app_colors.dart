@@ -112,6 +112,44 @@ class AppColors {
   /// 5.05:1 on its 15% tint.
   static const Color infoLight = Color(0xFF64B5F6);
 
+  // Light-bright status variants (phase 11) — the mirror problem.
+  // The status tokens are bright fills: as TEXT or ICONS on white /
+  // mint they measure success 2.78:1, warning 2.16:1, info 3.12:1,
+  // leave 1.63:1, accent 2.45:1, gold 2.42:1 — all below WCAG AA
+  // (4.5:1 text, 3:1 icons), so light-mode status text («ادا شدہ:
+  // 500 روپے», stat values, due icons) washed out. These same-hue
+  // dark variants pass AA on white AND on the mint background.
+  // Resolve through [AppColors.foreground]; never use them in dark
+  // mode (they fail on dark surfaces). Badge/chip labels keep their
+  // own HSL-darkened derivation, which already passes.
+  /// Success/present/paid foreground on light — 5.13:1 on white,
+  /// 4.82:1 on [background].
+  static const Color successDark = Color(0xFF2E7D32);
+
+  /// Warning/pending foreground on light — 5.43:1 on white,
+  /// 5.11:1 on [background].
+  static const Color warningDark = Color(0xFFAD4E00);
+
+  /// Info/late foreground on light — 5.75:1 on white, 5.41:1 on
+  /// [background].
+  static const Color infoDark = Color(0xFF1565C0);
+
+  /// Leave foreground on light — 4.81:1 on white, 4.53:1 on
+  /// [background].
+  static const Color leaveDark = Color(0xFF8D6E00);
+
+  /// Gold foreground on light — 4.90:1 on white, 4.61:1 on
+  /// [background]. [gold] itself stays a fill/border colour.
+  static const Color goldDark = Color(0xFF8A6D1A);
+
+  /// Visible border/outline on light surfaces (phase 11) — input
+  /// borders, chip sides, outlined boundaries. [divider] #BDBDBD is
+  /// 1.88:1 on white (below the 3:1 non-text bar — light-mode fields
+  /// had no visible edge, the mirror of the phase-10 dark finding);
+  /// this grey is 3.45:1 on white, 3.25:1 on [background].
+  /// [divider] stays the separator colour.
+  static const Color lightOutline = Color(0xFF8A8A8A);
+
   // Grey scale — solid greys for text, borders and muted surfaces
   // (REG-P3-005). Material grey values; grey400 == [divider], grey700 ==
   // [textSecondary], grey900 == [textPrimary] — the semantic aliases
@@ -193,24 +231,30 @@ class AppColors {
         : white;
   }
 
-  /// Brightness-aware FOREGROUND resolution (phase 10 dark audit).
+  /// Brightness-aware FOREGROUND resolution (phase 10 dark audit,
+  /// phase 11 light mirror).
   ///
-  /// The palette tokens above are tuned as light-mode foregrounds and
-  /// as FILLS. Used raw as text/icon colours on dark surfaces several
-  /// fail WCAG AA badly — measured on [darkSurface]: [primary] 2.35:1,
-  /// [primaryDark] 1.42:1, [error] 2.66:1, [accentDark] 2.97:1,
-  /// [textSecondary] 2.41:1 (the user's dark screenshots: quick-action
-  /// and stat icons barely visible, «نقد رقم» value unreadable,
-  /// selected bottom-nav item dimmer than unselected).
+  /// The palette tokens above are tuned as FILLS. Used raw as text /
+  /// icon colours several fail WCAG AA in one mode or the other —
+  /// measured on [darkSurface]: [primary] 2.35:1, [primaryDark]
+  /// 1.42:1, [error] 2.66:1, [accentDark] 2.97:1, [textSecondary]
+  /// 2.41:1 (phase 10: quick-action and stat icons barely visible,
+  /// «نقد رقم» value unreadable, selected bottom-nav item dimmer
+  /// than unselected). Measured on white: [success] 2.78:1,
+  /// [warning] 2.16:1, [info] 3.12:1, [leave] 1.63:1, [accent]
+  /// 2.45:1, [gold] 2.42:1 (phase 11: light-mode status text and
+  /// icons washed out).
   ///
-  /// [foreground] maps each such token to its dark-bright variant of
-  /// the same hue family; colours that already pass on dark
-  /// ([warning], [accent], [leave], [gold], [primaryLight], white…)
-  /// and unknown colours (tenant brand colours) pass through
-  /// unchanged. Alpha is preserved, so tints resolve too:
-  /// `foreground(primary.withValues(alpha: 0.12), dark)` is the
-  /// primaryLight tint. In light mode this is the identity — light
-  /// rendering is byte-for-byte unchanged.
+  /// [foreground] maps each such token to its same-hue variant for
+  /// the ambient brightness (dark-bright in dark mode, light-dark
+  /// in light mode); colours that already pass in that mode
+  /// ([warning]/[accent]/[leave]/[gold] on dark, [primary]/[error]/
+  /// [accentDark] on light, white…) and unknown colours (tenant
+  /// brand colours) pass through unchanged. Alpha is preserved, so
+  /// tints resolve too: `foreground(primary.withValues(alpha: 0.12),
+  /// dark)` is the primaryLight tint. Tokens that share a value
+  /// share the mapping (success == present == paid, warning ==
+  /// pending, info == late, error == absent == pastDue).
   ///
   /// Apply to foreground roles only (icon, text, border, indicator,
   /// progress bar, badge dot). NEVER to fills that carry white
@@ -218,20 +262,31 @@ class AppColors {
   /// [primary] is 6.36:1 in both modes, white on [primaryLight]
   /// would be 2.44:1.
   static Color foreground(Color color, Brightness brightness) {
-    if (brightness == Brightness.light) return color;
     final alpha = color.a;
     final opaque = alpha >= 1 ? color : color.withValues(alpha: 1);
-    final resolved = switch (opaque) {
-      primary || primaryDark => primaryLight,
-      accentDark => accent,
-      error => errorLight, // == absent == pastDue (same value)
-      success => successLight, // == present == paid
-      info => infoLight, // == late
-      textPrimary => darkTextPrimary, // == grey900
-      textSecondary || grey600 => darkTextSecondary, // textSecondary == grey700
-      divider => darkOutline, // == grey400
-      _ => opaque,
-    };
+    final resolved = brightness == Brightness.dark
+        ? switch (opaque) {
+            primary || primaryDark => primaryLight,
+            accentDark => accent,
+            error => errorLight, // == absent == pastDue (same value)
+            success => successLight, // == present == paid
+            info => infoLight, // == late
+            textPrimary => darkTextPrimary, // == grey900
+            textSecondary ||
+            grey600 =>
+              darkTextSecondary, // textSecondary == grey700
+            divider => darkOutline, // == grey400
+            _ => opaque,
+          }
+        : switch (opaque) {
+            success => successDark, // == present == paid
+            warning => warningDark, // == pending
+            info => infoDark, // == late
+            leave => leaveDark,
+            accent => accentDark,
+            gold => goldDark,
+            _ => opaque,
+          };
     return alpha >= 1 ? resolved : resolved.withValues(alpha: alpha);
   }
 }

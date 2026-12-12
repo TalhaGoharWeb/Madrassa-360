@@ -544,7 +544,7 @@ class _ContactButton extends StatelessWidget {
                               fontWeight: FontWeight.normal,
                             )
                           : AppTypography.bodyMedium)
-                      .copyWith(color: color),
+                      .copyWith(color: context.fg(color)),
                 ),
                 M360LatinText(
                   subtitle,

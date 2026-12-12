@@ -113,7 +113,7 @@ void main() {
   }
 
   group('REG-P3-003 — Nastaleeq legibility floor', () {
-    test('every AppTypography style is >= 15sp with height >= 2.0', () {
+    test('every AppTypography style is >= 15sp; height contract', () {
       final styles = <String, TextStyle>{
         'headingLarge': AppTypography.headingLarge,
         'headingMedium': AppTypography.headingMedium,
@@ -135,11 +135,20 @@ void main() {
         'appBarTitle': AppTypography.appBarTitle,
         'navLabel': AppTypography.navLabel,
       };
+      // Phase 11: single-line component labels (buttons, nav) use
+      // height 1.7 proportional so ink centres in its container;
+      // body/multi-line styles keep height >= 2.0.
+      const centred = {'buttonText', 'buttonNastaliq', 'navLabel'};
       for (final entry in styles.entries) {
         expect(entry.value.fontSize, greaterThanOrEqualTo(15),
             reason: '${entry.key} below the 15sp Nastaleeq floor');
-        expect(entry.value.height, greaterThanOrEqualTo(2.0),
-            reason: '${entry.key} line height below 2.0');
+        if (centred.contains(entry.key)) {
+          expect(entry.value.height, 1.7,
+              reason: '${entry.key} centred-label height');
+        } else {
+          expect(entry.value.height, greaterThanOrEqualTo(2.0),
+              reason: '${entry.key} line height below 2.0');
+        }
       }
     });
   });

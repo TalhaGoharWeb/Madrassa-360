@@ -12,6 +12,7 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/money_format.dart';
+import '../../../core/utils/meta_join.dart';
 import '../../shell/shell_nav.dart';
 import '../../viewmodels/finance/finance_overview_provider.dart';
 import '../../viewmodels/finance/financial_views.dart';
@@ -56,7 +57,7 @@ class FinanceDashboardTab extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: [
         _statGrid(o),
-        const FinanceSectionHeader(title: 'فوری توجہ کے بقایا جات'),
+        const FinanceSectionHeader(title: 'فوری توجہ کے بقایاجات'),
         _topDuesCard(context, ref, o),
         const FinanceSectionHeader(title: 'حالیہ ادائیگیاں'),
         _recentPaymentsCard(context, ref, o),
@@ -258,13 +259,18 @@ class FinanceDashboardTab extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              p.studentLabel,
+                              p.studentLabel == '—'
+                                  ? 'نام درج نہیں'
+                                  : p.studentLabel,
                               textDirection: TextDirection.rtl,
                               style: AppTypography.titleSmall
                                   .copyWith(fontWeight: FontWeight.w600),
                             ),
                             Text(
-                              '${p.receiptLabel} • ${urduTimeAgo(p.payment.paymentDate)}',
+                              joinMeta([
+                                p.receiptLabel,
+                                urduTimeAgo(p.payment.paymentDate)
+                              ]),
                               textDirection: TextDirection.rtl,
                               style: TextStyle(
                                   color: Theme.of(context)

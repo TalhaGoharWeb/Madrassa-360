@@ -174,7 +174,6 @@ class M360StatusChip extends StatelessWidget {
       label: 'حالت: ${spec.label}',
       child: Container(
         constraints: const BoxConstraints(minHeight: 28),
-        alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(
           horizontal: M360Spacing.sm,
           vertical: M360Spacing.xxs,
@@ -183,12 +182,20 @@ class M360StatusChip extends StatelessWidget {
           color: base.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(M360Radius.pill),
         ),
-        child: Text(
-          spec.label,
-          textDirection: TextDirection.rtl,
-          style: AppTypography.labelSmall.copyWith(
-            color: foreground,
-            fontWeight: FontWeight.w600,
+        // widthFactor/heightFactor 1: size to the label. A bare
+        // Container(alignment: center) expands to the max constraint,
+        // so inside a Wrap the chip stretched full-width (phase 11
+        // probe); in a Row it happened to shrink-wrap.
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            spec.label,
+            textDirection: TextDirection.rtl,
+            style: AppTypography.labelCenteredSmall.copyWith(
+              color: foreground,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),
@@ -200,8 +207,11 @@ class M360StatusChip extends StatelessWidget {
   /// statuses' grey token is covered the same way).
   static Color _darken(Color color, [double amount = 0.32]) {
     final hsl = HSLColor.fromColor(color);
+    // Lightness floor 0.16 (phase 11): keep the hue identity for
+    // already-dark tokens instead of clamping to black — see
+    // M360Badge._accessibleForeground.
     return hsl
-        .withLightness((hsl.lightness - amount).clamp(0.0, 1.0))
+        .withLightness((hsl.lightness - amount).clamp(0.16, 1.0))
         .toColor();
   }
 }

@@ -293,7 +293,10 @@ void main() {
       // chip foreground derivation (m360_badges / m360_status), never
       // rendered raw.
       final mutedToken = RegExp(
-          r"return AppColors\.textSecondary;|_ChipSpec\('.*', AppColors\.textSecondary\)|M360Badge\.custom\(label: text, color: AppColors\.textSecondary\)");
+          r'return AppColors\.textSecondary;|_ChipSpec\(.*, AppColors\.textSecondary\)|M360Badge\.custom\(label: text, color: AppColors\.textSecondary\)'
+          // Phase 11: disabled-button label — brightness ternary in
+          // m360_buttons (_disabledForeground), light branch only.
+          r'|: AppColors\.textSecondary;');
       // The toast pill is intentionally fixed-dark in both modes (white
       // label on it stays readable); onSurface would turn it light.
       final toastPill = RegExp(

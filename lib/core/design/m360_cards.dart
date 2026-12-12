@@ -399,7 +399,7 @@ class M360SectionHeader extends StatelessWidget {
               onPressed: onAction,
               style: TextButton.styleFrom(
                 foregroundColor: context.fg(AppColors.primary),
-                textStyle: AppTypography.labelNastaliq
+                textStyle: AppTypography.labelCentered
                     .copyWith(color: context.fg(AppColors.primary)),
                 minimumSize: const Size(64, M360TouchTarget.minHeight),
               ),

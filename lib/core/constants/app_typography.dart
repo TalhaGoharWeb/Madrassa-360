@@ -30,8 +30,11 @@ import 'package:flutter/material.dart';
 ///
 /// * All styles (headings, titles, body, labels, buttons, hero): Nafees
 ///   Nastaleeq, fallback Naskh for missing glyphs only. Nastaliq is
-///   tall, so every style keeps line height ≥ 2.0 and no nuqta ever
-///   clips. Nastaleeq stays legible at ≥ 15sp.
+///   tall, so body/multi-line styles keep line height ≥ 2.0 and no
+///   nuqta ever clips; single-line component labels (chips, buttons,
+///   badges, tabs) use [AppTypography.labelCentered] at height 1.7
+///   with proportional leading so the ink centres in its container
+///   (phase 11). Nastaleeq stays legible at ≥ 15sp.
 /// * COLOURS are theme-supplied (phase 7, dark mode): on-surface styles
 ///   carry NO colour here — [AppTheme] sets the per-slot colour in the
 ///   light and dark text themes, and direct uses inherit the ambient
@@ -213,10 +216,48 @@ class AppTypography {
         fontWeight: FontWeight.w500,
       );
 
+  /// Optically centred single-line label — chips, buttons, badges,
+  /// status pills, tab labels (phase 11).
+  ///
+  /// Nafees metrics are ascent 0.75em / descent 0.096em, so at the
+  /// body line height of 2.0 with even leading distribution the ink
+  /// of a short label sits in the upper half of its line box: inside
+  /// a bordered chip/button the label looked high with dead space
+  /// below it, and a leading icon (centred on the box) sat below the
+  /// ink (user screenshots, 2026-12-12). Height 1.7 with
+  /// proportional leading distribution moves the baseline down so
+  /// the ink centres in the container and aligns with its icon —
+  /// measured against h2.0-even / h1.7-even / trimmed variants in
+  /// rendered probes.
+  ///
+  /// Single-line component labels ONLY. Multi-line and body text
+  /// keep height 2.0 (Nastaleeq lines collide below ~1.9x); a
+  /// two-line label in an open layout uses [labelNastaliq] /
+  /// [labelSmall], not this style.
+  static TextStyle get labelCentered => _displayBase.copyWith(
+        fontSize: 16,
+        fontWeight: FontWeight.w500,
+        height: 1.7,
+        leadingDistribution: TextLeadingDistribution.proportional,
+      );
+
+  /// [labelCentered] at the 15sp Nastaleeq floor — badges and
+  /// status pills.
+  static TextStyle get labelCenteredSmall => _displayBase.copyWith(
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
+        height: 1.7,
+        leadingDistribution: TextLeadingDistribution.proportional,
+      );
+
   static TextStyle get buttonText => _bodyBase.copyWith(
         fontSize: 18,
         fontWeight: FontWeight.w600,
         color: Colors.white,
+        // Single-line button label: optically centred like
+        // [labelCentered] (phase 11), not body line height.
+        height: 1.7,
+        leadingDistribution: TextLeadingDistribution.proportional,
       );
 
   /// Primary button label in Nafees Nastaleeq (18sp, semibold, white).
@@ -229,7 +270,8 @@ class AppTypography {
         fontSize: 18,
         fontWeight: FontWeight.w600,
         color: Colors.white,
-        height: 2.0,
+        height: 1.7,
+        leadingDistribution: TextLeadingDistribution.proportional,
       );
 
   static TextStyle get appBarTitle => _displayBase.copyWith(
@@ -239,10 +281,13 @@ class AppTypography {
         height: 2.0,
       );
 
+  /// Bottom-nav / rail label — single-line component label, so the
+  /// centred metrics of [labelCentered] at the 15sp floor (phase 11).
   static TextStyle get navLabel => _displayBase.copyWith(
         fontSize: 15,
         fontWeight: FontWeight.w500,
-        height: 2.0,
+        height: 1.7,
+        leadingDistribution: TextLeadingDistribution.proportional,
       );
 
   /// Helper to create a custom display (Nastaleeq) style.

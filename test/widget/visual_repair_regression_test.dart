@@ -55,7 +55,8 @@ void main() {
       final s = theme.navigationBarTheme.labelTextStyle!
           .resolve({WidgetState.selected});
       expect(s!.fontFamily, _nastaliq);
-      expect(s.height, greaterThanOrEqualTo(2.0));
+      // Phase 11: nav labels use centred single-line metrics.
+      expect(s.height, 1.7);
     });
 
     test('M3 NavigationBar labels use Nastaleeq when unselected', () {
@@ -68,7 +69,8 @@ void main() {
           theme.elevatedButtonTheme.style!.textStyle!.resolve({}) as TextStyle;
       expect(s.fontFamily, _nastaliq);
       expect(s.fontSize, greaterThanOrEqualTo(15));
-      expect(s.height, greaterThanOrEqualTo(2.0));
+      // Phase 11: button labels use centred single-line metrics.
+      expect(s.height, 1.7);
     });
 
     test('text buttons use Nastaleeq labels', () {

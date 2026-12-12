@@ -26,6 +26,7 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
+import '../../../core/utils/meta_join.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../data/models/fee.dart';
 import '../../shell/shell_nav.dart';
@@ -109,7 +110,7 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
       header: PageHeader(
         title: 'طلبہ کی فیس',
         breadcrumb: 'مالی',
-        description: 'ماہانہ فیس کے واؤچر، وصولی اور بقایا جات کا رجسٹر',
+        description: 'ماہانہ فیس کے واؤچر، وصولی اور بقایاجات کا رجسٹر',
         actions: _withBack(context, [
           if (canCreate)
             M360PrimaryButton(
@@ -325,7 +326,12 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            record.studentName,
+                            // Never a blank title row (phase 11): when
+                            // the students join yields no name, say so
+                            // instead of leaving an empty gap.
+                            record.studentName.trim().isEmpty
+                                ? 'نام درج نہیں'
+                                : record.studentName,
                             style: AppTypography.titleSmall,
                           ),
                         ),
@@ -333,7 +339,7 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
                       ],
                     ),
                     Text(
-                      '${record.studentClass} - ${view.monthLabel}',
+                      joinMeta([record.studentClass, view.monthLabel]),
                       style: AppTypography.bodySmall.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),

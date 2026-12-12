@@ -146,7 +146,12 @@ class M360Badge extends StatelessWidget {
   /// as foreground and dot (≥ 4.66:1 on the tint for every kind).
   static Color _accessibleForeground(Color color) {
     final hsl = HSLColor.fromColor(color);
-    return hsl.withLightness((hsl.lightness - 0.28).clamp(0.0, 1.0)).toColor();
+    // Lightness floor 0.16 (phase 11): the raw 0.28 subtraction drove
+    // already-dark tokens to black (primary badge label rendered
+    // #000000 on its teal tint — readable, but the hue identity was
+    // lost). The floor keeps a deep same-hue foreground that still
+    // passes AA on the tint.
+    return hsl.withLightness((hsl.lightness - 0.28).clamp(0.16, 1.0)).toColor();
   }
 
   @override
@@ -191,9 +196,8 @@ class M360Badge extends StatelessWidget {
                 // badge Row on 360px phones.
                 overflow: TextOverflow.ellipsis,
                 maxLines: 1,
-                style: AppTypography.labelNastaliq.copyWith(
+                style: AppTypography.labelCenteredSmall.copyWith(
                   color: foreground,
-                  fontSize: 15,
                 ),
               ),
             ),

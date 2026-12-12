@@ -108,7 +108,7 @@ class _M360SearchFieldState extends State<M360SearchField> {
         style: AppTypography.bodyMedium,
         decoration: InputDecoration(
           hintText: widget.hint,
-          hintStyle: AppTypography.labelNastaliq.copyWith(
+          hintStyle: AppTypography.labelCentered.copyWith(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           hintTextDirection: TextDirection.rtl,

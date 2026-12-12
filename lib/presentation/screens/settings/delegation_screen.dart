@@ -124,7 +124,8 @@ class _DelegationList extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.cloud_off_outlined, size: 18, color: AppColors.warning),
+          Icon(Icons.cloud_off_outlined,
+              size: 18, color: context.fg(AppColors.warning)),
           const SizedBox(width: 8),
           Expanded(
             child: Text(

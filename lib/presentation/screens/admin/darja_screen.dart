@@ -6,6 +6,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
+import '../../../core/utils/meta_join.dart';
 import '../../../data/models/models.dart';
 import '../../../providers/darja_provider.dart';
 import '../../shell/shell_nav.dart';
@@ -246,7 +247,7 @@ class _DarjaCard extends ConsumerWidget {
           style: AppTypography.titleSmall.copyWith(fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
-          '${darja.nameEnglish} • گنجائش: ${darja.capacity}',
+          joinMeta([darja.nameEnglish, 'گنجائش: ${darja.capacity}']),
           style: AppTypography.labelSmall
               .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),

@@ -16,6 +16,7 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/utils/date_utils.dart' as app_date;
 import '../../../core/utils/money_format.dart';
+import '../../../core/utils/meta_join.dart';
 import '../../../data/models/finance.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/finance_provider.dart';
@@ -221,7 +222,10 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
                       ],
                     ),
                     Text(
-                      '${view.recipientLabel} • ${app_date.DateUtils.formatDateUrdu(expense.expenseDate)}',
+                      joinMeta([
+                        view.recipientLabel,
+                        app_date.DateUtils.formatDateUrdu(expense.expenseDate),
+                      ]),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color:
                                 Theme.of(context).colorScheme.onSurfaceVariant,

@@ -13,6 +13,7 @@ import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/utils/money_format.dart';
+import '../../../core/utils/meta_join.dart';
 import '../../../data/models/fee.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/fee_provider.dart';
@@ -136,19 +137,19 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
                 width: 50,
                 height: 50,
                 decoration: BoxDecoration(
-                  color: (due.overdueCount > 0
+                  color: context.fg((due.overdueCount > 0
                           ? AppColors.error
                           : AppColors.warning)
-                      .withValues(alpha: 0.1),
+                      .withValues(alpha: 0.1)),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   due.overdueCount > 0
                       ? Icons.warning_amber_outlined
                       : Icons.schedule_outlined,
-                  color: due.overdueCount > 0
+                  color: context.fg(due.overdueCount > 0
                       ? AppColors.error
-                      : AppColors.warning,
+                      : AppColors.warning),
                 ),
               ),
               const SizedBox(width: 12),
@@ -157,11 +158,14 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      due.studentName,
+                      due.studentName.trim().isEmpty
+                          ? 'نام درج نہیں'
+                          : due.studentName,
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                     Text(
-                      '${due.studentClass} • ${due.monthCount} ماہ بقایا',
+                      joinMeta(
+                          [due.studentClass, '${due.monthCount} ماہ بقایا']),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color:
                                 Theme.of(context).colorScheme.onSurfaceVariant,

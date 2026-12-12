@@ -9,6 +9,7 @@ import 'package:madrasa_360/core/design/m360.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/observability/app_logger.dart';
+import '../../../core/utils/meta_join.dart';
 import 'create_madrasa_wizard.dart';
 import 'madrasa_detail_screen.dart';
 import 'widgets/ma_widgets.dart';
@@ -273,7 +274,7 @@ class _MadrasaListScreenState extends State<MadrasaListScreen> {
                       style: AppTypography.bodyMedium,
                       textDirection: TextDirection.rtl),
                 Text(
-                  '${t['tenant_code'] ?? ''}  •  ${t['city'] ?? ''}',
+                  joinMeta([t['tenant_code'] as String?, t['city'] as String?]),
                   style: AppTypography.bodySmall.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),

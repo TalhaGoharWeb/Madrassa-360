@@ -49,11 +49,19 @@ void main() {
       'customBody': AppTypography.customBody(),
     };
 
+    // Phase 11: single-line component labels (buttons, nav) use
+    // height 1.7 proportional so ink centres in its container;
+    // every other style keeps height ≥ 2.0.
+    const centred = {'buttonText', 'buttonNastaliq', 'navLabel'};
     for (final entry in styles.entries) {
-      test('${entry.key} resolves to NafeesNastaleeq, height ≥ 2.0', () {
+      test('${entry.key} resolves to NafeesNastaleeq, height contract', () {
         final s = entry.value;
         expect(s.fontFamily, 'NafeesNastaleeq');
-        expect(s.height, greaterThanOrEqualTo(2.0));
+        if (centred.contains(entry.key)) {
+          expect(s.height, 1.7);
+        } else {
+          expect(s.height, greaterThanOrEqualTo(2.0));
+        }
         expect(
           s.fontFamilyFallback,
           [AppTypography.naskhFamily],

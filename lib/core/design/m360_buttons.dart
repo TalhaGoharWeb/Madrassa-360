@@ -5,7 +5,7 @@ import 'package:madrasa_360/core/constants/app_typography.dart';
 import 'design_tokens.dart';
 
 /// مدرسہ 360 — بٹنز
-/// Urdu-first buttons. Labels render in Nastaleeq ([AppTypography.labelNastaliq]);
+/// Urdu-first buttons. Labels render in Nastaleeq ([AppTypography.labelCentered]);
 /// every button guarantees a 48px minimum touch target and full RTL support.
 ///
 /// Variants:
@@ -60,8 +60,8 @@ class M360PrimaryButton extends StatelessWidget {
         // measured 3.19:1 — below AA for normal text.)
         backgroundColor: AppColors.accentDark,
         foregroundColor: AppColors.surface,
-        disabledBackgroundColor: Theme.of(context).dividerColor,
-        disabledForegroundColor: AppColors.surface,
+        disabledBackgroundColor: _disabledBackground(context),
+        disabledForegroundColor: _disabledForeground(context),
         minimumSize: const Size(88, M360TouchTarget.minHeight),
         padding: const EdgeInsets.symmetric(
           horizontal: M360Spacing.lg,
@@ -71,7 +71,7 @@ class M360PrimaryButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(M360Radius.md),
         ),
         textStyle:
-            AppTypography.labelNastaliq.copyWith(color: AppColors.surface),
+            AppTypography.labelCentered.copyWith(color: AppColors.surface),
       ),
       child: _ButtonContent(
         label: label,
@@ -139,7 +139,7 @@ class M360SecondaryButton extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(M360Radius.md),
         ),
-        textStyle: AppTypography.labelNastaliq
+        textStyle: AppTypography.labelCentered
             .copyWith(color: context.fg(AppColors.primary)),
       ),
       child: _ButtonContent(
@@ -199,8 +199,8 @@ class M360DangerButton extends StatelessWidget {
       style: ElevatedButton.styleFrom(
         backgroundColor: AppColors.error,
         foregroundColor: AppColors.surface,
-        disabledBackgroundColor: Theme.of(context).dividerColor,
-        disabledForegroundColor: AppColors.surface,
+        disabledBackgroundColor: _disabledBackground(context),
+        disabledForegroundColor: _disabledForeground(context),
         minimumSize: const Size(88, M360TouchTarget.minHeight),
         padding: const EdgeInsets.symmetric(
           horizontal: M360Spacing.lg,
@@ -210,7 +210,7 @@ class M360DangerButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(M360Radius.md),
         ),
         textStyle:
-            AppTypography.labelNastaliq.copyWith(color: AppColors.surface),
+            AppTypography.labelCentered.copyWith(color: AppColors.surface),
       ),
       child: _ButtonContent(
         label: label,
@@ -277,7 +277,7 @@ class M360TertiaryButton extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(M360Radius.md),
         ),
-        textStyle: AppTypography.labelNastaliq,
+        textStyle: AppTypography.labelCentered,
       ),
       child: _ButtonContent(
         label: label,
@@ -395,7 +395,7 @@ class _ButtonContent extends StatelessWidget {
             child: Text(
               label,
               textDirection: TextDirection.rtl,
-              style: AppTypography.labelNastaliq
+              style: AppTypography.labelCentered
                   .copyWith(color: spinnerColor.withValues(alpha: 0.85)),
               overflow: TextOverflow.ellipsis,
             ),
@@ -427,3 +427,20 @@ class _ButtonContent extends StatelessWidget {
     );
   }
 }
+
+/// Disabled filled-button background (phase 11). The old pairing —
+/// white label on the divider colour — measured 1.88:1 in light
+/// mode: the label was effectively invisible. Disabled controls are
+/// WCAG-exempt, but the label should still be readable: light grey
+/// fill + secondary text in light (5.34:1), dark divider fill +
+/// muted text in dark (3.99:1).
+Color _disabledBackground(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? AppColors.darkDivider
+        : AppColors.grey200;
+
+/// Disabled filled-button label colour; see [_disabledBackground].
+Color _disabledForeground(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? AppColors.darkNavUnselected
+        : AppColors.textSecondary;

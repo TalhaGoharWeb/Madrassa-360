@@ -249,13 +249,13 @@ class _ComputedAlertCard extends StatelessWidget {
               width: 48,
               height: 48,
               decoration: BoxDecoration(
-                color: AppColors.warning.withValues(alpha: 0.12),
+                color: context.fg(AppColors.warning.withValues(alpha: 0.12)),
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 alert.icon,
                 size: 22,
-                color: AppColors.warning,
+                color: context.fg(AppColors.warning),
               ),
             ),
             const SizedBox(width: 12),
@@ -356,8 +356,8 @@ class _NotificationCard extends StatelessWidget {
                   child: Container(
                     width: 12,
                     height: 12,
-                    decoration: const BoxDecoration(
-                      color: AppColors.accent,
+                    decoration: BoxDecoration(
+                      color: context.fg(AppColors.accent),
                       shape: BoxShape.circle,
                     ),
                   ),

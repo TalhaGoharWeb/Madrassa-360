@@ -43,6 +43,7 @@ import '../../widgets/dashboard/schedule_slot.dart';
 import '../../widgets/dashboard/dashboard_stat_card.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/utils/money_format.dart';
+import '../../../core/utils/meta_join.dart';
 import '../../shell/shell_nav.dart';
 import '../../viewmodels/finance/financial_views.dart';
 import '../../../providers/admin_dashboard_provider.dart';
@@ -235,9 +236,8 @@ class _KeyMetrics extends ConsumerWidget {
           label: 'بقایا فیس',
           value: feeSummary == null ? '…' : formatPK(feeSummary.totalDue),
           color: AppColors.warning,
-          subtitle: feeSummary == null
-              ? null
-              : '${feeSummary.pendingCount} بقایا جات',
+          subtitle:
+              feeSummary == null ? null : '${feeSummary.pendingCount} بقایاجات',
           onTap: () => go(const FeeManagementScreen()),
         ),
       if (canSeeDarjas)
@@ -384,7 +384,7 @@ class _TodayTasks extends ConsumerWidget {
         tasks.add(AlertCard(
           icon: Icons.payments_outlined,
           message:
-              '${summary.pendingCount} بقایا جات — ${formatPK(summary.totalDue)} وصول کرنا ہے',
+              '${summary.pendingCount} بقایاجات — ${formatPK(summary.totalDue)} وصول کرنا ہے',
           actionLabel: 'فیس وصول کریں',
           onAction: () => go(const FeeManagementScreen()),
         ));
@@ -722,7 +722,7 @@ class _PendingFeesSection extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '${pending.length} بقایا جات',
+                      '${pending.length} بقایاجات',
                       style: AppTypography.labelNastaliq,
                     ),
                   ),
@@ -747,7 +747,7 @@ class _PendingFeesSection extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: M360Spacing.xxs),
                   child: Text(
-                    'اور ${pending.length - 3} بقایا جات…',
+                    'اور ${pending.length - 3} بقایاجات…',
                     style: AppTypography.labelSmall,
                   ),
                 ),
@@ -876,9 +876,10 @@ class _RecentAdmissionsSection extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text(
-                    s.darjaName.isNotEmpty
-                        ? '${s.darjaName} • رول نمبر ${s.rollNo}'
-                        : 'رول نمبر ${s.rollNo}',
+                    joinMeta([
+                      s.darjaName,
+                      if (s.rollNo.isNotEmpty) 'رول نمبر ${s.rollNo}',
+                    ]),
                     style: AppTypography.labelSmall,
                   ),
                 ),

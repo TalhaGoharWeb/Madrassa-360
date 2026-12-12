@@ -2,8 +2,11 @@
 // REG-P4-004).
 //
 // Locks the type contract: EVERY text element in the app renders in
-// Nafees Nastaleeq as its PRIMARY family (height ≥ 2.0, ≥ 15sp) —
-// display, body, labels, buttons, hero. Noto Naskh Arabic survives
+// Nafees Nastaleeq as its PRIMARY family (≥ 15sp) — display, body,
+// labels, buttons, hero. Body/multi-line styles keep height ≥ 2.0;
+// single-line component labels (buttons, nav, chips — phase 11) use
+// height 1.7 with proportional leading so the ink centres in its
+// container instead of sitting high in a 2.0 line box. Noto Naskh Arabic survives
 // ONLY as the glyph fallback (Nafees has no Latin letters —
 // fontTools-verified, phase 4); it is never a primary family. The old
 // split (Nastaleeq display/nav/labels, Noto Naskh Arabic body/small)
@@ -22,7 +25,6 @@ void main() {
       'titleMedium': AppTypography.titleMedium,
       'titleSmall': AppTypography.titleSmall,
       'appBarTitle': AppTypography.appBarTitle,
-      'buttonNastaliq': AppTypography.buttonNastaliq,
     };
 
     for (final entry in display.entries) {
@@ -67,7 +69,6 @@ void main() {
       'labelLarge': AppTypography.labelLarge,
       'labelMedium': AppTypography.labelMedium,
       'labelSmall': AppTypography.labelSmall,
-      'buttonText': AppTypography.buttonText,
     };
 
     for (final entry in body.entries) {
@@ -118,11 +119,24 @@ void main() {
   });
 
   group('AppTypography short Urdu labels (Nafees Nastaleeq)', () {
-    test('navLabel uses NafeesNastaleeq with height >= 2.0', () {
+    test('navLabel uses NafeesNastaleeq, centred single-line metrics', () {
       final s = AppTypography.navLabel;
       expect(s.fontFamily, AppTypography.nastaliqFamily);
       expect(s.fontFamily, 'NafeesNastaleeq');
-      expect(s.height, greaterThanOrEqualTo(2.0));
+      expect(s.height, 1.7);
+    });
+
+    test('button styles use centred single-line metrics (phase 11)', () {
+      for (final s in [
+        AppTypography.buttonNastaliq,
+        AppTypography.buttonText,
+        AppTypography.labelCentered,
+        AppTypography.labelCenteredSmall,
+      ]) {
+        expect(s.fontFamily, AppTypography.nastaliqFamily);
+        expect(s.height, 1.7);
+        expect(s.fontSize, greaterThanOrEqualTo(15));
+      }
     });
 
     test('labelNastaliq uses NafeesNastaleeq, >= 15sp, height >= 2.0', () {

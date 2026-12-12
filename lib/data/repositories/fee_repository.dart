@@ -157,7 +157,11 @@ class LocalFeeRepository implements IFeeRepository {
 
   SupabaseClient get _client => _clientOverride ?? SupabaseService.client;
 
-  static const _select = '*, students(name, roll_no)';
+  // students → classes embed: Fee.fromJson parses
+  // students.classes.name into studentClass; without the embed the
+  // class was always '' and fee tiles led with a dangling dash
+  // («- ستمبر 2026», phase 11).
+  static const _select = '*, students(name, roll_no, classes(name))';
 
   // ── Reads: REMOTE (documented exception — no local fees table) ──
   //

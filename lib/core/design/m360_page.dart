@@ -48,58 +48,84 @@ class PageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (breadcrumb != null)
+          Text(
+            breadcrumb!,
+            textDirection: TextDirection.rtl,
+            style: AppTypography.labelSmall.copyWith(
+              color: context.fg(AppColors.primary),
+            ),
+          ),
+        Text(
+          title,
+          textDirection: TextDirection.rtl,
+          style: AppTypography.titleLarge,
+        ),
+        if (description != null) ...[
+          const SizedBox(height: M360Spacing.xxs),
+          Text(
+            description!,
+            textDirection: TextDirection.rtl,
+            style: AppTypography.bodySmall,
+          ),
+        ],
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.only(
         top: M360Spacing.md,
         bottom: M360Spacing.sm,
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Phase 11: on phone widths the old Row split the remaining
+          // space 50/50 between the text column and the actions
+          // (Expanded vs Flexible), squeezing the description into a
+          // half-width column — «بقایاجات» broke across lines as
+          // «بقایا / جات» and long action labels collapsed. Stack:
+          // text full width, actions wrap below it. Wide layouts keep
+          // the side-by-side row exactly as before.
+          if (actions.isNotEmpty &&
+              constraints.maxWidth < M360Breakpoint.mobile) {
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (breadcrumb != null)
-                  Text(
-                    breadcrumb!,
-                    textDirection: TextDirection.rtl,
-                    style: AppTypography.labelSmall.copyWith(
-                      color: context.fg(AppColors.primary),
-                    ),
-                  ),
-                Text(
-                  title,
-                  textDirection: TextDirection.rtl,
-                  style: AppTypography.titleLarge,
+                textColumn,
+                const SizedBox(height: M360Spacing.sm),
+                Wrap(
+                  spacing: M360Spacing.xs,
+                  runSpacing: M360Spacing.xs,
+                  children: actions,
                 ),
-                if (description != null) ...[
-                  const SizedBox(height: M360Spacing.xxs),
-                  Text(
-                    description!,
-                    textDirection: TextDirection.rtl,
-                    style: AppTypography.bodySmall,
-                  ),
-                ],
               ],
-            ),
-          ),
-          if (actions.isNotEmpty) ...[
-            const SizedBox(width: M360Spacing.sm),
-            // Flexible: at narrow widths the actions wrap onto multiple
-            // lines instead of forcing the title column to zero width
-            // (a bare Wrap in a Row measures with unbounded width and
-            // never wraps, which overflowed 8px at 360px).
-            Flexible(
-              child: Wrap(
-                spacing: M360Spacing.xs,
-                runSpacing: M360Spacing.xs,
-                alignment: WrapAlignment.end,
-                children: actions,
-              ),
-            ),
-          ],
-        ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: textColumn),
+              if (actions.isNotEmpty) ...[
+                const SizedBox(width: M360Spacing.sm),
+                // Flexible: at narrow widths the actions wrap onto
+                // multiple lines instead of forcing the title column
+                // to zero width (a bare Wrap in a Row measures with
+                // unbounded width and never wraps, which overflowed
+                // 8px at 360px).
+                Flexible(
+                  child: Wrap(
+                    spacing: M360Spacing.xs,
+                    runSpacing: M360Spacing.xs,
+                    alignment: WrapAlignment.end,
+                    children: actions,
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }

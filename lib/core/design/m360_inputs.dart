@@ -147,10 +147,10 @@ InputDecoration m360FieldDecoration(
 }) {
   return InputDecoration(
     labelText: label,
-    labelStyle: AppTypography.labelNastaliq,
+    labelStyle: AppTypography.labelCentered,
     hintText: hint,
     // Policy: hints MUST be Nastaleeq.
-    hintStyle: AppTypography.labelNastaliq.copyWith(
+    hintStyle: AppTypography.labelCentered.copyWith(
       color: Theme.of(context).colorScheme.onSurfaceVariant,
     ),
     hintTextDirection: TextDirection.rtl,
