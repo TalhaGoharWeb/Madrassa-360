@@ -16,10 +16,12 @@ import '../core/utils/network_timeout.dart';
 import '../data/models/announcement.dart';
 import '../data/models/attendance_record.dart';
 import '../data/models/attendance_status.dart';
+import '../data/models/daily_records.dart';
 import '../data/models/fee.dart';
 import '../data/models/result.dart';
 import '../data/models/student.dart';
 import 'auth_provider.dart';
+import 'daily_records_provider.dart';
 
 /// Arguments for scoped attendance reads.
 class ParentAttendanceArgs {
@@ -224,5 +226,50 @@ final parentAnnouncementsProvider =
   } catch (e) {
     AppLogger().warning('parentAnnouncementsProvider failed', error: e);
     return <Announcement>[];
+  }
+});
+
+/// Hifz progress (30-para tracker) for the parent's own children
+/// (Phase 13a). Read-only. RLS additionally requires the child row's
+/// `parent_user_id` to match the caller (migration 067, attendance
+/// pattern) — a guardian link without parent_user_id sees nothing,
+/// never another child's data.
+final parentHifzProgressProvider =
+    FutureProvider<Map<String, StudentHifzProgress>>((ref) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  final childIds = await ref.watch(parentChildIdsProvider.future);
+  if (tenantId == null || childIds.isEmpty) {
+    return <String, StudentHifzProgress>{};
+  }
+  try {
+    return await ref
+        .watch(dailyRecordsRepositoryProvider)
+        .hifzProgressForStudents(
+          tenantId: tenantId,
+          studentIds: childIds,
+        );
+  } catch (e) {
+    AppLogger().warning('parentHifzProgressProvider failed', error: e);
+    return <String, StudentHifzProgress>{};
+  }
+});
+
+/// Recent namaz records for the parent's own children (Phase 13a),
+/// newest first. Same RLS posture as [parentHifzProgressProvider].
+final parentNamazRecentProvider =
+    FutureProvider<List<NamazDailyRecord>>((ref) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  final childIds = await ref.watch(parentChildIdsProvider.future);
+  if (tenantId == null || childIds.isEmpty) return <NamazDailyRecord>[];
+  try {
+    return await ref
+        .watch(dailyRecordsRepositoryProvider)
+        .namazRecentForStudents(
+          tenantId: tenantId,
+          studentIds: childIds,
+        );
+  } catch (e) {
+    AppLogger().warning('parentNamazRecentProvider failed', error: e);
+    return <NamazDailyRecord>[];
   }
 });

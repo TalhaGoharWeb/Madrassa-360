@@ -1,9 +1,10 @@
 // ── Madrasa 360 — AppPermissions ─────────────────────────────────────────────
 // Canonical permission vocabulary: the `permissions.code` values seeded by
-// `supabase/migrations/005_rbac.sql` (66 dotted codes) and labelled by
-// `supabase/migrations/019_role_ux_schema.sql` (all 122 codes, incl. the 56
+// `supabase/migrations/005_rbac.sql` (dotted codes) and labelled by
+// `supabase/migrations/019_role_ux_schema.sql` (all codes, incl. the 56
 // legacy underscore codes still issued by the deprecated `profiles.role`
-// branch of `get_my_permissions()`).
+// branch of `get_my_permissions()`). Phase 13a added six dotted codes
+// (hifz/namaz/tarbiyat view+record, migration 067).
 //
 // The client speaks the server's language directly: there is NO
 // dotted↔underscore translation layer. Every code the server can return
@@ -40,6 +41,14 @@ abstract class AppPermissions {
   static const String markAttendance = 'attendance.mark';
   static const String editAttendance = 'attendance.edit';
   static const String deleteAttendance = 'attendance.delete';
+
+  // ── Hifz / Namaz / Tarbiyat (Phase 13a, migration 067) ──
+  static const String viewHifz = 'hifz.view';
+  static const String recordHifz = 'hifz.record';
+  static const String viewNamaz = 'namaz.view';
+  static const String recordNamaz = 'namaz.record';
+  static const String viewTarbiyat = 'tarbiyat.view';
+  static const String recordTarbiyat = 'tarbiyat.record';
 
   // ── Academics (darjas / classes) ──
   static const String viewDarjas = 'academics.view';
@@ -228,7 +237,7 @@ abstract class AppPermissions {
   static const String legacyViewUsers = 'view_users';
 
   // ── Catalog sets ───────────────────────────────────────────────────────
-  /// All 66 canonical dotted codes.
+  /// All 71 canonical dotted codes (65 from 005/019 + 6 from 067).
   static const List<String> allDottedCodes = [
     'students.view',
     'students.create',
@@ -246,6 +255,12 @@ abstract class AppPermissions {
     'attendance.mark',
     'attendance.edit',
     'attendance.delete',
+    'hifz.view',
+    'hifz.record',
+    'namaz.view',
+    'namaz.record',
+    'tarbiyat.view',
+    'tarbiyat.record',
     'academics.view',
     'academics.manage',
     'exams.view',
@@ -382,6 +397,12 @@ abstract class AppPermissions {
     'attendance.mark': 'حاضری لگانا',
     'attendance.edit': 'حاضری درست کرنا',
     'attendance.delete': 'حاضری کا ریکارڈ ختم کرنا',
+    'hifz.view': 'حفظ و ناظرہ دیکھنا',
+    'hifz.record': 'حفظ و ناظرہ درج کرنا',
+    'namaz.view': 'نماز کا ریکارڈ دیکھنا',
+    'namaz.record': 'نماز کا ریکارڈ درج کرنا',
+    'tarbiyat.view': 'تربیت کا ریکارڈ دیکھنا',
+    'tarbiyat.record': 'تربیت کا ریکارڈ درج کرنا',
     'academics.view': 'تعلیمی نظام دیکھنا',
     'academics.manage': 'تعلیمی نظام ترتیب دینا',
     'exams.view': 'امتحانات دیکھنا',
@@ -513,6 +534,12 @@ abstract class AppPermissions {
     viewAttendance,
     markAttendance,
     editAttendance,
+    viewHifz,
+    recordHifz,
+    viewNamaz,
+    recordNamaz,
+    viewTarbiyat,
+    recordTarbiyat,
     viewExams,
     viewResults,
     enterResults,
@@ -542,6 +569,9 @@ abstract class AppPermissions {
       viewAttendance,
       viewStaff,
       viewFees,
+      viewHifz,
+      viewNamaz,
+      viewTarbiyat,
     },
     'accountant': {
       viewFees,
@@ -573,6 +603,12 @@ abstract class AppPermissions {
     'staff': {
       viewAttendance,
       markAttendance,
+      viewHifz,
+      recordHifz,
+      viewNamaz,
+      recordNamaz,
+      viewTarbiyat,
+      recordTarbiyat,
     },
     'parent': {
       viewAnnouncements,
@@ -597,6 +633,12 @@ abstract class AppPermissions {
       markAttendance,
       editAttendance,
       deleteAttendance,
+      viewHifz,
+      recordHifz,
+      viewNamaz,
+      recordNamaz,
+      viewTarbiyat,
+      recordTarbiyat,
       viewDarjas,
       manageDarjas,
       viewReports,
@@ -618,6 +660,9 @@ abstract class AppPermissions {
       editResults,
       publishResults,
       viewAttendance,
+      viewHifz,
+      viewNamaz,
+      viewTarbiyat,
       viewTeachers,
       viewReports,
       exportReports,
@@ -662,18 +707,32 @@ abstract class AppPermissions {
       enterResults,
       editResults,
       viewAttendance,
+      viewStudents,
+      viewHifz,
+      recordHifz,
+      viewNamaz,
+      viewTarbiyat,
     },
     'nazim_darul_iqama': {
       viewHostel,
       manageHostel,
       viewStudents,
       viewAttendance,
+      viewHifz,
+      viewNamaz,
+      viewTarbiyat,
     },
     'warden': {
       viewHostel,
       viewAttendance,
       markAttendance,
       viewStudents,
+      viewHifz,
+      recordHifz,
+      viewNamaz,
+      recordNamaz,
+      viewTarbiyat,
+      recordTarbiyat,
     },
     'mumtahin': {
       viewExams,
@@ -697,6 +756,9 @@ abstract class AppPermissions {
       viewUsers,
       viewAttendance,
       viewReports,
+      viewHifz,
+      viewNamaz,
+      viewTarbiyat,
     },
     'platform_owner': allCodes,
     'platform_support': {

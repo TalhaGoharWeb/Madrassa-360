@@ -70,6 +70,9 @@ import 'package:madrasa_360/presentation/screens/teacher/results_screen.dart'
 // حاضری
 import 'package:madrasa_360/presentation/screens/teacher/attendance_screen.dart'
     show AttendanceScreen;
+// حفظ و تربیت (Phase 13a)
+import 'package:madrasa_360/presentation/screens/daily_records/hifz_tarbiyat_hub_screen.dart'
+    show HifzTarbiyatHubScreen;
 // مالیات
 import 'package:madrasa_360/presentation/screens/admin/fee_management_screen.dart'
     show FeeManagementScreen;
@@ -334,6 +337,17 @@ const List<NavGroup> kNavGroups = [
           AppPermissions.viewAttendance,
         ],
       ),
+      NavDestination(
+        id: 'hifz-tarbiyat',
+        labelUr: 'حفظ و تربیت',
+        icon: Icons.menu_book_outlined,
+        builder: _hifzTarbiyatBuilder,
+        requiredPermissions: [
+          AppPermissions.viewHifz,
+          AppPermissions.viewNamaz,
+          AppPermissions.viewTarbiyat,
+        ],
+      ),
     ],
   ),
 
@@ -563,6 +577,8 @@ Widget _darjaBuilder(BuildContext context) => const DarjaScreen();
 Widget _examsBuilder(BuildContext context) => const ExamDashboardScreen();
 Widget _resultsBuilder(BuildContext context) => const ResultsScreen();
 Widget _attendanceBuilder(BuildContext context) => const AttendanceScreen();
+Widget _hifzTarbiyatBuilder(BuildContext context) =>
+    const HifzTarbiyatHubScreen();
 Widget _feesBuilder(BuildContext context) => const FeeManagementScreen();
 Widget _financeDashboardBuilder(BuildContext context) =>
     const FinanceHubScreen(section: FinanceSection.dashboard);

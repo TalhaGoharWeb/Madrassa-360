@@ -4,6 +4,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../core/utils/meta_join.dart';
+import '../../../data/models/daily_records.dart';
 import '../../../data/models/fee.dart';
 import '../../../providers/parent_portal_provider.dart';
 import '../../shell/shell_page_body.dart';
@@ -54,6 +55,10 @@ class FeeHistoryScreen extends StatelessWidget {
                   child: _buildFeeSummaryCard(
                       fees, headerName, headerClass, rollLine),
                 ),
+                // Phase 13a: read-only hifz progress + recent namaz
+                // for the linked children (renders nothing when the
+                // madrasa does not use those modules yet).
+                const SliverToBoxAdapter(child: _ParentDailyRecordsSection()),
                 if (fees.isEmpty)
                   const SliverFillRemaining(
                     hasScrollBody: false,
@@ -393,6 +398,79 @@ class FeeHistoryScreen extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Phase 13a — read-only hifz progress + latest namaz record per
+/// linked child. Renders nothing while both are empty (module not in
+/// use, or no record yet) so the fee screen stays exactly as before.
+class _ParentDailyRecordsSection extends ConsumerWidget {
+  const _ParentDailyRecordsSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final progress =
+        ref.watch(parentHifzProgressProvider).valueOrNull ?? const {};
+    final namaz = ref.watch(parentNamazRecentProvider).valueOrNull ?? const [];
+    final children = ref.watch(parentChildrenProvider).valueOrNull ?? const [];
+    if (progress.isEmpty && namaz.isEmpty) return const SizedBox.shrink();
+
+    // Latest namaz record per child (list arrives newest first).
+    final latestNamaz = <String, NamazDailyRecord>{};
+    for (final r in namaz) {
+      latestNamaz.putIfAbsent(r.studentId, () => r);
+    }
+    final childIds = {...progress.keys, ...latestNamaz.keys};
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('حفظ و نماز', style: AppTypography.titleMedium),
+          const SizedBox(height: 8),
+          for (final childId in childIds)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      () {
+                        for (final c in children) {
+                          if (c.id == childId) return c.name;
+                        }
+                        return 'طالب علم';
+                      }(),
+                      style: AppTypography.titleSmall,
+                    ),
+                    if (progress[childId] != null)
+                      Text(
+                        joinMeta([
+                          'مکمل پارے: ${progress[childId]!.completedParas} از 30',
+                          if (progress[childId]!.currentPara != null)
+                            'جاری پارہ: ${progress[childId]!.currentPara}',
+                        ]),
+                        style: AppTypography.bodyMedium,
+                      ),
+                    if (latestNamaz[childId] != null)
+                      Text(
+                        joinMeta([
+                          'نماز (${latestNamaz[childId]!.recordDate})',
+                          for (final p in Prayer.values)
+                            if (latestNamaz[childId]!.statusOf(p) != null)
+                              '${p.labelUr}: ${latestNamaz[childId]!.statusOf(p)!.labelUr}',
+                        ]),
+                        style: AppTypography.bodyMedium,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
