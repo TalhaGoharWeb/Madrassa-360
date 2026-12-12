@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:madrasa_360/core/design/m360.dart';
+import 'package:madrasa_360/core/import/import_fields.dart';
 import 'package:madrasa_360/core/constants/app_permissions.dart';
 import 'package:madrasa_360/core/widgets/permission_guard.dart';
 import '../../../core/constants/app_colors.dart';
@@ -19,6 +20,7 @@ import '../../../core/utils/money_format.dart';
 import '../../../data/models/staff.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/staff_provider.dart';
+import '../import/import_screen.dart';
 import '../../shell/shell_nav.dart';
 
 /// عملہ کی فہرست — m360 redesign (Phase 10)
@@ -105,10 +107,27 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
           // list; only staff.create holders see the add button.
           PermissionGuard(
             permission: AppPermissions.createStaff,
-            child: M360PrimaryButton(
-              label: 'نیا عملہ',
-              icon: Icons.person_add,
-              onPressed: _showNewStaffDialog,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Phase 13d: bulk import (same create gate).
+                M360IconButton(
+                  icon: Icons.upload_file,
+                  tooltip: 'Excel سے عملہ لائیں',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          const ImportScreen(kind: ImportKind.staff),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: M360Spacing.xs),
+                M360PrimaryButton(
+                  label: 'نیا عملہ',
+                  icon: Icons.person_add,
+                  onPressed: _showNewStaffDialog,
+                ),
+              ],
             ),
           ),
         ]),

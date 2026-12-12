@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:madrasa_360/core/design/m360.dart';
+import 'package:madrasa_360/core/import/import_fields.dart';
+import 'package:madrasa_360/core/widgets/permission_guard.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
@@ -12,6 +14,7 @@ import '../../../data/models/student.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/fee_provider.dart';
 import '../../../providers/student_provider.dart';
+import '../import/import_screen.dart';
 import '../students/student_dialogs.dart';
 import '../students/student_profile_screen.dart';
 import '../students/student_widgets.dart';
@@ -153,6 +156,20 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
             tooltip: 'تازہ کریں',
             onPressed: () =>
                 ref.invalidate(studentRegisterViewProvider(_filter)),
+          ),
+          // Phase 13d: bulk import, gated by the create permission
+          // (UI-only gate; RLS is the real enforcement).
+          PermissionGuard(
+            permission: AppPermissions.createStudents,
+            child: M360IconButton(
+              icon: Icons.upload_file,
+              tooltip: 'Excel سے طلبہ لائیں',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const ImportScreen(kind: ImportKind.students),
+                ),
+              ),
+            ),
           ),
           M360PrimaryButton(
             label: 'نیا طالب علم',
