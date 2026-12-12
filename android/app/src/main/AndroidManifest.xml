@@ -2,6 +2,14 @@
     <!-- Network permissions required for Supabase and all API calls -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- In-app update: hand the downloaded update APK to the system
+         package installer (phase 9). The user still grants the per-app
+         "install unknown apps" permission and confirms in the system
+         installer UI. NOTE: this permission is restricted on Google
+         Play; the app ships as a direct APK (docs/DEPLOYMENT.md §6).
+         If the app ever goes to Play, remove this and use Play in-app
+         updates instead. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
         android:label="Madrasa 360"
         android:name="${applicationName}"
@@ -49,6 +57,17 @@
                     android:pathPrefix="/auth/callback"/>
             </intent-filter>
         </activity>
+        <!-- Shares the downloaded update APK (app cache dir) with the
+             system package installer for in-app updates (phase 9). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

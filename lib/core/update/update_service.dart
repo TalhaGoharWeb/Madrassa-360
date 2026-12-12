@@ -20,9 +20,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../design/m360_feedback.dart';
 import '../observability/app_logger.dart';
 import '../services/supabase_service.dart';
 import 'app_version.dart';
+import 'update_installer.dart';
 import '../constants/app_typography.dart';
 
 // ─────────────────────────────────────────────
@@ -108,11 +110,14 @@ int compareSemver(String a, String b) {
 /// Every failure mode — no network, timeout, missing row, malformed
 /// version — collapses to [UpdateDecision.unknown].
 class UpdateService {
-  final SupabaseClient _client;
+  final SupabaseClient? _clientOverride;
 
-  /// [client] is injectable for tests; defaults to the global client.
-  UpdateService({SupabaseClient? client})
-      : _client = client ?? SupabaseService.client;
+  /// [client] is injectable for tests. Resolved lazily so constructing
+  /// the service before Supabase.initialize (or in a test fake that
+  /// overrides [checkForUpdate]) never touches the global client.
+  UpdateService({SupabaseClient? client}) : _clientOverride = client;
+
+  SupabaseClient get _client => _clientOverride ?? SupabaseService.client;
 
   /// Runs one update check. Never throws.
   Future<UpdateCheckResult> checkForUpdate() async {
@@ -187,6 +192,13 @@ final updateServiceProvider = Provider<UpdateService>((ref) {
   return UpdateService();
 });
 
+/// Riverpod-friendly accessor for the in-app APK downloader/installer.
+/// Tests override this with a fake (platform + channel seams live on
+/// [ApkUpdateInstaller] itself).
+final updateInstallerProvider = Provider<ApkUpdateInstaller>((ref) {
+  return ApkUpdateInstaller();
+});
+
 /// Runs the update check once per app start. Consumers (see [UpdateGate])
 /// should treat [UpdateDecision.unknown] exactly like [UpdateDecision.upToDate].
 final updateCheckProvider = FutureProvider<UpdateCheckResult>((ref) async {
@@ -253,11 +265,7 @@ class _UpdateGateState extends ConsumerState<UpdateGate> {
     final latest = result.latestVersion ?? '';
     if (dismissed == latest || latest.isEmpty || !mounted) return;
 
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (ctx) => _OptionalUpdateDialog(result: result),
-    );
+    await showUpdateAvailableDialog(context, result);
     // Remember the dismissal even if the dialog was dismissed by tapping
     // outside — the user has seen this version.
     await prefs.setString(_dismissedVersionKey, latest);
@@ -265,6 +273,275 @@ class _UpdateGateState extends ConsumerState<UpdateGate> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+// ─────────────────────────────────────────────
+// Shared update action (download + install / browser fallback)
+// ─────────────────────────────────────────────
+
+enum _UpdateActionState {
+  idle,
+  downloading,
+  permissionNeeded,
+  failed,
+  installerLaunched,
+}
+
+/// The one update action used by the optional dialog, the forced screen
+/// and the manual profile check.
+///
+/// * Direct .apk URL on Android → download in-app with progress +
+///   cancel, then hand the file to the system package installer. If
+///   "install unknown apps" is not granted, the user is guided to the
+///   system setting (never looped) and can retry the install step
+///   without re-downloading.
+/// * Anything else (releases page, Play link, Windows/iOS/web) → the
+///   download URL opens in the browser, exactly as before phase 9.
+/// * Every failure is an honest Urdu message with a browser fallback —
+///   never a fake success.
+class UpdateActionArea extends ConsumerStatefulWidget {
+  final UpdateCheckResult result;
+
+  /// Called after the browser fallback opened successfully (the optional
+  /// dialog closes itself; the forced screen stays).
+  final VoidCallback? onBrowserOpened;
+
+  const UpdateActionArea({
+    super.key,
+    required this.result,
+    this.onBrowserOpened,
+  });
+
+  @override
+  ConsumerState<UpdateActionArea> createState() => _UpdateActionAreaState();
+}
+
+class _UpdateActionAreaState extends ConsumerState<UpdateActionArea> {
+  _UpdateActionState _state = _UpdateActionState.idle;
+  double? _progress;
+  String? _downloadedPath;
+  UpdateDownloadCancellation? _cancellation;
+
+  @override
+  void dispose() {
+    _cancellation?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _openBrowser() async {
+    final ok =
+        await ref.read(updateServiceProvider).openDownload(widget.result);
+    if (!mounted) return;
+    if (ok) {
+      widget.onBrowserOpened?.call();
+    } else {
+      showM360SnackBar(
+        context,
+        'ڈاؤن لوڈ لنک نہیں کھل سکا / Could not open download link',
+        isError: true,
+      );
+    }
+  }
+
+  Future<void> _startUpdate() async {
+    final installer = ref.read(updateInstallerProvider);
+    if (!installer.canInstallInApp(widget.result.downloadUrl)) {
+      await _openBrowser();
+      return;
+    }
+    final cancellation = UpdateDownloadCancellation();
+    setState(() {
+      _state = _UpdateActionState.downloading;
+      _progress = null;
+      _cancellation = cancellation;
+    });
+    final download = await installer.downloadApk(
+      widget.result.downloadUrl!,
+      version: widget.result.latestVersion ?? 'update',
+      cancellation: cancellation,
+      onProgress: (p) {
+        if (mounted) setState(() => _progress = p);
+      },
+    );
+    if (!mounted) return;
+    switch (download.outcome) {
+      case ApkDownloadOutcome.cancelled:
+        setState(() => _state = _UpdateActionState.idle);
+      case ApkDownloadOutcome.failed:
+        setState(() => _state = _UpdateActionState.failed);
+      case ApkDownloadOutcome.downloaded:
+        _downloadedPath = download.filePath;
+        await _installDownloaded();
+    }
+  }
+
+  Future<void> _installDownloaded() async {
+    final installer = ref.read(updateInstallerProvider);
+    final path = _downloadedPath;
+    if (path == null) {
+      setState(() => _state = _UpdateActionState.failed);
+      return;
+    }
+    if (!await installer.canInstallPackages()) {
+      if (mounted) {
+        setState(() => _state = _UpdateActionState.permissionNeeded);
+      }
+      return;
+    }
+    final launched = await installer.launchInstaller(path);
+    if (!mounted) return;
+    setState(() => _state = launched
+        ? _UpdateActionState.installerLaunched
+        : _UpdateActionState.failed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    switch (_state) {
+      case _UpdateActionState.idle:
+        return FilledButton.icon(
+          icon: const Icon(Icons.download),
+          label:
+              Text('اپ ڈیٹ کریں / Update', style: AppTypography.labelNastaliq),
+          onPressed: _startUpdate,
+        );
+      case _UpdateActionState.downloading:
+        final pct = _progress == null
+            ? null
+            : '${(_progress! * 100).clamp(0, 100).toStringAsFixed(0)}%';
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LinearProgressIndicator(value: _progress),
+            const SizedBox(height: 8),
+            Text(
+              pct == null
+                  ? 'اپ ڈیٹ ڈاؤن لوڈ ہو رہی ہے…'
+                  : 'اپ ڈیٹ ڈاؤن لوڈ ہو رہی ہے… $pct',
+              textAlign: TextAlign.center,
+              style: AppTypography.labelNastaliq,
+            ),
+            TextButton(
+              onPressed: () => _cancellation?.cancel(),
+              child: Text('منسوخ کریں', style: AppTypography.labelNastaliq),
+            ),
+          ],
+        );
+      case _UpdateActionState.permissionNeeded:
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'ڈاؤن لوڈ مکمل ہو گیا۔ انسٹال کرنے کے لیے اس ایپ کو '
+              '«نامعلوم ایپس انسٹال کریں» کی اجازت درکار ہے۔ '
+              'ترتیبات میں اجازت دے کر واپس آئیں، پھر «انسٹال کریں» دبائیں۔',
+              style: AppTypography.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              icon: const Icon(Icons.settings_outlined),
+              label: Text('اجازت کی ترتیبات کھولیں',
+                  style: AppTypography.labelNastaliq),
+              onPressed: () => ref
+                  .read(updateInstallerProvider)
+                  .openInstallPermissionSettings(),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.install_mobile_outlined),
+              label: Text('انسٹال کریں', style: AppTypography.labelNastaliq),
+              onPressed: _installDownloaded,
+            ),
+            TextButton(
+              onPressed: _openBrowser,
+              child: Text('براؤزر میں ڈاؤن لوڈ کریں',
+                  style: AppTypography.labelNastaliq),
+            ),
+          ],
+        );
+      case _UpdateActionState.failed:
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'اپ ڈیٹ ڈاؤن لوڈ یا انسٹال نہیں ہو سکی۔ '
+              'انٹرنیٹ کنکشن چیک کر کے دوبارہ کوشش کریں، '
+              'یا براؤزر سے ڈاؤن لوڈ کریں۔',
+              style: AppTypography.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              icon: const Icon(Icons.refresh),
+              label:
+                  Text('دوبارہ کوشش کریں', style: AppTypography.labelNastaliq),
+              onPressed: _startUpdate,
+            ),
+            TextButton(
+              onPressed: _openBrowser,
+              child: Text('براؤزر میں ڈاؤن لوڈ کریں',
+                  style: AppTypography.labelNastaliq),
+            ),
+          ],
+        );
+      case _UpdateActionState.installerLaunched:
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'انسٹالر کھل گیا ہے — وہاں «انسٹال» کی تصدیق کریں۔ '
+              'انسٹال مکمل ہونے پر ایپ نئے ورژن میں کھلے گی۔',
+              style: AppTypography.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.install_mobile_outlined),
+              label: Text('انسٹالر دوبارہ کھولیں',
+                  style: AppTypography.labelNastaliq),
+              onPressed: _installDownloaded,
+            ),
+          ],
+        );
+    }
+  }
+}
+
+/// Shows the update-available dialog (used by the startup gate for
+/// optional updates and by the manual profile check for any update).
+Future<void> showUpdateAvailableDialog(
+  BuildContext context,
+  UpdateCheckResult result,
+) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    builder: (ctx) => _OptionalUpdateDialog(result: result),
+  );
+}
+
+/// Manual «اپ ڈیٹ چیک کریں» (Profile → Account). Unlike the startup
+/// gate this NEVER stays silent: up-to-date, update-available and
+/// check-failed are three distinct, honest outcomes — a failed check
+/// is never reported as "up to date".
+Future<void> runManualUpdateCheck(BuildContext context, WidgetRef ref) async {
+  final result = await ref.read(updateServiceProvider).checkForUpdate();
+  if (!context.mounted) return;
+  switch (result.decision) {
+    case UpdateDecision.upToDate:
+      showM360SnackBar(context, 'آپ تازہ ترین ورژن استعمال کر رہے ہیں');
+    case UpdateDecision.unknown:
+      showM360SnackBar(
+        context,
+        'اپ ڈیٹ چیک نہیں ہو سکا — انٹرنیٹ کنکشن چیک کر کے دوبارہ کوشش کریں',
+        isError: true,
+      );
+    case UpdateDecision.optionalUpdate:
+    case UpdateDecision.forcedUpdate:
+      await showUpdateAvailableDialog(context, result);
+  }
 }
 
 // ─────────────────────────────────────────────
@@ -295,6 +572,11 @@ class _OptionalUpdateDialog extends ConsumerWidget {
                 const SizedBox(height: 12),
                 Text(result.notes),
               ],
+              const SizedBox(height: 16),
+              UpdateActionArea(
+                result: result,
+                onBrowserOpened: () => Navigator.of(context).pop(),
+              ),
             ],
           ),
         ),
@@ -302,26 +584,6 @@ class _OptionalUpdateDialog extends ConsumerWidget {
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: Text('بعد میں / Later', style: AppTypography.labelNastaliq),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final ok =
-                  await ref.read(updateServiceProvider).openDownload(result);
-              if (context.mounted) {
-                if (!ok) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'ڈاؤن لوڈ لنک نہیں کھل سکا / Could not open download link',
-                      ),
-                    ),
-                  );
-                }
-                Navigator.of(context).pop();
-              }
-            },
-            child: Text('اپ ڈیٹ کریں / Update',
-                style: AppTypography.labelNastaliq),
           ),
         ],
       ),
@@ -400,25 +662,7 @@ class ForcedUpdateScreen extends ConsumerWidget {
                         ),
                       ],
                       const SizedBox(height: 24),
-                      FilledButton.icon(
-                        icon: const Icon(Icons.download),
-                        label: Text('اپ ڈیٹ ڈاؤن لوڈ کریں / Download update',
-                            style: AppTypography.labelNastaliq),
-                        onPressed: () async {
-                          final ok = await ref
-                              .read(updateServiceProvider)
-                              .openDownload(result);
-                          if (!ok && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'ڈاؤن لوڈ لنک نہیں کھل سکا / Could not open download link',
-                                ),
-                              ),
-                            );
-                          }
-                        },
-                      ),
+                      UpdateActionArea(result: result),
                     ],
                   ),
                 ),

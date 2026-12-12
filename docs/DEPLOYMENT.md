@@ -214,6 +214,17 @@ runtime copy read by `UpdateService`).
        updated_at     = now()
    where key = 'default';
    ```
+
+   **In-app update (phase 9):** there is ONE `download_url` for all
+   platforms. On Android, if it is a **direct `.apk` link** the update
+   downloads inside the app (progress + cancel) and opens the system
+   installer; any other URL (releases page, `.exe`, Play link) opens
+   in the browser. Windows/iOS always use the browser. So for an
+   Android release set `download_url` to the direct APK asset URL
+   (`.../releases/download/vX.Y.Z/app-arm64-v8a-release.apk`); for a
+   Windows-only release the `.exe` URL above is correct and Android
+   simply falls back to the browser. The manual check lives in
+   Profile → «اپ ڈیٹ چیک کریں».
 6. **Smoke-test** the installer and the APK on staging before announcing.
 
 ## 7. Checklist for a new environment

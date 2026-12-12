@@ -11,7 +11,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -21,8 +20,11 @@ import '../../../core/design/m360.dart';
 import '../../../core/notifications/notification_models.dart';
 import '../../../core/notifications/notification_providers.dart';
 import '../../../core/observability/app_logger.dart';
+import '../../../core/services/image_pick.dart';
 import '../../../core/services/role_service.dart';
 import '../../../core/services/tenant_context.dart';
+import '../../../core/update/app_version.dart';
+import '../../../core/update/update_service.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/tenant_branding_provider.dart';
 import '../../../providers/theme_provider.dart';
@@ -45,6 +47,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String _email = '';
   String? _photoPath;
 
+  // Manual update check (phase 9): current version for the tile
+  // subtitle + in-flight guard so double-taps cannot stack dialogs.
+  String _appVersion = '';
+  bool _checkingUpdate = false;
+
   // Local profile keys — the display NAME key is shared with
   // [kLocalProfileNameKey] (auth_provider) so the shell chips and
   // dashboards resolve the same name the user typed here.
@@ -56,6 +63,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void initState() {
     super.initState();
     _loadProfile();
+    readLocalAppVersion().then((v) {
+      if (mounted) setState(() => _appVersion = v);
+    });
+  }
+
+  Future<void> _checkForUpdates() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    try {
+      await runManualUpdateCheck(context, ref);
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
   }
 
   Future<void> _loadProfile() async {
@@ -128,6 +148,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     label: 'ظہور',
                     subtitle: 'موجودہ: ${themeMode.labelUrdu}',
                     onTap: () => _showThemeSettings(context),
+                  ),
+                  _SettingsTile(
+                    icon: Icons.system_update_outlined,
+                    label: 'اپ ڈیٹ چیک کریں',
+                    subtitle: _checkingUpdate
+                        ? 'چیک ہو رہا ہے…'
+                        : 'موجودہ ورژن: $_appVersion',
+                    onTap: _checkForUpdates,
                   ),
                   _SettingsTile(
                     icon: Icons.lock_outline,
@@ -469,8 +497,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 Center(
                   child: GestureDetector(
                     onTap: () async {
-                      final picked = await ImagePicker().pickImage(
-                          source: ImageSource.gallery, imageQuality: 70);
+                      final picked = await pickGalleryImage(context);
                       if (picked != null) {
                         setSheetState(() => tempPhotoPath = picked.path);
                       }
