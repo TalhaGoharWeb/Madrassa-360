@@ -34,20 +34,20 @@ The setup exe lands in `dist\` as `Madrassa360-Setup-1.0.0.exe`.
 | Step | Detail |
 |---|---|
 | Install location | `{autopf}\Madrassa360` (i.e. `C:\Program Files\Madrassa360`) |
-| Data directory | Creates `%APPDATA%\Madrassa360` (database, logs, crash reports live here — **never** under Program Files) |
+| Data directory | Creates `%APPDATA%\Madrassa 360\Madrassa 360\Madrassa360` (database, logs, crash reports live here — **never** under Program Files). The nested path is path_provider's CompanyName\ProductName convention plus the app subfolder; it is where the data actually lives |
 | Shortcuts | Desktop shortcut + Start Menu entry (both optional, checked by default) |
 | Upgrades | Same fixed `AppId` → a newer setup replaces the old install in place, keeping data |
 
 ## Uninstall behaviour — data is PRESERVED
 
-Uninstalling removes the program files but **keeps `%APPDATA%\Madrassa360`**
+Uninstalling removes the program files but **keeps `%APPDATA%\Madrassa 360\Madrassa 360\Madrassa360`**
 (the Drift database, file logs and crash reports). This is deliberate:
 reinstalling or upgrading never loses a madrassa's data.
 
 To fully remove all traces (after uninstall), delete manually:
 
 ```bat
-rmdir /s "%APPDATA%\Madrassa360"
+rmdir /s "%APPDATA%\Madrassa 360"
 ```
 
 ## Versioning
@@ -56,7 +56,7 @@ The version lives in **`version.json`** at the repo root
 (`{"version": "1.0.0", "build": 1}`). Release checklist:
 
 1. Bump `version.json` **and** `pubspec.yaml` (`version: 1.0.0+1`).
-2. Mirror the numbers in `installer/madrassa360.iss` (`#define Version/Build`).
+2. CI passes `/DVersion` + `/DBuild` from `version.json` to Inno Setup, so the installer version cannot drift. For a local `iscc` run, mirror the numbers in `installer/madrassa360.iss` (`#define Version/Build` fallbacks).
 3. Mirror them in `windows/runner/Runner.rc` fallback defines
    (used only when `flutter build` doesn't pass `FLUTTER_VERSION_*`).
 4. Keep `lib/main.dart`'s `kAppVersion` in sync (session-start log marker).

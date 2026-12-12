@@ -28,16 +28,24 @@ class Win32Window {
   Win32Window();
   virtual ~Win32Window();
 
-  // Creates a win32 window with |title| that is positioned and sized using
-  // |origin| and |size|. New windows are created on the default monitor. Window
-  // sizes are specified to the OS in physical pixels, hence to ensure a
-  // consistent size this function will scale the inputted width and height as
-  // as appropriate for the default monitor. The window is invisible until
-  // |Show| is called. Returns true if the window was created successfully.
+  // Creates a win32 window with |title| sized |size| (logical pixels,
+  // scaled for the monitor DPI). The window is centered in the work area
+  // of the monitor containing |origin| (logical), unless a placement
+  // saved by a previous run exists and is still visible, in which case
+  // that size/position/maximized state is restored. The window is
+  // invisible until |Show| is called. Returns true if the window was
+  // created successfully.
   bool Create(const std::wstring& title, const Point& origin, const Size& size);
 
   // Show the current window. Returns true if the window was successfully shown.
   bool Show();
+
+  // Sets the title-bar (non-client) dark mode explicitly, overriding the
+  // Windows system theme. The Dart side calls this (via the
+  // "madrassa360/window" method channel) whenever the app's effective
+  // brightness changes, so an in-app dark theme never sits under a white
+  // title bar (and vice versa).
+  void SetDarkTitleBar(bool dark);
 
   // Release OS resources associated with window.
   void Destroy();
@@ -87,10 +95,25 @@ class Win32Window {
   // Retrieves a class instance pointer for |window|
   static Win32Window* GetThisFromHandle(HWND const window) noexcept;
 
-  // Update the window frame's theme to match the system theme.
-  static void UpdateTheme(HWND const window);
+  // Update the window frame's theme to match the system theme, unless
+  // the app has set an explicit title-bar brightness.
+  void UpdateTheme(HWND const window);
+
+  // Persists the current window placement (normal rect + maximized) to
+  // HKCU so the next launch restores it. Called on WM_DESTROY.
+  void SavePlacement();
 
   bool quit_on_close_ = false;
+
+  // True when the saved placement from a previous run was maximized;
+  // Show() honours it.
+  bool start_maximized_ = false;
+
+  // Explicit title-bar brightness set by the app; when
+  // |title_bar_dark_override_| is true, system-theme changes no longer
+  // repaint the title bar.
+  bool title_bar_dark_override_ = false;
+  bool title_bar_dark_ = false;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

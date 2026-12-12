@@ -2,15 +2,34 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <app_links/app_links_plugin_c_api.h>
+
 #include "flutter_window.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  // ── Deep-link forwarding ───────────────────────────────────────────
+  // If an instance is already running, hand it the command-line link
+  // (e.g. io.supabase.madrasa360://login-callback?code=… from a
+  // password-reset email) and bring it to the foreground, then exit.
+  // SendAppLinkToInstance (app_links plugin) returns false only when no
+  // instance was found or delivery failed, in which case this process
+  // becomes the instance. Without this, the single-instance guard below
+  // silently dropped the link and password reset could never complete
+  // while the app was open.
+  if (SendAppLinkToInstance()) {
+    return EXIT_SUCCESS;
+  }
+
   // ── Single-instance guard ──────────────────────────────────────────
-  // Per-user-session named mutex ("Local\"). A second launch brings the
-  // already-running window to the front instead of starting a duplicate.
-  // Business data lives under %APPDATA%\Madrassa360 (see
+  // Per-user-session named mutex ("Local\"). Covers the race where two
+  // launches start before either has created its window (so the
+  // deep-link forwarding above found nothing): the second launch brings
+  // the already-running window to the front instead of starting a
+  // duplicate. Business data lives under
+  // %APPDATA%\Madrassa 360\Madrassa 360\Madrassa360 (path_provider
+  // support dir + app subfolder; see
   // lib/data/local/database_provider.dart) and is process-safe to share
   // across the guard because only one instance ever runs.
   HANDLE instance_mutex = ::CreateMutexW(
@@ -46,6 +65,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
+  // Origin only picks the monitor; Win32Window::Create centers the
+  // window in its work area, or restores the placement saved by the
+  // previous run. Default size 1280x720 logical (desktop rail layout).
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
   if (!window.Create(L"Madrassa 360", origin, size)) {

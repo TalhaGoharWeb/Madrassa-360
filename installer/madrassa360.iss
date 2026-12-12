@@ -10,10 +10,18 @@
 ; then mirror the version in the {#Version} define below. The AppId GUID is
 ; FIXED forever — it is what makes upgrades replace the old install instead
 ; of creating a parallel one.
+;
+; CI (build-windows.yaml) passes /DVersion + /DBuild read from version.json,
+; so the installed version can never drift from the release version; the
+; defines below are only the fallback for a local `iscc` run.
 ; ─────────────────────────────────────────────────────────────────────────
 
+#ifndef Version
 #define Version "1.0.0"
+#endif
+#ifndef Build
 #define Build "1"
+#endif
 
 [Setup]
 ; FIXED AppId — never change this GUID. Recorded here as the single source.
@@ -30,8 +38,19 @@ OutputBaseFilename=Madrassa360-Setup-{#Version}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+; Branded installer + Add/Remove Programs icon (same .ico the exe uses).
+SetupIconFile=..\windows\runner\resources\app_icon.ico
+UninstallDisplayIcon={app}\madrasa_360.exe
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+; Flutter's Windows embedder requires Windows 10+; fail with a clean
+; message on older systems instead of installing an app that crashes.
+MinVersion=10.0
+; The runner holds this mutex while running (main.cpp). Setup and the
+; uninstaller check it and ask the user to close the app first, instead
+; of failing on locked files mid-upgrade.
+AppMutex=Madrassa360.SingleInstance
+CloseApplications=yes
 ; Versioned upgrades: same AppId + higher AppVersion replaces in place.
 UsePreviousAppDir=yes
 DirExistsWarning=no
@@ -55,9 +74,15 @@ Name: "startmenuentry"; Description: "Create a &Start Menu entry"; GroupDescript
 ; Per-user data directory. uninsneveruninstall => the uninstaller NEVER
 ; deletes it, so the Drift database, logs and crash reports survive both
 ; upgrades and uninstalls. (See installer/README.md for manual removal.)
-Name: "{userappdata}\Madrassa360"; Flags: uninsneveruninstall
-Name: "{userappdata}\Madrassa360\logs"; Flags: uninsneveruninstall
-Name: "{userappdata}\Madrassa360\logs\crashes"; Flags: uninsneveruninstall
+;
+; Path truth (verified against path_provider_windows 2.3.0): the support
+; directory is %APPDATA%\<CompanyName>\<ProductName> taken from the exe
+; version info ("Madrassa 360" for both, Runner.rc), and the app appends
+; its own "Madrassa360" subfolder. The nested path looks odd but is where
+; the data actually lives — do not "tidy" it without a data migration.
+Name: "{userappdata}\Madrassa 360\Madrassa 360\Madrassa360"; Flags: uninsneveruninstall
+Name: "{userappdata}\Madrassa 360\Madrassa 360\Madrassa360\logs"; Flags: uninsneveruninstall
+Name: "{userappdata}\Madrassa 360\Madrassa 360\Madrassa360\logs\crashes"; Flags: uninsneveruninstall
 
 [Files]
 ; Release build output of `flutter build windows --release`.
@@ -68,11 +93,24 @@ Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignore
 Name: "{autoprograms}\Madrassa 360"; Filename: "{app}\madrasa_360.exe"; Tasks: startmenuentry
 Name: "{autodesktop}\Madrassa 360"; Filename: "{app}\madrasa_360.exe"; Tasks: desktopicon
 
+[Registry]
+; Custom URL protocol for Supabase auth callbacks (password reset /
+; magic links): io.supabase.madrasa360://login-callback?code=…
+; Without this registration the reset email link cannot open the app on
+; Windows at all. The running instance receives the link via the
+; app_links WM_COPYDATA forwarding in main.cpp. HKLM because the install
+; is per-machine; uninsdeletekey removes the whole scheme on uninstall.
+Root: HKLM; Subkey: "Software\Classes\io.supabase.madrasa360"; ValueType: string; ValueName: ""; ValueData: "URL:Madrassa 360 Auth Callback"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "Software\Classes\io.supabase.madrasa360"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKLM; Subkey: "Software\Classes\io.supabase.madrasa360\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\madrasa_360.exe,0"
+Root: HKLM; Subkey: "Software\Classes\io.supabase.madrasa360\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\madrasa_360.exe"" ""%1"""
+
 [Run]
 Filename: "{app}\madrasa_360.exe"; Description: "Launch Madrassa 360"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; Intentionally EMPTY: user data under %APPDATA%\Madrassa360 is preserved.
+; Intentionally EMPTY: user data under
+; %APPDATA%\Madrassa 360\Madrassa 360\Madrassa360 is preserved.
 ; Type=filesandordirs would nuke the database — never add {userappdata} here.
-; To fully remove all traces, delete %APPDATA%\Madrassa360 manually
+; To fully remove all traces, delete that folder manually
 ; (documented in installer/README.md).

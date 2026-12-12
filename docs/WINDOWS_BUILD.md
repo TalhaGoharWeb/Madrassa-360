@@ -4,8 +4,7 @@ How to build the Windows desktop app, package the installer, sign it, and
 ship a version that the in-app auto-updater (`lib/core/update/`) recognises.
 
 Related: `docs/DEPLOYMENT.md` §5–6 (CI/CD + release process),
-`supabase/migrations/018_platform_config.sql` (update backend),
-`lib/core/device/device_service.dart` (per-install device registry).
+`supabase/migrations/018_platform_config.sql` (update backend).
 
 ---
 
@@ -13,7 +12,7 @@ Related: `docs/DEPLOYMENT.md` §5–6 (CI/CD + release process),
 
 | Tool | Required version / notes |
 |---|---|
-| Flutter SDK | **3.47.4 (stable)** — pinned via the `FLUTTER_VERSION` env in all four `.github/workflows/*.yaml`. Bump it in all four files together when upgrading. `pubspec.yaml` requires Dart `^3.5.0`. |
+| Flutter SDK | **3.47.5 (stable)** — pinned via the `FLUTTER_VERSION` env in all four `.github/workflows/*.yaml` that build/test (ci, coverage, build-android, build-windows). Bump it in all four files together when upgrading. `pubspec.yaml` requires Dart `^3.5.0`. |
 | Visual Studio | **Build Tools 2022** (or full VS 2022) with the **"Desktop development with C++"** workload — needed for the C++ Windows runner. |
 | Inno Setup | **6.x** — compiles `installer/madrassa360.iss` into the setup EXE. CLI: `iscc`. |
 | Windows SDK `signtool` | Ships with the Windows SDK / VS Build Tools — used for code-signing (see §5). |
@@ -21,7 +20,7 @@ Related: `docs/DEPLOYMENT.md` §5–6 (CI/CD + release process),
 Verify once:
 
 ```powershell
-flutter --version      # expect 3.47.4, channel stable
+flutter --version      # expect 3.47.5, channel stable
 iscc /?                # Inno Setup compiler responds
 where signtool         # path to signtool.exe
 ```
@@ -58,9 +57,13 @@ flutter run -d windows
 iscc installer\madrassa360.iss /O+ /O"installer\Output" /F"Madrassa360-Setup-<version>"
 ```
 
-This mirrors exactly what `.github/workflows/build-windows.yaml` does on
-`windows-latest` (via `Minionguyjpro/Inno-Setup-Action`). The version comes
-from root `version.json` unless overridden by the workflow's `version` input.
+CI (`.github/workflows/build-windows.yaml` on `windows-latest`, via
+`Minionguyjpro/Inno-Setup-Action`) additionally passes
+`/DVersion=<version> /DBuild=<build>` read from root `version.json`, so the
+installer's internal `AppVersion` can never drift from the release version;
+the `#define` fallbacks in the `.iss` are only for local `iscc` runs. The
+workflow's `version` input overrides the version (build still comes from
+`version.json`).
 
 Result: `installer\Output\Madrassa360-Setup-<version>.exe`.
 
@@ -75,7 +78,7 @@ Four places must agree on every release. Bump them **in one commit**:
    tag equals `v` + this version and fails otherwise.
 2. **`pubspec.yaml`** — `version: 1.0.1+2` (must match `version.json`).
 3. **`windows/runner/Runner.rc`** — the `#define VERSION_AS_STRING "1.0.0"`
-   fallback and `#define VERSION_AS_NUMBER 1,0,0,0` fallback (used when the
+   fallback and `#define VERSION_AS_NUMBER 1,0,0,1` fallback (used when the
    `FLUTTER_VERSION_*` defines are absent). Keep them in sync so the EXE's
    file-properties version is correct.
 4. **`platform_config` row in Supabase** (after the release is published):
@@ -168,11 +171,8 @@ follow-up for the CI workstream.
 * `local < minimum_supported_version` → full-screen blocking gate with
   release notes (Urdu + English) and a "Download update" button
   (`url_launcher`, external browser). No dismiss, back-button disabled.
-* Device identity: first run mints a random UUID stored at
-  `%APPDATA%\Madrassa360\device.json` (**not** a hardware fingerprint);
-  `DeviceService.registerOnLogin()` upserts it into the `devices` table and
-  opens a revocable `device_sessions` row. Users are never locked out by
-  device binding — revocation is admin-initiated only.
+* There is no per-install device registry in the current code (an earlier
+  draft of this guide described one; it was never built).
 
 ---
 
@@ -185,3 +185,37 @@ follow-up for the CI workstream.
 | Installer runs but app shows "update required" immediately | `platform_config.minimum_supported_version` is newer than the installed build — check the row, then rebuild with the bumped version (§4). |
 | Update check never fires | `UpdateGate` must wrap the app above `MaterialApp` in `main.dart` (one-line wiring — see the doc comment in `update_service.dart`). |
 | `signtool` timestamp fails | Timestamp server unreachable — retry; the signature is still valid, only the counter-signature is missing. |
+
+---
+
+## 8. Desktop behaviour (runner + installer contract)
+
+* **Single instance:** a second launch foregrounds the running window.
+  If the second launch carries a deep link
+  (`io.supabase.madrasa360://login-callback?code=…`, e.g. a password-reset
+  email), the link is forwarded to the running instance via the app_links
+  `WM_COPYDATA` channel (`SendAppLinkToInstance` in `main.cpp`) — it is
+  never silently dropped. A named mutex covers the simultaneous-start race.
+* **Protocol registration:** the installer registers the
+  `io.supabase.madrasa360` URL protocol under
+  `HKLM\Software\Classes` (removed on uninstall). Without it, reset links
+  cannot open the app on Windows. The portable zip does **not** register
+  the protocol — use the installer if password reset on the PC matters.
+* **Window:** default 1280×720 logical, centered in the work area;
+  minimum 640×560 logical; size/position/maximized state persist per user
+  in `HKCU\Software\Madrassa 360\WindowState` and are restored on the
+  next launch (discarded if the saved rect is on a disconnected monitor).
+  The title bar follows the in-app theme (light/dark setting), not only
+  the Windows theme. Closing the window (X / Alt+F4) asks for confirmation
+  first, same as Android back.
+* **Data location:** `%APPDATA%\Madrassa 360\Madrassa 360\Madrassa360\`
+  (database, `logs\`, crash reports). The double nesting is
+  path_provider's CompanyName\ProductName convention (from the exe version
+  info) plus the app's own subfolder. Uninstall preserves it; upgrades
+  keep it. Nothing user-specific is written under Program Files.
+* **Installer:** per-machine (admin) install to
+  `C:\Program Files\Madrassa360`, fixed `AppId` so upgrades replace in
+  place, `AppMutex` so setup asks to close the running app instead of
+  failing on locked files, Windows 10+ required (`MinVersion=10.0`).
+  Users without admin rights can use the `windows-portable` CI artifact
+  (unzipped Release folder) instead.

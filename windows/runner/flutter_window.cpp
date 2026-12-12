@@ -1,5 +1,8 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+#include <flutter_windows.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -12,6 +15,8 @@ namespace {
 // (embedded in Runner.rc as IDI_SPLASH_BITMAP) while the Flutter engine
 // boots. Destroyed on the first rendered frame in FlutterWindow::OnCreate.
 // If the bitmap resource is missing, boot proceeds without a splash.
+// The 600x400 logical size is scaled by the primary monitor's DPI so
+// the splash does not shrink on high-DPI displays.
 
 constexpr wchar_t kSplashWindowClass[] = L"Madrassa360Splash";
 constexpr int kSplashWidth = 600;
@@ -31,7 +36,12 @@ LRESULT CALLBACK SplashWindowProc(HWND hwnd, UINT message, WPARAM wparam,
         HGDIOBJ old = ::SelectObject(mem_dc, g_splash_bitmap);
         BITMAP bm{};
         ::GetObject(g_splash_bitmap, sizeof(bm), &bm);
-        ::BitBlt(hdc, 0, 0, bm.bmWidth, bm.bmHeight, mem_dc, 0, 0, SRCCOPY);
+        RECT client{};
+        ::GetClientRect(hwnd, &client);
+        ::SetStretchBltMode(hdc, HALFTONE);
+        ::StretchBlt(hdc, 0, 0, client.right - client.left,
+                     client.bottom - client.top, mem_dc, 0, 0, bm.bmWidth,
+                     bm.bmHeight, SRCCOPY);
         ::SelectObject(mem_dc, old);
         ::DeleteDC(mem_dc);
       }
@@ -60,12 +70,22 @@ void ShowSplash(HINSTANCE instance) {
   wc.lpszClassName = kSplashWindowClass;
   ::RegisterClassW(&wc);
 
-  const int x = (::GetSystemMetrics(SM_CXSCREEN) - kSplashWidth) / 2;
-  const int y = (::GetSystemMetrics(SM_CYSCREEN) - kSplashHeight) / 2;
+  // Center in the primary monitor's work area at its DPI scale.
+  const POINT origin{0, 0};
+  HMONITOR monitor = ::MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
+  MONITORINFO monitor_info{};
+  monitor_info.cbSize = sizeof(MONITORINFO);
+  ::GetMonitorInfo(monitor, &monitor_info);
+  const RECT work = monitor_info.rcWork;
+  const double scale = FlutterDesktopGetDpiForMonitor(monitor) / 96.0;
+  const int width = static_cast<int>(kSplashWidth * scale);
+  const int height = static_cast<int>(kSplashHeight * scale);
+  const int x = work.left + ((work.right - work.left) - width) / 2;
+  const int y = work.top + ((work.bottom - work.top) - height) / 2;
   g_splash_window = ::CreateWindowExW(
       WS_EX_TOPMOST | WS_EX_TOOLWINDOW, kSplashWindowClass, L"Madrassa 360",
-      WS_POPUP | WS_VISIBLE, x, y, kSplashWidth, kSplashHeight, nullptr,
-      nullptr, instance, nullptr);
+      WS_POPUP | WS_VISIBLE, x, y, width, height, nullptr, nullptr, instance,
+      nullptr);
 }
 
 void DestroySplash() {
@@ -108,6 +128,30 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  // "madrassa360/window" channel: the Dart side reports the app's
+  // effective brightness (in-app theme setting, not just the Windows
+  // theme) so the native title bar always matches the app chrome.
+  window_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "madrassa360/window",
+          &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() == "setTitleBarDark") {
+          const auto* dark = std::get_if<bool>(call.arguments());
+          if (dark != nullptr) {
+            SetDarkTitleBar(*dark);
+            result->Success();
+          } else {
+            result->Error("bad_args", "setTitleBarDark expects a bool");
+          }
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     // First frame is up: drop the splash, then reveal the main window.
     DestroySplash();
@@ -126,6 +170,7 @@ void FlutterWindow::OnDestroy() {
   // Safety net: never leave the splash on screen if the engine died
   // before its first frame.
   DestroySplash();
+  window_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

@@ -277,7 +277,7 @@ the Drift database, never under Program Files:
 
 | OS | Location |
 |---|---|
-| Windows | `%APPDATA%\Madrassa360\logs\madrassa360.log` |
+| Windows | `%APPDATA%\Madrassa 360\Madrassa 360\Madrassa360\logs\` (file logs) |
 | Android | the app's internal application-support dir (`path_provider`), `Madrassa360/logs/madrassa360.log` |
 | iOS / macOS | `~/Library/Application Support/<bundle>/Madrassa360/logs/madrassa360.log` |
 | Linux | `~/.local/share/<app>/Madrassa360/logs/madrassa360.log` |

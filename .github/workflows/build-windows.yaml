@@ -21,14 +21,17 @@ permissions:
   actions: write # upload installer artifact
 
 env:
-  FLUTTER_VERSION: '3.47.4'
+  # Keep in sync with ci.yaml / coverage.yaml / build-android.yaml —
+  # the shipped Windows build must use the Flutter version CI tests with.
+  FLUTTER_VERSION: '3.47.5'
 
 jobs:
   build-windows:
     name: Build Windows installer
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      # v5 runs on Node 24; v4 (Node 20) is deprecated on current runners.
+      - uses: actions/checkout@v5
 
       # subosito/flutter-action extracts the Flutter SDK zip with
       # `unzip` in Git Bash. The current windows-latest runner image
@@ -52,13 +55,16 @@ jobs:
         shell: pwsh
         run: |
           $override = "${{ inputs.version }}"
+          $json = Get-Content version.json -Raw | ConvertFrom-Json
           if ($override) {
             $v = $override
           } else {
-            $v = (Get-Content version.json -Raw | ConvertFrom-Json).version
+            $v = $json.version
           }
+          $b = $json.build
           "version=$v" >> $env:GITHUB_OUTPUT
-          Write-Host "Building installer for version $v"
+          "build=$b" >> $env:GITHUB_OUTPUT
+          Write-Host "Building installer for version $v build $b"
 
       - name: Write assets/.env from secrets
         shell: pwsh
@@ -100,12 +106,35 @@ jobs:
         uses: Minionguyjpro/Inno-Setup-Action@v1.2.2
         with:
           path: installer/madrassa360.iss
-          options: /O+ /O"installer/Output" /F"Madrassa360-Setup-${{ steps.version.outputs.version }}"
+          # /DVersion + /DBuild from version.json: the installer's
+          # internal AppVersion must match the release version, not the
+          # .iss fallback defines (phase 12 audit — they could drift).
+          options: /O+ /O"installer/Output" /F"Madrassa360-Setup-${{ steps.version.outputs.version }}" /DVersion=${{ steps.version.outputs.version }} /DBuild=${{ steps.version.outputs.build }}
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: windows-installer
           path: installer/Output/Madrassa360-Setup-${{ steps.version.outputs.version }}.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      # Portable build for PCs where the user has no admin rights (the
+      # installer is per-machine). Unzip anywhere and run madrasa_360.exe;
+      # data still lives under %APPDATA%. Note: the portable build does
+      # not register the io.supabase.madrasa360 protocol, so password-reset
+      # links cannot open it — the installer is the supported path.
+      - name: Package portable zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path build/windows/x64/runner/Release/* `
+            -DestinationPath "installer/Output/Madrassa360-Portable-${{ steps.version.outputs.version }}.zip" `
+            -CompressionLevel Optimal
+
+      - name: Upload portable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-portable
+          path: installer/Output/Madrassa360-Portable-${{ steps.version.outputs.version }}.zip
           if-no-files-found: error
           retention-days: 30

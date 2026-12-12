@@ -29,7 +29,9 @@ permissions:
   actions: write # upload APK/AAB artifacts
 
 env:
-  FLUTTER_VERSION: '3.47.4'
+  # Keep in sync with ci.yaml / coverage.yaml / build-windows.yaml —
+  # shipped builds must use the Flutter version CI tests with.
+  FLUTTER_VERSION: '3.47.5'
 
 jobs:
   build-android:
