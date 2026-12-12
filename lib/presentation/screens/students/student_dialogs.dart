@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart' hide DateUtils;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/services/image_pick.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 import 'package:uuid/uuid.dart';
 
@@ -905,8 +906,7 @@ class _PhotoPicker extends StatelessWidget {
     return Center(
       child: GestureDetector(
         onTap: () async {
-          final img = await ImagePicker()
-              .pickImage(source: ImageSource.gallery, imageQuality: 70);
+          final img = await pickGalleryImage(context);
           if (img != null) onPicked(img);
         },
         child: Stack(

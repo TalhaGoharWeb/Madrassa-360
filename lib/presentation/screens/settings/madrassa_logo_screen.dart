@@ -18,7 +18,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
+import '../../../core/services/image_pick.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -45,8 +45,8 @@ class _MadrassaLogoScreenState extends ConsumerState<MadrassaLogoScreen> {
   TenantLogoService get _service => TenantLogoService();
 
   Future<void> _pickAndUpload(String tenantId) async {
-    final picked = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
+    final picked = await pickGalleryImage(
+      context,
       maxWidth: 1024,
       imageQuality: 90,
     );

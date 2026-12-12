@@ -30,6 +30,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # subosito/flutter-action extracts the Flutter SDK zip with
+      # `unzip` in Git Bash. The current windows-latest runner image
+      # no longer ships unzip (run 48931255976, 2026-12-12:
+      # "setup.sh: line 54: unzip: command not found", exit 127), so
+      # install it first. Chocolatey is preinstalled on GH Windows
+      # runners; the package is tiny.
+      - name: Install unzip (flutter-action prerequisite)
+        shell: pwsh
+        run: choco install unzip -y --no-progress
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:

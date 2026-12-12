@@ -13,6 +13,7 @@ import 'package:madrasa_360/core/widgets/permission_guard.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/observability/app_logger.dart';
+import '../../../core/services/image_pick.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../data/models/staff.dart';
@@ -659,8 +660,7 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
   }
 
   Future<void> _pickPhoto() async {
-    final img = await ImagePicker()
-        .pickImage(source: ImageSource.gallery, imageQuality: 70);
+    final img = await pickGalleryImage(context);
     if (img != null && mounted) setState(() => _pickedPhoto = img);
   }
 

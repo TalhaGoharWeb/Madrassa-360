@@ -14,7 +14,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
+import '../../../core/services/image_pick.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -297,8 +297,7 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                 Center(
                   child: GestureDetector(
                     onTap: () async {
-                      final picked = await ImagePicker().pickImage(
-                          source: ImageSource.gallery, imageQuality: 70);
+                      final picked = await pickGalleryImage(context);
                       if (picked != null) {
                         setSheetState(() => tempPhotoPath = picked.path);
                       }
