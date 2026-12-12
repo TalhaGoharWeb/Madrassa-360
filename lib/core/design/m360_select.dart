@@ -61,6 +61,20 @@ class M360Dropdown<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Explicit colour is load-bearing here (phase 13a phone defect):
+    // AppTypography styles are colour-null by design and normally take
+    // the ambient DefaultTextStyle colour, but the dropdown MENU is a
+    // separate route whose Material replaces the ambient style with
+    // this field's [style] — colour-null in, white-on-white menu text
+    // out. The colour must also be chosen here for the disabled state:
+    // the framework greys a disabled field only through that same
+    // ambient style, which an explicit item colour would override.
+    // The hint keeps m360FieldDecoration's onSurfaceVariant.
+    final theme = Theme.of(context);
+    final isEnabled = enabled && onChanged != null;
+    final textStyle = AppTypography.bodyLarge.copyWith(
+      color: isEnabled ? theme.colorScheme.onSurface : theme.disabledColor,
+    );
     return DropdownButtonFormField<T>(
       initialValue: value,
       isExpanded: true,
@@ -71,14 +85,14 @@ class M360Dropdown<T> extends StatelessWidget {
             child: Text(
               item.label,
               textDirection: TextDirection.rtl,
-              style: AppTypography.bodyLarge,
+              style: textStyle,
               overflow: TextOverflow.ellipsis,
             ),
           ),
       ],
       onChanged: enabled ? onChanged : null,
       validator: validator,
-      style: AppTypography.bodyLarge,
+      style: textStyle,
       dropdownColor: Theme.of(context).colorScheme.surface,
       icon: Icon(
         Icons.arrow_drop_down,
