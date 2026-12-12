@@ -6,6 +6,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/money_format.dart';
+import '../../../core/utils/whatsapp.dart';
 import '../../../data/models/attendance_record.dart';
 import '../../../data/models/attendance_status.dart';
 import '../../../data/models/fee.dart';
@@ -17,6 +18,7 @@ import '../../../providers/result_provider.dart';
 import '../../../providers/student_provider.dart';
 import '../../widgets/common/app_widgets.dart';
 import '../reports/reports_hub_screen.dart';
+import '../whatsapp/whatsapp_queue_screen.dart';
 import 'student_dialogs.dart';
 import 'student_widgets.dart';
 
@@ -419,6 +421,34 @@ class _OverviewTab extends ConsumerWidget {
             ],
           ),
         ),
+        // Phase 13b: direct WhatsApp to the guardian (free wa.me
+        // route). Shown only with a usable number; the profile
+        // itself is already permission-gated upstream.
+        if (normalizeWhatsAppNumber(student.phone) != null) ...[
+          const SizedBox(height: 12),
+          M360SecondaryButton(
+            label: 'والد کو WhatsApp پیغام',
+            icon: Icons.chat,
+            fullWidth: true,
+            onPressed: () async {
+              final number = normalizeWhatsAppNumber(student.phone)!;
+              final ok = await ref.read(whatsAppLauncherProvider)(
+                whatsAppUri(
+                  number,
+                  greetingMessage(
+                    studentName: student.name,
+                    madrasaName: madrasaNameForMessage(ref),
+                  ),
+                ),
+              );
+              if (!ok && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('WhatsApp نہیں کھل سکا')),
+                );
+              }
+            },
+          ),
+        ],
       ],
     );
   }

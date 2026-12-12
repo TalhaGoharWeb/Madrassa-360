@@ -14,11 +14,13 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../core/utils/meta_join.dart';
+import '../../../core/utils/whatsapp.dart';
 import '../../../data/models/fee.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/fee_provider.dart';
 import '../../viewmodels/finance/finance_overview_provider.dart';
 import '../../viewmodels/finance/financial_views.dart';
+import '../whatsapp/whatsapp_queue_screen.dart';
 import 'collect_fee_screen.dart';
 import 'finance_ui.dart';
 
@@ -101,10 +103,11 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-        itemCount: filtered.length + 1,
+        itemCount: filtered.length + 2,
         itemBuilder: (context, i) {
           if (i == 0) return _totalBanner(total, filtered.length);
-          return _dueTile(filtered[i - 1]);
+          if (i == 1) return _reminderButton(filtered);
+          return _dueTile(filtered[i - 2]);
         },
       ),
     );
@@ -118,6 +121,62 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
         label: 'کل واجبات (روپے) • $count طلبہ',
         icon: Icons.pending_actions_outlined,
         valueColor: context.fg(AppColors.error),
+      ),
+    );
+  }
+
+  /// Phase 13b: WhatsApp fee-reminder queue for the (filtered) dues
+  /// list. Same gate as collecting: [AppPermissions.collectFees].
+  Widget _reminderButton(List<OutstandingBalanceView> dues) {
+    final canCollect =
+        ref.watch(hasPermissionProvider(AppPermissions.collectFees));
+    if (!canCollect || dues.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: M360Spacing.sm),
+      child: M360SecondaryButton(
+        label: 'والدین کو WhatsApp یاد دہانی (${dues.length})',
+        icon: Icons.chat,
+        fullWidth: true,
+        onPressed: () => _openReminderQueue(dues),
+      ),
+    );
+  }
+
+  Future<void> _openReminderQueue(List<OutstandingBalanceView> dues) async {
+    final Map<String, String?> phones;
+    try {
+      phones = await studentPhonesById(ref);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('والدین کے نمبر لوڈ نہیں ہو سکے')),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    final madrasaName = madrasaNameForMessage(ref);
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => WhatsAppQueueScreen(
+          title: 'فیس کی یاد دہانی',
+          recipients: [
+            for (final d in dues)
+              WhatsAppRecipient(
+                studentName: d.studentName,
+                phone: phones[d.studentId],
+                subtitle: joinMeta(
+                    [d.studentClass, 'بقایا ${formatPK(d.remaining)}']),
+                message: feeReminderMessage(
+                  studentName: d.studentName,
+                  remaining: d.remaining,
+                  monthLabel: monthLabelUrdu(
+                      d.oldestUnpaid?.month ?? d.records.first.month),
+                  madrasaName: madrasaName,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

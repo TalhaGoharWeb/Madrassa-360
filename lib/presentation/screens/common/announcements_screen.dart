@@ -13,10 +13,14 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/services/tenant_context.dart';
+import '../../../core/utils/meta_join.dart';
+import '../../../core/utils/whatsapp.dart';
 import '../../../data/models/models.dart';
 import '../../../providers/announcement_provider.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../providers/student_provider.dart';
 import '../../shell/shell_page_body.dart';
+import '../whatsapp/whatsapp_queue_screen.dart';
 
 class AnnouncementsScreen extends ConsumerStatefulWidget {
   final String? madrasaId;
@@ -317,6 +321,12 @@ class _AnnouncementCard extends StatelessWidget {
               ),
               if (isAdmin) ...[
                 M360IconButton(
+                  icon: Icons.chat,
+                  tooltip: 'والدین کو WhatsApp بھیجیں',
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  onPressed: () => _shareToParents(context, a),
+                ),
+                M360IconButton(
                   icon: a.isPinned ? Icons.push_pin : Icons.push_pin_outlined,
                   tooltip: a.isPinned ? 'پن ہٹائیں' : 'پن کریں',
                   color: a.isPinned
@@ -335,6 +345,48 @@ class _AnnouncementCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  /// Phase 13b: WhatsApp queue with this announcement for every
+  /// active student's parent (admin-only, same gate as publishing).
+  Future<void> _shareToParents(BuildContext context, Announcement a) async {
+    final List<Student> students;
+    try {
+      students = await ref.read(allStudentsProvider.future);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('طلبہ کی فہرست لوڈ نہیں ہو سکی')),
+        );
+      }
+      return;
+    }
+    if (!context.mounted) return;
+    final madrasaName = madrasaNameForMessage(ref);
+    final message = announcementMessage(
+      title: a.title,
+      body: a.body,
+      madrasaName: madrasaName,
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => WhatsAppQueueScreen(
+          title: 'اعلان والدین کو بھیجیں',
+          description:
+              'تمام فعال طلبہ کے والدین (${students.length}) — ہر ایک کے لیے '
+              'WhatsApp کھلے گا، پیغام پہلے سے لکھا ہوگا۔',
+          recipients: [
+            for (final s in students)
+              WhatsAppRecipient(
+                studentName: s.name,
+                phone: s.phone,
+                subtitle: joinMeta([s.className, 'رول نمبر ${s.rollNo}']),
+                message: message,
+              ),
+          ],
+        ),
       ),
     );
   }

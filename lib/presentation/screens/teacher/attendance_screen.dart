@@ -13,12 +13,14 @@ import '../../../core/services/tenant_context.dart';
 // imported normally here; the coordinator reconciles if that file lands
 // after this one.
 import '../../../core/sync/sync_providers.dart';
+import '../../../core/utils/whatsapp.dart';
 import '../../../data/models/attendance_record.dart';
 import '../../../data/models/attendance_status.dart';
 import '../../../providers/attendance_provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/teacher_portal_provider.dart';
 import '../../shell/shell_page_body.dart';
+import '../whatsapp/whatsapp_queue_screen.dart';
 
 /// استاد حاضری اسکرین — رفتار کے لیے دوبارہ ڈیزائن
 /// Teacher Attendance Screen — speed-optimized redesign.
@@ -677,6 +679,46 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
 
   /// Sticky bottom bar: live status counts + primary save CTA.
   /// Hidden (collapsed) until a roster is loaded.
+  /// Phase 13b: WhatsApp queue for today's absentees' parents
+  /// (free wa.me route; same permission gate as this screen).
+  Future<void> _openAbsenceQueue(List<AttendanceRecord> effective) async {
+    final absentees =
+        effective.where((r) => r.status == AttendanceStatus.absent).toList();
+    if (absentees.isEmpty) return;
+    final Map<String, String?> phones;
+    try {
+      phones = await studentPhonesById(ref);
+    } catch (_) {
+      if (mounted) {
+        _snack('والدین کے نمبر لوڈ نہیں ہو سکے', isError: true);
+      }
+      return;
+    }
+    if (!mounted) return;
+    final dateLabel = DateFormat('EEEE، d MMMM yyyy', 'ur').format(_date);
+    final madrasaName = madrasaNameForMessage(ref);
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => WhatsAppQueueScreen(
+          title: 'غیر حاضر والدین کو پیغام',
+          recipients: [
+            for (final r in absentees)
+              WhatsAppRecipient(
+                studentName: r.studentName,
+                phone: phones[r.studentId],
+                subtitle: 'رول نمبر ${r.studentRollNo}',
+                message: absenceMessage(
+                  studentName: r.studentName,
+                  dateLabel: dateLabel,
+                  madrasaName: madrasaName,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _stickySaveBar(AsyncValue<List<AttendanceRecord>>? recordsAsync) {
     final base = recordsAsync?.valueOrNull;
     if (base == null || base.isEmpty) return const SizedBox.shrink();
@@ -732,12 +774,32 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
               ],
             ),
             const SizedBox(height: 10),
-            M360PrimaryButton(
-              label: AppStrings.saveAttendance,
-              icon: Icons.save,
-              fullWidth: true,
-              isLoading: _saving,
-              onPressed: _saving ? null : () => _saveAttendance(base),
+            // Phase 13b: WhatsApp queue for absentees' parents, beside
+            // save so the sticky bar keeps its height.
+            Row(
+              children: [
+                if (countOf(AttendanceStatus.absent) > 0) ...[
+                  Expanded(
+                    child: M360SecondaryButton(
+                      label:
+                          'WhatsApp پیغام (${countOf(AttendanceStatus.absent)})',
+                      icon: Icons.chat,
+                      fullWidth: true,
+                      onPressed: () => _openAbsenceQueue(effective),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: M360PrimaryButton(
+                    label: AppStrings.saveAttendance,
+                    icon: Icons.save,
+                    fullWidth: true,
+                    isLoading: _saving,
+                    onPressed: _saving ? null : () => _saveAttendance(base),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
