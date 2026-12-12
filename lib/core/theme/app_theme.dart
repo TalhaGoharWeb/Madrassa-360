@@ -115,6 +115,14 @@ class AppTheme {
         ),
       ),
 
+      // Tab Bar Theme — indicator only; label colours stay the M3
+      // defaults (onSurface / onSurfaceVariant) exactly as before.
+      // Screens must not override indicatorColor locally (phase 10:
+      // the hardcoded primary indicator was 2.35:1 in dark mode).
+      tabBarTheme: const TabBarThemeData(
+        indicatorColor: AppColors.primary,
+      ),
+
       // Elevated Button Theme — Warm Action Orange for primary CTAs (10%).
       // accentDark keeps white label text at AA contrast (5.02:1).
       // Labels use buttonNastaliq so every Urdu button renders in
@@ -270,7 +278,11 @@ class AppTheme {
         onSurfaceVariant: AppColors.darkTextSecondary,
         error: const Color(0xFFFFB4AB),
         onError: const Color(0xFF690005),
-        outline: AppColors.darkDivider,
+        // Phase 10: darkDivider is 1.39:1 on darkSurface — input and
+        // chip boundaries were effectively invisible. darkOutline is
+        // 4.04:1 (above the 3:1 non-text bar). dividerColor below
+        // stays darkDivider: separators stay subtle, boundaries show.
+        outline: AppColors.darkOutline,
       ),
 
       // Divider colour (explicit — the theme lookup the migration uses).
@@ -290,7 +302,7 @@ class AppTheme {
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor: AppColors.darkSurface,
         selectedItemColor: AppColors.primaryLight,
-        unselectedItemColor: AppColors.darkTextSecondary,
+        unselectedItemColor: AppColors.darkNavUnselected,
         type: BottomNavigationBarType.fixed,
         elevation: 8,
         selectedLabelStyle: AppTypography.navLabel,
@@ -304,7 +316,7 @@ class AppTheme {
           final selected = states.contains(WidgetState.selected);
           return AppTypography.navLabel.copyWith(
             color:
-                selected ? AppColors.primaryLight : AppColors.darkTextSecondary,
+                selected ? AppColors.primaryLight : AppColors.darkNavUnselected,
             fontWeight: selected ? FontWeight.bold : FontWeight.normal,
           );
         }),
@@ -317,6 +329,22 @@ class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
         ),
+      ),
+
+      // Tab Bar Theme (phase 10) — selected tab reads brand-bright,
+      // matching the bottom nav; the old hardcoded primary indicator
+      // on screens measured 2.35:1 on dark surfaces.
+      tabBarTheme: const TabBarThemeData(
+        indicatorColor: AppColors.primaryLight,
+        labelColor: AppColors.primaryLight,
+        unselectedLabelColor: AppColors.darkNavUnselected,
+      ),
+
+      // Date picker (phase 10) — the today ring follows the bright
+      // primary; the header/selected-day fills stay brand primary
+      // with white text (see m360_date.dart).
+      datePickerTheme: const DatePickerThemeData(
+        todayBorder: BorderSide(color: AppColors.primaryLight),
       ),
 
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -351,6 +379,13 @@ class AppTheme {
       chipTheme: ChipThemeData(
         labelStyle: AppTypography.labelNastaliq
             .copyWith(color: AppColors.darkTextPrimary),
+        // Phase 10: selected chips were a 12–15% primary tint
+        // (1.12:1 against the card — indistinguishable from
+        // unselected). Bright tint + bright checkmark + visible side.
+        backgroundColor: AppColors.darkSurface,
+        selectedColor: AppColors.primaryLight.withValues(alpha: 0.22),
+        checkmarkColor: AppColors.primaryLight,
+        side: const BorderSide(color: AppColors.darkOutline),
       ),
 
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
@@ -362,13 +397,15 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.darkSurface,
+        // Phase 10: field boundaries use darkOutline (4.04:1), not
+        // darkDivider (1.39:1 — fields had no visible edge in dark).
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.darkDivider),
+          borderSide: const BorderSide(color: AppColors.darkOutline),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.darkDivider),
+          borderSide: const BorderSide(color: AppColors.darkOutline),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -376,7 +413,7 @@ class AppTheme {
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFFFB4AB)),
+          borderSide: const BorderSide(color: AppColors.errorLight),
         ),
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 16),

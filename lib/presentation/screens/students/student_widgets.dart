@@ -28,7 +28,7 @@ class StudentAvatar extends StatelessWidget {
     final letter = student.name.isNotEmpty ? student.name.substring(0, 1) : '؟';
     return CircleAvatar(
       radius: radius,
-      backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+      backgroundColor: context.fg(AppColors.primary.withValues(alpha: 0.12)),
       backgroundImage: student.photoUrl != null
           ? CachedNetworkImageProvider(student.photoUrl!,
               maxWidth: 128, maxHeight: 128) as ImageProvider
@@ -38,7 +38,7 @@ class StudentAvatar extends StatelessWidget {
               letter,
               style: AppTypography.labelNastaliq.copyWith(
                 fontSize: radius * 0.85,
-                color: AppColors.primaryDark,
+                color: context.fg(AppColors.primaryDark),
               ),
             )
           : null,
@@ -148,7 +148,7 @@ class SectionHeading extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(icon, color: AppColors.primaryDark, size: 20),
+            Icon(icon, color: context.fg(AppColors.primaryDark), size: 20),
             const SizedBox(width: 8),
             Expanded(
               child: Text(title, style: AppTypography.titleSmall),

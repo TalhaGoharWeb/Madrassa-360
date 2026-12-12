@@ -27,8 +27,9 @@ class _ProgressHeader extends StatelessWidget {
           const SizedBox(height: 6),
           LinearProgressIndicator(
             value: (step + 1) / _stepTitles.length,
-            backgroundColor: AppColors.primary.withValues(alpha: 0.15),
-            color: AppColors.primary,
+            backgroundColor:
+                context.fg(AppColors.primary.withValues(alpha: 0.15)),
+            color: context.fg(AppColors.primary),
             minHeight: 6,
             borderRadius: BorderRadius.circular(3),
           ),
@@ -80,7 +81,7 @@ class _BottomBar extends StatelessWidget {
             onPressed: step == 0 || busy ? null : onBack,
             child: Text('پیچھے',
                 style: AppTypography.labelNastaliq.copyWith(
-                  color: AppColors.primary,
+                  color: context.fg(AppColors.primary),
                 )),
           ),
           const Spacer(),
@@ -144,7 +145,7 @@ class _StatusLine extends StatelessWidget {
         children: [
           Icon(
             ok ? Icons.check_circle_outline : Icons.info_outline,
-            color: ok ? AppColors.success : AppColors.warning,
+            color: context.fg(ok ? AppColors.success : AppColors.warning),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -197,7 +198,7 @@ class _ResultTile extends StatelessWidget {
           value,
           style: AppTypography.titleMedium.copyWith(
             fontWeight: FontWeight.bold,
-            color: AppColors.primary,
+            color: context.fg(AppColors.primary),
           ),
         ),
       ),

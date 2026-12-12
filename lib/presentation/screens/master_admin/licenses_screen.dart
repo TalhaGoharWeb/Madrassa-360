@@ -120,7 +120,8 @@ class _LicensesScreenState extends State<LicensesScreen> {
                     label: Text(s == 'all' ? 'تمام' : licenseStatusUrdu(s),
                         style: AppTypography.labelNastaliq),
                     selected: selected,
-                    selectedColor: AppColors.primary.withValues(alpha: 0.15),
+                    selectedColor:
+                        context.fg(AppColors.primary.withValues(alpha: 0.15)),
                     onSelected: (_) {
                       setState(() => _status = s);
                       _load();
@@ -177,8 +178,8 @@ class _LicensesScreenState extends State<LicensesScreen> {
         margin: EdgeInsets.zero,
         padding: EdgeInsets.zero,
         child: ListTile(
-          leading:
-              const Icon(Icons.verified, color: AppColors.primary, size: 32),
+          leading: Icon(Icons.verified,
+              color: context.fg(AppColors.primary), size: 32),
           title: Text(
             r.tenantName ?? r.tenantId ?? '—',
             style:
@@ -335,7 +336,7 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
           Text(
             _error!,
             textDirection: TextDirection.rtl,
-            style: const TextStyle(color: AppColors.error),
+            style: TextStyle(color: context.fg(AppColors.error)),
           ),
         ],
         const SizedBox(height: 16),

@@ -203,7 +203,7 @@ class _DemoDataScreenState extends ConsumerState<DemoDataScreen> {
             Row(
               children: [
                 Icon(Icons.science_outlined,
-                    color: AppColors.primary, size: 28),
+                    color: context.fg(AppColors.primary), size: 28),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -241,7 +241,8 @@ class _DemoDataScreenState extends ConsumerState<DemoDataScreen> {
                   padding: const EdgeInsets.symmetric(
                       horizontal: M360Spacing.sm, vertical: M360Spacing.xxs),
                   decoration: BoxDecoration(
-                    color: AppColors.success.withValues(alpha: 0.15),
+                    color:
+                        context.fg(AppColors.success.withValues(alpha: 0.15)),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(

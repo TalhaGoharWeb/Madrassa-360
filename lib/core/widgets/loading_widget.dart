@@ -24,9 +24,10 @@ class LoadingWidget extends StatelessWidget {
           SizedBox(
             width: size,
             height: size,
-            child: const CircularProgressIndicator(
+            child: CircularProgressIndicator(
               strokeWidth: 3,
-              valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+              valueColor:
+                  AlwaysStoppedAnimation<Color>(context.fg(AppColors.primary)),
             ),
           ),
           if (message != null) ...[

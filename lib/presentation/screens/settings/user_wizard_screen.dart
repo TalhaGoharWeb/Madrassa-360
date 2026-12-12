@@ -621,8 +621,8 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis),
                               Text('${r.permissionCodes.length} اختیارات',
-                                  style: AppTypography.labelSmall
-                                      .copyWith(color: AppColors.primary)),
+                                  style: AppTypography.labelSmall.copyWith(
+                                      color: context.fg(AppColors.primary))),
                             ],
                           ),
                         ),
@@ -806,7 +806,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
               padding: const EdgeInsets.only(top: M360Spacing.xs),
               child: Text('${_studentIds.length} طالب علم منتخب',
                   style: AppTypography.bodySmall
-                      .copyWith(color: AppColors.primary)),
+                      .copyWith(color: context.fg(AppColors.primary))),
             ),
         ],
       ],
@@ -886,7 +886,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
                 Text(
                   'پہلی لاگ ان پر پاس ورڈ تبدیل کرنا ضروری ہوگا۔',
                   style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.primary,
+                    color: context.fg(AppColors.primary),
                   ),
                 ),
               ],
@@ -917,7 +917,8 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Row(
               children: [
-                const Icon(Icons.check, size: 18, color: AppColors.success),
+                Icon(Icons.check,
+                    size: 18, color: context.fg(AppColors.success)),
                 const SizedBox(width: 8),
                 Expanded(
                     child: Text(p.labelUrdu, style: AppTypography.bodyMedium)),
@@ -951,12 +952,12 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
           Container(
             padding: const EdgeInsets.all(M360Spacing.sm),
             decoration: BoxDecoration(
-              color: AppColors.error.withValues(alpha: 0.1),
+              color: context.fg(AppColors.error.withValues(alpha: 0.1)),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(_savingError!,
-                style:
-                    AppTypography.bodyMedium.copyWith(color: AppColors.error)),
+                style: AppTypography.bodyMedium
+                    .copyWith(color: context.fg(AppColors.error))),
           ),
         ],
       ],

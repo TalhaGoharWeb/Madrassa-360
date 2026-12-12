@@ -513,8 +513,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               ? FileImage(File(tempPhotoPath!)) as ImageProvider
                               : null,
                           child: tempPhotoPath == null
-                              ? const Icon(Icons.person,
-                                  size: 45, color: AppColors.primary)
+                              ? Icon(Icons.person,
+                                  size: 45,
+                                  color: context.fg(AppColors.primary))
                               : null,
                         ),
                         Container(

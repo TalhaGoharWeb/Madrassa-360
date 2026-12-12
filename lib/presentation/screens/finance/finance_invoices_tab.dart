@@ -127,8 +127,9 @@ class _FinanceInvoicesTabState extends ConsumerState<FinanceInvoicesTab> {
                   style: AppTypography.labelNastaliq),
               selected: _statusFilter == s,
               onSelected: (_) => setState(() => _statusFilter = s),
-              selectedColor: AppColors.primary.withValues(alpha: 0.15),
-              checkmarkColor: AppColors.primary,
+              selectedColor:
+                  context.fg(AppColors.primary.withValues(alpha: 0.15)),
+              checkmarkColor: context.fg(AppColors.primary),
             ),
             const SizedBox(width: 8),
           ],
@@ -171,11 +172,11 @@ class _FinanceInvoicesTabState extends ConsumerState<FinanceInvoicesTab> {
                 width: 50,
                 height: 50,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
+                  color: context.fg(AppColors.primary.withValues(alpha: 0.1)),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.receipt_long_outlined,
-                    color: AppColors.primary),
+                child: Icon(Icons.receipt_long_outlined,
+                    color: context.fg(AppColors.primary)),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -220,7 +221,7 @@ class _FinanceInvoicesTabState extends ConsumerState<FinanceInvoicesTab> {
                                   .textTheme
                                   .labelSmall
                                   ?.copyWith(
-                                    color: AppColors.error,
+                                    color: context.fg(AppColors.error),
                                     fontWeight: FontWeight.bold,
                                   ),
                               maxLines: 1,
@@ -491,8 +492,8 @@ class _InvoiceFormState extends ConsumerState<_InvoiceForm> {
                   if (_items.length > 1)
                     IconButton(
                       tooltip: 'آئٹم ہٹائیں',
-                      icon: const Icon(Icons.remove_circle_outline,
-                          color: AppColors.error),
+                      icon: Icon(Icons.remove_circle_outline,
+                          color: context.fg(AppColors.error)),
                       onPressed: () =>
                           setState(() => _items.removeAt(i).dispose()),
                     ),

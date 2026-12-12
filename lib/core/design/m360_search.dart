@@ -134,9 +134,9 @@ class _M360SearchFieldState extends State<M360SearchField> {
               if (widget.onFilterTap != null)
                 IconButton(
                   tooltip: 'فلٹر',
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.tune,
-                    color: AppColors.primary,
+                    color: context.fg(AppColors.primary),
                   ),
                   onPressed: widget.onFilterTap,
                 ),

@@ -356,7 +356,8 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
             return M360Card(
               child: Row(
                 children: [
-                  const Icon(Icons.class_, color: AppColors.primary, size: 20),
+                  Icon(Icons.class_,
+                      color: context.fg(AppColors.primary), size: 20),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -462,8 +463,8 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
             onTap: _pickDate,
             child: Row(
               children: [
-                const Icon(Icons.calendar_today,
-                    color: AppColors.primary, size: 20),
+                Icon(Icons.calendar_today,
+                    color: context.fg(AppColors.primary), size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -571,13 +572,14 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: M360Spacing.xs, vertical: 2),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.08),
+                        color: context
+                            .fg(AppColors.primary.withValues(alpha: 0.08)),
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
                         'رول: ${record.studentRollNo}',
                         style: AppTypography.labelSmall.copyWith(
-                          color: AppColors.primary,
+                          color: context.fg(AppColors.primary),
                         ),
                       ),
                     ),

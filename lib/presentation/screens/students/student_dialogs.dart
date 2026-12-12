@@ -127,7 +127,8 @@ class StudentDialogs {
           ),
           error: (_, __) => Text(
             'درجات لوڈ نہیں ہو سکے — دوبارہ کوشش کریں',
-            style: AppTypography.labelMedium.copyWith(color: AppColors.error),
+            style: AppTypography.labelMedium
+                .copyWith(color: ctx.fg(AppColors.error)),
           ),
         );
       },
@@ -713,19 +714,20 @@ class StudentDialogs {
                   Container(
                     padding: const EdgeInsets.all(M360Spacing.sm),
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.1),
+                      color:
+                          context.fg(AppColors.primary.withValues(alpha: 0.1)),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.info,
-                            color: AppColors.primary, size: 20),
+                        Icon(Icons.info,
+                            color: context.fg(AppColors.primary), size: 20),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'طالب علم: ${student.name}',
                             style: AppTypography.bodyMedium.copyWith(
-                              color: AppColors.primary,
+                              color: context.fg(AppColors.primary),
                             ),
                           ),
                         ),
@@ -913,13 +915,14 @@ class _PhotoPicker extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 40,
-              backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+              backgroundColor:
+                  context.fg(AppColors.primary.withValues(alpha: 0.1)),
               backgroundImage: image,
               child: image == null
                   ? Text(
                       fallbackLetter.isEmpty ? '؟' : fallbackLetter,
                       style: AppTypography.headingMedium
-                          .copyWith(color: AppColors.primary),
+                          .copyWith(color: context.fg(AppColors.primary)),
                     )
                   : null,
             ),

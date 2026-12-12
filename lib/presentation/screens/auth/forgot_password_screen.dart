@@ -91,8 +91,9 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 24),
-            const Icon(Icons.lock_reset, size: 72, color: AppColors.primary),
+            SizedBox(height: 24),
+            Icon(Icons.lock_reset,
+                size: 72, color: context.fg(AppColors.primary)),
             const SizedBox(height: 24),
             Text(
               'اپنا رجسٹرڈ ای میل درج کریں — ہم آپ کو پاس ورڈ ری سیٹ کرنے کا لنک بھیجیں گے۔',
@@ -113,8 +114,8 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                 context,
                 label: 'ای میل',
                 hint: 'اپنا ای میل درج کریں',
-                prefixIcon:
-                    const Icon(Icons.email_outlined, color: AppColors.primary),
+                prefixIcon: Icon(Icons.email_outlined,
+                    color: context.fg(AppColors.primary)),
               ),
               validator: Validators.email,
             ),
@@ -144,13 +145,13 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
               width: 96,
               height: 96,
               decoration: BoxDecoration(
-                color: AppColors.success.withValues(alpha: 0.12),
+                color: context.fg(AppColors.success.withValues(alpha: 0.12)),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.mark_email_read,
                 size: 48,
-                color: AppColors.success,
+                color: context.fg(AppColors.success),
               ),
             ),
           ),

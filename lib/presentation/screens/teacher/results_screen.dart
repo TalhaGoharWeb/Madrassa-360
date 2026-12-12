@@ -97,8 +97,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
     return ShellPageBody(
       tabBar: TabBar(
         controller: _tabController,
-        indicatorColor: AppColors.primary,
-        labelColor: AppColors.primaryDark,
+        labelColor: context.fg(AppColors.primaryDark),
         unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
         labelStyle: AppTypography.labelLarge,
         tabs: const [
@@ -349,14 +348,14 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
+                  color: context.fg(AppColors.primary.withValues(alpha: 0.1)),
                   shape: BoxShape.circle,
                 ),
                 child: Center(
                   child: Text(
                     name.isNotEmpty ? name.substring(0, 1) : '؟',
                     style: AppTypography.titleMedium.copyWith(
-                      color: AppColors.primary,
+                      color: context.fg(AppColors.primary),
                     ),
                   ),
                 ),
@@ -551,8 +550,9 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
                   // rebuilds from `studentClassIds` against the new id.
                   setState(() => _selectedClassId = isSelected ? '' : classId);
                 },
-                selectedColor: AppColors.primary.withValues(alpha: 0.2),
-                checkmarkColor: AppColors.primary,
+                selectedColor:
+                    context.fg(AppColors.primary.withValues(alpha: 0.2)),
+                checkmarkColor: context.fg(AppColors.primary),
                 labelStyle: AppTypography.labelMedium.copyWith(
                   color: isSelected
                       ? AppColors.primary

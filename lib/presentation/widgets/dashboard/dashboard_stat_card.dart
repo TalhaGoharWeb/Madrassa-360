@@ -50,8 +50,8 @@ class DashboardStatCard extends StatelessWidget {
       value: value,
       label: label,
       icon: icon,
-      iconBackground: color.withValues(alpha: 0.12),
-      valueColor: color,
+      iconBackground: context.fg(color.withValues(alpha: 0.12)),
+      valueColor: context.fg(color),
       trendText: subtitle,
       semanticLabel: '$label: $value',
     );

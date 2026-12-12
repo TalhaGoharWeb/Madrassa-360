@@ -151,8 +151,8 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
         label: Text(label),
         selected: selected,
         onSelected: (_) => onTap(),
-        selectedColor: AppColors.primary.withValues(alpha: 0.15),
-        checkmarkColor: AppColors.primary,
+        selectedColor: context.fg(AppColors.primary.withValues(alpha: 0.15)),
+        checkmarkColor: context.fg(AppColors.primary),
       ),
     );
   }
@@ -182,7 +182,7 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
               value: formatPK(total / 100),
               label: 'حتمی وصول شدہ (روپے)',
               icon: Icons.payments_outlined,
-              valueColor: AppColors.success,
+              valueColor: context.fg(AppColors.success),
             ),
           );
         }
@@ -205,11 +205,11 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
                 width: 50,
                 height: 50,
                 decoration: BoxDecoration(
-                  color: AppColors.success.withValues(alpha: 0.1),
+                  color: context.fg(AppColors.success.withValues(alpha: 0.1)),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.payments_outlined,
-                    color: AppColors.success),
+                child: Icon(Icons.payments_outlined,
+                    color: context.fg(AppColors.success)),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -248,7 +248,7 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
               Text(
                 view.amountLabel,
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: AppColors.success,
+                      color: context.fg(AppColors.success),
                       fontWeight: FontWeight.bold,
                     ),
               ),

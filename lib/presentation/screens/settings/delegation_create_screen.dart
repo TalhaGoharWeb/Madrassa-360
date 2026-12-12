@@ -198,7 +198,7 @@ class _DelegationCreateScreenState
           onTap: () => _pickUser(eligible),
           child: Row(
             children: [
-              const Icon(Icons.person_outline, color: AppColors.primary),
+              Icon(Icons.person_outline, color: context.fg(AppColors.primary)),
               const SizedBox(width: 10),
               Expanded(
                 child: selected == null
@@ -279,8 +279,8 @@ class _DelegationCreateScreenState
                                   AppColors.primary.withValues(alpha: 0.12),
                               child: Text(
                                 u.initials,
-                                style: AppTypography.titleSmall
-                                    .copyWith(color: AppColors.primary),
+                                style: AppTypography.titleSmall.copyWith(
+                                    color: context.fg(AppColors.primary)),
                               ),
                             ),
                             title:
@@ -315,7 +315,7 @@ class _DelegationCreateScreenState
     return UxCard(
       child: Row(
         children: [
-          const Icon(Icons.event_outlined, color: AppColors.primary),
+          Icon(Icons.event_outlined, color: context.fg(AppColors.primary)),
           const SizedBox(width: 10),
           Expanded(
             child: Text(text, style: AppTypography.bodyMedium),

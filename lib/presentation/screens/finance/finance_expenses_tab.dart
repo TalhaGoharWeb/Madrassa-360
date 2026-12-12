@@ -121,8 +121,9 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
                   style: AppTypography.labelNastaliq),
               selected: _statusFilter == s,
               onSelected: (_) => setState(() => _statusFilter = s),
-              selectedColor: AppColors.primary.withValues(alpha: 0.15),
-              checkmarkColor: AppColors.primary,
+              selectedColor:
+                  context.fg(AppColors.primary.withValues(alpha: 0.15)),
+              checkmarkColor: context.fg(AppColors.primary),
             ),
             const SizedBox(width: 8),
           ],
@@ -166,7 +167,7 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
                   value: formatPK(posted / 100),
                   label: 'حتمی اخراجات (روپے)',
                   icon: Icons.shopping_cart_outlined,
-                  valueColor: AppColors.error,
+                  valueColor: context.fg(AppColors.error),
                 ),
                 M360StatCard(
                   value: formatPK(pending / 100),
@@ -197,11 +198,11 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
                 width: 50,
                 height: 50,
                 decoration: BoxDecoration(
-                  color: AppColors.error.withValues(alpha: 0.1),
+                  color: context.fg(AppColors.error.withValues(alpha: 0.1)),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.shopping_cart_outlined,
-                    color: AppColors.error),
+                child: Icon(Icons.shopping_cart_outlined,
+                    color: context.fg(AppColors.error)),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -232,7 +233,7 @@ class _FinanceExpensesTabState extends ConsumerState<FinanceExpensesTab> {
               Text(
                 view.amountLabel,
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: AppColors.error,
+                      color: context.fg(AppColors.error),
                       fontWeight: FontWeight.bold,
                     ),
               ),

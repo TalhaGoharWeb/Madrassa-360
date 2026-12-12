@@ -57,7 +57,7 @@ class M360Card extends StatelessWidget {
         borderRadius: BorderRadius.circular(borderRadius),
         side: borderColor == null
             ? BorderSide.none
-            : BorderSide(color: borderColor!, width: 1),
+            : BorderSide(color: context.fg(borderColor!), width: 1),
       ),
       child: Padding(padding: padding, child: child),
     );
@@ -197,17 +197,21 @@ class M360StatCard extends StatelessWidget {
         // per card and overflows it. Wide cards keep the horizontal
         // layout exactly as before.
         final narrow = constraints.maxWidth < 220;
+        // Phase 10: icon, tint and value resolve by brightness — raw
+        // primary/error on a dark card measured 2.35:1 / 2.66:1 (the
+        // user's dark screenshots). Light mode is the identity.
         final iconWidget = icon == null
             ? null
             : Container(
                 width: M360TouchTarget.minHeight,
                 height: M360TouchTarget.minHeight,
                 decoration: BoxDecoration(
-                  color: iconBackground ??
-                      AppColors.primary.withValues(alpha: 0.12),
+                  color: context.fg(iconBackground ??
+                      AppColors.primary.withValues(alpha: 0.12)),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon, color: AppColors.primary, size: 24),
+                child:
+                    Icon(icon, color: context.fg(AppColors.primary), size: 24),
               );
         // A value must never wrap mid-number: shrink it to fit rather
         // than breaking it across lines. Height 2.0: the value is
@@ -225,7 +229,9 @@ class M360StatCard extends StatelessWidget {
             style: AppTypography.bodyLarge.copyWith(
               fontSize: 28,
               fontWeight: FontWeight.w700,
-              color: valueColor ?? Theme.of(context).colorScheme.onSurface,
+              color: valueColor == null
+                  ? Theme.of(context).colorScheme.onSurface
+                  : context.fg(valueColor!),
               height: 2.0,
             ),
           ),
@@ -302,9 +308,7 @@ class _TrendLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = up == null
         ? Theme.of(context).colorScheme.onSurfaceVariant
-        : up!
-            ? AppColors.success
-            : AppColors.error;
+        : context.fg(up! ? AppColors.success : AppColors.error);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -394,9 +398,9 @@ class M360SectionHeader extends StatelessWidget {
             TextButton(
               onPressed: onAction,
               style: TextButton.styleFrom(
-                foregroundColor: AppColors.primary,
+                foregroundColor: context.fg(AppColors.primary),
                 textStyle: AppTypography.labelNastaliq
-                    .copyWith(color: AppColors.primary),
+                    .copyWith(color: context.fg(AppColors.primary)),
                 minimumSize: const Size(64, M360TouchTarget.minHeight),
               ),
               child: Text(actionLabel!, textDirection: TextDirection.rtl),

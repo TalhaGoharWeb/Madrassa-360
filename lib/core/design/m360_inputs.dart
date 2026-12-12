@@ -165,33 +165,36 @@ InputDecoration m360FieldDecoration(
       horizontal: M360Spacing.md,
       vertical: M360Spacing.md,
     ),
+    // Phase 10: boundaries come from colorScheme.outline — light is
+    // the divider grey (unchanged), dark is darkOutline (4.04:1;
+    // dividerColor was 1.39:1, fields had no visible edge in dark).
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(M360Radius.md),
-      borderSide: BorderSide(color: Theme.of(context).dividerColor),
+      borderSide: BorderSide(color: Theme.of(context).colorScheme.outline),
     ),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(M360Radius.md),
-      borderSide: BorderSide(color: Theme.of(context).dividerColor),
+      borderSide: BorderSide(color: Theme.of(context).colorScheme.outline),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(M360Radius.md),
-      borderSide: const BorderSide(color: AppColors.primary, width: 2),
+      borderSide: BorderSide(color: context.fg(AppColors.primary), width: 2),
     ),
     errorBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(M360Radius.md),
-      borderSide: const BorderSide(color: AppColors.error),
+      borderSide: BorderSide(color: context.fg(AppColors.error)),
     ),
     focusedErrorBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(M360Radius.md),
-      borderSide: const BorderSide(color: AppColors.error, width: 2),
+      borderSide: BorderSide(color: context.fg(AppColors.error), width: 2),
     ),
     disabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(M360Radius.md),
       borderSide: BorderSide(
-          color: Theme.of(context).dividerColor.withValues(alpha: 0.6)),
+          color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.6)),
     ),
     errorStyle: AppTypography.bodySmall.copyWith(
-      color: AppColors.error,
+      color: context.fg(AppColors.error),
     ),
     errorMaxLines: 3,
   );

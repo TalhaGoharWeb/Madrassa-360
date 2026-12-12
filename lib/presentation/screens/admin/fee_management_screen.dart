@@ -243,7 +243,7 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
             value: formatPK(collected),
             label: 'وصول شدہ (روپے)',
             icon: Icons.check_circle_outline,
-            valueColor: AppColors.success,
+            valueColor: context.fg(AppColors.success),
           ),
           M360StatCard(
             value: formatPK(due),
@@ -255,7 +255,7 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
             value: '$pastDue',
             label: 'واجب الادا ریکارڈ',
             icon: Icons.warning_amber_outlined,
-            valueColor: AppColors.error,
+            valueColor: context.fg(AppColors.error),
           ),
         ],
       ),
@@ -281,8 +281,9 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
               label: Text(label),
               selected: _statusFilter == id,
               onSelected: (_) => setState(() => _statusFilter = id),
-              selectedColor: AppColors.primary.withValues(alpha: 0.15),
-              checkmarkColor: AppColors.primary,
+              selectedColor:
+                  context.fg(AppColors.primary.withValues(alpha: 0.15)),
+              checkmarkColor: context.fg(AppColors.primary),
             ),
             const SizedBox(width: 8),
           ],
@@ -309,10 +310,11 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
                 width: 50,
                 height: 50,
                 decoration: BoxDecoration(
-                  color: _tileColor(view).withValues(alpha: 0.1),
+                  color: context.fg(_tileColor(view).withValues(alpha: 0.1)),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(_tileIcon(record.status), color: _tileColor(view)),
+                child: Icon(_tileIcon(record.status),
+                    color: context.fg(_tileColor(view))),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -342,9 +344,9 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
                       child: LinearProgressIndicator(
                         value: view.progress,
                         minHeight: 6,
-                        color: _tileColor(view),
-                        backgroundColor:
-                            _tileColor(view).withValues(alpha: 0.15),
+                        color: context.fg(_tileColor(view)),
+                        backgroundColor: context
+                            .fg(_tileColor(view).withValues(alpha: 0.15)),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -355,7 +357,7 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
                           child: Text(
                             'ادا شدہ: ${view.amountPaidLabel}',
                             style: AppTypography.labelSmall
-                                .copyWith(color: AppColors.success),
+                                .copyWith(color: context.fg(AppColors.success)),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -365,7 +367,7 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
                             child: Text(
                               'بقایا: ${view.remainingLabel}',
                               style: AppTypography.labelSmall.copyWith(
-                                color: AppColors.error,
+                                color: context.fg(AppColors.error),
                                 fontWeight: FontWeight.bold,
                               ),
                               maxLines: 1,
@@ -380,8 +382,8 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
               if (canCreate && record.amountPaid == 0)
                 IconButton(
                   tooltip: 'واؤچر حذف کریں',
-                  icon: const Icon(Icons.delete_outline,
-                      color: AppColors.error, size: 20),
+                  icon: Icon(Icons.delete_outline,
+                      color: context.fg(AppColors.error), size: 20),
                   onPressed: () => _confirmDeleteVoucher(record),
                 ),
             ],

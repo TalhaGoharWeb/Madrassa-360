@@ -192,8 +192,9 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
                 label: Text(label),
                 selected: isSelected,
                 onSelected: (_) => setState(() => _selectedDepartment = id),
-                selectedColor: AppColors.primary.withValues(alpha: 0.2),
-                checkmarkColor: AppColors.primary,
+                selectedColor:
+                    context.fg(AppColors.primary.withValues(alpha: 0.2)),
+                checkmarkColor: context.fg(AppColors.primary),
                 labelStyle: AppTypography.labelMedium.copyWith(
                   color: isSelected
                       ? AppColors.primary
@@ -291,7 +292,7 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
                 Text(
                   staff.designation,
                   style: AppTypography.bodySmall
-                      .copyWith(color: AppColors.primary),
+                      .copyWith(color: context.fg(AppColors.primary)),
                 ),
                 const SizedBox(height: 4),
                 Row(
@@ -320,7 +321,8 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
                 icon: Icons.phone,
                 tooltip: 'فون کریں',
                 onPressed: () => _callStaff(staff.phone),
-                backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+                backgroundColor:
+                    context.fg(AppColors.primary.withValues(alpha: 0.1)),
               ),
             ],
           ),
@@ -718,7 +720,8 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
                 children: [
                   CircleAvatar(
                     radius: 40,
-                    backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+                    backgroundColor:
+                        context.fg(AppColors.primary.withValues(alpha: 0.1)),
                     backgroundImage: _pickedPhoto != null
                         ? FileImage(File(_pickedPhoto!.path))
                         : (existing?.photoUrl != null
@@ -726,8 +729,8 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
                                 maxWidth: 256, maxHeight: 256) as ImageProvider
                             : null),
                     child: (_pickedPhoto == null && existing?.photoUrl == null)
-                        ? const Icon(Icons.add_a_photo,
-                            color: AppColors.primary, size: 30)
+                        ? Icon(Icons.add_a_photo,
+                            color: context.fg(AppColors.primary), size: 30)
                         : null,
                   ),
                   const Positioned(
@@ -851,18 +854,19 @@ class _StaffRoleBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fg = context.fg(color);
     return Container(
       padding:
           const EdgeInsets.symmetric(horizontal: M360Spacing.sm, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: fg.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         label,
         textDirection: TextDirection.rtl,
         style: AppTypography.labelMedium
-            .copyWith(color: color, fontWeight: FontWeight.w600),
+            .copyWith(color: fg, fontWeight: FontWeight.w600),
       ),
     );
   }

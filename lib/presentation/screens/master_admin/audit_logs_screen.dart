@@ -653,7 +653,8 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
       margin: EdgeInsets.zero,
       padding: EdgeInsets.zero,
       child: ExpansionTile(
-        leading: Icon(_iconFor(action), color: AppColors.primary, size: 28),
+        leading: Icon(_iconFor(action),
+            color: context.fg(AppColors.primary), size: 28),
         title: Text(
           message,
           style: AppTypography.titleSmall.copyWith(fontWeight: FontWeight.w600),

@@ -215,7 +215,7 @@ class _DeadLetterCardState extends ConsumerState<_DeadLetterCard> {
                   child: Text(
                     ConflictReviewScreen.entityLabel(l.entity),
                     style: AppTypography.labelMedium.copyWith(
-                      color: AppColors.error,
+                      color: context.fg(AppColors.error),
                     ),
                   ),
                 ),

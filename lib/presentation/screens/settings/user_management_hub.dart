@@ -162,7 +162,8 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
               M360IconButton(
                 tooltip: _selectionMode ? 'ختم کریں' : 'منتخب کریں',
                 icon: _selectionMode ? Icons.close : Icons.checklist_outlined,
-                backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                backgroundColor:
+                    context.fg(AppColors.primary.withValues(alpha: 0.12)),
                 onPressed: () {
                   setState(() {
                     _selectionMode = !_selectionMode;
@@ -233,11 +234,12 @@ class _UsersTabState extends ConsumerState<_UsersTab> {
             )
           else
             CircleAvatar(
-              backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+              backgroundColor:
+                  context.fg(AppColors.primary.withValues(alpha: 0.12)),
               child: Text(
                 u.initials,
-                style:
-                    AppTypography.titleSmall.copyWith(color: AppColors.primary),
+                style: AppTypography.titleSmall
+                    .copyWith(color: context.fg(AppColors.primary)),
               ),
             ),
           const SizedBox(width: 12),

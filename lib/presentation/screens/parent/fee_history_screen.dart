@@ -231,7 +231,7 @@ class FeeHistoryScreen extends StatelessWidget {
             ),
             child: Icon(
               isPaid ? Icons.check_circle : Icons.pending,
-              color: isPaid ? AppColors.success : AppColors.warning,
+              color: context.fg(isPaid ? AppColors.success : AppColors.warning),
             ),
           ),
           const SizedBox(width: 12),
@@ -298,7 +298,8 @@ class FeeHistoryScreen extends StatelessWidget {
                 child: Text(
                   fee.status.urduLabel,
                   style: AppTypography.labelSmall.copyWith(
-                    color: isPaid ? AppColors.success : AppColors.warning,
+                    color: context
+                        .fg(isPaid ? AppColors.success : AppColors.warning),
                   ),
                 ),
               ),
@@ -388,7 +389,7 @@ class FeeHistoryScreen extends StatelessWidget {
                   onPressed: () => Navigator.pop(context),
                   child: Text('بند کریں',
                       style: AppTypography.labelNastaliq
-                          .copyWith(color: AppColors.primary)),
+                          .copyWith(color: context.fg(AppColors.primary))),
                 ),
               ),
             ],

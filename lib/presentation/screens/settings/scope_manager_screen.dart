@@ -192,13 +192,14 @@ class _ScopeDirectoryState extends ConsumerState<_ScopeDirectory> {
             Row(
               children: [
                 CircleAvatar(
-                  backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                  backgroundColor:
+                      context.fg(AppColors.primary.withValues(alpha: 0.12)),
                   child: Text(
                     first.userName.isEmpty
                         ? '؟'
                         : first.userName.characters.first,
                     style: AppTypography.titleMedium
-                        .copyWith(color: AppColors.primary),
+                        .copyWith(color: context.fg(AppColors.primary)),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -437,7 +438,7 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
           return UxCard(
             child: Row(
               children: [
-                const Icon(Icons.error_outline, color: AppColors.error),
+                Icon(Icons.error_outline, color: context.fg(AppColors.error)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -453,7 +454,7 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
         return UxCard(
           child: Row(
             children: [
-              const Icon(Icons.info_outline, color: AppColors.primary),
+              Icon(Icons.info_outline, color: context.fg(AppColors.primary)),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -476,10 +477,11 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
         child: Row(
           children: [
             CircleAvatar(
-              backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+              backgroundColor:
+                  context.fg(AppColors.primary.withValues(alpha: 0.12)),
               child: Text(u.initials,
                   style: AppTypography.titleMedium
-                      .copyWith(color: AppColors.primary)),
+                      .copyWith(color: context.fg(AppColors.primary))),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -529,8 +531,8 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
           usersAsync.when(
             loading: () => const M360LoadingState(itemCount: 2),
             error: (e, _) => Text(roleUxErrorMessage(e),
-                style:
-                    AppTypography.bodyMedium.copyWith(color: AppColors.error)),
+                style: AppTypography.bodyMedium
+                    .copyWith(color: context.fg(AppColors.error))),
             data: (users) {
               final list = users.take(8).toList();
               if (list.isEmpty) {
@@ -584,8 +586,8 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
           catalogAsync.when(
             loading: () => const M360LoadingState(itemCount: 2),
             error: (e, _) => Text(roleUxErrorMessage(e),
-                style:
-                    AppTypography.bodyMedium.copyWith(color: AppColors.error)),
+                style: AppTypography.bodyMedium
+                    .copyWith(color: context.fg(AppColors.error))),
             data: (catalog) {
               final scoped = [
                 for (final p in catalog)
@@ -761,7 +763,7 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
             padding: const EdgeInsets.only(top: M360Spacing.xs),
             child: Text('${_studentIds.length} طالب علم منتخب',
                 style: AppTypography.bodyMedium
-                    .copyWith(color: AppColors.primary)),
+                    .copyWith(color: context.fg(AppColors.primary))),
           ),
       ],
     );

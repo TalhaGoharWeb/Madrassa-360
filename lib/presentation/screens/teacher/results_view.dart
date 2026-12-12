@@ -111,7 +111,7 @@ extension _ResultsView on _ResultsScreenState {
                 width: 50,
                 height: 50,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
+                  color: context.fg(AppColors.primary.withValues(alpha: 0.1)),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Center(
@@ -120,7 +120,7 @@ extension _ResultsView on _ResultsScreenState {
                         ? result.studentName.substring(0, 1)
                         : '؟',
                     style: AppTypography.titleLarge.copyWith(
-                      color: AppColors.primary,
+                      color: context.fg(AppColors.primary),
                     ),
                   ),
                 ),
@@ -160,7 +160,7 @@ extension _ResultsView on _ResultsScreenState {
               child: Text(
                 'مزید ${result.subjects.length - 3} مضامین...',
                 style: AppTypography.labelSmall.copyWith(
-                  color: AppColors.primary,
+                  color: context.fg(AppColors.primary),
                 ),
               ),
             ),
@@ -310,7 +310,8 @@ extension _ResultsView on _ResultsScreenState {
                           width: 60,
                           height: 60,
                           decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.1),
+                            color: context
+                                .fg(AppColors.primary.withValues(alpha: 0.1)),
                             shape: BoxShape.circle,
                           ),
                           child: Center(
@@ -319,7 +320,7 @@ extension _ResultsView on _ResultsScreenState {
                                   ? result.studentName.substring(0, 1)
                                   : '؟',
                               style: AppTypography.headingSmall.copyWith(
-                                color: AppColors.primary,
+                                color: context.fg(AppColors.primary),
                               ),
                             ),
                           ),
@@ -356,7 +357,8 @@ extension _ResultsView on _ResultsScreenState {
                     padding: const EdgeInsets.symmetric(
                         horizontal: M360Spacing.md, vertical: M360Spacing.sm),
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.1),
+                      color:
+                          context.fg(AppColors.primary.withValues(alpha: 0.1)),
                       borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(12),
                       ),
@@ -368,7 +370,7 @@ extension _ResultsView on _ResultsScreenState {
                           child: Text(
                             'مضمون',
                             style: AppTypography.labelLarge.copyWith(
-                              color: AppColors.primary,
+                              color: context.fg(AppColors.primary),
                             ),
                           ),
                         ),
@@ -376,7 +378,7 @@ extension _ResultsView on _ResultsScreenState {
                           child: Text(
                             'نمبر',
                             style: AppTypography.labelLarge.copyWith(
-                              color: AppColors.primary,
+                              color: context.fg(AppColors.primary),
                             ),
                             textAlign: TextAlign.center,
                           ),
@@ -385,7 +387,7 @@ extension _ResultsView on _ResultsScreenState {
                           child: Text(
                             'گریڈ',
                             style: AppTypography.labelLarge.copyWith(
-                              color: AppColors.primary,
+                              color: context.fg(AppColors.primary),
                             ),
                             textAlign: TextAlign.center,
                           ),

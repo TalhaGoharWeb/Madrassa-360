@@ -426,7 +426,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         context,
         label: 'ای میل',
         hint: 'اپنا ای میل درج کریں',
-        prefixIcon: const Icon(Icons.email_outlined, color: AppColors.primary),
+        prefixIcon:
+            Icon(Icons.email_outlined, color: context.fg(AppColors.primary)),
       ),
       validator: (value) => Validators.email(value),
     );
@@ -446,7 +447,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         context,
         label: 'پاس ورڈ',
         hint: 'اپنا پاس ورڈ درج کریں',
-        prefixIcon: const Icon(Icons.lock, color: AppColors.primary),
+        prefixIcon: Icon(Icons.lock, color: context.fg(AppColors.primary)),
         // Show/hide toggle — passwords are long and typos are the
         // most common login failure.
         suffixIcon: IconButton(

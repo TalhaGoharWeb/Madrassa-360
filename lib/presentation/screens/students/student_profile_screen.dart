@@ -106,8 +106,7 @@ class _StudentProfileScreenState extends ConsumerState<StudentProfileScreen>
                     controller: _tabController,
                     isScrollable: true,
                     tabAlignment: TabAlignment.start,
-                    indicatorColor: AppColors.primary,
-                    labelColor: AppColors.primaryDark,
+                    labelColor: context.fg(AppColors.primaryDark),
                     unselectedLabelColor:
                         Theme.of(context).colorScheme.onSurfaceVariant,
                     labelStyle:
@@ -200,7 +199,7 @@ class _IdentityHeader extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.3),
+            color: context.fg(AppColors.primary.withValues(alpha: 0.3)),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -749,19 +748,19 @@ class _CountChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fg = context.fg(color);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: M360Spacing.sm),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: fg.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         children: [
-          Text('$count',
-              style: AppTypography.titleMedium.copyWith(color: color)),
+          Text('$count', style: AppTypography.titleMedium.copyWith(color: fg)),
           Text(label,
               style: AppTypography.labelNastaliq
-                  .copyWith(fontSize: 15, color: color)),
+                  .copyWith(fontSize: 15, color: fg)),
         ],
       ),
     );
@@ -814,12 +813,12 @@ class _FeesTab extends ConsumerWidget {
                     icon: Icons.payments,
                     label: 'کل واجب',
                     value: formatPK(totalDue),
-                    valueColor: AppColors.info),
+                    valueColor: context.fg(AppColors.info)),
                 M360StatCard(
                     icon: Icons.check_circle,
                     label: 'کل ادا',
                     value: formatPK(totalPaid),
-                    valueColor: AppColors.success),
+                    valueColor: context.fg(AppColors.success)),
                 M360StatCard(
                     icon: Icons.warning,
                     label: 'بقایا',
@@ -951,12 +950,12 @@ class _ExamCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(
               horizontal: M360Spacing.sm, vertical: 6),
           decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.12),
+            color: context.fg(color).withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Text('${pct.toStringAsFixed(1)}٪',
               style: AppTypography.labelNastaliq
-                  .copyWith(fontSize: 15, color: color)),
+                  .copyWith(fontSize: 15, color: context.fg(color))),
         ),
         children: result.subjects
             .map((s) => ListTile(

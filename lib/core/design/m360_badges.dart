@@ -135,25 +135,25 @@ class M360Badge extends StatelessWidget {
   String get _resolvedLabel => _label ?? _kind!.label;
   Color get _resolvedColor => _color ?? _kind!.color;
 
-  /// AA-safe small text on the badge tint.
+  /// AA-safe small text on the badge tint (light mode).
   ///
-  /// Derived from the token at build time — no hardcoded foregrounds.
-  /// Light mode darkens the token (dark text on a light tint); dark mode
-  /// lightens it instead — darkening would render near-black text on a
-  /// dark tint. The suspended/muted token (grey) is covered the same way.
-  static Color _accessibleForeground(Color color, BuildContext context) {
+  /// Derived from the token at build time — no hardcoded foregrounds:
+  /// light mode darkens the token (dark text on a light tint). Dark
+  /// mode does NOT use this derivation (phase 10): HSL-lightening the
+  /// saturated primary produced neon cyan (#28E1D1) and left the
+  /// status dot at 2.10:1. Dark badges resolve the token through
+  /// [AppColors.foreground] to its bright variant and use it directly
+  /// as foreground and dot (≥ 4.66:1 on the tint for every kind).
+  static Color _accessibleForeground(Color color) {
     final hsl = HSLColor.fromColor(color);
-    final amount =
-        Theme.of(context).brightness == Brightness.dark ? 0.28 : -0.28;
-    return hsl
-        .withLightness((hsl.lightness + amount).clamp(0.0, 1.0))
-        .toColor();
+    return hsl.withLightness((hsl.lightness - 0.28).clamp(0.0, 1.0)).toColor();
   }
 
   @override
   Widget build(BuildContext context) {
-    final base = _resolvedColor;
-    final foreground = _accessibleForeground(base, context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final base = isDark ? context.fg(_resolvedColor) : _resolvedColor;
+    final foreground = isDark ? base : _accessibleForeground(base);
     return Semantics(
       label: _resolvedLabel,
       child: Container(

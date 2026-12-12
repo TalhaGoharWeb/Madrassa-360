@@ -85,10 +85,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               children: [
                 TabBar(
                   controller: _tabs,
-                  labelColor: AppColors.primaryDark,
+                  labelColor: context.fg(AppColors.primaryDark),
                   unselectedLabelColor:
                       Theme.of(context).colorScheme.onSurfaceVariant,
-                  indicatorColor: AppColors.primary,
                   tabs: const [
                     Tab(text: 'تمام کتابیں'),
                     Tab(text: 'جاری'),
@@ -176,11 +175,11 @@ class _BooksList extends ConsumerWidget {
             width: 48,
             height: 64,
             decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.1),
+              color: context.fg(AppColors.primary.withValues(alpha: 0.1)),
               borderRadius: BorderRadius.circular(8),
             ),
-            child:
-                const Icon(Icons.menu_book_outlined, color: AppColors.primary),
+            child: Icon(Icons.menu_book_outlined,
+                color: context.fg(AppColors.primary)),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -208,7 +207,8 @@ class _BooksList extends ConsumerWidget {
                 _LibBadge(
                   label:
                       available ? 'دستیاب: ${b.availableCopies}' : 'غیر دستیاب',
-                  color: available ? AppColors.success : AppColors.error,
+                  color: context
+                      .fg(available ? AppColors.success : AppColors.error),
                 ),
               ],
             ),
@@ -318,7 +318,7 @@ class _IssuesList extends ConsumerWidget {
             ),
             child: Icon(
               Icons.person_outline,
-              color: isOverdue ? AppColors.error : AppColors.info,
+              color: context.fg(isOverdue ? AppColors.error : AppColors.info),
             ),
           ),
           const SizedBox(width: 12),
@@ -666,7 +666,8 @@ class _ReturnFormState extends ConsumerState<_ReturnForm> {
           Text(
             'واجبُ الواپسی — جرمانہ لگائیں',
             textDirection: TextDirection.rtl,
-            style: AppTypography.labelMedium.copyWith(color: AppColors.error),
+            style: AppTypography.labelMedium
+                .copyWith(color: context.fg(AppColors.error)),
           ),
         const SizedBox(height: 12),
         M360TextField(
@@ -710,18 +711,19 @@ class _LibBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fg = context.fg(color);
     return Container(
       padding:
           const EdgeInsets.symmetric(horizontal: 10, vertical: M360Spacing.xxs),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: fg.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         label,
         textDirection: TextDirection.rtl,
         style: AppTypography.labelSmall
-            .copyWith(color: color, fontWeight: FontWeight.w600),
+            .copyWith(color: fg, fontWeight: FontWeight.w600),
       ),
     );
   }

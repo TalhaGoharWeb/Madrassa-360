@@ -65,7 +65,7 @@ class PageHeader extends StatelessWidget {
                     breadcrumb!,
                     textDirection: TextDirection.rtl,
                     style: AppTypography.labelSmall.copyWith(
-                      color: AppColors.primary,
+                      color: context.fg(AppColors.primary),
                     ),
                   ),
                 Text(

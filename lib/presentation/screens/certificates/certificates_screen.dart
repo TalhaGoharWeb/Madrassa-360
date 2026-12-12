@@ -277,8 +277,8 @@ class _IssueTabState extends ConsumerState<_IssueTab> {
                     subtitle:
                         s.rollNo == null ? null : M360LatinText(s.rollNo!),
                     trailing: _student?.id == s.id
-                        ? const Icon(Icons.check_circle,
-                            color: AppColors.success)
+                        ? Icon(Icons.check_circle,
+                            color: context.fg(AppColors.success))
                         : null,
                     onTap: () => setState(() {
                       _student = s;
@@ -295,7 +295,8 @@ class _IssueTabState extends ConsumerState<_IssueTab> {
           M360Card(
             child: Row(
               children: [
-                const Icon(Icons.person_outline, color: AppColors.primary),
+                Icon(Icons.person_outline,
+                    color: context.fg(AppColors.primary)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -333,7 +334,8 @@ class _IssueTabState extends ConsumerState<_IssueTab> {
               _notice!,
               textDirection: TextDirection.rtl,
               style: TextStyle(
-                color: _noticeIsError ? AppColors.error : AppColors.success,
+                color: context
+                    .fg(_noticeIsError ? AppColors.error : AppColors.success),
               ),
             ),
           ),

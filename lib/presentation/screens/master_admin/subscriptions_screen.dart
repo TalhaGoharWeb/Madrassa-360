@@ -103,7 +103,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                   return ChoiceChip(
                     label: Text(_subStatusLabels[s] ?? s),
                     selected: selected,
-                    selectedColor: AppColors.primary.withValues(alpha: 0.15),
+                    selectedColor:
+                        context.fg(AppColors.primary.withValues(alpha: 0.15)),
                     onSelected: (_) {
                       setState(() => _status = s);
                       _load();

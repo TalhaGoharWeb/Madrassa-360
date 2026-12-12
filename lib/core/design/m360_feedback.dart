@@ -38,6 +38,12 @@ void showM360SnackBar(
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(M360Radius.md),
+          // Phase 10: in dark mode the primaryDark pill is 1.62:1
+          // against the background and blended in; a hairline edge
+          // keeps the pill distinct. Light mode unchanged.
+          side: Theme.of(context).brightness == Brightness.dark
+              ? const BorderSide(color: AppColors.darkOutline)
+              : BorderSide.none,
         ),
         margin: const EdgeInsets.all(M360Spacing.md),
         duration: duration ?? Duration(seconds: isError ? 4 : 3),

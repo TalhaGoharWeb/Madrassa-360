@@ -619,8 +619,8 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
                 ),
                 IconButton(
                   tooltip: 'مضمون ہٹائیں',
-                  icon: const Icon(Icons.remove_circle_outline),
-                  color: AppColors.error,
+                  icon: Icon(Icons.remove_circle_outline),
+                  color: context.fg(AppColors.error),
                   onPressed: _subjects.length <= 1
                       ? null
                       : () {
@@ -639,7 +639,7 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
           icon: const Icon(Icons.add),
           label: Text('مضمون شامل کریں',
               style: AppTypography.labelNastaliq.copyWith(
-                color: AppColors.primary,
+                color: context.fg(AppColors.primary),
               )),
         ),
       ],
@@ -685,14 +685,14 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
                     ..addAll(active.map((s) => s.id))),
                   child: Text('سب منتخب کریں',
                       style: AppTypography.labelNastaliq.copyWith(
-                        color: AppColors.primary,
+                        color: context.fg(AppColors.primary),
                       )),
                 ),
                 TextButton(
                   onPressed: () => setState(() => _selectedIds.clear()),
                   child: Text('سب ختم کریں',
                       style: AppTypography.labelNastaliq.copyWith(
-                        color: AppColors.primary,
+                        color: context.fg(AppColors.primary),
                       )),
                 ),
               ],

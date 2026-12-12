@@ -278,7 +278,7 @@ class _DarjaCard extends ConsumerWidget {
                     trailing: M360IconButton(
                       icon: Icons.remove_circle_outline,
                       tooltip: 'سیکشن حذف کریں',
-                      color: AppColors.error,
+                      color: context.fg(AppColors.error),
                       onPressed: () => _confirmDeleteSection(context, ref, sec),
                     ),
                   ),

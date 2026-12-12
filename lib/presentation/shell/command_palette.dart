@@ -379,7 +379,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                                 leading: Icon(
                                   e.icon,
                                   color: active
-                                      ? AppColors.primaryDark
+                                      ? context.fg(AppColors.primaryDark)
                                       : Theme.of(context)
                                           .colorScheme
                                           .onSurfaceVariant,
@@ -388,7 +388,7 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                                   e.title,
                                   style: AppTypography.bodyMedium.copyWith(
                                     color: active
-                                        ? AppColors.primaryDark
+                                        ? context.fg(AppColors.primaryDark)
                                         : Theme.of(context)
                                             .colorScheme
                                             .onSurface,
@@ -404,7 +404,8 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
                                         style: AppTypography.bodySmall,
                                       ),
                                 tileColor: active
-                                    ? AppColors.primary.withValues(alpha: 0.08)
+                                    ? context.fg(AppColors.primary
+                                        .withValues(alpha: 0.08))
                                     : null,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(

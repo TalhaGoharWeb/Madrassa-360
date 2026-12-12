@@ -88,10 +88,14 @@ class QuickActionGrid extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: item.color.withValues(alpha: 0.12),
+                        // Phase 10: resolve by brightness — raw primary
+                        // icons measured 2.14:1 on their tint in dark
+                        // mode (barely visible in the user's screenshot).
+                        color: context.fg(item.color.withValues(alpha: 0.12)),
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(item.icon, color: item.color, size: 26),
+                      child: Icon(item.icon,
+                          color: context.fg(item.color), size: 26),
                     ),
                     const SizedBox(height: 8),
                     Padding(

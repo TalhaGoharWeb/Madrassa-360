@@ -139,8 +139,8 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
         label: Text(label),
         selected: selected,
         onSelected: (_) => onTap(),
-        selectedColor: AppColors.primary.withValues(alpha: 0.15),
-        checkmarkColor: AppColors.primary,
+        selectedColor: context.fg(AppColors.primary.withValues(alpha: 0.15)),
+        checkmarkColor: context.fg(AppColors.primary),
       ),
     );
   }
@@ -180,13 +180,13 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
                   value: formatPK(income / 100),
                   label: 'آمدن (روپے)',
                   icon: Icons.trending_up,
-                  valueColor: AppColors.success,
+                  valueColor: context.fg(AppColors.success),
                 ),
                 M360StatCard(
                   value: formatPK(expense / 100),
                   label: 'اخراجات (روپے)',
                   icon: Icons.trending_down,
-                  valueColor: AppColors.error,
+                  valueColor: context.fg(AppColors.error),
                 ),
               ],
             ),

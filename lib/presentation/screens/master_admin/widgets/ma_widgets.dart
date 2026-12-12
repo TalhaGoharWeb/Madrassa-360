@@ -41,7 +41,7 @@ class MaStatCard extends StatelessWidget {
       value: value,
       label: label,
       icon: icon,
-      iconBackground: color.withValues(alpha: 0.12),
+      iconBackground: context.fg(color).withValues(alpha: 0.12),
     );
     if (onTap == null) return card;
     return InkWell(

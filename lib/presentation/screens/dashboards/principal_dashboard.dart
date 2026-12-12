@@ -614,8 +614,8 @@ class _AttendanceSummarySection extends ConsumerWidget {
                   value: pct,
                   minHeight: 8,
                   backgroundColor: AppColors.divider.withValues(alpha: 0.4),
-                  valueColor:
-                      const AlwaysStoppedAnimation<Color>(AppColors.present),
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                      context.fg(AppColors.present)),
                 ),
               ),
               const SizedBox(height: 6),
@@ -655,7 +655,7 @@ class _MiniCount extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: M360Spacing.xs),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
+          color: context.fg(color.withValues(alpha: 0.1)),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Column(
@@ -665,7 +665,7 @@ class _MiniCount extends StatelessWidget {
               style: AppTypography.customBody(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: color,
+                color: context.fg(color),
               ),
             ),
             Text(label, style: AppTypography.labelSmall),
@@ -859,12 +859,13 @@ class _RecentAdmissionsSection extends ConsumerWidget {
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   leading: CircleAvatar(
-                    backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                    backgroundColor:
+                        context.fg(AppColors.primary.withValues(alpha: 0.12)),
                     child: Text(
                       s.name.isNotEmpty ? s.name.characters.first : '?',
                       style: AppTypography.customBody(
                         fontWeight: FontWeight.bold,
-                        color: AppColors.primary,
+                        color: context.fg(AppColors.primary),
                       ),
                     ),
                   ),
@@ -996,9 +997,9 @@ class _UpcomingExamsSection extends ConsumerWidget {
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.event_outlined,
-                    color: AppColors.info,
+                    color: context.fg(AppColors.info),
                     size: 20,
                   ),
                   title: Text(

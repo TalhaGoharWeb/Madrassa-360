@@ -201,8 +201,8 @@ class _TenantPickerScreenState extends ConsumerState<TenantPickerScreen> {
                                 fit: BoxFit.cover,
                                 semanticLabel: 'مدرسہ 360 لوگو',
                                 errorBuilder: (context, error, stackTrace) =>
-                                    const Icon(Icons.mosque,
-                                        color: AppColors.primary),
+                                    Icon(Icons.mosque,
+                                        color: context.fg(AppColors.primary)),
                               ),
                             ),
                           ),
@@ -232,7 +232,8 @@ class _TenantPickerScreenState extends ConsumerState<TenantPickerScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     else
-                      const Icon(Icons.chevron_left, color: AppColors.primary),
+                      Icon(Icons.chevron_left,
+                          color: context.fg(AppColors.primary)),
                   ],
                 ),
               );

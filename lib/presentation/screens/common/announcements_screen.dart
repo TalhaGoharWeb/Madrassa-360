@@ -274,9 +274,10 @@ class _AnnouncementCard extends StatelessWidget {
           Row(
             children: [
               if (a.isPinned)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(left: 6),
-                  child: Icon(Icons.push_pin, size: 18, color: AppColors.error),
+                  child: Icon(Icons.push_pin,
+                      size: 18, color: context.fg(AppColors.error)),
                 ),
               Expanded(
                 child: Text(

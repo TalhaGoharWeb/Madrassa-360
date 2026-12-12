@@ -594,20 +594,21 @@ class _SectionCard extends StatelessWidget {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
+                  color: context.fg(AppColors.primary.withValues(alpha: 0.1)),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Center(
                   child: Text(
                     '${index + 1}',
                     style: AppTypography.titleMedium.copyWith(
-                      color: AppColors.primary,
+                      color: context.fg(AppColors.primary),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Icon(section.icon, color: AppColors.primary, size: 22),
+              SizedBox(width: 12),
+              Icon(section.icon,
+                  color: context.fg(AppColors.primary), size: 22),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(section.heading, style: AppTypography.titleSmall),
@@ -626,8 +627,8 @@ class _SectionCard extends StatelessWidget {
                     child: Container(
                       width: 6,
                       height: 6,
-                      decoration: const BoxDecoration(
-                        color: AppColors.primary,
+                      decoration: BoxDecoration(
+                        color: context.fg(AppColors.primary),
                         shape: BoxShape.circle,
                       ),
                     ),

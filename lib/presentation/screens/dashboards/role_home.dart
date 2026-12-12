@@ -238,7 +238,7 @@ class _RoleInfoCard extends ConsumerWidget {
     return M360Card(
       child: Row(
         children: [
-          const Icon(Icons.badge_outlined, color: AppColors.primary),
+          Icon(Icons.badge_outlined, color: context.fg(AppColors.primary)),
           const SizedBox(width: 12),
           Expanded(
             child: FutureBuilder<String>(

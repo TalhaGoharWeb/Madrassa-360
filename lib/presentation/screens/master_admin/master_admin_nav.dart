@@ -252,9 +252,9 @@ class _ConsoleBrandHeader extends StatelessWidget {
                 'assets/images/app_logo.png',
                 fit: BoxFit.cover,
                 semanticLabel: 'مدرسہ 360 لوگو',
-                errorBuilder: (_, __, ___) => const Icon(
+                errorBuilder: (_, __, ___) => Icon(
                   Icons.shield_outlined,
-                  color: AppColors.primary,
+                  color: context.fg(AppColors.primary),
                   size: 28,
                 ),
               ),

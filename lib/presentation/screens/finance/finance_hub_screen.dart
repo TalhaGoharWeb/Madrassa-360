@@ -200,8 +200,9 @@ class _SectionChips extends ConsumerWidget {
               onSelected: (_) {
                 if (s != active) requestShellNav(ref, s.destinationId);
               },
-              selectedColor: AppColors.primary.withValues(alpha: 0.15),
-              checkmarkColor: AppColors.primary,
+              selectedColor:
+                  context.fg(AppColors.primary.withValues(alpha: 0.15)),
+              checkmarkColor: context.fg(AppColors.primary),
             ),
             const SizedBox(width: 8),
           ],

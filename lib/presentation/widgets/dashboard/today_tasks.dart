@@ -76,7 +76,7 @@ class TodayTasks extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.checklist, color: AppColors.primary),
+              Icon(Icons.checklist, color: context.fg(AppColors.primary)),
               const SizedBox(width: 8),
               Text(
                 'میرا آج کا کام',
@@ -142,7 +142,7 @@ class TodayTasks extends StatelessWidget {
                         child: Text(
                           'کریں',
                           style: AppTypography.labelNastaliq.copyWith(
-                            color: AppColors.primary,
+                            color: context.fg(AppColors.primary),
                           ),
                         ),
                       ),

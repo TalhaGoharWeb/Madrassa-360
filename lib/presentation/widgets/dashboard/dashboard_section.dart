@@ -77,10 +77,12 @@ class DashboardSection extends StatelessWidget {
                 : Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.1),
+                      color:
+                          context.fg(AppColors.primary.withValues(alpha: 0.1)),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Icon(icon, color: AppColors.primary, size: 22),
+                    child: Icon(icon,
+                        color: context.fg(AppColors.primary), size: 22),
                   ),
             title: Text(
               title,
@@ -133,7 +135,8 @@ class DashboardSection extends StatelessWidget {
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Icon(tile.icon, color: tile.color, size: 26),
+                                  Icon(tile.icon,
+                                      color: context.fg(tile.color), size: 26),
                                   const SizedBox(height: 6),
                                   Padding(
                                     padding: const EdgeInsets.symmetric(

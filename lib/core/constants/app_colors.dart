@@ -76,6 +76,42 @@ class AppColors {
   static const Color darkTextSecondary = Color(0xFFA9BCB7);
   static const Color darkDivider = Color(0xFF2C423D);
 
+  /// Visible border/outline on dark surfaces (phase 10) — input borders,
+  /// chip sides, outlined-button sides. [darkDivider] is 1.39:1 on
+  /// [darkSurface] (a separator, not a boundary); this teal-grey is
+  /// 4.04:1, above the 3:1 non-text bar, so field boundaries are
+  /// actually visible in dark mode.
+  static const Color darkOutline = Color(0xFF6E8B82);
+
+  /// Unselected nav/tab foreground on dark (phase 10) — 5.54:1 on
+  /// [darkSurface] (AA for the 15sp Nastaleeq label) but deliberately
+  /// dimmer than the selected [primaryLight] (6.12:1 + tint pill), so
+  /// the active destination is the brightest item in the bar. The old
+  /// pairing (selected primaryDark 1.42:1, unselected
+  /// [darkTextSecondary] 7.51:1) inverted the emphasis.
+  static const Color darkNavUnselected = Color(0xFF8AA39B);
+
+  // Dark-bright status variants (phase 10) — Material 300-shade family.
+  // The light-mode status tokens are fills/dark foregrounds: as TEXT or
+  // ICONS on [darkSurface] they measure error 2.66:1, success 5.37:1
+  // (4.20:1 on its own badge tint), info 4.78:1 (3.84:1 on tint) —
+  // the error red is unreadable and the others wash out on tints.
+  // These variants keep the hue identity and pass AA on the card AND
+  // on their own 12–15% badge/chip tints. Resolve through
+  // [AppColors.foreground]; never use them in light mode (they fail
+  // on white).
+  /// Error/absent/past-due foreground on dark — 6.94:1 on
+  /// [darkSurface], 5.27:1 on its 15% tint.
+  static const Color errorLight = Color(0xFFEF9A9A);
+
+  /// Success/present/paid foreground on dark — 7.42:1 on
+  /// [darkSurface], 5.44:1 on its 15% tint.
+  static const Color successLight = Color(0xFF81C784);
+
+  /// Info/late foreground on dark — 6.74:1 on [darkSurface],
+  /// 5.05:1 on its 15% tint.
+  static const Color infoLight = Color(0xFF64B5F6);
+
   // Grey scale — solid greys for text, borders and muted surfaces
   // (REG-P3-005). Material grey values; grey400 == [divider], grey700 ==
   // [textSecondary], grey900 == [textPrimary] — the semantic aliases
@@ -156,4 +192,54 @@ class AppColors {
         ? black
         : white;
   }
+
+  /// Brightness-aware FOREGROUND resolution (phase 10 dark audit).
+  ///
+  /// The palette tokens above are tuned as light-mode foregrounds and
+  /// as FILLS. Used raw as text/icon colours on dark surfaces several
+  /// fail WCAG AA badly — measured on [darkSurface]: [primary] 2.35:1,
+  /// [primaryDark] 1.42:1, [error] 2.66:1, [accentDark] 2.97:1,
+  /// [textSecondary] 2.41:1 (the user's dark screenshots: quick-action
+  /// and stat icons barely visible, «نقد رقم» value unreadable,
+  /// selected bottom-nav item dimmer than unselected).
+  ///
+  /// [foreground] maps each such token to its dark-bright variant of
+  /// the same hue family; colours that already pass on dark
+  /// ([warning], [accent], [leave], [gold], [primaryLight], white…)
+  /// and unknown colours (tenant brand colours) pass through
+  /// unchanged. Alpha is preserved, so tints resolve too:
+  /// `foreground(primary.withValues(alpha: 0.12), dark)` is the
+  /// primaryLight tint. In light mode this is the identity — light
+  /// rendering is byte-for-byte unchanged.
+  ///
+  /// Apply to foreground roles only (icon, text, border, indicator,
+  /// progress bar, badge dot). NEVER to fills that carry white
+  /// content (app bar, filled buttons, avatar circles): white on
+  /// [primary] is 6.36:1 in both modes, white on [primaryLight]
+  /// would be 2.44:1.
+  static Color foreground(Color color, Brightness brightness) {
+    if (brightness == Brightness.light) return color;
+    final alpha = color.a;
+    final opaque = alpha >= 1 ? color : color.withValues(alpha: 1);
+    final resolved = switch (opaque) {
+      primary || primaryDark => primaryLight,
+      accentDark => accent,
+      error => errorLight, // == absent == pastDue (same value)
+      success => successLight, // == present == paid
+      info => infoLight, // == late
+      textPrimary => darkTextPrimary, // == grey900
+      textSecondary || grey600 => darkTextSecondary, // textSecondary == grey700
+      divider => darkOutline, // == grey400
+      _ => opaque,
+    };
+    return alpha >= 1 ? resolved : resolved.withValues(alpha: alpha);
+  }
+}
+
+/// `context.fg(AppColors.primary)` — [AppColors.foreground] with the
+/// ambient theme brightness. The one-line form used at call sites.
+extension AppColorsForeground on BuildContext {
+  /// Resolves [color] as a foreground for the current brightness.
+  Color fg(Color color) =>
+      AppColors.foreground(color, Theme.of(this).brightness);
 }

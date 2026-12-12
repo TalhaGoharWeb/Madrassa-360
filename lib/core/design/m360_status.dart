@@ -160,12 +160,16 @@ class M360StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spec = _spec();
-    // The tinted background is near-white, so the raw status color as text
-    // fails contrast (amber ~2.1:1, orange ~2.4:1). Darken the foreground
-    // toward the same hue for a readable label; the tint + Urdu label keep
-    // the status recognizable. Not color-alone: the text label carries the
-    // meaning, and the semantics label announces it as a status.
-    final foreground = _darken(spec.color, context);
+    // The tinted background is near-white in light mode, so the raw
+    // status color as text fails contrast (amber ~2.1:1, orange
+    // ~2.4:1): darken the foreground toward the same hue for a
+    // readable label. Dark mode (phase 10) resolves the token to its
+    // bright variant instead — HSL-lightening turned the teal status
+    // neon and washed the others to pastels. The tint + Urdu label
+    // keep the status recognizable either way; not color-alone.
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final base = isDark ? context.fg(spec.color) : spec.color;
+    final foreground = isDark ? base : _darken(spec.color);
     return Semantics(
       label: 'حالت: ${spec.label}',
       child: Container(
@@ -176,7 +180,7 @@ class M360StatusChip extends StatelessWidget {
           vertical: M360Spacing.xxs,
         ),
         decoration: BoxDecoration(
-          color: spec.color.withValues(alpha: 0.12),
+          color: base.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(M360Radius.pill),
         ),
         child: Text(
@@ -191,17 +195,14 @@ class M360StatusChip extends StatelessWidget {
     );
   }
 
-  /// Accessible text foreground on the chip's tinted background.
-  ///
-  /// Light mode darkens [color] toward the same hue; dark mode lightens
-  /// it instead — darkening would render near-black text on a dark tint.
-  /// The muted statuses (grey token) are covered the same way.
-  static Color _darken(Color color, BuildContext context,
-      [double amount = 0.32]) {
+  /// Accessible text foreground on the chip's tinted background
+  /// (light mode: darken [color] toward the same hue; the muted
+  /// statuses' grey token is covered the same way).
+  static Color _darken(Color color, [double amount = 0.32]) {
     final hsl = HSLColor.fromColor(color);
-    final shift =
-        Theme.of(context).brightness == Brightness.dark ? amount : -amount;
-    return hsl.withLightness((hsl.lightness + shift).clamp(0.0, 1.0)).toColor();
+    return hsl
+        .withLightness((hsl.lightness - amount).clamp(0.0, 1.0))
+        .toColor();
   }
 }
 

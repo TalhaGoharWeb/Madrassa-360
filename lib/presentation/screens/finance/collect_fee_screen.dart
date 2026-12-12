@@ -358,11 +358,11 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
+                  color: context.fg(AppColors.primary.withValues(alpha: 0.12)),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(Icons.person,
-                    color: AppColors.primary, size: 30),
+                child: Icon(Icons.person,
+                    color: context.fg(AppColors.primary), size: 30),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -464,21 +464,21 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppColors.error.withValues(alpha: 0.08),
+              color: context.fg(AppColors.error.withValues(alpha: 0.08)),
               borderRadius: BorderRadius.circular(12),
-              border:
-                  Border.all(color: AppColors.error.withValues(alpha: 0.25)),
+              border: Border.all(
+                  color: context.fg(AppColors.error.withValues(alpha: 0.25))),
             ),
             child: Row(
               children: [
-                const Icon(Icons.account_balance_wallet,
-                    color: AppColors.error),
+                Icon(Icons.account_balance_wallet,
+                    color: context.fg(AppColors.error)),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'بقایا: ${view.remainingLabel}',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          color: AppColors.error,
+                          color: context.fg(AppColors.error),
                           fontWeight: FontWeight.bold,
                         ),
                   ),
@@ -612,21 +612,22 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: AppColors.success.withValues(alpha: 0.1),
+            color: context.fg(AppColors.success.withValues(alpha: 0.1)),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.success.withValues(alpha: 0.3)),
+            border: Border.all(
+                color: context.fg(AppColors.success.withValues(alpha: 0.3))),
           ),
           child: Column(
             children: [
-              const Icon(Icons.check_circle,
-                  color: AppColors.success, size: 56),
+              Icon(Icons.check_circle,
+                  color: context.fg(AppColors.success), size: 56),
               const SizedBox(height: 8),
               Text(
                 'ادائیگی کامیاب',
                 style: Theme.of(context)
                     .textTheme
                     .titleLarge
-                    ?.copyWith(color: AppColors.success),
+                    ?.copyWith(color: context.fg(AppColors.success)),
               ),
               const SizedBox(height: 4),
               Text(

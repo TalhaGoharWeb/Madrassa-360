@@ -127,7 +127,8 @@ class StatCard extends StatelessWidget {
                       Icon(
                         isUp ? Icons.trending_up : Icons.trending_down,
                         size: 14,
-                        color: isUp ? AppColors.success : AppColors.error,
+                        color: context
+                            .fg(isUp ? AppColors.success : AppColors.error),
                       ),
                       const SizedBox(width: 4),
                       Text(
@@ -137,7 +138,8 @@ class StatCard extends StatelessWidget {
                                     .copyWith(fontSize: 15)
                                 : AppTypography.labelSmall)
                             .copyWith(
-                          color: isUp ? AppColors.success : AppColors.error,
+                          color: context
+                              .fg(isUp ? AppColors.success : AppColors.error),
                         ),
                       ),
                     ],
@@ -190,13 +192,13 @@ class EmptyState extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.1),
+                color: context.fg(AppColors.primary.withValues(alpha: 0.1)),
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 icon,
                 size: 64,
-                color: AppColors.primary.withValues(alpha: 0.5),
+                color: context.fg(AppColors.primary).withValues(alpha: 0.5),
               ),
             ),
             const SizedBox(height: 24),
@@ -275,7 +277,7 @@ class SearchField extends StatelessWidget {
           suffixIcon: onFilterTap != null
               ? IconButton(
                   tooltip: 'فلٹر',
-                  icon: const Icon(Icons.tune, color: AppColors.primary),
+                  icon: Icon(Icons.tune, color: context.fg(AppColors.primary)),
                   onPressed: onFilterTap,
                 )
               : null,
@@ -343,16 +345,17 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fg = context.fg(color);
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: isLarge ? 16 : 12,
         vertical: isLarge ? 8 : 4,
       ),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
+        color: fg.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(isLarge ? 12 : 8),
         border: Border.all(
-          color: color.withValues(alpha: 0.3),
+          color: fg.withValues(alpha: 0.3),
           width: 1,
         ),
       ),
@@ -360,7 +363,7 @@ class StatusBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, color: color, size: isLarge ? 18 : 14),
+            Icon(icon, color: fg, size: isLarge ? 18 : 14),
             const SizedBox(width: 6),
           ],
           Text(
@@ -371,7 +374,7 @@ class StatusBadge extends StatelessWidget {
                         ? AppTypography.labelLarge
                         : AppTypography.labelSmall))
                 .copyWith(
-              color: color,
+              color: fg,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -422,12 +425,13 @@ class SectionHeader extends StatelessWidget {
                   Text(
                     actionText ?? 'مزید',
                     style: AppTypography.labelNastaliq.copyWith(
-                      color: AppColors.primary,
+                      color: context.fg(AppColors.primary),
                     ),
                   ),
                   if (actionIcon != null) ...[
-                    const SizedBox(width: 4),
-                    Icon(actionIcon, color: AppColors.primary, size: 18),
+                    SizedBox(width: 4),
+                    Icon(actionIcon,
+                        color: context.fg(AppColors.primary), size: 18),
                   ],
                 ],
               ),

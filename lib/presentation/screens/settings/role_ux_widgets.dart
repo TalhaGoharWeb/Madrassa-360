@@ -26,7 +26,7 @@ class ActiveBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return M360Badge.custom(
       label: active ? 'فعال' : 'غیر فعال',
-      color: active ? AppColors.success : AppColors.error,
+      color: context.fg(active ? AppColors.success : AppColors.error),
     );
   }
 }
@@ -59,7 +59,7 @@ class UxSectionTitle extends StatelessWidget {
     return Row(
       children: [
         if (icon != null) ...[
-          Icon(icon, size: 18, color: AppColors.primary),
+          Icon(icon, size: 18, color: context.fg(AppColors.primary)),
           const SizedBox(width: 6),
         ],
         // Long Urdu titles must wrap instead of overflowing narrow
@@ -67,7 +67,8 @@ class UxSectionTitle extends StatelessWidget {
         Expanded(
           child: Text(
             text,
-            style: AppTypography.titleSmall.copyWith(color: AppColors.primary),
+            style: AppTypography.titleSmall
+                .copyWith(color: context.fg(AppColors.primary)),
           ),
         ),
       ],
@@ -122,7 +123,7 @@ void showUxSnack(BuildContext context, String message, {bool isError = false}) {
             padding: const EdgeInsets.symmetric(
                 horizontal: 14, vertical: M360Spacing.sm),
             decoration: BoxDecoration(
-              color: isError ? AppColors.error : AppColors.success,
+              color: context.fg(isError ? AppColors.error : AppColors.success),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(

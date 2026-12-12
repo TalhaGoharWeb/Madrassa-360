@@ -88,7 +88,7 @@ class MyStudentsScreen extends ConsumerWidget {
                                 ? '؟'
                                 : String.fromCharCode(s.name.runes.first),
                             style: AppTypography.titleMedium.copyWith(
-                              color: AppColors.primary,
+                              color: context.fg(AppColors.primary),
                             ),
                           ),
                         ),

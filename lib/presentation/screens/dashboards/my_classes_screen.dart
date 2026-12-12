@@ -106,12 +106,13 @@ class MyClassesScreen extends ConsumerWidget {
                       Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.1),
+                          color: context
+                              .fg(AppColors.primary.withValues(alpha: 0.1)),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.school_outlined,
-                          color: AppColors.primary,
+                          color: context.fg(AppColors.primary),
                         ),
                       ),
                       const SizedBox(width: 12),

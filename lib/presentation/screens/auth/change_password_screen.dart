@@ -167,8 +167,9 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 24),
-            const Icon(Icons.lock_outline, size: 72, color: AppColors.primary),
+            SizedBox(height: 24),
+            Icon(Icons.lock_outline,
+                size: 72, color: context.fg(AppColors.primary)),
             const SizedBox(height: 24),
             Text(
               widget.forced
@@ -190,13 +191,13 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                 context,
                 label: 'نیا پاس ورڈ',
                 hint: 'نیا پاس ورڈ درج کریں',
-                prefixIcon:
-                    const Icon(Icons.lock_outlined, color: AppColors.primary),
+                prefixIcon: Icon(Icons.lock_outlined,
+                    color: context.fg(AppColors.primary)),
                 suffixIcon: IconButton(
                   tooltip: _obscureNew ? 'پاس ورڈ دکھائیں' : 'پاس ورڈ چھپائیں',
                   icon: Icon(
                     _obscureNew ? Icons.visibility_off : Icons.visibility,
-                    color: AppColors.primary,
+                    color: context.fg(AppColors.primary),
                   ),
                   onPressed: () => setState(() => _obscureNew = !_obscureNew),
                 ),
@@ -216,14 +217,14 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                 context,
                 label: 'پاس ورڈ کی تصدیق',
                 hint: 'نیا پاس ورڈ دوبارہ درج کریں',
-                prefixIcon:
-                    const Icon(Icons.lock_outlined, color: AppColors.primary),
+                prefixIcon: Icon(Icons.lock_outlined,
+                    color: context.fg(AppColors.primary)),
                 suffixIcon: IconButton(
                   tooltip:
                       _obscureConfirm ? 'پاس ورڈ دکھائیں' : 'پاس ورڈ چھپائیں',
                   icon: Icon(
                     _obscureConfirm ? Icons.visibility_off : Icons.visibility,
-                    color: AppColors.primary,
+                    color: context.fg(AppColors.primary),
                   ),
                   onPressed: () =>
                       setState(() => _obscureConfirm = !_obscureConfirm),
@@ -263,13 +264,13 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
               width: 96,
               height: 96,
               decoration: BoxDecoration(
-                color: AppColors.success.withValues(alpha: 0.12),
+                color: context.fg(AppColors.success.withValues(alpha: 0.12)),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.check_circle,
                 size: 48,
-                color: AppColors.success,
+                color: context.fg(AppColors.success),
               ),
             ),
           ),
@@ -290,7 +291,8 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
             Text(
               'پاس ورڈ تبدیل ہو گیا، لیکن تبدیلی کی تصدیق سرور تک نہیں پہنچ سکی — '
               'براہ کرم دوبارہ کوشش کریں۔',
-              style: AppTypography.bodyMedium.copyWith(color: AppColors.error),
+              style: AppTypography.bodyMedium
+                  .copyWith(color: context.fg(AppColors.error)),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),

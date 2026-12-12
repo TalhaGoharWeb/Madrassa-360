@@ -54,8 +54,8 @@ class M360AppBar extends StatelessWidget implements PreferredSizeWidget {
       leading: showBack
           ? IconButton(
               tooltip: 'واپس',
-              icon: const Icon(Icons.arrow_back),
-              color: AppColors.primary,
+              icon: Icon(Icons.arrow_back),
+              color: context.fg(AppColors.primary),
               onPressed: onBack ?? () => Navigator.of(context).maybePop(),
             )
           : null,

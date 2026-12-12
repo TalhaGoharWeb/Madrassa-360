@@ -118,8 +118,9 @@ class _SetNewPasswordScreenState extends ConsumerState<SetNewPasswordScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 24),
-            const Icon(Icons.lock_reset, size: 72, color: AppColors.primary),
+            SizedBox(height: 24),
+            Icon(Icons.lock_reset,
+                size: 72, color: context.fg(AppColors.primary)),
             const SizedBox(height: 24),
             Text(
               'اپنا نیا پاس ورڈ درج کریں۔',
@@ -139,14 +140,14 @@ class _SetNewPasswordScreenState extends ConsumerState<SetNewPasswordScreen> {
                 context,
                 label: 'نیا پاس ورڈ',
                 hint: 'کم از کم 10 حروف',
-                prefixIcon:
-                    const Icon(Icons.lock_outline, color: AppColors.primary),
+                prefixIcon: Icon(Icons.lock_outline,
+                    color: context.fg(AppColors.primary)),
               ).copyWith(
                 suffixIcon: IconButton(
                   tooltip: _obscureNew ? 'پاس ورڈ دکھائیں' : 'پاس ورڈ چھپائیں',
                   icon: Icon(
                     _obscureNew ? Icons.visibility_off : Icons.visibility,
-                    color: AppColors.primary,
+                    color: context.fg(AppColors.primary),
                   ),
                   onPressed: () => setState(() => _obscureNew = !_obscureNew),
                 ),
@@ -166,15 +167,15 @@ class _SetNewPasswordScreenState extends ConsumerState<SetNewPasswordScreen> {
                 context,
                 label: 'پاس ورڈ کی تصدیق',
                 hint: 'نیا پاس ورڈ دوبارہ لکھیں',
-                prefixIcon:
-                    const Icon(Icons.lock_outline, color: AppColors.primary),
+                prefixIcon: Icon(Icons.lock_outline,
+                    color: context.fg(AppColors.primary)),
               ).copyWith(
                 suffixIcon: IconButton(
                   tooltip:
                       _obscureConfirm ? 'پاس ورڈ دکھائیں' : 'پاس ورڈ چھپائیں',
                   icon: Icon(
                     _obscureConfirm ? Icons.visibility_off : Icons.visibility,
-                    color: AppColors.primary,
+                    color: context.fg(AppColors.primary),
                   ),
                   onPressed: () =>
                       setState(() => _obscureConfirm = !_obscureConfirm),
@@ -208,13 +209,13 @@ class _SetNewPasswordScreenState extends ConsumerState<SetNewPasswordScreen> {
               width: 96,
               height: 96,
               decoration: BoxDecoration(
-                color: AppColors.success.withValues(alpha: 0.12),
+                color: context.fg(AppColors.success.withValues(alpha: 0.12)),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.check_circle,
                 size: 48,
-                color: AppColors.success,
+                color: context.fg(AppColors.success),
               ),
             ),
           ),

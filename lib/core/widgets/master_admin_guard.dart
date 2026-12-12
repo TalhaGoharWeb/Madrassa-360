@@ -108,16 +108,16 @@ class _MasterAdminGuardState extends State<MasterAdminGuard> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.block,
                       size: 72,
-                      color: AppColors.error,
+                      color: context.fg(AppColors.error),
                     ),
                     const SizedBox(height: 20),
                     Text(
                       'Access denied',
                       style: AppTypography.headingMedium.copyWith(
-                        color: AppColors.error,
+                        color: context.fg(AppColors.error),
                       ),
                     ),
                     const SizedBox(height: 12),

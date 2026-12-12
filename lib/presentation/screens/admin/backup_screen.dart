@@ -332,7 +332,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           if (b.note != null)
             Text(
               b.note!,
-              style: AppTypography.bodySmall.copyWith(color: AppColors.error),
+              style: AppTypography.bodySmall
+                  .copyWith(color: context.fg(AppColors.error)),
             ),
           const SizedBox(height: 6),
           Align(
@@ -381,17 +382,18 @@ class _CloudBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fg = context.fg(color);
     return Container(
       padding:
           const EdgeInsets.symmetric(horizontal: 10, vertical: M360Spacing.xxs),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: fg.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         label,
         style: AppTypography.labelMedium
-            .copyWith(color: color, fontWeight: FontWeight.w600),
+            .copyWith(color: fg, fontWeight: FontWeight.w600),
       ),
     );
   }

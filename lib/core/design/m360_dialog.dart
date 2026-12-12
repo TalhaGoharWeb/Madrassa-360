@@ -66,12 +66,13 @@ class M360Dialog extends StatelessWidget {
                       width: 44,
                       height: 44,
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.12),
+                        color: context
+                            .fg(AppColors.primary.withValues(alpha: 0.12)),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
                         icon,
-                        color: AppColors.primary,
+                        color: context.fg(AppColors.primary),
                         size: 24,
                       ),
                     ),

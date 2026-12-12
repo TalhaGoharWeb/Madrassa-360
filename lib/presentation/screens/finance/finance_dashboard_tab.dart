@@ -127,7 +127,8 @@ class FinanceDashboardTab extends ConsumerWidget {
       return M360Card(
         child: Row(
           children: [
-            Icon(Icons.check_circle_outline, color: AppColors.success),
+            Icon(Icons.check_circle_outline,
+                color: context.fg(AppColors.success)),
             SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -156,11 +157,12 @@ class FinanceDashboardTab extends ConsumerWidget {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: AppColors.error.withValues(alpha: 0.1),
+                        color:
+                            context.fg(AppColors.error.withValues(alpha: 0.1)),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(Icons.person_outline,
-                          color: AppColors.error),
+                      child: Icon(Icons.person_outline,
+                          color: context.fg(AppColors.error)),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -187,9 +189,9 @@ class FinanceDashboardTab extends ConsumerWidget {
                     ),
                     Text(
                       formatPK(o.topDues[i].remaining),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: AppColors.error,
+                        color: context.fg(AppColors.error),
                       ),
                     ),
                     Icon(Icons.chevron_left,
@@ -243,11 +245,12 @@ class FinanceDashboardTab extends ConsumerWidget {
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
-                          color: AppColors.success.withValues(alpha: 0.1),
+                          color: context
+                              .fg(AppColors.success.withValues(alpha: 0.1)),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: const Icon(Icons.payments_outlined,
-                            color: AppColors.success),
+                        child: Icon(Icons.payments_outlined,
+                            color: context.fg(AppColors.success)),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -274,9 +277,9 @@ class FinanceDashboardTab extends ConsumerWidget {
                       ),
                       Text(
                         p.amountLabel,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
-                          color: AppColors.success,
+                          color: context.fg(AppColors.success),
                         ),
                       ),
                     ],

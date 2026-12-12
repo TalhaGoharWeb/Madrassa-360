@@ -99,13 +99,14 @@ class SuspendedScreen extends ConsumerWidget {
                               width: 96,
                               height: 96,
                               decoration: BoxDecoration(
-                                color: AppColors.error.withValues(alpha: 0.12),
+                                color: context.fg(
+                                    AppColors.error.withValues(alpha: 0.12)),
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.pause_circle_outline,
                                 size: 48,
-                                color: AppColors.error,
+                                color: context.fg(AppColors.error),
                               ),
                             ),
                           ),

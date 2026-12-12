@@ -116,7 +116,7 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
         value: formatPK(total),
         label: 'کل واجبات (روپے) • $count طلبہ',
         icon: Icons.pending_actions_outlined,
-        valueColor: AppColors.error,
+        valueColor: context.fg(AppColors.error),
       ),
     );
   }
@@ -176,7 +176,7 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
                   Text(
                     due.remainingLabel,
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          color: AppColors.error,
+                          color: context.fg(AppColors.error),
                           fontWeight: FontWeight.bold,
                         ),
                   ),
@@ -244,7 +244,8 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
                 Text(
                   'بقایا: ${view.remainingLabel} روپے',
                   textDirection: TextDirection.rtl,
-                  style: const TextStyle(color: AppColors.error, fontSize: 15),
+                  style: TextStyle(
+                      color: context.fg(AppColors.error), fontSize: 15),
                 ),
               ],
             ),

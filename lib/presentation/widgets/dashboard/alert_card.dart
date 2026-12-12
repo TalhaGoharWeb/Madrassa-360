@@ -37,7 +37,9 @@ class AlertCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _color;
+    // Phase 10: error/info severities resolve to their bright
+    // variants in dark mode (raw error was 2.54:1 on its tint).
+    final color = context.fg(_color);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

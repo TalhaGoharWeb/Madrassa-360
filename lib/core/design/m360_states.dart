@@ -55,10 +55,11 @@ class M360EmptyState extends StatelessWidget {
                 width: 96,
                 height: 96,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
+                  color: context.fg(AppColors.primary.withValues(alpha: 0.1)),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon, size: 48, color: AppColors.primary),
+                child:
+                    Icon(icon, size: 48, color: context.fg(AppColors.primary)),
               ),
               const SizedBox(height: M360Spacing.md),
               Text(
@@ -298,13 +299,13 @@ class M360ErrorState extends StatelessWidget {
               width: 96,
               height: 96,
               decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.1),
+                color: context.fg(AppColors.error.withValues(alpha: 0.1)),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.error_outline,
                 size: 48,
-                color: AppColors.error,
+                color: context.fg(AppColors.error),
               ),
             ),
             const SizedBox(height: M360Spacing.md),

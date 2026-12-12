@@ -140,7 +140,8 @@ class ModuleCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.extension, color: AppColors.primary, size: 22),
+              Icon(Icons.extension,
+                  color: context.fg(AppColors.primary), size: 22),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

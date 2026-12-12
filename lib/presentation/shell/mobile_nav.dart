@@ -75,6 +75,11 @@ class MobileNavBar extends ConsumerWidget {
     // the bar never shows a wrong active state.
     final selectedIsPrimary = tabs.any((t) => t.id == selectedId);
 
+    // Phase 10: the selected colour was hardcoded primaryDark —
+    // 1.42:1 on the dark bar, dimmer than the unselected items (the
+    // user's screenshot). Light keeps primaryDark; dark resolves to
+    // primaryLight, clearly brighter than unselected.
+    final selectedColor = context.fg(AppColors.primaryDark);
     return BottomNavigationBar(
       type: BottomNavigationBarType.fixed,
       currentIndex: selectedIsPrimary
@@ -87,8 +92,13 @@ class MobileNavBar extends ConsumerWidget {
           onMore();
         }
       },
-      selectedItemColor: AppColors.primaryDark,
-      unselectedItemColor: Theme.of(context).colorScheme.onSurfaceVariant,
+      selectedItemColor: selectedColor,
+      // Phase 10: unselected must sit BELOW the selected item in
+      // emphasis (darkTextSecondary measured brighter than the
+      // selected primaryLight). Light keeps textSecondary.
+      unselectedItemColor: Theme.of(context).brightness == Brightness.dark
+          ? AppColors.darkNavUnselected
+          : Theme.of(context).colorScheme.onSurfaceVariant,
       // Nav labels render in Nastaleeq (binding rule, user 2026-12-11:
       // ALL text in Nastaleeq; the theme's bottomNavigationBarTheme
       // says the same). navLabel sits
@@ -97,8 +107,7 @@ class MobileNavBar extends ConsumerWidget {
       // theme and read as "the Urdu font didn't load" next to Nastaleeq
       // everywhere else. The style's 15sp wins over the bar's 12/14sp
       // defaults (SDK: labelStyle.fontSize takes precedence).
-      selectedLabelStyle:
-          AppTypography.navLabel.copyWith(color: AppColors.primaryDark),
+      selectedLabelStyle: AppTypography.navLabel.copyWith(color: selectedColor),
       unselectedLabelStyle: AppTypography.navLabel,
       items: [
         for (final t in tabs)
@@ -108,10 +117,10 @@ class MobileNavBar extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(
                   horizontal: M360Spacing.md, vertical: M360Spacing.xxs),
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.12),
+                color: context.fg(AppColors.primary.withValues(alpha: 0.12)),
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: Icon(t.icon, color: AppColors.primaryDark),
+              child: Icon(t.icon, color: selectedColor),
             ),
             label: _shortNavLabels[t.id] ?? t.labelUr,
           ),

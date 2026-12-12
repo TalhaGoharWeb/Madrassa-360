@@ -128,25 +128,25 @@ class M360SecondaryButton extends StatelessWidget {
     final button = OutlinedButton(
       onPressed: _disabled ? null : onPressed,
       style: OutlinedButton.styleFrom(
-        foregroundColor: AppColors.primary,
+        foregroundColor: context.fg(AppColors.primary),
         disabledForegroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
         minimumSize: const Size(88, M360TouchTarget.minHeight),
         padding: const EdgeInsets.symmetric(
           horizontal: M360Spacing.lg,
           vertical: M360Spacing.xs,
         ),
-        side: const BorderSide(color: AppColors.primary, width: 1.5),
+        side: BorderSide(color: context.fg(AppColors.primary), width: 1.5),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(M360Radius.md),
         ),
-        textStyle:
-            AppTypography.labelNastaliq.copyWith(color: AppColors.primary),
+        textStyle: AppTypography.labelNastaliq
+            .copyWith(color: context.fg(AppColors.primary)),
       ),
       child: _ButtonContent(
         label: label,
         icon: icon,
         isLoading: isLoading,
-        spinnerColor: AppColors.primary,
+        spinnerColor: context.fg(AppColors.primary),
       ),
     );
     return Semantics(
@@ -266,7 +266,7 @@ class M360TertiaryButton extends StatelessWidget {
     final button = TextButton(
       onPressed: _disabled ? null : onPressed,
       style: TextButton.styleFrom(
-        foregroundColor: AppColors.primary,
+        foregroundColor: context.fg(AppColors.primary),
         disabledForegroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
         minimumSize:
             const Size(M360TouchTarget.minWidth, M360TouchTarget.minHeight),
@@ -282,7 +282,7 @@ class M360TertiaryButton extends StatelessWidget {
       child: _ButtonContent(
         label: label,
         isLoading: isLoading,
-        spinnerColor: AppColors.primary,
+        spinnerColor: context.fg(AppColors.primary),
       ),
     );
     return Semantics(
@@ -343,8 +343,11 @@ class M360IconButton extends StatelessWidget {
               height: M360TouchTarget.minHeight,
               child: Icon(
                 icon,
-                color:
-                    onPressed == null ? Theme.of(context).dividerColor : color,
+                color: onPressed == null
+                    ? (Theme.of(context).brightness == Brightness.dark
+                        ? AppColors.darkTextSecondary.withValues(alpha: 0.45)
+                        : Theme.of(context).dividerColor)
+                    : context.fg(color),
                 size: 24,
               ),
             ),

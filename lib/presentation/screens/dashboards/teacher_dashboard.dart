@@ -211,7 +211,8 @@ class _Cards extends ConsumerWidget {
               subtitle: attTotal == 0
                   ? 'کوئی جماعت نہیں'
                   : '$attDone میں سے $attTotal جماعتیں',
-              color: attComplete ? AppColors.present : AppColors.warning,
+              color: context
+                  .fg(attComplete ? AppColors.present : AppColors.warning),
               onTap: attTotal == 0 ? null : onMarkAttendance,
             ),
             // No lesson-logging source exists yet — honest empty state

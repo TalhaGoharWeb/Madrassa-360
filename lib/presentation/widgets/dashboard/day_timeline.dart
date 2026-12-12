@@ -120,7 +120,7 @@ class DayTimeline extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.schedule, color: AppColors.primary),
+              Icon(Icons.schedule, color: context.fg(AppColors.primary)),
               const SizedBox(width: 8),
               Text(
                 '❁ $title',

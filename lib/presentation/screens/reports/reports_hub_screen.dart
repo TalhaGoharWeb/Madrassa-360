@@ -63,8 +63,7 @@ class _ReportsHubScreenState extends ConsumerState<ReportsHubScreen>
     return ShellPageBody(
       tabBar: TabBar(
         controller: _tabs,
-        indicatorColor: AppColors.primary,
-        labelColor: AppColors.primaryDark,
+        labelColor: context.fg(AppColors.primaryDark),
         unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
         labelStyle: AppTypography.labelLarge,
         tabs: const [Tab(text: 'طلبہ'), Tab(text: 'انتظامیہ')],
@@ -127,14 +126,14 @@ class _ReportsHubScreenState extends ConsumerState<ReportsHubScreen>
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
+                  color: context.fg(AppColors.primary.withValues(alpha: 0.12)),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   r.tabular
                       ? Icons.table_chart_outlined
                       : Icons.description_outlined,
-                  color: AppColors.primary,
+                  color: context.fg(AppColors.primary),
                   size: 24,
                 ),
               ),

@@ -89,11 +89,12 @@ class _UserDetailScreenState extends ConsumerState<UserDetailScreen> {
         children: [
           CircleAvatar(
             radius: 30,
-            backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+            backgroundColor:
+                context.fg(AppColors.primary.withValues(alpha: 0.12)),
             child: Text(
               _user.initials,
-              style:
-                  AppTypography.titleLarge.copyWith(color: AppColors.primary),
+              style: AppTypography.titleLarge
+                  .copyWith(color: context.fg(AppColors.primary)),
             ),
           ),
           const SizedBox(width: 14),
@@ -366,8 +367,8 @@ class _UserDetailScreenState extends ConsumerState<UserDetailScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Row(
                         children: [
-                          const Icon(Icons.fiber_manual_record,
-                              size: 10, color: AppColors.primary),
+                          Icon(Icons.fiber_manual_record,
+                              size: 10, color: context.fg(AppColors.primary)),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Column(

@@ -526,10 +526,10 @@ class _ContactButton extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
+              color: context.fg(color).withValues(alpha: 0.15),
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, color: color, size: 22),
+            child: Icon(icon, color: context.fg(color), size: 22),
           ),
           const SizedBox(width: 14),
           Expanded(

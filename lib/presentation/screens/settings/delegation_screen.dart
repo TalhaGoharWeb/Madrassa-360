@@ -175,11 +175,12 @@ class _DelegationCard extends ConsumerWidget {
             Row(
               children: [
                 CircleAvatar(
-                  backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                  backgroundColor:
+                      context.fg(AppColors.primary.withValues(alpha: 0.12)),
                   child: Text(
                     _initials(delegateeName),
                     style: AppTypography.titleSmall
-                        .copyWith(color: AppColors.primary),
+                        .copyWith(color: context.fg(AppColors.primary)),
                   ),
                 ),
                 const SizedBox(width: 12),

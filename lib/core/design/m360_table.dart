@@ -559,7 +559,7 @@ class _ActionsMenu<T> extends StatelessWidget {
                   action.icon,
                   size: 20,
                   color: action.danger
-                      ? AppColors.error
+                      ? context.fg(AppColors.error)
                       : Theme.of(context).colorScheme.onSurface,
                 ),
                 const SizedBox(width: M360Spacing.xs),
@@ -569,7 +569,7 @@ class _ActionsMenu<T> extends StatelessWidget {
                   style: AppTypography.labelNastaliq.copyWith(
                     fontSize: 15,
                     color: action.danger
-                        ? AppColors.error
+                        ? context.fg(AppColors.error)
                         : Theme.of(context).colorScheme.onSurface,
                   ),
                 ),

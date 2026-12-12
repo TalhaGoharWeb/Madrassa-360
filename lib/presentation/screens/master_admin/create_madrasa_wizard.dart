@@ -755,11 +755,11 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
               width: 96,
               height: 96,
               decoration: BoxDecoration(
-                color: AppColors.success.withValues(alpha: 0.12),
+                color: context.fg(AppColors.success.withValues(alpha: 0.12)),
                 shape: BoxShape.circle,
               ),
-              child:
-                  const Icon(Icons.check, color: AppColors.success, size: 56),
+              child: Icon(Icons.check,
+                  color: context.fg(AppColors.success), size: 56),
             ),
             const SizedBox(height: 24),
             Text('مدرسہ تیار ہے!',
@@ -824,7 +824,8 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline, size: 72, color: AppColors.error),
+            Icon(Icons.error_outline,
+                size: 72, color: context.fg(AppColors.error)),
             const SizedBox(height: 20),
             Text('مدرسہ نہیں بن سکا',
                 style: AppTypography.headingSmall
@@ -834,7 +835,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
               width: double.infinity,
               padding: const EdgeInsets.all(M360Spacing.sm),
               decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.08),
+                color: context.fg(AppColors.error.withValues(alpha: 0.08)),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: SelectableText(

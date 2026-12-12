@@ -313,8 +313,9 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                               ? FileImage(File(tempPhotoPath!)) as ImageProvider
                               : null,
                           child: tempPhotoPath == null
-                              ? const Icon(Icons.person,
-                                  size: 45, color: AppColors.primary)
+                              ? Icon(Icons.person,
+                                  size: 45,
+                                  color: context.fg(AppColors.primary))
                               : null,
                         ),
                         Container(
@@ -429,10 +430,11 @@ class _FactRow extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
+                  color: context.fg(AppColors.primary.withValues(alpha: 0.1)),
                   borderRadius: BorderRadius.circular(M360Radius.md),
                 ),
-                child: Icon(icon, color: AppColors.primary, size: 20),
+                child:
+                    Icon(icon, color: context.fg(AppColors.primary), size: 20),
               ),
               const SizedBox(width: 14),
               Expanded(

@@ -90,7 +90,8 @@ extension _ExamWizardSteps on _ExamWizardScreenState {
                           allIn
                               ? Icons.check_circle_outline
                               : Icons.warning_amber_outlined,
-                          color: allIn ? AppColors.success : AppColors.warning,
+                          color: context.fg(
+                              allIn ? AppColors.success : AppColors.warning),
                           size: 20,
                         ),
                       ],

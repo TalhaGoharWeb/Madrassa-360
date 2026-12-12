@@ -192,7 +192,8 @@ class _MadrasaListScreenState extends State<MadrasaListScreen> {
                     return ChoiceChip(
                       label: Text(_statusLabels[s] ?? s),
                       selected: selected,
-                      selectedColor: AppColors.primary.withValues(alpha: 0.15),
+                      selectedColor:
+                          context.fg(AppColors.primary.withValues(alpha: 0.15)),
                       onSelected: (_) {
                         setState(() => _status = s);
                         _refresh();
@@ -253,11 +254,11 @@ class _MadrasaListScreenState extends State<MadrasaListScreen> {
               width: 48,
               height: 48,
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.1),
+                color: context.fg(AppColors.primary.withValues(alpha: 0.1)),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child:
-                  const Icon(Icons.account_balance, color: AppColors.primary),
+              child: Icon(Icons.account_balance,
+                  color: context.fg(AppColors.primary)),
             ),
             title: Text(
               (t['name'] as String?) ?? '—',
