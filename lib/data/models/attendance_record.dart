@@ -3,7 +3,10 @@
 
 import 'attendance_status.dart';
 
-/// A single student's attendance record for one date.
+/// A single student's attendance record for one date and one timing
+/// (register). Phase 13c: [timingId] is the attendance_timings id;
+/// null means the tenant default register (legacy rows / offline
+/// fallback — the server fill trigger assigns the real default).
 /// Used by [AttendanceRepository] and the updated attendance screen.
 class AttendanceRecord {
   final String? id; // null for unsaved (optimistic) records
@@ -18,6 +21,13 @@ class AttendanceRecord {
   final AttendanceStatus status;
   final String? note;
 
+  /// Register (attendance_timings.id). Null = default register.
+  final String? timingId;
+
+  /// Deterministic-id key for the register: 'default' for the default
+  /// timing, otherwise the timing id (see AttendanceTiming.registerKey).
+  final String timingKey;
+
   const AttendanceRecord({
     this.id,
     required this.tenantId,
@@ -30,6 +40,8 @@ class AttendanceRecord {
     required this.date,
     this.status = AttendanceStatus.present,
     this.note,
+    this.timingId,
+    this.timingKey = 'default',
   });
 
   factory AttendanceRecord.fromStudentRow(Map<String, dynamic> json,
@@ -53,6 +65,8 @@ class AttendanceRecord {
       date: date,
       status: _parseStatus(statusStr),
       note: todayAtt?['note'] as String?,
+      timingId: todayAtt?['timing_id'] as String?,
+      timingKey: (todayAtt?['timing_id'] as String?) ?? 'default',
     );
   }
 
@@ -79,9 +93,18 @@ class AttendanceRecord {
         'date': date,
         'status': status.name, // 'present' | 'absent' | 'leave' | 'late'
         'note': note,
+        // Omitted when null so an update never clears an existing
+        // timing and an insert is filled to the tenant default by
+        // the server trigger (migration 068).
+        if (timingId != null) 'timing_id': timingId,
       };
 
-  AttendanceRecord copyWith({AttendanceStatus? status, String? note}) {
+  AttendanceRecord copyWith({
+    AttendanceStatus? status,
+    String? note,
+    String? timingId,
+    String? timingKey,
+  }) {
     return AttendanceRecord(
       id: id,
       tenantId: tenantId,
@@ -94,6 +117,8 @@ class AttendanceRecord {
       date: date,
       status: status ?? this.status,
       note: note ?? this.note,
+      timingId: timingId ?? this.timingId,
+      timingKey: timingKey ?? this.timingKey,
     );
   }
 

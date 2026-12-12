@@ -81,13 +81,14 @@ void main() {
   });
 
   group('canonical catalog (019)', () {
-    test('71 dotted codes + 56 legacy codes = 127 unique codes', () {
+    test('72 dotted codes + 56 legacy codes = 128 unique codes', () {
       // Wave 5D (REG-P3-020): 'transport.manage' was removed from the
       // catalog with the transport module's stale metadata (was 66/122).
       // Phase 13a (migration 067): +6 dotted codes (hifz/namaz/
       // tarbiyat view+record) → 71 dotted, 127 total.
-      expect(AppPermissions.allDottedCodes, hasLength(71));
-      expect(AppPermissions.allCodes, hasLength(127));
+      // Phase 13c (migration 068): +calendar.manage → 72 dotted, 128.
+      expect(AppPermissions.allDottedCodes, hasLength(72));
+      expect(AppPermissions.allCodes, hasLength(128));
       expect(
           AppPermissions.allCodes, containsAll(AppPermissions.allDottedCodes));
     });
@@ -95,6 +96,7 @@ void main() {
     test('constants carry the canonical dotted values', () {
       expect(AppPermissions.viewStudents, 'students.view');
       expect(AppPermissions.markAttendance, 'attendance.mark');
+      expect(AppPermissions.manageCalendar, 'calendar.manage');
       expect(AppPermissions.assignRoles, 'roles.assign');
       expect(AppPermissions.collectFees, 'fees.collect');
       expect(AppPermissions.sendNotifications, 'notifications.send');
@@ -105,6 +107,25 @@ void main() {
       expect(AppPermissions.deleteFees, 'fees.collect');
       expect(AppPermissions.deleteResults, 'results.edit');
       expect(AppPermissions.deleteUsers, 'users.deactivate');
+    });
+
+    test('calendar.manage: owner/admin/mohtamim tier + nazim_aala only', () {
+      for (final role in [
+        'tenant_owner',
+        'tenant_admin',
+        'mohtamim',
+        'naib_mohtamim',
+        'nazim_aala',
+      ]) {
+        expect(AppPermissions.fallbackFor(role),
+            contains(AppPermissions.manageCalendar),
+            reason: '$role must manage the calendar');
+      }
+      for (final role in ['teacher', 'parent', 'student']) {
+        expect(AppPermissions.fallbackFor(role),
+            isNot(contains(AppPermissions.manageCalendar)),
+            reason: '$role must not manage the calendar');
+      }
     });
 
     test('Urdu label map covers every catalog code', () {

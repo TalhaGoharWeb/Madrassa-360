@@ -31,6 +31,7 @@ import 'package:madrasa_360/core/notifications/notification_providers.dart';
 import 'package:madrasa_360/core/services/role_service.dart';
 import 'package:madrasa_360/core/services/tenant_context.dart';
 import 'package:madrasa_360/core/sync/sync_providers.dart';
+import 'package:madrasa_360/data/models/academic_calendar.dart';
 import 'package:madrasa_360/data/models/attendance_record.dart';
 import 'package:madrasa_360/data/models/attendance_status.dart';
 import 'package:madrasa_360/presentation/screens/auth/tenant_picker_screen.dart';
@@ -39,6 +40,7 @@ import 'package:madrasa_360/presentation/screens/dashboards/principal_dashboard.
 import 'package:madrasa_360/presentation/screens/teacher/attendance_screen.dart';
 import 'package:madrasa_360/presentation/shell/app_shell.dart';
 import 'package:madrasa_360/providers/announcement_provider.dart';
+import 'package:madrasa_360/providers/academic_calendar_provider.dart';
 import 'package:madrasa_360/providers/attendance_provider.dart';
 import 'package:madrasa_360/providers/auth_provider.dart';
 import 'package:madrasa_360/providers/teacher_portal_provider.dart';
@@ -249,6 +251,21 @@ void main() {
       currentTenantIdProvider.overrideWithValue('t1'),
       teacherAssignedClassesProvider.overrideWith(
         (ref) async => const [AssignedClass(id: 'c1', name: 'پہلی جماعت')],
+      ),
+      academicCalendarProvider.overrideWith(
+        (ref) async => const AcademicCalendar(
+          tenantId: 't1',
+          timings: [
+            AttendanceTiming(
+              id: 'timing-default',
+              tenantId: 't1',
+              nameUrdu: 'روزانہ',
+              isDefault: true,
+            ),
+          ],
+          holidays: [],
+          settings: TenantCalendarSettings(tenantId: 't1'),
+        ),
       ),
       classAttendanceProvider.overrideWith(
         (ref, AttendanceParams params) async => <AttendanceRecord>[],

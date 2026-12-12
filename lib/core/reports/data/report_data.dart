@@ -218,7 +218,7 @@ class ReportData {
       vars.add(Variable.withString(toIso));
     }
     final rows = await _q(
-      'SELECT student_id, date, status FROM attendance_records '
+      'SELECT student_id, date, status, timing_id FROM attendance_records '
       'WHERE $where ORDER BY date, student_id',
       vars,
     );
@@ -227,6 +227,7 @@ class ReportData {
               studentId: r['student_id'] as String,
               date: (r['date'] as String?) ?? '',
               status: ((r['status'] as String?) ?? 'present').toLowerCase(),
+              timingId: r['timing_id'] as String?,
             ))
         .toList();
   }
@@ -243,8 +244,35 @@ class ReportData {
     if (marks.isEmpty) return [];
     final roster = await students(tenantId, classId: classId);
     final names = {for (final s in roster) s.id: s};
-    final out = <String, AttendanceSummary>{};
+    // Phase 13c: collapse to ONE status per student per day across
+    // timings before counting — a student in Fajr+Asr+Maghrib
+    // registers is one day, not three. Precedence: present > late >
+    // absent > leave (present in any register = present that day);
+    // unknown statuses only count when nothing recognised exists.
+    final byDay = <String, List<AttendanceMark>>{};
     for (final m in marks) {
+      byDay.putIfAbsent('${m.studentId}|${m.date}', () => []).add(m);
+    }
+    final collapsed = <AttendanceMark>[];
+    for (final dayMarks in byDay.values) {
+      final statuses = dayMarks.map((m) => m.status).toSet();
+      final status = statuses.contains('present')
+          ? 'present'
+          : statuses.contains('late')
+              ? 'late'
+              : statuses.contains('absent')
+                  ? 'absent'
+                  : statuses.contains('leave')
+                      ? 'leave'
+                      : dayMarks.first.status;
+      collapsed.add(AttendanceMark(
+        studentId: dayMarks.first.studentId,
+        date: dayMarks.first.date,
+        status: status,
+      ));
+    }
+    final out = <String, AttendanceSummary>{};
+    for (final m in collapsed) {
       final s = out.putIfAbsent(
         m.studentId,
         () {

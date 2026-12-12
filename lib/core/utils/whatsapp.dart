@@ -83,9 +83,16 @@ String absenceMessage({
   required String studentName,
   required String dateLabel,
   String? madrasaName,
+
+  /// Phase 13c register name (e.g. «عصر»); named only when the tenant
+  /// runs more than one timing, so single-register messages are
+  /// unchanged.
+  String? timingLabel,
 }) =>
     'السلام علیکم ورحمۃ اللہ وبرکاتہ\n'
-    'آپ کے بچے $studentName آج ($dateLabel) مدرسے میں حاضر نہیں ہوئے۔ '
+    'آپ کے بچے $studentName آج ($dateLabel)'
+    '${timingLabel == null || timingLabel.isEmpty ? '' : ' $timingLabel کی حاضری میں'}'
+    ' مدرسے میں حاضر نہیں ہوئے۔ '
     'براہ کرم وجہ سے آگاہ فرمائیں۔\n'
     '${_signOff(madrasaName)}';
 

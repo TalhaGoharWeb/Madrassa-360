@@ -21,10 +21,12 @@ import 'package:madrasa_360/core/constants/app_permissions.dart';
 import 'package:madrasa_360/core/constants/app_strings.dart';
 import 'package:madrasa_360/core/services/tenant_context.dart';
 import 'package:madrasa_360/core/sync/sync_providers.dart';
+import 'package:madrasa_360/data/models/academic_calendar.dart';
 import 'package:madrasa_360/data/models/attendance_record.dart';
 import 'package:madrasa_360/data/models/attendance_status.dart';
 import 'package:madrasa_360/data/repositories/attendance_repository.dart';
 import 'package:madrasa_360/presentation/screens/teacher/attendance_screen.dart';
+import 'package:madrasa_360/providers/academic_calendar_provider.dart';
 import 'package:madrasa_360/providers/attendance_provider.dart';
 import 'package:madrasa_360/providers/auth_provider.dart';
 import 'package:madrasa_360/providers/teacher_portal_provider.dart';
@@ -43,6 +45,7 @@ class FakeAttendanceRepository implements IAttendanceRepository {
     required String classId,
     required DateTime date,
     required String tenantId,
+    AttendanceTiming? timing,
   }) async =>
       [];
 
@@ -56,6 +59,7 @@ class FakeAttendanceRepository implements IAttendanceRepository {
     required String classId,
     required DateTime date,
     required String tenantId,
+    AttendanceTiming? timing,
   }) =>
       const Stream.empty();
 
@@ -63,6 +67,31 @@ class FakeAttendanceRepository implements IAttendanceRepository {
   Future<Set<String>> getMarkedClassIds({
     required List<String> classIds,
     required DateTime date,
+    required String tenantId,
+    AttendanceTiming? timing,
+  }) async =>
+      {};
+
+  @override
+  Future<List<RegisterSummary>> getRegisterSummaries({
+    required DateTime date,
+    required String tenantId,
+  }) async =>
+      [];
+
+  @override
+  Future<({int present, int absent, int leave})> getDailyStatusCounts({
+    required List<String> classIds,
+    required DateTime date,
+    required String tenantId,
+  }) async =>
+      (present: 0, absent: 0, leave: 0);
+
+  @override
+  Future<Map<String, AttendanceStatus>> getStudentDailyStatuses({
+    required String studentId,
+    required DateTime from,
+    required DateTime to,
     required String tenantId,
   }) async =>
       {};
@@ -134,6 +163,22 @@ void main() {
         if (signedIn) currentUserProvider.overrideWithValue(fakeTeacherUser()),
         teacherAssignedClassesProvider.overrideWith(
           (ref) async => classes,
+        ),
+        // Phase 13c: single default timing = legacy register.
+        academicCalendarProvider.overrideWith(
+          (ref) async => const AcademicCalendar(
+            tenantId: 't1',
+            timings: [
+              AttendanceTiming(
+                id: 'timing-default',
+                tenantId: 't1',
+                nameUrdu: 'روزانہ',
+                isDefault: true,
+              ),
+            ],
+            holidays: [],
+            settings: TenantCalendarSettings(tenantId: 't1'),
+          ),
         ),
         classAttendanceProvider.overrideWith(
           (ref, AttendanceParams params) async => roster(),

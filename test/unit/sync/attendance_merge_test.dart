@@ -146,6 +146,14 @@ Future<int> _conflictCount(adb.AppDatabase db) async {
   return (rows.first.data['n'] as num).toInt();
 }
 
+Future<List<String>> _localIds(adb.AppDatabase db) async {
+  final rows = await db.customSelect(
+    'SELECT id FROM attendance_records ORDER BY id',
+    variables: const [],
+  ).get();
+  return [for (final r in rows) '${r.data['id']}'];
+}
+
 Future<String?> _localStatus(adb.AppDatabase db) async {
   final rows = await db.customSelect(
     'SELECT status FROM attendance_records WHERE id = ? LIMIT 1',
@@ -341,6 +349,94 @@ void main() {
       expect(await _queueStatus(db), 'done');
       expect(await _conflictCount(db), 0);
       expect(await _localStatus(db), 'absent');
+    });
+
+    // Phase 13c duplicate register: another device created the same
+    // (student, date, timing) row under a different id; migration 068
+    // surfaces conflict_kind=duplicate_attendance with that row.
+    Map<String, dynamic> duplicateRow({
+      required String status,
+      required String updatedAt,
+    }) =>
+        {
+          ..._serverRow(status: status, updatedAt: updatedAt),
+          'id': 'att-2',
+          'timing_id': 'timing-fajr',
+        };
+
+    test('duplicate register, same mark: local duplicate converges away',
+        () async {
+      final db = _openTestDb();
+      final transport = _FakeSyncTransport();
+      transport.onApply = (params) async => {
+            'ok': false,
+            'reason': 'already_exists',
+            'conflict_kind': 'duplicate_attendance',
+            'server_revision': 5,
+            'server_row': duplicateRow(status: 'present', updatedAt: _t1),
+            'financial': false,
+          };
+      final engine = SyncEngine(
+        db: db,
+        tenantId: 't1',
+        transport: transport,
+        isOnlineOverride: () async => true,
+      );
+      await _enqueueAttendanceMark(db, status: 'present', updatedAt: _t0);
+
+      await engine.pushOnce();
+
+      expect(await _queueStatus(db), 'done');
+      expect(await _conflictCount(db), 0);
+      // Only the server row remains — no doubled student in register.
+      expect(await _localIds(db), ['att-2']);
+    });
+
+    test('duplicate register, local newer: mark lands on server row id',
+        () async {
+      final db = _openTestDb();
+      final transport = _FakeSyncTransport();
+      var calls = 0;
+      transport.onApply = (params) async {
+        calls++;
+        if (calls == 1) {
+          return {
+            'ok': false,
+            'reason': 'already_exists',
+            'conflict_kind': 'duplicate_attendance',
+            'server_revision': 5,
+            'server_row': duplicateRow(status: 'present', updatedAt: _t0),
+            'financial': false,
+          };
+        }
+        return {'ok': true, 'new_revision': 6};
+      };
+      final engine = SyncEngine(
+        db: db,
+        tenantId: 't1',
+        transport: transport,
+        isOnlineOverride: () async => true,
+      );
+      await _enqueueAttendanceMark(db, status: 'absent', updatedAt: _t1);
+
+      await engine.pushOnce();
+
+      expect(calls, 2);
+      // The retry updates the SERVER row, not the local duplicate id,
+      // with a fresh operation id (idempotent-wrapper replay guard).
+      final retry = transport.applyCalls[1];
+      expect(retry['p_entity_id'], 'att-2');
+      expect(retry['p_op'], 'update');
+      expect('${retry['p_operation_id']}', contains(':dup-merge'));
+      expect(await _queueStatus(db), 'done');
+      expect(await _conflictCount(db), 0);
+      expect(await _localIds(db), ['att-2']);
+      final rows = await db.customSelect(
+        'SELECT status, timing_id FROM attendance_records WHERE id = ?',
+        variables: [Variable.withString('att-2')],
+      ).get();
+      expect(rows.single.data['status'], 'absent');
+      expect(rows.single.data['timing_id'], 'timing-fajr');
     });
 
     test('retry still conflicting parks for review (REG-P1-003 surfacing)',

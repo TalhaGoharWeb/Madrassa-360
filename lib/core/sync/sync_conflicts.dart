@@ -91,8 +91,26 @@ extension SyncEngineConflicts on SyncEngine {
         localUpdatedAt: localUpdatedAt,
         serverUpdatedAt: serverUpdatedAt,
       );
+      // Phase 13c duplicate register: another device created this
+      // student's (date, timing) row under a DIFFERENT id (migration
+      // 068 surfaces it as conflict_kind=duplicate_attendance). The
+      // local duplicate envelope must converge onto the server row —
+      // leaving it would show the student twice in the register.
+      final serverId = effectiveServerRow['id']?.toString();
+      final isDuplicateRegister =
+          rpc['conflict_kind'] == 'duplicate_attendance' &&
+              serverId != null &&
+              serverId != row.entityId;
       switch (merge) {
         case AttendanceMergeDecision.sameMark:
+          if (isDuplicateRegister) {
+            await _db.transaction(() async {
+              await _deleteLocalEnvelope(row);
+              await _applyServerRow('attendance', effectiveServerRow);
+              await _completeQueueRow(row.operationId);
+            });
+            return;
+          }
           // Both devices agree on the mark — converge, no conflict record.
           await _markDone(
               row, serverRevision > 0 ? serverRevision : row.baseRevision);
@@ -112,11 +130,66 @@ extension SyncEngineConflicts on SyncEngine {
             },
           );
           await _db.transaction(() async {
+            if (isDuplicateRegister) await _deleteLocalEnvelope(row);
             await _applyServerRow('attendance', effectiveServerRow);
             await _completeQueueRow(row.operationId);
           });
           return;
         case AttendanceMergeDecision.takeLocal:
+          if (isDuplicateRegister) {
+            // Local mark wins, but it must land on the SERVER row id:
+            // retrying the insert under the local id would violate the
+            // register unique key again. Update the server row with
+            // the local payload (fresh operation id — the idempotent
+            // wrapper stores the first conflict under the original).
+            Map<String, dynamic>? retry;
+            try {
+              retry = await _callSyncApply(
+                operationId: '${row.operationId}:dup-merge',
+                entity: 'attendance',
+                entityId: serverId,
+                baseRevision: serverRevision,
+                payload: {
+                  ...SyncEngine._rpcPayload(row),
+                  'id': serverId,
+                  if (effectiveServerRow['timing_id'] != null)
+                    'timing_id': effectiveServerRow['timing_id'],
+                },
+                op: 'update',
+              );
+            } on SyncAuthException {
+              _onAuthExpired();
+              return;
+            }
+            if (retry != null && retry['ok'] == true) {
+              final newRev =
+                  (retry['new_revision'] as num?)?.toInt() ?? serverRevision;
+              await _db.transaction(() async {
+                await _deleteLocalEnvelope(row);
+                await _applyServerRow('attendance', {
+                  ...effectiveServerRow,
+                  ...SyncEngine._rpcPayload(row),
+                  'id': serverId,
+                  'revision': newRev,
+                });
+                await _completeQueueRow(row.operationId);
+              });
+              return;
+            }
+            if (retry == null) {
+              await _recordFailure(
+                  row, 'duplicate-register merge transport error');
+              return;
+            }
+            // Still rejected — park for review with the server row.
+            await _db.transaction(() async {
+              await _insertConflict(row, effectiveServerRow, serverRevision,
+                  reason: 'duplicate_attendance', financial: false);
+              await _parkQueueRow(
+                  row.operationId, 'duplicate register held for review');
+            });
+            return;
+          }
           break; // fall through to the generic rebase+retry below
       }
     }
@@ -140,7 +213,10 @@ extension SyncEngineConflicts on SyncEngine {
     Map<String, dynamic>? retry;
     try {
       retry = await _callSyncApply(
-        operationId: row.operationId,
+        // Fresh operation id: sync_apply_idempotent stores the first
+        // conflict under the original id and would replay it verbatim
+        // instead of applying the rebased op.
+        operationId: '${row.operationId}:rebase',
         entity: row.entity,
         entityId: row.entityId,
         baseRevision: serverRevision,
@@ -181,6 +257,18 @@ extension SyncEngineConflicts on SyncEngine {
       await _parkQueueRow(
           row.operationId, 'conflict persisted after rebase — held for review');
     });
+  }
+
+  /// Drop the local envelope row for [row] (duplicate-register
+  /// convergence). Caller wraps in a transaction with the queue
+  /// completion so the two never diverge.
+  Future<void> _deleteLocalEnvelope(_QueueRow row) async {
+    final table = _localTables[row.entity];
+    if (table == null) return;
+    await _db.customStatement(
+      'DELETE FROM $table WHERE id = ? AND tenant_id = ?',
+      [row.entityId, row.tenantId],
+    );
   }
 
   /// Fetch the authoritative server row for a conflicted entity

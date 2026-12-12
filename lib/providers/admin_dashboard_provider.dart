@@ -32,6 +32,8 @@ import '../core/services/tenant_context.dart';
 import '../core/utils/date_utils.dart';
 import '../core/utils/date_utils.dart' as app_date;
 import '../core/utils/money_format.dart';
+import '../data/models/academic_calendar.dart';
+import '../data/models/attendance_status.dart';
 
 // ─────────────────────────────────────────────
 // Models
@@ -105,6 +107,37 @@ class DashboardStats {
   double get monthProgress => monthlyTarget <= 0
       ? 0
       : (collectedThisMonth / monthlyTarget).clamp(0.0, 1.0).toDouble();
+}
+
+/// Today's present/absent/leave counts from raw attendance rows,
+/// collapsed to ONE status per student across all timings (Phase
+/// 13c): present/late in ANY register = present today; else absent
+/// in any; else leave. Without this a student marked in Fajr, Asr
+/// and Maghrib would count three times. Pure — unit testable.
+({int present, int absent, int leave}) aggregateTodayAttendance(
+    List<Map<String, dynamic>> rows) {
+  final byStudent = <String, List<String>>{};
+  for (final r in rows) {
+    final studentId = r['student_id'] as String?;
+    final status = r['status'] as String?;
+    if (studentId == null || status == null) continue;
+    byStudent.putIfAbsent(studentId, () => []).add(status);
+  }
+  var present = 0, absent = 0, leave = 0;
+  for (final statuses in byStudent.values) {
+    switch (collapseDailyStatus(statuses)) {
+      case AttendanceStatus.present:
+      case AttendanceStatus.late:
+        present++;
+      case AttendanceStatus.absent:
+        absent++;
+      case AttendanceStatus.leave:
+        leave++;
+      case null:
+        break;
+    }
+  }
+  return (present: present, absent: absent, leave: leave);
 }
 
 // ─────────────────────────────────────────────
@@ -250,12 +283,14 @@ final dashboardStatsProvider = FutureProvider<DashboardStats>((ref) async {
           .eq('is_active', true),
       // 2 — darjas (classes)
       client.from('darjas').select('id').eq('tenant_id', tenantId),
-      // 3 — today's attendance marks
+      // 3 — today's attendance marks (student_id included so marks
+      // collapse to one status per student across timings — 13c)
       client
           .from('attendance')
-          .select('status')
+          .select('student_id, status')
           .eq('tenant_id', tenantId)
-          .eq('date', todayStr),
+          .eq('date', todayStr)
+          .isFilter('deleted_at', null),
       // 4 — fees (for dues, monthly progress, recent collections).
       // Paged with .range() (REG-P2-041): the old range-less read
       // silently truncated past 1,000 rows. A stable order keeps
@@ -305,21 +340,12 @@ final dashboardStatsProvider = FutureProvider<DashboardStats>((ref) async {
         .length;
     final totalClasses = darjaRows.length;
 
-    // ── Today's attendance ──
-    var present = 0, absent = 0, leave = 0;
-    for (final r in attendanceRows) {
-      switch ((r as Map<String, dynamic>)['status'] as String?) {
-        case 'present':
-          present++;
-          break;
-        case 'absent':
-          absent++;
-          break;
-        case 'leave':
-          leave++;
-          break;
-      }
-    }
+    // ── Today's attendance (collapsed per student across timings) ──
+    final todayCounts =
+        aggregateTodayAttendance(attendanceRows.cast<Map<String, dynamic>>());
+    final present = todayCounts.present;
+    final absent = todayCounts.absent;
+    final leave = todayCounts.leave;
 
     // ── Fees (REG-P3-039: month collection from POSTED payments
     // only — fee rows never contribute to monthCollected) ──

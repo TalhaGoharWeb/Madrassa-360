@@ -81,14 +81,18 @@ class ReportStaff {
 }
 
 /// One attendance mark. Status ∈ present | absent | leave | late.
+/// Phase 13c: [timingId] identifies the register; summaries collapse
+/// marks to one status per student per day across timings.
 class AttendanceMark {
   final String studentId;
   final String date; // YYYY-MM-DD
   final String status;
+  final String? timingId;
   const AttendanceMark({
     required this.studentId,
     required this.date,
     required this.status,
+    this.timingId,
   });
 }
 

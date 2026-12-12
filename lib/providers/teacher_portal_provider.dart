@@ -13,7 +13,6 @@ import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
 import '../core/services/tenant_context.dart';
 import '../core/utils/network_timeout.dart';
-import '../data/models/attendance_status.dart';
 import '../data/models/student.dart';
 import 'attendance_provider.dart';
 import 'auth_provider.dart';
@@ -185,16 +184,21 @@ final teacherStudentCountProvider = FutureProvider<int>((ref) async {
 /// Present headcount TODAY across the teacher's assigned classes.
 ///
 /// Phase 6 (mock purge): replaces the hard-coded '23' the dashboard used
-/// to render. Real, tenant-scoped data via [classAttendanceProvider].
+/// to render. Phase 13c: collapsed to one status per student across
+/// all timings (present in ANY register = present today — see
+/// collapseDailyStatus), so Fajr+Asr+Maghrib marks never triple-count.
+/// Only SAVED rows count; an unmarked roster no longer reads as
+/// everyone-present.
 final teacherTodayPresentProvider = FutureProvider<int>((ref) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  if (tenantId == null) return 0;
   final classIds = ref.watch(teacherAssignedClassIdsProvider);
-  final today = DateTime.now();
-  var total = 0;
-  for (final id in classIds) {
-    final records = await ref.watch(
-        classAttendanceProvider(AttendanceParams(classId: id, date: today))
-            .future);
-    total += records.where((r) => r.status == AttendanceStatus.present).length;
-  }
-  return total;
+  if (classIds.isEmpty) return 0;
+  final counts =
+      await ref.watch(attendanceRepositoryProvider).getDailyStatusCounts(
+            classIds: classIds,
+            date: DateTime.now(),
+            tenantId: tenantId,
+          );
+  return counts.present;
 });

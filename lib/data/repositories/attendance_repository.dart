@@ -13,6 +13,16 @@
 /// JSON is authoritative; indexed columns are query hints. `teacher_id`
 /// and `note` live ONLY in `data`/payloads (and on the server).
 ///
+/// Phase 13c: registers are per timing. [getClassAttendance] takes the
+/// selected [AttendanceTiming]; null (or the default timing) means the
+/// legacy/default register, whose local rows may still carry a NULL
+/// timing_id (pre-v4 rows, offline fallback) alongside rows stamped
+/// with the real default id. A non-default timing matches only its own
+/// rows — registers never mix. New record ids are deterministic
+/// (UUIDv5 over tenant/student/date/register) so two devices marking
+/// the same register offline mint the SAME row id and merge through
+/// the normal sync conflict path instead of duplicating.
+///
 /// Remote reads kept: NONE. The realtime stream is now event-driven:
 /// an initial local read, then a re-read after every engine event
 /// (local write, push/pull completion). No Supabase realtime dependency.
@@ -33,6 +43,7 @@ import 'package:uuid/uuid.dart';
 import '../../data/local/app_database.dart' hide SyncQueue;
 import '../../core/sync/sync_engine.dart';
 import '../../core/services/supabase_service.dart';
+import '../models/academic_calendar.dart';
 import '../models/attendance_record.dart';
 import '../models/attendance_status.dart';
 
@@ -41,11 +52,14 @@ import '../models/attendance_status.dart';
 // ─────────────────────────────────────────────
 
 abstract class IAttendanceRepository {
-  /// Fetch all attendance records for a class on a given date.
+  /// Fetch the register for a class on a given date and [timing]
+  /// (null = default/legacy register). Roster students without a
+  /// saved row come back with a null id and present status.
   Future<List<AttendanceRecord>> getClassAttendance({
     required String classId,
     required DateTime date,
     required String tenantId,
+    AttendanceTiming? timing,
   });
 
   /// Which of [classIds] have at least one (non-deleted) attendance record
@@ -54,6 +68,35 @@ abstract class IAttendanceRepository {
   Future<Set<String>> getMarkedClassIds({
     required List<String> classIds,
     required DateTime date,
+    required String tenantId,
+    AttendanceTiming? timing,
+  });
+
+  /// Saved-register summaries per (class, timing) for [date] — the
+  /// «کس نے حاضری نہیں لگائی» grid. Based on actual saved rows only.
+  Future<List<RegisterSummary>> getRegisterSummaries({
+    required DateTime date,
+    required String tenantId,
+  });
+
+  /// Daily present/absent/leave counts collapsed to ONE status per
+  /// student across all timings (see [collapseDailyStatus] for the
+  /// documented semantics) — dashboards must not double-count a
+  /// student marked in several registers.
+  Future<({int present, int absent, int leave})> getDailyStatusCounts({
+    required List<String> classIds,
+    required DateTime date,
+    required String tenantId,
+  });
+
+  /// One collapsed status per date for a student over [from]..[to]
+  /// (saved rows only, across all timings) — student profile history.
+  /// Dates with no saved register are absent from the map, never
+  /// defaulted to present.
+  Future<Map<String, AttendanceStatus>> getStudentDailyStatuses({
+    required String studentId,
+    required DateTime from,
+    required DateTime to,
     required String tenantId,
   });
 
@@ -67,6 +110,7 @@ abstract class IAttendanceRepository {
     required String classId,
     required DateTime date,
     required String tenantId,
+    AttendanceTiming? timing,
   });
 }
 
@@ -85,7 +129,16 @@ class LocalAttendanceRepository implements IAttendanceRepository {
 
   static const _uuid = Uuid();
 
-  String get _currentUserId => SupabaseService.currentUser?.id ?? '';
+  String get _currentUserId {
+    try {
+      return SupabaseService.currentUser?.id ?? '';
+    } catch (_) {
+      // Supabase not initialised (tests / early boot): teacher id is
+      // only a display default for unsaved rows.
+      return '';
+    }
+  }
+
   String _dateStr(DateTime d) => d.toIso8601String().substring(0, 10);
 
   static AttendanceStatus _parseStatus(String s) {
@@ -102,7 +155,7 @@ class LocalAttendanceRepository implements IAttendanceRepository {
   }
 
   AttendanceRecord _fromRow(Map<String, dynamic> r, String classId,
-      String teacherId, String dateStr) {
+      String teacherId, String dateStr, AttendanceTiming? timing) {
     // `_data` is the decoded attendance_records.data JSON (server-shaped
     // for pulled rows, model-shaped for locally written rows).
     final d = (r['_data'] as Map<String, dynamic>?) ?? const {};
@@ -118,6 +171,13 @@ class LocalAttendanceRepository implements IAttendanceRepository {
       date: dateStr,
       status: _parseStatus((d['status'] ?? 'present') as String),
       note: d['note'] as String?,
+      // A legacy row in the default register adopts the known default
+      // id so saving it stamps timing_id explicitly.
+      timingId: (r['timing_id'] as String?) ??
+          (d['timing_id'] as String?) ??
+          timing?.id,
+      timingKey:
+          timing?.registerKey ?? ((r['timing_id'] as String?) ?? 'default'),
     );
   }
 
@@ -128,20 +188,31 @@ class LocalAttendanceRepository implements IAttendanceRepository {
     required String classId,
     required DateTime date,
     required String tenantId,
+    AttendanceTiming? timing,
   }) async {
     final dateStr = _dateStr(date);
     final teacherId = _currentUserId;
+    // Register scoping: a non-default timing matches only its own
+    // rows; the default/legacy register also matches NULL timing_id
+    // rows (pre-13c local rows and offline-fallback writes).
+    final isDefaultRegister = timing == null || timing.isDefault;
+    final timingClause = isDefaultRegister
+        ? (timing?.id == null
+            ? 'AND a.timing_id IS NULL '
+            : 'AND (a.timing_id IS NULL OR a.timing_id = ?) ')
+        : 'AND a.timing_id = ? ';
     // `photo_url` is not an indexed column — read it from the student
     // envelope's data JSON. `is_active` likewise lives in data (SQLite's
     // json_extract maps JSON true → 1).
     final rows = await LocalRows.query(
       _db,
-      'SELECT a.id AS aid, a.data AS data, '
+      'SELECT a.id AS aid, a.data AS data, a.timing_id AS timing_id, '
       's.id AS sid, s.tenant_id, s.name, s.roll_no, '
       "json_extract(s.data, '\$.photo_url') AS photo_url "
       'FROM students s LEFT JOIN attendance_records a '
       'ON a.student_id = s.id AND a.date = ? AND a.tenant_id = s.tenant_id '
       'AND a.deleted_at IS NULL '
+      '$timingClause'
       'WHERE s.tenant_id = ? AND s.class_id = ? '
       'AND s.deleted_at IS NULL '
       "AND (json_extract(s.data, '\$.is_active') IS NULL "
@@ -149,11 +220,14 @@ class LocalAttendanceRepository implements IAttendanceRepository {
       'ORDER BY s.roll_no',
       [
         Variable.withString(dateStr),
+        if (timing?.id != null) Variable.withString(timing!.id!),
         Variable.withString(tenantId),
         Variable.withString(classId),
       ],
     );
-    return rows.map((r) => _fromRow(r, classId, teacherId, dateStr)).toList();
+    return rows
+        .map((r) => _fromRow(r, classId, teacherId, dateStr, timing))
+        .toList();
   }
 
   @override
@@ -161,9 +235,19 @@ class LocalAttendanceRepository implements IAttendanceRepository {
     required List<String> classIds,
     required DateTime date,
     required String tenantId,
+    AttendanceTiming? timing,
   }) async {
     if (classIds.isEmpty) return const {};
     final dateStr = _dateStr(date);
+    // timing == null → marked in ANY register; a timing scopes the
+    // check to that register (default also counts legacy NULL rows).
+    final timingClause = timing == null
+        ? ''
+        : timing.isDefault
+            ? (timing.id == null
+                ? 'AND timing_id IS NULL '
+                : 'AND (timing_id IS NULL OR timing_id = ?) ')
+            : 'AND timing_id = ? ';
     // One query for all classes: distinct class_ids with any record that
     // day. Placeholders are bound positionally — never interpolated.
     final placeholders = List.filled(classIds.length, '?').join(', ');
@@ -171,10 +255,12 @@ class LocalAttendanceRepository implements IAttendanceRepository {
       _db,
       'SELECT DISTINCT class_id AS class_id FROM attendance_records '
       'WHERE tenant_id = ? AND date = ? AND deleted_at IS NULL '
+      '$timingClause'
       'AND class_id IN ($placeholders)',
       [
         Variable.withString(tenantId),
         Variable.withString(dateStr),
+        if (timing?.id != null) Variable.withString(timing!.id!),
         for (final id in classIds) Variable.withString(id),
       ],
     );
@@ -185,12 +271,147 @@ class LocalAttendanceRepository implements IAttendanceRepository {
   }
 
   @override
+  Future<List<RegisterSummary>> getRegisterSummaries({
+    required DateTime date,
+    required String tenantId,
+  }) async {
+    final rows = await LocalRows.query(
+      _db,
+      'SELECT class_id, '
+      "COALESCE(timing_id, json_extract(data, '\$.timing_id')) AS timing_id, "
+      "json_extract(data, '\$.teacher_id') AS teacher_id, status, "
+      'COUNT(*) AS n FROM attendance_records '
+      'WHERE tenant_id = ? AND date = ? AND deleted_at IS NULL '
+      'AND class_id IS NOT NULL '
+      'GROUP BY class_id, timing_id, teacher_id, status',
+      [
+        Variable.withString(tenantId),
+        Variable.withString(_dateStr(date)),
+      ],
+    );
+    // Merge (class, timing) groups in Dart; the marker shown is the
+    // teacher with the most rows in that register.
+    final merged = <String, _SummaryAcc>{};
+    for (final r in rows) {
+      final classId = r['class_id'] as String?;
+      if (classId == null) continue;
+      final timingId = r['timing_id'] as String?;
+      final acc = merged.putIfAbsent(
+          '$classId|$timingId', () => _SummaryAcc(classId, timingId));
+      final n = (r['n'] as num?)?.toInt() ?? 0;
+      acc.marked += n;
+      switch (r['status'] as String?) {
+        case 'present':
+        case 'late':
+          acc.present += n;
+        case 'absent':
+          acc.absent += n;
+        case 'leave':
+          acc.leave += n;
+      }
+      final teacherId = r['teacher_id'] as String?;
+      if (teacherId != null && teacherId.isNotEmpty) {
+        acc.teacherRows[teacherId] = (acc.teacherRows[teacherId] ?? 0) + n;
+      }
+    }
+    return [for (final acc in merged.values) acc.toSummary()];
+  }
+
+  @override
+  Future<({int present, int absent, int leave})> getDailyStatusCounts({
+    required List<String> classIds,
+    required DateTime date,
+    required String tenantId,
+  }) async {
+    if (classIds.isEmpty) return (present: 0, absent: 0, leave: 0);
+    final placeholders = List.filled(classIds.length, '?').join(', ');
+    final rows = await LocalRows.query(
+      _db,
+      'SELECT student_id, status FROM attendance_records '
+      'WHERE tenant_id = ? AND date = ? AND deleted_at IS NULL '
+      'AND class_id IN ($placeholders)',
+      [
+        Variable.withString(tenantId),
+        Variable.withString(_dateStr(date)),
+        for (final id in classIds) Variable.withString(id),
+      ],
+    );
+    final byStudent = <String, List<String>>{};
+    for (final r in rows) {
+      final studentId = r['student_id'] as String?;
+      final status = r['status'] as String?;
+      if (studentId == null || status == null) continue;
+      byStudent.putIfAbsent(studentId, () => []).add(status);
+    }
+    var present = 0, absent = 0, leave = 0;
+    for (final statuses in byStudent.values) {
+      switch (collapseDailyStatus(statuses)) {
+        case AttendanceStatus.present:
+        case AttendanceStatus.late:
+          present++;
+        case AttendanceStatus.absent:
+          absent++;
+        case AttendanceStatus.leave:
+          leave++;
+        case null:
+          break;
+      }
+    }
+    return (present: present, absent: absent, leave: leave);
+  }
+
+  @override
+  Future<Map<String, AttendanceStatus>> getStudentDailyStatuses({
+    required String studentId,
+    required DateTime from,
+    required DateTime to,
+    required String tenantId,
+  }) async {
+    final rows = await LocalRows.query(
+      _db,
+      'SELECT date, status FROM attendance_records '
+      'WHERE tenant_id = ? AND student_id = ? AND deleted_at IS NULL '
+      'AND date >= ? AND date <= ? ORDER BY date',
+      [
+        Variable.withString(tenantId),
+        Variable.withString(studentId),
+        Variable.withString(_dateStr(from)),
+        Variable.withString(_dateStr(to)),
+      ],
+    );
+    final byDate = <String, List<String>>{};
+    for (final r in rows) {
+      final date = r['date'] as String?;
+      final status = r['status'] as String?;
+      if (date == null || status == null) continue;
+      byDate.putIfAbsent(date, () => []).add(status);
+    }
+    return {
+      for (final entry in byDate.entries)
+        if (collapseDailyStatus(entry.value) != null)
+          entry.key: collapseDailyStatus(entry.value)!,
+    };
+  }
+
+  @override
   Future<void> saveAttendance(List<AttendanceRecord> records) async {
     if (records.isEmpty) return;
     final nowIso = DateTime.now().toUtc().toIso8601String();
 
-    // Stable ids first — same rule as before (reuse or generate).
-    final ids = <String>[for (final r in records) r.id ?? _uuid.v4()];
+    // Stable ids first. Phase 13c: a NEW register row gets a
+    // deterministic UUIDv5 over (tenant, student, date, register) so
+    // two devices marking the same register offline create the same
+    // row id and merge via sync conflicts instead of duplicating the
+    // student's mark. Existing rows keep their id.
+    final ids = <String>[
+      for (final r in records)
+        r.id ??
+            _uuid.v5(
+              '6ba7b810-9dad-11d1-80b4-00c04fd430c8', // DNS namespace
+              'madrassa360:attendance:${r.tenantId}:${r.studentId}:'
+                  '${r.date}:${r.timingKey}',
+            ),
+    ];
 
     // ONE pre-fetch for the whole batch: existence + local/server revisions.
     // Replaces per-row rowExists + currentRevision + _localRevisionOf
@@ -225,6 +446,7 @@ class LocalAttendanceRepository implements IAttendanceRepository {
             'student_id': r.studentId,
             'class_id': r.classId,
             'date': r.date,
+            'timing_id': r.timingId,
             'status': r.status.name,
           },
           data: data,
@@ -281,14 +503,48 @@ class LocalAttendanceRepository implements IAttendanceRepository {
     required String classId,
     required DateTime date,
     required String tenantId,
+    AttendanceTiming? timing,
   }) async* {
     yield await getClassAttendance(
-        classId: classId, date: date, tenantId: tenantId);
+        classId: classId, date: date, tenantId: tenantId, timing: timing);
     final engine = _engine;
     if (engine == null) return;
     await for (final _ in engine.events) {
       yield await getClassAttendance(
-          classId: classId, date: date, tenantId: tenantId);
+          classId: classId, date: date, tenantId: tenantId, timing: timing);
     }
+  }
+}
+
+/// Mutable accumulator for [LocalAttendanceRepository.getRegisterSummaries].
+class _SummaryAcc {
+  _SummaryAcc(this.classId, this.timingId);
+
+  final String classId;
+  final String? timingId;
+  int marked = 0;
+  int present = 0;
+  int absent = 0;
+  int leave = 0;
+  final Map<String, int> teacherRows = {};
+
+  RegisterSummary toSummary() {
+    String? teacherId;
+    var best = 0;
+    teacherRows.forEach((id, n) {
+      if (n > best) {
+        best = n;
+        teacherId = id;
+      }
+    });
+    return RegisterSummary(
+      classId: classId,
+      timingId: timingId,
+      markedCount: marked,
+      presentCount: present,
+      absentCount: absent,
+      leaveCount: leave,
+      teacherId: teacherId,
+    );
   }
 }

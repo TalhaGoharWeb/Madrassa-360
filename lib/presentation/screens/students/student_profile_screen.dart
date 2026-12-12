@@ -7,7 +7,6 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../core/utils/whatsapp.dart';
-import '../../../data/models/attendance_record.dart';
 import '../../../data/models/attendance_status.dart';
 import '../../../data/models/fee.dart';
 import '../../../data/models/result.dart';
@@ -461,27 +460,11 @@ class _AttendanceStatCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final today = DateTime.now();
-    int present = 0, total = 0, pending = 0;
-    for (var i = 0; i < 30; i++) {
-      final day = today.subtract(Duration(days: i));
-      final async = ref.watch(classAttendanceProvider(
-          AttendanceParams(classId: student.classId, date: day)));
-      if (async.isLoading) {
-        pending++;
-        continue;
-      }
-      final records = async.valueOrNull ?? const <AttendanceRecord>[];
-      for (final r in records) {
-        if (r.studentId != student.id) continue;
-        total++;
-        if (r.status == AttendanceStatus.present ||
-            r.status == AttendanceStatus.late) {
-          present++;
-        }
-      }
-    }
-    if (pending > 0) {
+    // Phase 13c: saved rows only, collapsed across timings — an
+    // unmarked day no longer reads as present via the roster default.
+    final async = ref.watch(studentAttendanceHistoryProvider(student.id));
+    final history = async.valueOrNull;
+    if (history == null) {
       return M360StatCard(
         icon: Icons.fact_check,
         label: 'حاضری (۳۰ دن)',
@@ -489,7 +472,9 @@ class _AttendanceStatCard extends ConsumerWidget {
         valueColor: Theme.of(context).colorScheme.onSurfaceVariant,
       );
     }
-    final pct = total > 0 ? (present / total * 100) : 0.0;
+    final present =
+        history.values.where((s) => s == AttendanceStatus.present).length;
+    final pct = history.isEmpty ? 0.0 : present / history.length * 100;
     return M360StatCard(
       icon: Icons.fact_check,
       label: 'حاضری (۳۰ دن)',
@@ -653,43 +638,32 @@ class _AttendanceTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final today = DateTime.now();
-    int present = 0, absent = 0, leave = 0, late = 0, pending = 0;
+    // Phase 13c: one collapsed status per day across timings, saved
+    // rows only (see studentAttendanceHistoryProvider).
+    final async = ref.watch(studentAttendanceHistoryProvider(student.id));
+    final history = async.valueOrNull ?? const <String, AttendanceStatus>{};
+    final pending = async.isLoading ? 1 : 0;
+    int present = 0, absent = 0, leave = 0, late = 0;
     final dayRecords = <_DayRecord>[];
-
-    for (var i = 0; i < 30; i++) {
-      final day = today.subtract(Duration(days: i));
-      final async = ref.watch(classAttendanceProvider(
-          AttendanceParams(classId: student.classId, date: day)));
-      if (async.isLoading) {
-        pending++;
-        continue;
-      }
-      final records = async.valueOrNull ?? const <AttendanceRecord>[];
-      AttendanceRecord? mine;
-      for (final r in records) {
-        if (r.studentId == student.id) {
-          mine = r;
+    final dates = history.keys.toList()..sort((a, b) => b.compareTo(a));
+    for (final dateStr in dates) {
+      final status = history[dateStr]!;
+      switch (status) {
+        case AttendanceStatus.present:
+          present++;
           break;
-        }
+        case AttendanceStatus.absent:
+          absent++;
+          break;
+        case AttendanceStatus.leave:
+          leave++;
+          break;
+        case AttendanceStatus.late:
+          late++;
+          break;
       }
-      if (mine != null) {
-        switch (mine.status) {
-          case AttendanceStatus.present:
-            present++;
-            break;
-          case AttendanceStatus.absent:
-            absent++;
-            break;
-          case AttendanceStatus.leave:
-            leave++;
-            break;
-          case AttendanceStatus.late:
-            late++;
-            break;
-        }
-        dayRecords.add(_DayRecord(date: day, status: mine.status));
-      }
+      dayRecords.add(_DayRecord(
+          date: DateTime.tryParse(dateStr) ?? DateTime.now(), status: status));
     }
 
     return ListView(

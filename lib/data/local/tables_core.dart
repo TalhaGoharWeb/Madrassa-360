@@ -76,6 +76,10 @@ class AttendanceRecords extends Table {
   TextColumn get studentId => text()();
   TextColumn get classId => text().nullable()();
   TextColumn get date => text()(); // YYYY-MM-DD
+  // Phase 13c register dimension (attendance_timings.id). Nullable:
+  // rows written before schema v4 / by the offline fallback carry
+  // null = the tenant default register.
+  TextColumn get timingId => text().nullable()();
   TextColumn get status => text()();
   IntColumn get revision => integer().withDefault(const Constant(1))();
   IntColumn get serverRevision => integer().nullable()();

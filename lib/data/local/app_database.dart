@@ -53,6 +53,7 @@ part 'daos_notifications.dart';
     InvoiceItems,
     PendingUploads,
     TenantSettingsCache,
+    AcademicCalendarCache,
     SyncQueue,
     SyncConflicts,
     SyncStates,
@@ -77,7 +78,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -89,6 +90,9 @@ class AppDatabase extends _$AppDatabase {
         // (the sync engine knows them only as server-side string names in
         // sync_types.dart, which is untouched). Fresh installs never
         // create them.
+        // v3 → v4 (Phase 13c): attendance_records.timing_id (register
+        // dimension; existing rows keep NULL = default register) +
+        // academic_calendar_cache for offline calendar config.
         onUpgrade: (m, from, to) async {
           if (from < 2) {
             await m.createTable(notifications);
@@ -99,6 +103,10 @@ class AppDatabase extends _$AppDatabase {
             await m.deleteTable('refunds');
             await m.deleteTable('discounts');
             await m.deleteTable('scholarships');
+          }
+          if (from < 4) {
+            await m.addColumn(attendanceRecords, attendanceRecords.timingId);
+            await m.createTable(academicCalendarCache);
           }
         },
       );

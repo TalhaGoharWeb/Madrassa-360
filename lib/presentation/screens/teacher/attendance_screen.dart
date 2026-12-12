@@ -14,12 +14,16 @@ import '../../../core/services/tenant_context.dart';
 // after this one.
 import '../../../core/sync/sync_providers.dart';
 import '../../../core/utils/whatsapp.dart';
+import '../../../data/models/academic_calendar.dart';
 import '../../../data/models/attendance_record.dart';
 import '../../../data/models/attendance_status.dart';
+import '../../../providers/academic_calendar_provider.dart';
 import '../../../providers/attendance_provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/teacher_portal_provider.dart';
 import '../../shell/shell_page_body.dart';
+import '../calendar/academic_calendar_screen.dart';
+import '../calendar/who_didnt_mark_screen.dart';
 import '../whatsapp/whatsapp_queue_screen.dart';
 
 /// استاد حاضری اسکرین — رفتار کے لیے دوبارہ ڈیزائن
@@ -63,11 +67,20 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   String? _classId;
   DateTime _date = _today();
 
+  /// Selected timing id (Phase 13c); null = default register.
+  String? _timingId;
+
+  /// Resolved timing for the current build (callbacks read this).
+  AttendanceTiming? _selectedTiming;
+
+  /// Calendar for the current build (callbacks read this).
+  AcademicCalendar? _calendar;
+
   /// Sparse teacher overrides: studentId -> chosen status.
   /// Empty map = show the loaded records as-is.
   Map<String, AttendanceStatus> _edits = {};
 
-  /// (classId|date) that [_edits] belongs to — overrides reset on change.
+  /// (classId|date|timing) that [_edits] belongs to — reset on change.
   String _editsKey = '';
 
   bool _saving = false;
@@ -221,6 +234,33 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       }
     }
     final tenantId = ref.watch(currentTenantIdProvider);
+    final canViewAttendance =
+        ref.watch(hasPermissionProvider(AppPermissions.viewAttendance));
+    final canManageCalendar =
+        ref.watch(hasPermissionProvider(AppPermissions.manageCalendar));
+
+    // Phase 13c calendar (timings/holidays). loadCalendar never
+    // throws (cache → remote → legacy fallback). While it loads the
+    // roster already renders on the legacy default register — a slow
+    // calendar must never block marking (the edits key is the stable
+    // 'default' register key, so marks made during the load survive
+    // the real calendar arriving).
+    final calendarAsync =
+        tenantId == null ? null : ref.watch(academicCalendarProvider);
+    final calendar = calendarAsync?.valueOrNull ??
+        (tenantId == null ? null : AcademicCalendar.fallback(tenantId));
+    _calendar = calendar;
+    AttendanceTiming? selectedTiming;
+    if (calendar != null) {
+      final active = calendar.activeTimings;
+      selectedTiming = active.firstWhere(
+        (t) => t.id != null && t.id == _timingId,
+        orElse: () => calendar.defaultTiming ?? active.first,
+      );
+    }
+    _selectedTiming = selectedTiming;
+    final dayState = calendar?.dayState(_date);
+    final isClosedDay = dayState?.isClosed ?? false;
 
     // Sibling-owned provider (see import note). Defensive read so this file
     // compiles whether it is declared as Provider<int> or AsyncValue<int>.
@@ -231,61 +271,148 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
 
     // Overrides belong to exactly one (class, date) — drop them on change.
     // (Mutating fields during build is safe: the build already reflects it.)
-    final editsKey = '${_classId ?? ''}|${_dateStr(_date)}';
+    final editsKey =
+        '${_classId ?? ''}|${_dateStr(_date)}|${selectedTiming?.registerKey ?? ''}';
     if (_editsKey != editsKey) {
       _editsKey = editsKey;
       _edits = {};
     }
 
-    final recordsAsync = _classId == null
+    final recordsAsync = (_classId == null || calendar == null)
         ? null
-        : ref.watch(classAttendanceProvider(
-            AttendanceParams(classId: _classId!, date: _date)));
+        : ref.watch(classAttendanceProvider(AttendanceParams(
+            classId: _classId!, date: _date, timing: selectedTiming)));
 
     return ShellPageBody(
-      actions: [
-        if (canSeeAttendance)
+      // Sticky bottom bar (counts + save CTA) — thumb-zone, one-handed.
+      // Hidden when the permission gate denies: no roster, no save.
+      bottomNavigationBar: (canSeeAttendance && !isClosedDay)
+          ? _stickySaveBar(recordsAsync)
+          : const SizedBox.shrink(),
+      // Phase 13c scroll restructure (owner video 12 Dec): the whole
+      // control stack — header, entry points, class picker, timing
+      // selector, date, mark-all — scrolls WITH the roster in one
+      // CustomScrollView. Only the counts + save (+ WhatsApp) sticky
+      // bar stays pinned, so the roster gets the full viewport
+      // instead of the ~60px sliver the pinned stacks left behind.
+      child: (!canSeeAttendance || tenantId == null)
+          ? Column(
+              children: [
+                _pageHeader(canView: false, canManage: false),
+                if (_banner != null) _inlineBanner(_banner!),
+                Expanded(
+                  child: !canSeeAttendance
+                      ? _failClosed(
+                          'رسائی نہیں',
+                          description:
+                              'آپ کو حاضری دیکھنے یا درج کرنے کی اجازت نہیں ہے',
+                        )
+                      : _failClosed(AppStrings.noActiveTenant),
+                ),
+              ],
+            )
+          : RefreshIndicator(
+              onRefresh: () async {
+                ref.invalidate(academicCalendarProvider);
+                if (_classId == null) return;
+                final params = AttendanceParams(
+                    classId: _classId!, date: _date, timing: _selectedTiming);
+                ref.invalidate(classAttendanceProvider(params));
+                try {
+                  await ref.read(classAttendanceProvider(params).future);
+                } catch (_) {}
+              },
+              child: CustomScrollView(
+                key: const ValueKey('attendance-scroll'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      children: [
+                        _pageHeader(
+                          canView: canViewAttendance,
+                          canManage: canManageCalendar,
+                        ),
+                        if (_banner != null) _inlineBanner(_banner!),
+                        if (pendingCount > 0) _offlineBanner(pendingCount),
+                        // Class + timing share one row when timings
+                        // exist — stacked rows cost a student card.
+                        if (calendar != null && calendar.hasMultipleTimings)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(flex: 2, child: _classSelector(ref)),
+                              Expanded(
+                                flex: 3,
+                                child:
+                                    _timingSelector(calendar, selectedTiming),
+                              ),
+                            ],
+                          )
+                        else
+                          _classSelector(ref),
+                        if (calendar != null &&
+                            !(calendarAsync?.isLoading ?? false) &&
+                            (calendar.fromCache || calendar.isFallback))
+                          _calendarSourceBanner(calendar),
+                      ],
+                    ),
+                  ),
+                  ..._recordsSlivers(ref, recordsAsync, calendar, dayState),
+                ],
+              ),
+            ),
+    );
+  }
+
+  /// Compact header (owner video 12 Dec): title + entry icons on one
+  /// row. The old PageHeader + entry-button row + pinned stacks left
+  /// a ~60px roster sliver; everything above the roster now scrolls
+  /// away and starts compact so two student cards fit initially.
+  Widget _pageHeader({required bool canView, required bool canManage}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(M360Spacing.md, 0, M360Spacing.md, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'حاضری',
+              style: AppTypography.titleLarge,
+            ),
+          ),
           M360IconButton(
             icon: Icons.refresh,
             tooltip: AppStrings.refresh,
             onPressed: _classId == null
                 ? null
-                : () => ref.invalidate(classAttendanceProvider(
-                    AttendanceParams(classId: _classId!, date: _date))),
+                : () {
+                    ref.invalidate(academicCalendarProvider);
+                    ref.invalidate(classAttendanceProvider(AttendanceParams(
+                        classId: _classId!,
+                        date: _date,
+                        timing: _selectedTiming)));
+                  },
           ),
-      ],
-      // Sticky bottom bar (counts + save CTA) — thumb-zone, one-handed.
-      // Hidden when the permission gate denies: no roster, no save.
-      bottomNavigationBar: canSeeAttendance
-          ? _stickySaveBar(recordsAsync)
-          : const SizedBox.shrink(),
-      child: Column(
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(
-                M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
-            child: PageHeader(
-              title: 'حاضری',
-              description: 'طلبہ کی روزانہ حاضری درج کریں',
-            ),
-          ),
-          if (_banner != null) _inlineBanner(_banner!),
-          if (!canSeeAttendance)
-            Expanded(
-              child: _failClosed(
-                'رسائی نہیں',
-                description: 'آپ کو حاضری دیکھنے یا درج کرنے کی اجازت نہیں ہے',
+          if (canView)
+            M360IconButton(
+              icon: Icons.fact_check_outlined,
+              tooltip: 'کس نے حاضری نہیں لگائی',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const WhoDidntMarkScreen(),
+                ),
               ),
-            )
-          else ...[
-            if (pendingCount > 0) _offlineBanner(pendingCount),
-            if (tenantId == null)
-              Expanded(child: _failClosed(AppStrings.noActiveTenant))
-            else ...[
-              _classSelector(ref),
-              Expanded(child: _recordsArea(ref, recordsAsync)),
-            ],
-          ],
+            ),
+          if (canManage)
+            M360IconButton(
+              icon: Icons.calendar_month_outlined,
+              tooltip: 'تعلیمی کیلنڈر',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const AcademicCalendarScreen(),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -336,7 +463,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     final async = ref.watch(teacherAssignedClassesProvider);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-          M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
+          M360Spacing.md, M360Spacing.xs, M360Spacing.xs, 0),
       child: async.when(
         loading: () => const Padding(
           padding: EdgeInsets.all(M360Spacing.sm),
@@ -355,21 +482,21 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
         data: (classes) {
           if (classes.isEmpty) return const SizedBox.shrink();
           if (classes.length == 1) {
-            return M360Card(
-              child: Row(
-                children: [
-                  Icon(Icons.class_,
-                      color: context.fg(AppColors.primary), size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      classes.first.name,
-                      style: AppTypography.titleMedium,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+            // Plain row, not a card: every pinned-looking block above
+            // the roster costs student cards in the first viewport.
+            return Row(
+              children: [
+                Icon(Icons.class_,
+                    color: context.fg(AppColors.primary), size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    classes.first.name,
+                    style: AppTypography.titleMedium,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ],
-              ),
+                ),
+              ],
             );
           }
           // Guard: a revoked class id must never reach the dropdown value.
@@ -390,55 +517,72 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     );
   }
 
-  /// Roster area: loading / error / empty / data states.
-  Widget _recordsArea(
+  /// Roster slivers: loading / error / empty / data states, inside
+  /// the same CustomScrollView as the control stack.
+  List<Widget> _recordsSlivers(
     WidgetRef ref,
     AsyncValue<List<AttendanceRecord>>? recordsAsync,
+    AcademicCalendar? calendar,
+    CalendarDayState? dayState,
   ) {
+    // NOT SliverFillRemaining: it asks the child for intrinsic
+    // height, and the design-system states contain shrink-wrapping
+    // viewports that cannot answer (rendering assertion).
+    Widget fill(Widget child) => SliverToBoxAdapter(
+          child: SizedBox(height: 320, child: child),
+        );
+    if (calendar == null) {
+      // Calendar still loading — wait for the real timings/holidays
+      // rather than flashing the legacy register.
+      return [fill(const M360LoadingState())];
+    }
     if (recordsAsync == null) {
       // No class chosen yet — assignments still loading, or none assigned.
       final a = ref.watch(teacherAssignedClassesProvider);
-      return a.maybeWhen(
-        data: (classes) => classes.isEmpty
-            ? _failClosed(AppStrings.noClassAssigned)
-            : const M360LoadingState(),
-        orElse: () => const M360LoadingState(),
-      );
+      return [
+        fill(a.maybeWhen(
+          data: (classes) => classes.isEmpty
+              ? _failClosed(AppStrings.noClassAssigned)
+              : const M360LoadingState(),
+          orElse: () => const M360LoadingState(),
+        )),
+      ];
     }
     return recordsAsync.when(
-      loading: () => const M360LoadingState(),
-      error: (_, __) => M360ErrorState(
-        message: AppStrings.error,
-        onRetry: _classId == null
-            ? () => ref.invalidate(teacherAssignedClassesProvider)
-            : () => ref.invalidate(classAttendanceProvider(
-                AttendanceParams(classId: _classId!, date: _date))),
-      ),
+      loading: () => [fill(const M360LoadingState())],
+      error: (_, __) => [
+        fill(M360ErrorState(
+          message: AppStrings.error,
+          onRetry: _classId == null
+              ? () => ref.invalidate(teacherAssignedClassesProvider)
+              : () => ref.invalidate(classAttendanceProvider(AttendanceParams(
+                  classId: _classId!, date: _date, timing: _selectedTiming))),
+        )),
+      ],
       data: (records) {
-        if (records.isEmpty) return _failClosed(AppStrings.noData);
-        return Column(
-          children: [
-            _actionHeader(records),
-            // Phase 5: pull-to-refresh reloads the roster from the
-            // server (same invalidate as the header refresh button and
-            // the error retry). Local edits are keyed by student id and
-            // re-applied on top of the reloaded records, so a refresh
-            // never silently drops unsaved marks.
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: () async {
-                  final params =
-                      AttendanceParams(classId: _classId!, date: _date);
-                  ref.invalidate(classAttendanceProvider(params));
-                  try {
-                    await ref.read(classAttendanceProvider(params).future);
-                  } catch (_) {}
-                },
-                child: _studentList(records),
-              ),
+        if (dayState != null && dayState.isClosed) {
+          return _closedDaySlivers(records, dayState);
+        }
+        if (records.isEmpty) {
+          return [fill(_failClosed(AppStrings.noData))];
+        }
+        return [
+          if (dayState?.kind == CalendarDayKind.annotated)
+            SliverToBoxAdapter(child: _annotatedDayBanner(dayState!.holiday!)),
+          SliverToBoxAdapter(child: _actionHeader(records)),
+          SliverPadding(
+            padding: const EdgeInsets.only(
+                top: M360Spacing.xs, bottom: M360Spacing.sm),
+            sliver: SliverList.builder(
+              itemCount: records.length,
+              itemBuilder: (context, index) {
+                final record = records[index];
+                final status = _edits[record.studentId] ?? record.status;
+                return _rosterRow(record, status);
+              },
             ),
-          ],
-        );
+          ),
+        ];
       },
     );
   }
@@ -452,38 +596,44 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     );
   }
 
-  /// Compact action header: tappable date chip + "mark all present" quick
-  /// action + clear-edits (only when overrides exist).
+  /// Compact action header: date picker + mark-all on ONE row (the
+  /// old stacked cards ate the roster viewport — owner video 12 Dec).
+  /// Clear-edits appears only while overrides exist.
   Widget _actionHeader(List<AttendanceRecord> base) {
     final dateFormatter = DateFormat('EEEE، d MMMM yyyy', 'ur');
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-          M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.xxs),
+          M360Spacing.md, M360Spacing.xs, M360Spacing.md, M360Spacing.xxs),
       child: Column(
         children: [
-          M360TappableCard(
-            onTap: _pickDate,
-            child: Row(
-              children: [
-                Icon(Icons.calendar_today,
-                    color: context.fg(AppColors.primary), size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    dateFormatter.format(_date),
-                    style: AppTypography.labelNastaliq,
-                  ),
-                ),
-                Icon(Icons.edit_calendar,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    size: 18),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
+                flex: 3,
+                child: M360TappableCard(
+                  onTap: _pickDate,
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: M360Spacing.md, vertical: M360Spacing.xs),
+                  child: Row(
+                    children: [
+                      Icon(Icons.calendar_today,
+                          color: context.fg(AppColors.primary), size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          dateFormatter.format(_date),
+                          style: AppTypography.labelNastaliq,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
                 child: M360SecondaryButton(
                   label: AppStrings.markAllPresent,
                   icon: Icons.done_all,
@@ -491,44 +641,30 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                   onPressed: () => _bulkSet(base, AttendanceStatus.present),
                 ),
               ),
-              if (_edits.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Expanded(
-                  child: M360TertiaryButton(
-                    label: AppStrings.clearEdits,
-                    onPressed: _clearEdits,
-                  ),
-                ),
-              ],
             ],
           ),
+          if (_edits.isNotEmpty)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: M360TertiaryButton(
+                label: AppStrings.clearEdits,
+                onPressed: _clearEdits,
+              ),
+            ),
         ],
       ),
     );
   }
 
-  /// Roster list — one compact card per student with a one-tap segmented
-  /// control (حاضر / چھٹی / غیر حاضر / تاخیر).
-  Widget _studentList(List<AttendanceRecord> base) {
-    return ListView.builder(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding:
-          const EdgeInsets.only(top: M360Spacing.xs, bottom: M360Spacing.sm),
-      itemCount: base.length,
-      itemBuilder: (context, index) {
-        final record = base[index];
-        final status = _edits[record.studentId] ?? record.status;
-        return _rosterRow(record, status);
-      },
-    );
-  }
-
   /// One roster row: avatar + name + roll, with the rapid segmented control
   /// spanning the full row width underneath (thumb-friendly, one-handed).
-  Widget _rosterRow(AttendanceRecord record, AttendanceStatus status) {
+  Widget _rosterRow(AttendanceRecord record, AttendanceStatus status,
+      {bool readOnly = false}) {
     final color = _colorFor(status);
     final edited = _edits.containsKey(record.studentId);
     return M360Card(
+      padding: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.md, vertical: M360Spacing.xs),
       margin: const EdgeInsets.symmetric(
           horizontal: M360Spacing.md, vertical: M360Spacing.xxs),
       borderColor: color.withValues(alpha: edited ? 0.5 : 0.15),
@@ -606,16 +742,20 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           // Rapid segmented control — one tap per student.
           // Order (RTL: right → left): حاضر، چھٹی، غیر حاضر، تاخیر.
           // Edited rows get a stronger border tint (see borderColor above).
           Row(
             children: [
-              _statusSegment(record, status, AttendanceStatus.present, flex: 3),
-              _statusSegment(record, status, AttendanceStatus.leave, flex: 3),
-              _statusSegment(record, status, AttendanceStatus.absent, flex: 3),
-              _statusSegment(record, status, AttendanceStatus.late, flex: 2),
+              _statusSegment(record, status, AttendanceStatus.present,
+                  flex: 3, readOnly: readOnly),
+              _statusSegment(record, status, AttendanceStatus.leave,
+                  flex: 3, readOnly: readOnly),
+              _statusSegment(record, status, AttendanceStatus.absent,
+                  flex: 3, readOnly: readOnly),
+              _statusSegment(record, status, AttendanceStatus.late,
+                  flex: 2, readOnly: readOnly),
             ],
           ),
         ],
@@ -629,6 +769,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     AttendanceStatus current,
     AttendanceStatus option, {
     int flex = 3,
+    bool readOnly = false,
   }) {
     final color = _colorFor(option);
     final selected = current == option;
@@ -640,10 +781,10 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
           color: selected ? color : color.withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(10),
           child: InkWell(
-            onTap: () => _setStatus(record, option),
+            onTap: readOnly ? null : () => _setStatus(record, option),
             borderRadius: BorderRadius.circular(10),
             child: Container(
-              height: 52,
+              height: 48,
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: Row(
@@ -675,6 +816,194 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
         ),
       ),
     );
+  }
+
+  /// Timing chips — only rendered when >1 active timing exists, so
+  /// single-register tenants see the unchanged screen.
+  Widget _timingSelector(
+      AcademicCalendar calendar, AttendanceTiming? selected) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.xs, M360Spacing.xs, M360Spacing.md, 0),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final timing in calendar.activeTimings) ...[
+              _timingChip(
+                  timing,
+                  timing.id == selected?.id &&
+                      timing.isDefault == (selected?.isDefault ?? false)),
+              const SizedBox(width: M360Spacing.xs),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _timingChip(AttendanceTiming timing, bool isSelected) {
+    final fg = context.fg(AppColors.primary);
+    return InkWell(
+      borderRadius: BorderRadius.circular(M360Radius.pill),
+      onTap: () => setState(() => _timingId = timing.id),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.sm,
+          vertical: M360Spacing.xxs,
+        ),
+        decoration: BoxDecoration(
+          color: isSelected ? fg : Colors.transparent,
+          borderRadius: BorderRadius.circular(M360Radius.pill),
+          border: Border.all(
+            color:
+                isSelected ? fg : Theme.of(context).colorScheme.outlineVariant,
+            width: isSelected ? 1.6 : 1,
+          ),
+        ),
+        child: Text(
+          timing.label,
+          style: AppTypography.labelCenteredSmall.copyWith(
+            color: isSelected
+                ? Theme.of(context).colorScheme.onPrimary
+                : Theme.of(context).colorScheme.onSurface,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Honest source banner when the calendar came from cache/fallback.
+  Widget _calendarSourceBanner(AcademicCalendar calendar) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off, size: 16, color: context.fg(AppColors.warning)),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              calendar.isFallback
+                  ? 'کیلنڈر لوڈ نہیں ہو سکا — روزانہ حاضری جاری ہے'
+                  : 'آف لائن — محفوظ شدہ کیلنڈر دکھایا جا رہا ہے',
+              style: AppTypography.labelSmall.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Annotated day (event/exam/ramadan): banner, marking continues.
+  Widget _annotatedDayBanner(AcademicHoliday holiday) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
+      child: M360Card(
+        child: Row(
+          children: [
+            Icon(Icons.event_note_outlined,
+                color: context.fg(AppColors.primary), size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${holiday.kind.labelUrdu}: ${holiday.titleUrdu}',
+                style: AppTypography.labelNastaliq,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Closed day (holiday/eid/weekly-off): no absent-marking. If a
+  /// register was already saved for the date (marked before the
+  /// holiday was declared) it stays visible read-only; the date chip
+  /// still lets the teacher view past registers.
+  List<Widget> _closedDaySlivers(
+      List<AttendanceRecord> records, CalendarDayState dayState) {
+    final saved = records.where((r) => r.id != null).toList();
+    final title = dayState.kind == CalendarDayKind.weeklyOff
+        ? 'آج چھٹی ہے — ہفتہ وار چھٹی (${urduWeekdayNames[_date.weekday]})'
+        : 'آج چھٹی ہے — ${dayState.holiday?.titleUrdu ?? ''}';
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+              M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
+          child: M360TappableCard(
+            onTap: _pickDate,
+            child: Row(
+              children: [
+                Icon(Icons.calendar_today,
+                    color: context.fg(AppColors.primary), size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    DateFormat('EEEE، d MMMM yyyy', 'ur').format(_date),
+                    style: AppTypography.labelNastaliq,
+                  ),
+                ),
+                Icon(Icons.edit_calendar,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    size: 18),
+              ],
+            ),
+          ),
+        ),
+      ),
+      if (saved.isEmpty)
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 320,
+            child: M360EmptyState(
+              icon: Icons.event_busy_outlined,
+              title: title,
+              description:
+                  'چھٹی والے دن حاضری نہیں لگائی جاتی — یہ دن غیر حاضری شمار نہیں ہوگا',
+            ),
+          ),
+        )
+      else ...[
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+                M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
+            child: M360Card(
+              child: Row(
+                children: [
+                  Icon(Icons.event_busy_outlined,
+                      color: context.fg(AppColors.warning), size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '$title — اس دن کی درج شدہ حاضری صرف دیکھی جا سکتی ہے',
+                      style: AppTypography.labelNastaliq,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.only(
+              top: M360Spacing.xs, bottom: M360Spacing.sm),
+          sliver: SliverList.builder(
+            itemCount: saved.length,
+            itemBuilder: (context, index) => _rosterRow(
+              saved[index],
+              saved[index].status,
+              readOnly: true,
+            ),
+          ),
+        ),
+      ],
+    ];
   }
 
   /// Sticky bottom bar: live status counts + primary save CTA.
@@ -711,6 +1040,10 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                   studentName: r.studentName,
                   dateLabel: dateLabel,
                   madrasaName: madrasaName,
+                  // Name the register only when several timings exist.
+                  timingLabel: (_calendar?.hasMultipleTimings ?? false)
+                      ? _selectedTiming?.label
+                      : null,
                 ),
               ),
           ],

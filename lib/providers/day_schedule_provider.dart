@@ -72,8 +72,9 @@ List<DayScheduleEvent> _orderEvents(List<DayScheduleEvent> events) {
 // ─────────────────────────────────────────────────────────────
 
 /// One event per assigned class: attendance marked today → done,
-/// otherwise upcoming. Real rows from [teacherAssignmentsProvider] ×
-/// [classAttendanceProvider].
+/// otherwise upcoming. Phase 13c: "marked" means saved register rows
+/// exist in ANY timing (the roster alone is always non-empty and
+/// proved nothing); the student count collapses across timings.
 final teacherDayScheduleProvider =
     FutureProvider<List<DayScheduleEvent>>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
@@ -81,18 +82,29 @@ final teacherDayScheduleProvider =
   final assignments = await ref.watch(teacherAssignmentsProvider.future);
   if (assignments.isEmpty) return const [];
   final today = DateTime.now();
+  final repo = ref.watch(attendanceRepositoryProvider);
+  final classIds = [for (final a in assignments) a.classId];
+  final markedIds = await repo.getMarkedClassIds(
+    classIds: classIds,
+    date: today,
+    tenantId: tenantId,
+  );
   final events = <DayScheduleEvent>[];
   for (final a in assignments) {
-    final records = await ref.watch(
-      classAttendanceProvider(AttendanceParams(classId: a.classId, date: today))
-          .future,
-    );
-    final done = records.isNotEmpty;
+    final done = markedIds.contains(a.classId);
+    var subtitle = 'حاضری درج کرنا باقی ہے';
+    if (done) {
+      final counts = await repo.getDailyStatusCounts(
+        classIds: [a.classId],
+        date: today,
+        tenantId: tenantId,
+      );
+      final students = counts.present + counts.absent + counts.leave;
+      subtitle = '$students طلبہ کی حاضری درج ہو گئی';
+    }
     events.add(DayScheduleEvent(
       title: 'حاضری — ${a.className}',
-      subtitle: done
-          ? '${records.length} طلبہ کی حاضری درج ہو گئی'
-          : 'حاضری درج کرنا باقی ہے',
+      subtitle: subtitle,
       state: done ? DayScheduleState.done : DayScheduleState.upcoming,
     ));
   }

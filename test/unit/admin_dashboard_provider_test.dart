@@ -151,8 +151,28 @@ void main() {
         {'id': 'd2', 'tenant_id': _tenant},
       ];
       fake.tables['attendance'] = [
-        {'status': 'present', 'tenant_id': _tenant, 'date': today},
-        {'status': 'absent', 'tenant_id': _tenant, 'date': today},
+        {
+          'student_id': 'stu-1',
+          'status': 'present',
+          'tenant_id': _tenant,
+          'date': today,
+          'deleted_at': null,
+        },
+        // Same student, second timing: must not double-count.
+        {
+          'student_id': 'stu-1',
+          'status': 'absent',
+          'tenant_id': _tenant,
+          'date': today,
+          'deleted_at': null,
+        },
+        {
+          'student_id': 'stu-2',
+          'status': 'absent',
+          'tenant_id': _tenant,
+          'date': today,
+          'deleted_at': null,
+        },
       ];
       // 1,050 pending fee rows — past the 1,000-row cap, so a
       // range-less read would silently drop 50 of them.
@@ -288,6 +308,7 @@ class _FakeDashboardFilter extends PostgrestFilterBuilder<PostgrestList> {
   final _FakeDashboardSupabaseClient _client;
   final String _table;
   final Map<String, Object> _filters = {};
+  final Set<String> _isNull = {};
   final Map<String, Object> _gte = {};
   final Map<String, Object> _lt = {};
   final List<({String column, bool ascending})> _orders = [];
@@ -298,6 +319,12 @@ class _FakeDashboardFilter extends PostgrestFilterBuilder<PostgrestList> {
   @override
   PostgrestFilterBuilder<PostgrestList> eq(String column, Object value) {
     _filters[column] = value;
+    return this;
+  }
+
+  @override
+  PostgrestFilterBuilder<PostgrestList> isFilter(String column, bool? value) {
+    if (value == null) _isNull.add(column);
     return this;
   }
 
@@ -357,6 +384,9 @@ class _FakeDashboardFilter extends PostgrestFilterBuilder<PostgrestList> {
         (_client.tables[_table] ?? const <Map<String, dynamic>>[]).where((row) {
       for (final filter in _filters.entries) {
         if (row[filter.key] != filter.value) return false;
+      }
+      for (final column in _isNull) {
+        if (row[column] != null) return false;
       }
       for (final filter in _gte.entries) {
         if ('${row[filter.key]}'.compareTo('${filter.value}') < 0) {

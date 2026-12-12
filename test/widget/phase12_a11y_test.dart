@@ -35,6 +35,7 @@ import 'package:madrasa_360/data/local/database_provider.dart';
 import 'package:madrasa_360/core/notifications/notification_providers.dart';
 import 'package:madrasa_360/core/services/role_service.dart';
 import 'package:madrasa_360/core/services/tenant_context.dart';
+import 'package:madrasa_360/data/models/academic_calendar.dart';
 import 'package:madrasa_360/data/models/attendance_record.dart';
 import 'package:madrasa_360/data/models/attendance_status.dart';
 import 'package:madrasa_360/data/models/fee.dart';
@@ -49,6 +50,7 @@ import 'package:madrasa_360/presentation/screens/reports/reports_hub_screen.dart
 import 'package:madrasa_360/presentation/screens/teacher/attendance_screen.dart';
 import 'package:madrasa_360/presentation/shell/app_shell.dart';
 import 'package:madrasa_360/providers/announcement_provider.dart';
+import 'package:madrasa_360/providers/academic_calendar_provider.dart';
 import 'package:madrasa_360/providers/attendance_provider.dart';
 import 'package:madrasa_360/providers/auth_provider.dart';
 import 'package:madrasa_360/providers/fee_provider.dart';
@@ -104,6 +106,7 @@ class _FakeAttendance implements IAttendanceRepository {
     required String classId,
     required DateTime date,
     required String tenantId,
+    AttendanceTiming? timing,
   }) async =>
       [];
 
@@ -115,6 +118,7 @@ class _FakeAttendance implements IAttendanceRepository {
     required String classId,
     required DateTime date,
     required String tenantId,
+    AttendanceTiming? timing,
   }) =>
       const Stream.empty();
 
@@ -122,6 +126,31 @@ class _FakeAttendance implements IAttendanceRepository {
   Future<Set<String>> getMarkedClassIds({
     required List<String> classIds,
     required DateTime date,
+    required String tenantId,
+    AttendanceTiming? timing,
+  }) async =>
+      {};
+
+  @override
+  Future<List<RegisterSummary>> getRegisterSummaries({
+    required DateTime date,
+    required String tenantId,
+  }) async =>
+      [];
+
+  @override
+  Future<({int present, int absent, int leave})> getDailyStatusCounts({
+    required List<String> classIds,
+    required DateTime date,
+    required String tenantId,
+  }) async =>
+      (present: 0, absent: 0, leave: 0);
+
+  @override
+  Future<Map<String, AttendanceStatus>> getStudentDailyStatuses({
+    required String studentId,
+    required DateTime from,
+    required DateTime to,
     required String tenantId,
   }) async =>
       {};
@@ -156,6 +185,21 @@ void main() {
         tenantBrandingProvider
             .overrideWith((ref) async => TenantBranding.fallback()),
         unreadNotificationsCountProvider.overrideWith((ref) => Stream.value(0)),
+        academicCalendarProvider.overrideWith(
+          (ref) async => const AcademicCalendar(
+            tenantId: 't1',
+            timings: [
+              AttendanceTiming(
+                id: 'timing-default',
+                tenantId: 't1',
+                nameUrdu: 'روزانہ',
+                isDefault: true,
+              ),
+            ],
+            holidays: [],
+            settings: TenantCalendarSettings(tenantId: 't1'),
+          ),
+        ),
       ];
 
   List<Student> fakeStudents() => [

@@ -52,6 +52,23 @@ class TenantSettingsCache extends Table {
   Set<Column> get primaryKey => {tenantId};
 }
 
+/// تعلیمی کیلنڈر کیش — Phase 13c: per-tenant academic calendar
+/// (timings + holidays + weekly-off/session) as one JSON payload, so
+/// attendance marking keeps working offline with the real timings
+/// instead of falling back to the legacy single register.
+@DataClassName('LocalAcademicCalendar')
+class AcademicCalendarCache extends Table {
+  @override
+  String get tableName => 'academic_calendar_cache';
+
+  TextColumn get tenantId => text()();
+  TextColumn get payload => text()();
+  IntColumn get cachedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {tenantId};
+}
+
 /// مطابقت پذیری کی قطار — the source of truth for pending pushes.
 /// One row per local mutation that still has to reach the server.
 @DataClassName('SyncQueueEntry')

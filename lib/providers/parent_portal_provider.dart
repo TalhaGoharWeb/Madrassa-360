@@ -165,6 +165,7 @@ final parentAttendanceProvider =
         .eq('tenant_id', tenantId)
         .eq('student_id', args.studentId)
         .gte('date', from)
+        .isFilter('deleted_at', null)
         .order('date', ascending: false);
     final rows = await query.withNetworkTimeout();
     return (rows as List).map((r) {
@@ -181,6 +182,9 @@ final parentAttendanceProvider =
         date: (m['date'] ?? '') as String,
         status: _parseAttendanceStatus(m['status'] as String?),
         note: m['note'] as String?,
+        // Phase 13c: one row per timing register.
+        timingId: m['timing_id'] as String?,
+        timingKey: (m['timing_id'] as String?) ?? 'default',
       );
     }).toList();
   } catch (e) {
@@ -196,6 +200,8 @@ AttendanceStatus _parseAttendanceStatus(String? s) {
       return AttendanceStatus.absent;
     case 'leave':
       return AttendanceStatus.leave;
+    case 'late':
+      return AttendanceStatus.late;
     case 'present':
     default:
       return AttendanceStatus.present;

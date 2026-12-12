@@ -211,6 +211,8 @@ Map<String, Object?> _envelopeFor(String entity, Map<String, dynamic> row) {
         'student_id': row['student_id'],
         'class_id': row['class_id'],
         'date': row['date'],
+        // Phase 13c register dimension (null on pre-068 servers).
+        'timing_id': row['timing_id'],
         'status': row['status'],
       };
     case 'invoices':

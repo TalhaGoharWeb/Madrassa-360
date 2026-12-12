@@ -42,6 +42,11 @@ abstract class AppPermissions {
   static const String editAttendance = 'attendance.edit';
   static const String deleteAttendance = 'attendance.delete';
 
+  // ── Academic calendar (Phase 13c, migration 068) ──
+  // Timings/holidays/weekly-off/session editing. Viewing the calendar
+  // rides attendance.view.
+  static const String manageCalendar = 'calendar.manage';
+
   // ── Hifz / Namaz / Tarbiyat (Phase 13a, migration 067) ──
   static const String viewHifz = 'hifz.view';
   static const String recordHifz = 'hifz.record';
@@ -255,6 +260,7 @@ abstract class AppPermissions {
     'attendance.mark',
     'attendance.edit',
     'attendance.delete',
+    'calendar.manage',
     'hifz.view',
     'hifz.record',
     'namaz.view',
@@ -397,6 +403,7 @@ abstract class AppPermissions {
     'attendance.mark': 'حاضری لگانا',
     'attendance.edit': 'حاضری درست کرنا',
     'attendance.delete': 'حاضری کا ریکارڈ ختم کرنا',
+    'calendar.manage': 'تعلیمی کیلنڈر کا انتظام',
     'hifz.view': 'حفظ و ناظرہ دیکھنا',
     'hifz.record': 'حفظ و ناظرہ درج کرنا',
     'namaz.view': 'نماز کا ریکارڈ دیکھنا',
@@ -633,6 +640,7 @@ abstract class AppPermissions {
       markAttendance,
       editAttendance,
       deleteAttendance,
+      manageCalendar,
       viewHifz,
       recordHifz,
       viewNamaz,
