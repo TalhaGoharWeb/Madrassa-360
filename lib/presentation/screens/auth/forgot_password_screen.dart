@@ -109,6 +109,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
               textAlign: TextAlign.right,
               textDirection: TextDirection.rtl,
               autocorrect: false,
+              textInputAction: TextInputAction.done,
+              // Enter submits the form (desktop keyboard, phase 12).
+              onFieldSubmitted: (_) {
+                if (!_isLoading) _sendResetLink();
+              },
               style: AppTypography.bodyLarge,
               decoration: m360FieldDecoration(
                 context,

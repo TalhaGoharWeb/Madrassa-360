@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,8 @@ import 'core/constants/app_colors.dart';
 import 'core/constants/app_strings.dart';
 import 'core/observability/app_logger.dart';
 import 'core/observability/health_metrics.dart';
+import 'core/platform/exit_confirmation.dart';
+import 'core/platform/window_chrome.dart';
 import 'core/update/update_service.dart';
 import 'core/services/storage_service.dart';
 import 'core/services/supabase_service.dart';
@@ -44,7 +47,9 @@ import 'presentation/screens/master_admin/master_admin_shell.dart';
 /// Crash handling: the whole bootstrap runs inside [runZonedGuarded].
 /// [FlutterError.onError] logs framework errors to the rotating file log;
 /// uncaught async errors are persisted as crash reports under
-/// %APPDATA%/Madrassa360/logs/crashes/ and surface a bilingual
+/// the app-support Madrassa360/logs/crashes/ folder (Windows:
+/// %APPDATA%\Madrassa 360\Madrassa 360\Madrassa360\logs\crashes\)
+/// and surface a bilingual
 /// [CrashScreen] with a soft-restart action.
 
 // Keep in sync with version.json + pubspec.yaml (single source of truth
@@ -56,7 +61,7 @@ void main() {
     WidgetsFlutterBinding.ensureInitialized();
 
     // File logging FIRST — everything below can log. Log dir:
-    // %APPDATA%/Madrassa360/logs (Windows), never Program Files.
+    // app-support Madrassa360/logs (Windows: under %APPDATA%), never Program Files.
     await AppLogger().init(version: kAppVersion);
 
     // Health metrics: count this session as crash-free iff the previous
@@ -227,16 +232,38 @@ class _Madrasa360AppState extends ConsumerState<Madrasa360App>
   /// overlay style is only re-applied when the theme actually flips.
   bool? _chromeDark;
 
+  /// Root navigator, so the window-close confirmation (phase 12) can
+  /// show its dialog above whichever shell/route is current.
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+  /// Window-close interception (Windows X / Alt+F4, macOS quit): asks
+  /// «ایپ بند کریں؟» first, exactly like Android back at a shell root.
+  /// Registered once for the process; both shells share the
+  /// [ExitConfirmation] latch, so dialogs never stack.
+  late final AppLifecycleListener _exitListener;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _exitListener = AppLifecycleListener(
+      onExitRequested: () =>
+          ExitConfirmation.handleExitRequest(_navigatorKey.currentContext),
+    );
   }
 
   @override
   void dispose() {
+    _exitListener.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    // System theme flipped while running: rebuild so _applySystemChrome
+    // (status bars + Windows title bar) follows when mode is "system".
+    if (mounted) setState(() {});
   }
 
   @override
@@ -263,6 +290,8 @@ class _Madrasa360AppState extends ConsumerState<Madrasa360App>
     };
     if (_chromeDark == isDark) return;
     _chromeDark = isDark;
+    // Windows title bar follows the in-app theme too (phase 12).
+    WindowChrome.syncTitleBarDark(isDark);
     SystemChrome.setSystemUIOverlayStyle(
       SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -310,6 +339,7 @@ class _Madrasa360AppState extends ConsumerState<Madrasa360App>
             : AppTheme.darkTheme.withTenantBranding(branding);
         _applySystemChrome(mode);
         return MaterialApp(
+          navigatorKey: _navigatorKey,
           // App Info
           title: AppStrings.appName,
           debugShowCheckedModeBanner: false,
@@ -335,11 +365,18 @@ class _Madrasa360AppState extends ConsumerState<Madrasa360App>
             Locale('en', 'US'), // English - US (Fallback)
           ],
 
-          // Force RTL Text Direction
+          // Force RTL Text Direction. On desktop, also enable text
+          // selection everywhere (phase 12): PC users expect to select
+          // and copy receipt numbers, phone numbers and IDs, with the
+          // right-click copy menu. Phone behaviour is unchanged.
           builder: (context, child) {
+            final isDesktop = !kIsWeb &&
+                (defaultTargetPlatform == TargetPlatform.windows ||
+                    defaultTargetPlatform == TargetPlatform.macOS ||
+                    defaultTargetPlatform == TargetPlatform.linux);
             return Directionality(
               textDirection: TextDirection.rtl,
-              child: child!,
+              child: isDesktop ? SelectionArea(child: child!) : child!,
             );
           },
 

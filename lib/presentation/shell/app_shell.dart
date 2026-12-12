@@ -38,6 +38,7 @@ import 'package:madrasa_360/presentation/screens/auth/tenant_picker_screen.dart'
     show TenantPickerScreen;
 
 import '../../core/observability/app_logger.dart';
+import '../../core/platform/exit_confirmation.dart';
 import 'app_nav_rail.dart';
 import 'command_palette.dart';
 import 'mobile_nav.dart';
@@ -76,10 +77,6 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// the current one, most recent last. The app-bar chevron pops this
   /// stack instead of always jumping to the dashboard.
   final List<String> _history = [];
-
-  /// Guards the exit dialog: a second system-back press while the dialog
-  /// is open must not stack a second dialog.
-  bool _exitDialogOpen = false;
 
   /// Last palette-request counter value already acted on (REG-P4-006).
   int _lastPaletteRequest = 0;
@@ -259,20 +256,15 @@ class _AppShellState extends ConsumerState<AppShell> {
             // appears at the shell root, with nothing left to go back
             // to. Confirming exits via SystemNavigator.pop().
             onPopInvokedWithResult: (didPop, result) async {
-              if (didPop || _exitDialogOpen) return;
+              if (didPop) return;
               if (_history.isNotEmpty) {
                 _goBack(visible.map((d) => d.id).toSet());
                 return;
               }
-              _exitDialogOpen = true;
-              final confirmed = await showM360ConfirmDialog(
-                context,
-                title: 'ایپ بند کریں؟',
-                message: 'کیا آپ واقعی ایپ بند کرنا چاہتے ہیں؟',
-                confirmLabel: 'ہاں، بند کریں',
-                cancelLabel: 'منسوخ کریں',
-              );
-              _exitDialogOpen = false;
+              // Shared with the Windows window-close path (phase 12):
+              // one latch, so dialogs never stack and confirming here
+              // does not re-ask when the platform exit request arrives.
+              final confirmed = await ExitConfirmation.confirm(context);
               if (confirmed && context.mounted) SystemNavigator.pop();
             },
             child: Scaffold(

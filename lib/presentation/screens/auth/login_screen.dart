@@ -420,6 +420,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       textAlign: TextAlign.right,
       textDirection: TextDirection.rtl,
       autocorrect: false,
+      textInputAction: TextInputAction.next,
       autofillHints: const [AutofillHints.email],
       style: AppTypography.bodyLarge,
       decoration: m360FieldDecoration(
@@ -441,6 +442,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       textAlign: TextAlign.right,
       textDirection: TextDirection.rtl,
       autofillHints: const [AutofillHints.password],
+      textInputAction: TextInputAction.done,
+      // Enter submits the form (desktop keyboard expectation, phase 12).
+      onFieldSubmitted: (_) {
+        if (!_isLoading) _handleLogin();
+      },
       onEditingComplete: () => TextInput.finishAutofillContext(),
       style: AppTypography.bodyLarge,
       decoration: m360FieldDecoration(

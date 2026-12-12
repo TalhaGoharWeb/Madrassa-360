@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_typography.dart';
@@ -31,6 +32,37 @@ class AppTheme {
       labelLarge: AppTypography.labelLarge.copyWith(color: primary),
       labelMedium: AppTypography.labelMedium.copyWith(color: secondary),
       labelSmall: AppTypography.labelSmall.copyWith(color: secondary),
+    );
+  }
+
+  /// Scrollbar styling (phase 12 desktop audit). On desktop the thumb
+  /// is always visible, thick enough to grab with a mouse, and coloured
+  /// with the AA outline tokens (lightOutline 3.45:1 on white,
+  /// darkOutline 4.04:1 on darkSurface) — the framework default is a
+  /// thin, faint bar that PC users could not find or drag. On phones
+  /// the thumb stays transient, exactly as before.
+  static ScrollbarThemeData _scrollbarTheme({required bool dark}) {
+    final isDesktop = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.macOS ||
+            defaultTargetPlatform == TargetPlatform.linux);
+    final thumb = dark ? AppColors.darkOutline : AppColors.lightOutline;
+    return ScrollbarThemeData(
+      thumbVisibility: WidgetStatePropertyAll(isDesktop),
+      trackVisibility: WidgetStatePropertyAll(isDesktop),
+      thickness: const WidgetStatePropertyAll(10),
+      radius: const Radius.circular(5),
+      thumbColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.hovered) ||
+                states.contains(WidgetState.dragged)
+            ? thumb
+            : thumb.withValues(alpha: 0.75),
+      ),
+      trackColor: WidgetStatePropertyAll(
+        (dark ? AppColors.darkDivider : AppColors.divider)
+            .withValues(alpha: 0.35),
+      ),
+      interactive: true,
     );
   }
 
@@ -257,6 +289,8 @@ class AppTheme {
         size: 24,
       ),
 
+      scrollbarTheme: _scrollbarTheme(dark: false),
+
       // Snackbar Theme
       snackBarTheme: SnackBarThemeData(
         backgroundColor: AppColors.textPrimary,
@@ -478,6 +512,8 @@ class AppTheme {
         color: AppColors.darkTextPrimary,
         size: 24,
       ),
+
+      scrollbarTheme: _scrollbarTheme(dark: true),
 
       // Inverted snackbar: light surface + dark text, so it stands out
       // against the dark background.

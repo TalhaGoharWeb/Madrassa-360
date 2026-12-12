@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:madrasa_360/core/constants/app_permissions.dart';
 import 'package:madrasa_360/core/notifications/notification_providers.dart';
+import 'package:madrasa_360/core/platform/exit_confirmation.dart';
 import 'package:madrasa_360/core/services/storage_service.dart';
 import 'package:madrasa_360/core/services/tenant_context.dart';
 import 'package:madrasa_360/core/sync/sync_providers.dart';
@@ -150,6 +151,10 @@ void main() {
   });
 
   group('Exit confirmation dialog (phase 5)', () {
+    // Phase 12: exit confirmation is a process-wide latch shared with
+    // the Windows window-close path; reset it between tests.
+    setUp(ExitConfirmation.resetForTest);
+
     testWidgets('back at the shell root shows the exit dialog', (tester) async {
       await _pumpShell(tester);
       expect(find.text('ایپ بند کریں؟'), findsNothing);

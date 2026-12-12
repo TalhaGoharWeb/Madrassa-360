@@ -133,6 +133,7 @@ class _SetNewPasswordScreenState extends ConsumerState<SetNewPasswordScreen> {
               obscureText: _obscureNew,
               enableSuggestions: false,
               autocorrect: false,
+              textInputAction: TextInputAction.next,
               textAlign: TextAlign.right,
               textDirection: TextDirection.rtl,
               style: AppTypography.bodyLarge,
@@ -160,6 +161,11 @@ class _SetNewPasswordScreenState extends ConsumerState<SetNewPasswordScreen> {
               obscureText: _obscureConfirm,
               enableSuggestions: false,
               autocorrect: false,
+              textInputAction: TextInputAction.done,
+              // Enter submits the form (desktop keyboard, phase 12).
+              onFieldSubmitted: (_) {
+                if (!_isLoading) _setPassword();
+              },
               textAlign: TextAlign.right,
               textDirection: TextDirection.rtl,
               style: AppTypography.bodyLarge,

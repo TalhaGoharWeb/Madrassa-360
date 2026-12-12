@@ -1,8 +1,10 @@
 /// Riverpod providers for the local Drift database.
 ///
 /// The database file lives in the per-OS application-support directory,
-/// inside a `Madrassa360` folder — on Windows this resolves under
-/// `%APPDATA%`, never under Program Files. The directory is created on
+/// inside a `Madrassa360` folder — on Windows that is
+/// `%APPDATA%\Madrassa 360\Madrassa 360\Madrassa360\` (path_provider's
+/// CompanyName\ProductName convention plus the app subfolder), never
+/// under Program Files. The directory is created on
 /// first open.
 ///
 /// SEC-H12: the file holds the tenant's full synced dataset, so sign-out

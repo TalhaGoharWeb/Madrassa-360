@@ -4,7 +4,8 @@
 ///
 /// Offers a single "Restart" action that re-runs bootstrap + runApp without
 /// killing the process (Phoenix-style soft restart). The crash itself is
-/// already persisted to %APPDATA%/Madrassa360/logs/crashes/ by AppLogger.
+/// already persisted under the app-support Madrassa360/logs/crashes/ folder by AppLogger
+/// (Windows: %APPDATA%\Madrassa 360\Madrassa 360\Madrassa360\logs\crashes\).
 
 import 'package:flutter/material.dart';
 

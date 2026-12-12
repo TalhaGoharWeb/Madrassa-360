@@ -186,6 +186,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
               textDirection: TextDirection.rtl,
               autocorrect: false,
               enableSuggestions: false,
+              textInputAction: TextInputAction.next,
               style: AppTypography.bodyLarge,
               decoration: m360FieldDecoration(
                 context,
@@ -212,6 +213,11 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
               textDirection: TextDirection.rtl,
               autocorrect: false,
               enableSuggestions: false,
+              textInputAction: TextInputAction.done,
+              // Enter submits the form (desktop keyboard, phase 12).
+              onFieldSubmitted: (_) {
+                if (!_isLoading) _changePassword();
+              },
               style: AppTypography.bodyLarge,
               decoration: m360FieldDecoration(
                 context,

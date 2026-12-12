@@ -1,7 +1,8 @@
 /// File-based application logger with rotation and secret redaction.
 ///
 /// Log files live under the per-OS application-support directory, inside a
-/// `Madrassa360/logs` folder — on Windows this resolves under `%APPDATA%`,
+/// `Madrassa360/logs` folder — on Windows under
+/// `%APPDATA%\Madrassa 360\Madrassa 360\Madrassa360\logs\`,
 /// next to the Drift database (see `lib/data/local/database_provider.dart`).
 /// Business data and logs NEVER go under Program Files.
 ///

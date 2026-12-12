@@ -12,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:madrasa_360/core/design/m360.dart';
 
+import '../../../core/platform/exit_confirmation.dart';
 import '../../../core/widgets/master_admin_guard.dart';
 import '../../shell/app_shell.dart' show AppShell, kDesktopBreakpoint;
 import '../common/dashboard_guide_screen.dart';
@@ -39,8 +40,6 @@ class _MasterAdminShellState extends State<MasterAdminShell> {
   String _selectedId = 'dashboard';
 
   /// Guards the exit dialog: a second system-back press while the dialog
-  /// is open must not stack a second dialog.
-  bool _exitDialogOpen = false;
   String? _role;
 
   @override
@@ -161,20 +160,13 @@ class _MasterAdminShellState extends State<MasterAdminShell> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
-        if (didPop || _exitDialogOpen) return;
+        if (didPop) return;
         if (Navigator.of(context).canPop()) {
           Navigator.of(context).pop();
           return;
         }
-        _exitDialogOpen = true;
-        final confirmed = await showM360ConfirmDialog(
-          context,
-          title: 'ایپ بند کریں؟',
-          message: 'کیا آپ واقعی ایپ بند کرنا چاہتے ہیں؟',
-          confirmLabel: 'ہاں، بند کریں',
-          cancelLabel: 'منسوخ کریں',
-        );
-        _exitDialogOpen = false;
+        // Shared with the Windows window-close path (phase 12).
+        final confirmed = await ExitConfirmation.confirm(context);
         if (confirmed && context.mounted) SystemNavigator.pop();
       },
       child: Scaffold(
