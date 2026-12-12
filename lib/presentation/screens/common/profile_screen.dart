@@ -93,13 +93,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final themeMode = ref.watch(themeModeProvider);
     return ShellPageBody(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      // Phase 8: the whole screen scrolls as ONE list — identity hero
+      // first, then the settings groups. The old Column pinned the
+      // hero (~57% of a 360x780 phone) above a tiny scrollable strip,
+      // so the settings were squeezed into the bottom sliver.
+      child: ListView(
         children: [
           _buildProfileHeader(),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // Account group
                 const M360SectionHeader(

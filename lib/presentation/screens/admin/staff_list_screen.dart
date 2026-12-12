@@ -118,23 +118,51 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
           message: 'عملہ لوڈ کرنے میں خطا ہوئی',
           onRetry: () => ref.invalidate(allStaffProvider),
         ),
-        data: (staffList) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
-              child: M360SearchField(
-                controller: _searchController,
-                hint: 'عملہ تلاش کریں…',
-                onChanged: (_) => setState(() {}),
+        // Phase 8: search + department chips + stats scroll WITH the
+        // list as one CustomScrollView (only the PageHeader stays
+        // pinned). The old Column pinned all three above the list —
+        // 666dp of a 360x780 phone (85%), leaving a 114dp strip for
+        // the staff tiles. Same pattern as the fees register.
+        data: (staffList) {
+          final filtered = _filteredStaff(staffList);
+          return CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                          M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
+                      child: M360SearchField(
+                        controller: _searchController,
+                        hint: 'عملہ تلاش کریں…',
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    _buildDepartmentFilter(),
+                    _buildStatsRow(staffList),
+                  ],
+                ),
               ),
-            ),
-            _buildDepartmentFilter(),
-            _buildStatsRow(staffList),
-            Expanded(child: _buildStaffList(staffList)),
-          ],
-        ),
+              if (filtered.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _buildEmptyState(),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.only(
+                      bottom: M360Spacing.lg, top: M360Spacing.xxs),
+                  sliver: SliverList.builder(
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) =>
+                        _staffTile(filtered[index]),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -212,7 +240,7 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
     );
   }
 
-  Widget _buildStaffList(List<Staff> staffList) {
+  List<Staff> _filteredStaff(List<Staff> staffList) {
     var filtered = staffList;
     if (_selectedDepartment != 'all') {
       filtered =
@@ -224,27 +252,22 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
           .where((s) => s.name.contains(q) || s.designation.contains(q))
           .toList();
     }
+    return filtered;
+  }
 
-    if (filtered.isEmpty) {
-      final searching = q.isNotEmpty || _selectedDepartment != 'all';
-      final canCreate = !searching &&
-          ref.watch(hasPermissionProvider(AppPermissions.createStaff));
-      return M360EmptyState(
-        icon: Icons.person_off,
-        title: 'کوئی عملہ نہیں ملا',
-        description: searching
-            ? 'تلاش یا فلٹر تبدیل کر کے دوبارہ کوشش کریں۔'
-            : 'پہلا رکن شامل کر کے شروع کریں۔',
-        actionLabel: canCreate ? 'نیا عملہ شامل کریں' : null,
-        onAction: canCreate ? _showNewStaffDialog : null,
-      );
-    }
-
-    return ListView.builder(
-      padding:
-          const EdgeInsets.only(bottom: M360Spacing.lg, top: M360Spacing.xxs),
-      itemCount: filtered.length,
-      itemBuilder: (context, index) => _staffTile(filtered[index]),
+  Widget _buildEmptyState() {
+    final searching = _searchController.text.trim().isNotEmpty ||
+        _selectedDepartment != 'all';
+    final canCreate = !searching &&
+        ref.watch(hasPermissionProvider(AppPermissions.createStaff));
+    return M360EmptyState(
+      icon: Icons.person_off,
+      title: 'کوئی عملہ نہیں ملا',
+      description: searching
+          ? 'تلاش یا فلٹر تبدیل کر کے دوبارہ کوشش کریں۔'
+          : 'پہلا رکن شامل کر کے شروع کریں۔',
+      actionLabel: canCreate ? 'نیا عملہ شامل کریں' : null,
+      onAction: canCreate ? _showNewStaffDialog : null,
     );
   }
 

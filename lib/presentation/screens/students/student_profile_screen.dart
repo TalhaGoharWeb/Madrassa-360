@@ -76,53 +76,96 @@ class _StudentProfileScreenState extends ConsumerState<StudentProfileScreen>
               description: 'یہ ریکارڈ دستیاب نہیں',
             );
           }
-          return Column(
-            children: [
-              _IdentityHeader(
-                student: student,
-                onFee: () =>
-                    StudentDialogs.showFeeCollection(context, ref, student),
-                onEdit: () =>
-                    StudentDialogs.showEditStudent(context, ref, student),
-                onAttendance: () => _tabController.animateTo(2),
-                onReport: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const ReportsHubScreen(),
+          // Phase 8: the identity hero scrolls away; only the TabBar
+          // stays pinned. The old Column pinned hero + tabs above the
+          // TabBarView — 464dp of a 360x780 phone (59%) before any tab
+          // content. NestedScrollView coordinates the header scroll
+          // with each tab's own list.
+          return NestedScrollView(
+            headerSliverBuilder: (context, innerBoxIsScrolled) => [
+              SliverToBoxAdapter(
+                child: _IdentityHeader(
+                  student: student,
+                  onFee: () =>
+                      StudentDialogs.showFeeCollection(context, ref, student),
+                  onEdit: () =>
+                      StudentDialogs.showEditStudent(context, ref, student),
+                  onAttendance: () => _tabController.animateTo(2),
+                  onReport: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ReportsHubScreen(),
+                    ),
                   ),
                 ),
               ),
-              TabBar(
-                controller: _tabController,
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                indicatorColor: AppColors.primary,
-                labelColor: AppColors.primaryDark,
-                unselectedLabelColor:
-                    Theme.of(context).colorScheme.onSurfaceVariant,
-                labelStyle: AppTypography.labelNastaliq.copyWith(fontSize: 15),
-                unselectedLabelStyle:
-                    AppTypography.labelNastaliq.copyWith(fontSize: 15),
-                tabs: _tabs.map((t) => Tab(text: t)).toList(),
-              ),
-              Expanded(
-                child: TabBarView(
-                  controller: _tabController,
-                  children: [
-                    _OverviewTab(student: student),
-                    _PersonalInfoTab(student: student),
-                    _AttendanceTab(student: student),
-                    _FeesTab(student: student),
-                    _ExamsTab(student: student),
-                  ],
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _TabBarDelegate(
+                  TabBar(
+                    controller: _tabController,
+                    isScrollable: true,
+                    tabAlignment: TabAlignment.start,
+                    indicatorColor: AppColors.primary,
+                    labelColor: AppColors.primaryDark,
+                    unselectedLabelColor:
+                        Theme.of(context).colorScheme.onSurfaceVariant,
+                    labelStyle:
+                        AppTypography.labelNastaliq.copyWith(fontSize: 15),
+                    unselectedLabelStyle:
+                        AppTypography.labelNastaliq.copyWith(fontSize: 15),
+                    tabs: _tabs.map((t) => Tab(text: t)).toList(),
+                  ),
+                  backgroundColor: Theme.of(context).scaffoldBackgroundColor,
                 ),
               ),
             ],
+            body: TabBarView(
+              controller: _tabController,
+              children: [
+                _OverviewTab(student: student),
+                _PersonalInfoTab(student: student),
+                _AttendanceTab(student: student),
+                _FeesTab(student: student),
+                _ExamsTab(student: student),
+              ],
+            ),
           );
         },
       ),
     );
   }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Pinned TabBar delegate (phase 8): the tab strip stays reachable
+// while the identity hero above it scrolls away.
+// ─────────────────────────────────────────────────────────────
+
+class _TabBarDelegate extends SliverPersistentHeaderDelegate {
+  const _TabBarDelegate(this.tabBar, {required this.backgroundColor});
+
+  final TabBar tabBar;
+  final Color backgroundColor;
+
+  @override
+  double get minExtent => tabBar.preferredSize.height;
+
+  @override
+  double get maxExtent => tabBar.preferredSize.height;
+
+  @override
+  Widget build(
+      BuildContext context, double shrinkOffset, bool overlapsContent) {
+    // Opaque background so tab content never shows through the strip
+    // while it is pinned over the scrolling list.
+    return ColoredBox(color: backgroundColor, child: tabBar);
+  }
+
+  @override
+  bool shouldRebuild(_TabBarDelegate oldDelegate) =>
+      oldDelegate.tabBar != tabBar ||
+      oldDelegate.backgroundColor != backgroundColor;
 }
 
 // ─────────────────────────────────────────────────────────────

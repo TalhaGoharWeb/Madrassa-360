@@ -44,15 +44,33 @@ class FeeHistoryScreen extends StatelessWidget {
             final String? rollLine = children.length == 1
                 ? 'رول نمبر ${children.first.rollNo}'
                 : null;
-            return Column(
-              children: [
-                // Fee Summary Card
-                _buildFeeSummaryCard(fees, headerName, headerClass, rollLine),
-
-                // Fee History List
-                Expanded(
-                  child: _buildFeeHistoryList(fees),
+            // Phase 8: the summary card scrolls WITH the history as
+            // one CustomScrollView. The old Column pinned it above
+            // the list — 274dp of a 360x780 phone (35%).
+            return CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: _buildFeeSummaryCard(
+                      fees, headerName, headerClass, rollLine),
                 ),
+                if (fees.isEmpty)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: EmptyState(
+                      icon: Icons.receipt_long,
+                      title: 'کوئی فیس ریکارڈ نہیں',
+                      subtitle: 'ابھی کوئی فیس ریکارڈ دستیاب نہیں',
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: SliverList.builder(
+                      itemCount: fees.length,
+                      itemBuilder: (context, index) =>
+                          _buildFeeHistoryTile(context, fees[index]),
+                    ),
+                  ),
               ],
             );
           },
@@ -190,23 +208,6 @@ class FeeHistoryScreen extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
       ],
-    );
-  }
-
-  Widget _buildFeeHistoryList(List<Fee> fees) {
-    if (fees.isEmpty) {
-      return const EmptyState(
-        icon: Icons.receipt_long,
-        title: 'کوئی فیس ریکارڈ نہیں',
-        subtitle: 'ابھی کوئی فیس ریکارڈ دستیاب نہیں',
-      );
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      itemCount: fees.length,
-      itemBuilder: (context, index) {
-        return _buildFeeHistoryTile(context, fees[index]);
-      },
     );
   }
 

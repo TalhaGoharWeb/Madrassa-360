@@ -124,63 +124,80 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             onPressed: _markAllRead,
           ),
       ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
-                M360Spacing.md, M360Spacing.xxs),
-            child: PageHeader(
-              title: _isUrdu ? 'اطلاعات' : 'Notifications',
-              description: unread > 0
-                  ? (_isUrdu
-                      ? '$unread نئی اطلاعات'
-                      : '$unread unread notifications')
-                  : (_isUrdu
-                      ? 'فیس، نتائج اور اعلانات کی تازہ اطلاعات'
-                      : 'Latest fee, result and announcement updates'),
+      // Phase 8: header + «آج کی تنبیہات» scroll WITH the inbox as
+      // one CustomScrollView. The old Column pinned them above the
+      // inbox — with all three alerts that was 594dp of a 360x780
+      // phone (76%), leaving a sliver for the actual notifications.
+      child: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(M360Spacing.md,
+                      M360Spacing.sm, M360Spacing.md, M360Spacing.xxs),
+                  child: PageHeader(
+                    title: _isUrdu ? 'اطلاعات' : 'Notifications',
+                    description: unread > 0
+                        ? (_isUrdu
+                            ? '$unread نئی اطلاعات'
+                            : '$unread unread notifications')
+                        : (_isUrdu
+                            ? 'فیس، نتائج اور اعلانات کی تازہ اطلاعات'
+                            : 'Latest fee, result and announcement updates'),
+                  ),
+                ),
+                // «آج کی تنبیہات» — computed alerts above the inbox
+                // list. Hidden entirely when there is nothing to
+                // alert (honest: no alert is ever invented to fill
+                // the section).
+                if (alerts.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(M360Spacing.md,
+                        M360Spacing.sm, M360Spacing.md, M360Spacing.xxs),
+                    child: Text(
+                      _isUrdu ? 'آج کی تنبیہات' : "Today's alerts",
+                      style: AppTypography.titleMedium,
+                    ),
+                  ),
+                  ...alerts.map((a) => _ComputedAlertCard(
+                        alert: a,
+                        isUrdu: _isUrdu,
+                        onTap: () => requestShellNav(ref, a.destinationId),
+                      )),
+                ],
+              ],
             ),
           ),
-          // «آج کی تنبیہات» — computed alerts above the inbox list.
-          // Hidden entirely when there is nothing to alert (honest: no
-          // alert is ever invented to fill the section).
-          if (alerts.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
-                  M360Spacing.md, M360Spacing.xxs),
-              child: Text(
-                _isUrdu ? 'آج کی تنبیہات' : "Today's alerts",
-                style: AppTypography.titleMedium,
-              ),
-            ),
-            ...alerts.map((a) => _ComputedAlertCard(
-                  alert: a,
-                  isUrdu: _isUrdu,
-                  onTap: () => requestShellNav(ref, a.destinationId),
-                )),
-          ],
-          Expanded(
-            child: inbox.when(
-              loading: () => const M360LoadingState(),
-              error: (e, _) => M360ErrorState(
+          inbox.when(
+            loading: () => const SliverToBoxAdapter(child: M360LoadingState()),
+            error: (e, _) => SliverFillRemaining(
+              hasScrollBody: false,
+              child: M360ErrorState(
                 message: _isUrdu
                     ? 'اطلاعات لوڈ نہیں ہو سکیں'
                     : 'Could not load notifications',
                 onRetry: () => ref.invalidate(inboxNotificationsProvider),
               ),
-              data: (rows) {
-                if (rows.isEmpty) {
-                  return M360EmptyState(
+            ),
+            data: (rows) {
+              if (rows.isEmpty) {
+                return SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: M360EmptyState(
                     icon: Icons.notifications_none_outlined,
                     title: _isUrdu ? 'کوئی اطلاع نہیں' : 'No notifications',
                     description: _isUrdu
                         ? 'فیس، نتائج اور اعلانات کی اطلاعات یہاں نظر آئیں گی'
                         : 'Fee, result and announcement updates will appear here',
-                  );
-                }
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(M360Spacing.md,
-                      M360Spacing.xxs, M360Spacing.md, M360Spacing.lg),
+                  ),
+                );
+              }
+              return SliverPadding(
+                padding: const EdgeInsets.fromLTRB(M360Spacing.md,
+                    M360Spacing.xxs, M360Spacing.md, M360Spacing.lg),
+                sliver: SliverList.builder(
                   itemCount: rows.length,
                   itemBuilder: (context, i) => _NotificationCard(
                     notification: rows[i],
@@ -189,9 +206,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     icon: _iconFor(rows[i].type),
                     onTap: () => _markRead(rows[i]),
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
           ),
         ],
       ),
