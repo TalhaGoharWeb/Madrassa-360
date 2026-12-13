@@ -22,6 +22,7 @@ import '../../../providers/attendance_provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/teacher_portal_provider.dart';
 import '../../shell/shell_page_body.dart';
+import '../../widgets/teacher_pin_gate.dart';
 import '../calendar/academic_calendar_screen.dart';
 import '../calendar/who_didnt_mark_screen.dart';
 import '../whatsapp/whatsapp_queue_screen.dart';
@@ -183,11 +184,16 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       _snack(AppStrings.noActiveTenant, isError: true);
       return; // fail closed — never save unscoped
     }
+    // Phase 15c: shared-phone teacher PIN attribution (no-op when
+    // the tenant switch is off). Cancelled/locked = do not save.
+    final gate = await ensureTeacherPin(context, ref);
+    if (!gate.proceed || !mounted) return;
+    final stampTeacherId = gate.attribution?.userId ?? teacherId;
     setState(() => _saving = true);
     try {
-      await ref
-          .read(attendanceRecordNotifierProvider.notifier)
-          .save(_effective(base));
+      await ref.read(attendanceRecordNotifierProvider.notifier).save([
+        for (final r in _effective(base)) r.copyWith(teacherId: stampTeacherId),
+      ]);
       if (!mounted) return;
       final st = ref.read(attendanceRecordNotifierProvider);
       if (st is AsyncError) {

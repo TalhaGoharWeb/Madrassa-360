@@ -104,6 +104,7 @@ class AttendanceRecord {
     String? note,
     String? timingId,
     String? timingKey,
+    String? teacherId,
   }) {
     return AttendanceRecord(
       id: id,
@@ -113,7 +114,7 @@ class AttendanceRecord {
       studentRollNo: studentRollNo,
       studentPhotoUrl: studentPhotoUrl,
       classId: classId,
-      teacherId: teacherId,
+      teacherId: teacherId ?? this.teacherId,
       date: date,
       status: status ?? this.status,
       note: note ?? this.note,

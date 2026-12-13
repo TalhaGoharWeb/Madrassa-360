@@ -18,6 +18,7 @@ import '../../../data/models/daily_records.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/daily_records_provider.dart';
 import '../../shell/shell_page_body.dart';
+import '../../widgets/teacher_pin_gate.dart';
 import 'daily_record_widgets.dart';
 
 class NamazScreen extends ConsumerStatefulWidget {
@@ -78,11 +79,17 @@ class _NamazScreenState extends ConsumerState<NamazScreen> {
 
   Future<void> _save() async {
     if (_edits.isEmpty || _saving) return;
+    // Phase 15c: teacher PIN attribution gate (no-op when off).
+    final gate = await ensureTeacherPin(context, ref);
+    if (!gate.proceed || !mounted) return;
     setState(() => _saving = true);
     try {
-      await ref
-          .read(dailyRecordsRepositoryProvider)
-          .saveNamazRecords(_edits.values.toList());
+      await ref.read(dailyRecordsRepositoryProvider).saveNamazRecords([
+        for (final r in _edits.values)
+          gate.attribution?.userId == null
+              ? r
+              : r.copyWith(recordedBy: gate.attribution!.userId),
+      ]);
       if (mounted) {
         showM360SnackBar(context, 'نماز کا ریکارڈ محفوظ ہو گیا');
         setState(() => _edits = {});

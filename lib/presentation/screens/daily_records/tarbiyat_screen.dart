@@ -18,6 +18,7 @@ import '../../../data/models/daily_records.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/daily_records_provider.dart';
 import '../../shell/shell_page_body.dart';
+import '../../widgets/teacher_pin_gate.dart';
 import 'daily_record_widgets.dart';
 
 class TarbiyatScreen extends ConsumerStatefulWidget {
@@ -242,10 +243,14 @@ class _TarbiyatStudentPageState extends ConsumerState<TarbiyatStudentPage> {
 
   Future<void> _save() async {
     if (_saving) return;
+    // Phase 15c: teacher PIN attribution gate (no-op when off).
+    final gate = await ensureTeacherPin(context, ref);
+    if (!gate.proceed || !mounted) return;
     setState(() => _saving = true);
     try {
       await ref.read(dailyRecordsRepositoryProvider).saveTarbiyatRecord(
             TarbiyatDailyRecord(
+              recordedBy: gate.attribution?.userId,
               tenantId: widget.tenantId,
               studentId: widget.student.id,
               recordDate: recordDateStr(widget.date),

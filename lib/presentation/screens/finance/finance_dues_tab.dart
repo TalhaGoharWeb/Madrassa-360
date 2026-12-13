@@ -18,11 +18,14 @@ import '../../../core/utils/whatsapp.dart';
 import '../../../data/models/fee.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/fee_provider.dart';
+import '../../../providers/installments_provider.dart';
+import '../../../data/models/installments.dart';
 import '../../viewmodels/finance/finance_overview_provider.dart';
 import '../../viewmodels/finance/financial_views.dart';
 import '../whatsapp/whatsapp_queue_screen.dart';
 import 'collect_fee_screen.dart';
 import 'finance_ui.dart';
+import 'installments_section.dart';
 
 /// واجبات
 class FinanceDuesTab extends ConsumerStatefulWidget {
@@ -103,11 +106,12 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-        itemCount: filtered.length + 2,
+        itemCount: filtered.length + 3,
         itemBuilder: (context, i) {
           if (i == 0) return _totalBanner(total, filtered.length);
           if (i == 1) return _reminderButton(filtered);
-          return _dueTile(filtered[i - 2]);
+          if (i == 2) return _installmentReminderButton(filtered);
+          return _dueTile(filtered[i - 3]);
         },
       ),
     );
@@ -184,6 +188,95 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
     );
   }
 
+  /// Phase 15c: WhatsApp reminder for OVERDUE installments only.
+  Widget _installmentReminderButton(List<OutstandingBalanceView> dues) {
+    final canCollect =
+        ref.watch(hasPermissionProvider(AppPermissions.collectFees));
+    if (!canCollect) return const SizedBox.shrink();
+    final overdue = <(OutstandingBalanceView, InstallmentView)>[];
+    for (final d in dues) {
+      final plan = _planFor(d.studentId);
+      if (plan == null) continue;
+      final next = plan.nextDue(_totalPaidFor(d.studentId), DateTime.now());
+      if (next != null && next.state == InstallmentState.overdue) {
+        overdue.add((d, next));
+      }
+    }
+    if (overdue.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: M360Spacing.sm),
+      child: M360SecondaryButton(
+        label: 'قسط یاد دہانی (${overdue.length})',
+        icon: Icons.event_busy_outlined,
+        fullWidth: true,
+        onPressed: () => _openInstallmentQueue(overdue),
+      ),
+    );
+  }
+
+  Future<void> _openInstallmentQueue(
+      List<(OutstandingBalanceView, InstallmentView)> overdue) async {
+    final Map<String, String?> phones;
+    try {
+      phones = await studentPhonesById(ref);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('والدین کے نمبر لوڈ نہیں ہو سکے')),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    final madrasaName = madrasaNameForMessage(ref);
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => WhatsAppQueueScreen(
+          title: 'قسط کی یاد دہانی',
+          recipients: [
+            for (final (d, next) in overdue)
+              WhatsAppRecipient(
+                studentName: d.studentName,
+                phone: phones[d.studentId],
+                subtitle: joinMeta([
+                  d.studentClass,
+                  'قسط ${next.installment.seq} واجب الادا',
+                ]),
+                message: installmentReminderMessage(
+                  studentName: d.studentName,
+                  seq: next.installment.seq,
+                  amountRupees: next.remainingPaisa / 100,
+                  dueLabel: '${next.installment.dueOn.day}/'
+                      '${next.installment.dueOn.month}/'
+                      '${next.installment.dueOn.year}',
+                  madrasaName: madrasaName,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Student's total fees.amount_paid across ALL fee rows (the
+  /// installment progress reference — OutstandingBalanceView.totalPaid
+  /// only covers unpaid rows, so it must not be used as baseline).
+  double _totalPaidFor(String studentId) {
+    final fees = ref.read(allFeesProvider).valueOrNull ?? const <Fee>[];
+    return fees
+        .where((f) => f.studentId == studentId)
+        .fold(0.0, (s, f) => s + f.amountPaid);
+  }
+
+  FeeInstallmentPlan? _planFor(String studentId) {
+    final plans =
+        ref.watch(activeInstallmentPlansProvider).valueOrNull ?? const [];
+    for (final p in plans) {
+      if (p.studentId == studentId) return p;
+    }
+    return null;
+  }
+
   Widget _dueTile(OutstandingBalanceView due) {
     final canCollect =
         ref.watch(hasPermissionProvider(AppPermissions.collectFees));
@@ -233,6 +326,25 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
                                 Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                     ),
+                    // Phase 15c: next installment due, when a plan exists.
+                    if (_planFor(due.studentId) case final plan?)
+                      if (plan.nextDue(
+                              _totalPaidFor(due.studentId), DateTime.now())
+                          case final next?)
+                        Text(
+                          'اگلی قسط ${next.installment.seq}: '
+                          '${formatPK(next.remainingPaisa / 100)} روپے — '
+                          '${next.installment.dueOn.day}/'
+                          '${next.installment.dueOn.month}/'
+                          '${next.installment.dueOn.year}',
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: context.fg(
+                                        next.state == InstallmentState.overdue
+                                            ? AppColors.error
+                                            : AppColors.info),
+                                  ),
+                        ),
                   ],
                 ),
               ),
@@ -273,14 +385,26 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
     showM360Dialog(
       context,
       title: '${due.studentName} — واجبات',
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < due.records.length; i++) ...[
-            _dueRow(due.records[i], canCollect),
-            if (i < due.records.length - 1) const Divider(),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < due.records.length; i++) ...[
+              _dueRow(due.records[i], canCollect),
+              if (i < due.records.length - 1) const Divider(),
+            ],
+            const Divider(),
+            // Phase 15c: installment plan for this student.
+            InstallmentsSection(
+              studentId: due.studentId,
+              studentName: due.studentName,
+              outstandingRupees: due.remaining,
+              totalPaidRupees: _totalPaidFor(due.studentId),
+              canCollect: canCollect,
+            ),
           ],
-        ],
+        ),
       ),
       actions: [
         M360TertiaryButton(

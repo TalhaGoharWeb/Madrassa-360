@@ -21,6 +21,7 @@ import '../../../data/models/homework.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/homework_provider.dart';
 import '../../shell/shell_page_body.dart';
+import '../../widgets/teacher_pin_gate.dart';
 import '../daily_records/daily_record_widgets.dart'
     show RecordChoice, RecordChoiceChips, RecordStudentHeader, urduLongDate;
 import '../whatsapp/whatsapp_queue_screen.dart';
@@ -58,6 +59,9 @@ class _HomeworkDetailScreenState extends ConsumerState<HomeworkDetailScreen> {
 
   Future<void> _save() async {
     if (_edits.isEmpty || _saving) return;
+    // Phase 15c: teacher PIN attribution gate (no-op when off).
+    final gate = await ensureTeacherPin(context, ref);
+    if (!gate.proceed || !mounted) return;
     setState(() => _saving = true);
     try {
       await ref.read(homeworkRepositoryProvider).saveCompletions([
@@ -67,6 +71,7 @@ class _HomeworkDetailScreenState extends ConsumerState<HomeworkDetailScreen> {
             homeworkId: widget.homework.id,
             studentId: e.key,
             status: e.value,
+            markedBy: gate.attribution?.userId,
           ),
       ]);
       if (mounted) {

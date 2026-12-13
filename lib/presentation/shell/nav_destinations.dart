@@ -99,6 +99,8 @@ import 'package:madrasa_360/presentation/screens/settings/demo_data_screen.dart'
     show DemoDataScreen;
 import 'package:madrasa_360/presentation/screens/settings/custom_fields_screen.dart'
     show CustomFieldsScreen;
+import 'package:madrasa_360/presentation/screens/settings/teacher_pin_screen.dart'
+    show TeacherPinScreen;
 import 'package:madrasa_360/presentation/screens/settings/delegation_screen.dart'
     show DelegationScreen;
 
@@ -561,6 +563,15 @@ const List<NavGroup> kNavGroups = [
         ],
       ),
       NavDestination(
+        id: 'teacher-pin',
+        labelUr: 'استاد PIN',
+        icon: Icons.pin_outlined,
+        builder: _teacherPinBuilder,
+        requiredPermissions: [
+          AppPermissions.manageSettings,
+        ],
+      ),
+      NavDestination(
         id: 'demo-data',
         labelUr: 'ڈیمو ڈیٹا',
         icon: Icons.science_outlined,
@@ -682,6 +693,7 @@ Widget _userMgmtBuilder(BuildContext context) =>
 Widget _madrassaLogoBuilder(BuildContext context) => const MadrassaLogoScreen();
 Widget _demoDataBuilder(BuildContext context) => const DemoDataScreen();
 Widget _customFieldsBuilder(BuildContext context) => const CustomFieldsScreen();
+Widget _teacherPinBuilder(BuildContext context) => const TeacherPinScreen();
 Widget _delegationBuilder(BuildContext context) => const DelegationScreen();
 Widget _aboutBuilder(BuildContext context) => const AboutScreen();
 Widget _profileBuilder(BuildContext context) => const ProfileScreen();

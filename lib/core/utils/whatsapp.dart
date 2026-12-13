@@ -109,6 +109,20 @@ String feeReminderMessage({
     ' ($monthLabel سے)۔ براہ کرم جلد از جلد جمع کرا دیں۔\n'
     '${_signOff(madrasaName)}';
 
+/// Overdue installment reminder (Phase 15c).
+String installmentReminderMessage({
+  required String studentName,
+  required int seq,
+  required double amountRupees,
+  required String dueLabel,
+  String? madrasaName,
+}) =>
+    'السلام علیکم ورحمۃ اللہ وبرکاتہ\n'
+    'آپ کے بچے $studentName کی قسط نمبر $seq '
+    '(${formatPK(amountRupees)} روپے) کی آخری تاریخ $dueLabel تھی، '
+    'جو گزر چکی ہے۔ براہ کرم جلد از جلد جمع کرا دیں۔\n'
+    '${_signOff(madrasaName)}';
+
 /// Result tayyar honay ki ittila (builder ready; entry point added
 /// when a published-results list exists).
 String resultReadyMessage({

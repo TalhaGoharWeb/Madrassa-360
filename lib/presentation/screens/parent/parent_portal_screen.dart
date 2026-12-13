@@ -22,6 +22,7 @@ import '../../../providers/parent_portal_provider.dart';
 import '../../shell/shell_page_body.dart';
 import '../../viewmodels/finance/financial_views.dart' show monthLabelUrdu;
 import '../../widgets/common/app_widgets.dart';
+import '../finance/installments_section.dart';
 
 /// والدین پورٹل — میرے بچے
 /// Parent portal home (Phase 14a): the guardian's linked children
@@ -652,6 +653,17 @@ class _FeesTab extends ConsumerWidget {
               _SectionTitle('ادائیگیاں'),
               for (final payment in payments) _PaymentRow(payment: payment),
             ],
+            // Phase 15c: installment schedule (read-only for parents;
+            // RLS guardian clause scopes it to this child).
+            AppCard(
+              child: InstallmentsSection(
+                studentId: childId,
+                studentName: '',
+                outstandingRupees: remaining,
+                totalPaidRupees: totalPaid,
+                canCollect: false,
+              ),
+            ),
           ],
         );
       },

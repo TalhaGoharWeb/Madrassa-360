@@ -25,13 +25,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/app_permissions.dart';
 import '../../core/utils/money_format.dart';
+import '../../data/models/installments.dart';
 import '../../data/models/result.dart';
 import '../../presentation/shell/shell_nav.dart';
 import '../../presentation/viewmodels/finance/finance_overview_provider.dart';
 import '../../presentation/viewmodels/finance/financial_views.dart';
 import '../../providers/admin_dashboard_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/fee_provider.dart';
 import '../../providers/homework_provider.dart';
+import '../../providers/installments_provider.dart';
 import '../../providers/result_provider.dart';
 
 /// One aggregated alert row.
@@ -80,6 +83,8 @@ List<ComputedAlert> buildComputedAlerts({
   required bool canViewResults,
   int homeworkDueSoon = 0,
   bool canViewHomework = false,
+  int overdueInstallments = 0,
+  double overdueInstallmentAmount = 0,
 }) {
   final alerts = <ComputedAlert>[];
 
@@ -144,6 +149,21 @@ List<ComputedAlert> buildComputedAlerts({
     ));
   }
 
+  // Phase 15c: overdue fee installments (schedule layer over fees).
+  if (canViewFees && overdueInstallments > 0) {
+    alerts.add(ComputedAlert(
+      id: 'installment-overdue',
+      icon: Icons.event_busy_outlined,
+      titleUrdu: '$overdueInstallments قسطیں واجب الادا',
+      titleEn: '$overdueInstallments installments overdue',
+      bodyUrdu:
+          'کل ${formatPK(overdueInstallmentAmount)} روپے کی قسطیں باقی ہیں — واجبات کھولیں',
+      bodyEn:
+          '${formatPK(overdueInstallmentAmount)} in installments overdue — open dues',
+      destinationId: 'student_fees',
+    ));
+  }
+
   return alerts;
 }
 
@@ -172,6 +192,28 @@ final computedAlertsProvider = Provider<List<ComputedAlert>>((ref) {
   final homeworkDueSoon = canViewHomework
       ? ref.watch(homeworkDueSoonCountProvider).valueOrNull ?? 0
       : 0;
+  // Phase 15c: overdue installments derived from active plans +
+  // fees.amount_paid (same source as dues; failure contributes 0).
+  var overdueInstallments = 0;
+  var overdueInstallmentAmount = 0.0;
+  if (canViewFees) {
+    final plans =
+        ref.watch(activeInstallmentPlansProvider).valueOrNull ?? const [];
+    final fees = ref.watch(allFeesProvider).valueOrNull ?? const [];
+    final paidByStudent = <String, double>{};
+    for (final f in fees) {
+      paidByStudent[f.studentId] =
+          (paidByStudent[f.studentId] ?? 0) + f.amountPaid;
+    }
+    final now = DateTime.now();
+    for (final plan in plans) {
+      final next = plan.nextDue(paidByStudent[plan.studentId] ?? 0, now);
+      if (next != null && next.state == InstallmentState.overdue) {
+        overdueInstallments++;
+        overdueInstallmentAmount += next.remainingPaisa / 100;
+      }
+    }
+  }
   return buildComputedAlerts(
     balances: balances,
     todayAbsent: todayAbsent,
@@ -181,5 +223,7 @@ final computedAlertsProvider = Provider<List<ComputedAlert>>((ref) {
     canViewResults: canViewResults,
     homeworkDueSoon: homeworkDueSoon,
     canViewHomework: canViewHomework,
+    overdueInstallments: overdueInstallments,
+    overdueInstallmentAmount: overdueInstallmentAmount,
   );
 });
