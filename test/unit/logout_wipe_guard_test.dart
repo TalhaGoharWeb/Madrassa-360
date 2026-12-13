@@ -53,6 +53,13 @@ void main() {
     const MethodChannel('plugins.flutter.io/path_provider'),
     (call) async => Directory.systemTemp.path,
   );
+  // SecureWipe also clears teacher-PIN hashes from secure storage
+  // (Wave D); answer with an empty store.
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(
+    const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+    (call) async => call.method == 'readAll' ? <String, String>{} : null,
+  );
 
   TestWidgetsFlutterBinding.ensureInitialized();
 

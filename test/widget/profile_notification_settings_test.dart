@@ -135,8 +135,9 @@ void main() {
     expect(find.text('اطلاعات کی ترتیبات'), findsNothing);
     // The honest-failure snackbar floats over the bottom of the 600px
     // test viewport — exactly where the «اطلاعات» tile sits — and would
-    // swallow the reopen tap. Let it expire first (3s success duration).
-    await tester.pump(const Duration(seconds: 4));
+    // swallow the reopen tap. Let it expire first (Wave D: snackbar
+    // duration scales with Urdu length, up to 10s).
+    await tester.pump(const Duration(seconds: 11));
     await tester.pumpAndSettle();
     await openNotificationDialog(tester);
     expect(tester.widget<Switch>(find.byType(Switch).at(1)).value, isFalse);

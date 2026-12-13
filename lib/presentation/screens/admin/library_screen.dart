@@ -117,16 +117,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       ),
       sticky: TabBar(
         controller: _tabs,
-        // Scrollable so Nastaleeq labels never truncate at 360px
-        // (deep audit UI-Low).
-        isScrollable: true,
-        tabAlignment: TabAlignment.start,
+        // Three tabs must all fit 360px (deep audit UI-Low): equal
+        // widths + scale-down labels, never truncation or off-screen
+        // scrollable tabs.
+        labelPadding: const EdgeInsets.symmetric(horizontal: 4),
         labelColor: context.fg(AppColors.primaryDark),
         unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
         tabs: const [
-          Tab(text: 'تمام کتابیں'),
-          Tab(text: 'جاری'),
-          Tab(text: 'واجبُ الواپسی'),
+          Tab(
+              child:
+                  FittedBox(fit: BoxFit.scaleDown, child: Text('تمام کتابیں'))),
+          Tab(child: FittedBox(fit: BoxFit.scaleDown, child: Text('جاری'))),
+          Tab(
+              child: FittedBox(
+                  fit: BoxFit.scaleDown, child: Text('واجبُ الواپسی'))),
         ],
       ),
       body: state.isLoading
