@@ -100,12 +100,17 @@ void main() {
       expect(d!.requiredPermissions, contains(AppPermissions.rollcallHostel));
     });
 
-    test('transport destination no longer ships (REG-P1-007)', () {
-      expect(findDestination('transport'), isNull);
-      expect(
-        kAllDestinations.map((d) => d.id),
-        isNot(contains('transport')),
-      );
+    // REG-P1-007 removed the transport destination while it had no
+    // backend; Phase 15d (migration 078) landed the real module,
+    // so the destination ships again, permission-gated.
+    test('transport destination ships gated (15d)', () {
+      final d = findDestination('transport');
+      expect(d, isNotNull);
+      expect(d!.requiredPermissions, contains(AppPermissions.viewTransport));
+      expect(d.requiredPermissions, contains(AppPermissions.manageTransport));
+      for (final id in ['masjid', 'canteen', 'meetings', 'alumni']) {
+        expect(findDestination(id), isNotNull, reason: id);
+      }
     });
 
     test('certificates destination builds the real screen', () {

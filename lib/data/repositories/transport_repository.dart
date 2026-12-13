@@ -1,247 +1,181 @@
-/// ٹرانسپورٹ ریپوزیٹری
-/// Transport repository — isolated boundary for the transport module
-/// (Phase 8).
+/// نقل ریپوزیٹری
+/// Transport repository (Phase 15d, migration 078).
 ///
-/// BACKEND STATUS: no transport tables exist in the Supabase migrations
-/// (001–023) or in the local Drift database — see
-/// `docs/audit-backend-capabilities.md`. The models and the
-/// [TransportRepository] interface below are the complete, stable
-/// contract the UI is built against. [UnavailableTransportRepository] is
-/// the current implementation: every call throws
-/// [BackendUnavailableException] so the UI renders an honest
-/// backend-unavailable state instead of fake data or fake success.
-///
-/// When the backend lands (tables + RLS + sync envelope), only a new
-/// implementation class is needed — no UI or provider changes.
+/// The Phase-8 UnavailableTransportRepository contract is gone —
+/// real tables now exist. WRITE PATH: direct Supabase writes,
+/// RLS-enforced (067/076 pattern); managing requires connectivity,
+/// stated in the UI. Monthly fee charging is the atomic
+/// transport_charge_monthly_fee RPC (idempotent via
+/// transport_fee_charges UNIQUE — re-running never double-charges).
+library;
 
-import '../../core/errors/app_exceptions.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// گاڑی — a vehicle in the fleet.
-class TransportVehicle {
-  final String id;
-  final String tenantId;
-  final String plateNumber;
-  final String vehicleType; // e.g. بس، وین، کوسٹر
-  final int capacity;
-  final String? modelYear;
-  final String? notes;
+import '../../core/services/supabase_service.dart';
+import '../../core/utils/network_timeout.dart';
+import '../models/transport.dart';
 
-  const TransportVehicle({
-    required this.id,
-    required this.tenantId,
-    required this.plateNumber,
-    required this.vehicleType,
-    this.capacity = 0,
-    this.modelYear,
-    this.notes,
-  });
-}
-
-/// ڈرائیور — a driver record.
-class TransportDriver {
-  final String id;
-  final String tenantId;
-  final String name;
-  final String? phone;
-  final String? licenseNumber;
-
-  const TransportDriver({
-    required this.id,
-    required this.tenantId,
-    required this.name,
-    this.phone,
-    this.licenseNumber,
-  });
-}
-
-/// راستہ — a transport route.
-class TransportRoute {
-  final String id;
-  final String tenantId;
-  final String name;
-  final String? startPoint;
-  final String? endPoint;
-
-  const TransportRoute({
-    required this.id,
-    required this.tenantId,
-    required this.name,
-    this.startPoint,
-    this.endPoint,
-  });
-}
-
-/// اسٹاپ — an ordered stop on a route.
-class TransportStop {
-  final String id;
-  final String tenantId;
-  final String routeId;
-  final String name;
-  final int sequence;
-
-  const TransportStop({
-    required this.id,
-    required this.tenantId,
-    required this.routeId,
-    required this.name,
-    this.sequence = 0,
-  });
-}
-
-/// اسائنمنٹ — vehicle + driver + route assignment (optionally per student).
-class TransportAssignment {
-  final String id;
-  final String tenantId;
-  final String vehicleId;
-  final String routeId;
-  final String? driverId;
-  final String? studentId;
-  final String? studentName;
-  final bool active;
-
-  const TransportAssignment({
-    required this.id,
-    required this.tenantId,
-    required this.vehicleId,
-    required this.routeId,
-    this.driverId,
-    this.studentId,
-    this.studentName,
-    this.active = true,
-  });
-}
-
-/// خلاصہ — fleet summary (served by the real backend when it exists).
-class TransportSummary {
-  final int vehicles;
-  final int drivers;
-  final int routes;
-  final int activeAssignments;
-
-  const TransportSummary({
-    this.vehicles = 0,
-    this.drivers = 0,
-    this.routes = 0,
-    this.activeAssignments = 0,
-  });
-}
-
-// ─────────────────────────────────────────────
-// Interface
-// ─────────────────────────────────────────────
-
-/// Stable contract for transport data. Deletions are archive-style when
-/// the backend exists (soft delete / `deleted_at`); the unavailable
-/// implementation throws before any of that matters.
-abstract class TransportRepository {
-  // گاڑیاں
-  Future<List<TransportVehicle>> vehicles(String tenantId);
-  Future<TransportVehicle?> vehicleById(String id, String tenantId);
-  Future<TransportVehicle> saveVehicle(TransportVehicle vehicle);
-  Future<void> deleteVehicle(String id, String tenantId);
-
-  // ڈرائیور
-  Future<List<TransportDriver>> drivers(String tenantId);
-  Future<TransportDriver?> driverById(String id, String tenantId);
-  Future<TransportDriver> saveDriver(TransportDriver driver);
-  Future<void> deleteDriver(String id, String tenantId);
-
-  // راستے اور اسٹاپ
-  Future<List<TransportRoute>> routes(String tenantId);
-  Future<TransportRoute?> routeById(String id, String tenantId);
+abstract class ITransportRepository {
+  Future<List<TransportRoute>> listRoutes({required String tenantId});
   Future<TransportRoute> saveRoute(TransportRoute route);
-  Future<void> deleteRoute(String id, String tenantId);
-  Future<List<TransportStop>> stops(String routeId, String tenantId);
-  Future<TransportStop> saveStop(TransportStop stop);
-  Future<void> deleteStop(String id, String tenantId);
+  Future<void> deleteRoute({required String tenantId, required String routeId});
 
-  // اسائنمنٹس
-  Future<List<TransportAssignment>> assignments(String tenantId);
-  Future<TransportAssignment> saveAssignment(TransportAssignment assignment);
-  Future<void> deleteAssignment(String id, String tenantId);
+  /// Active riders tenant-wide, with student names.
+  Future<List<TransportStudent>> activeRiders({required String tenantId});
 
-  // خلاصہ
-  Future<TransportSummary> summary(String tenantId);
+  /// One student's active route assignment (parent view), or null.
+  Future<TransportStudent?> riderForStudent({
+    required String tenantId,
+    required String studentId,
+  });
+
+  Future<TransportStudent> assign(TransportStudent rider);
+  Future<void> unassign({required String tenantId, required String riderId});
+
+  /// Add this month's transport fee to fee dues (RPC, idempotent).
+  Future<TransportChargeResult> chargeMonthlyFee({
+    required String tenantId,
+    required String month,
+  });
 }
 
-// ─────────────────────────────────────────────
-// Current implementation: backend pending
-// ─────────────────────────────────────────────
+class TransportRepository implements ITransportRepository {
+  TransportRepository({SupabaseClient? client}) : _clientOverride = client;
 
-/// Current transport implementation. No transport tables exist yet, so
-/// every operation throws [BackendUnavailableException] — the providers
-/// catch it and render the honest unavailable state. No fake data, no
-/// fake success, no silent no-ops.
-class UnavailableTransportRepository implements TransportRepository {
-  const UnavailableTransportRepository();
-
-  static const _ex = BackendUnavailableException(
-    technicalDetails:
-        'transport tables not provisioned (see docs/audit-backend-capabilities.md)',
-  );
+  final SupabaseClient? _clientOverride;
+  SupabaseClient get _client => _clientOverride ?? SupabaseService.client;
 
   @override
-  Future<List<TransportVehicle>> vehicles(String tenantId) async => throw _ex;
+  Future<List<TransportRoute>> listRoutes({required String tenantId}) async {
+    final rows = await _client
+        .from('transport_routes')
+        .select()
+        .eq('tenant_id', tenantId)
+        .order('name')
+        .withNetworkTimeout();
+    return (rows as List)
+        .map((r) => TransportRoute.fromJson(r as Map<String, dynamic>))
+        .toList();
+  }
 
   @override
-  Future<TransportVehicle?> vehicleById(String id, String tenantId) async =>
-      throw _ex;
+  Future<TransportRoute> saveRoute(TransportRoute route) async {
+    final payload = route.toInsertJson();
+    final row = route.id.isEmpty
+        ? await _client
+            .from('transport_routes')
+            .insert(payload)
+            .select()
+            .single()
+            .withNetworkTimeout()
+        : await _client
+            .from('transport_routes')
+            .update(payload)
+            .eq('id', route.id)
+            .eq('tenant_id', route.tenantId)
+            .select()
+            .single()
+            .withNetworkTimeout();
+    return TransportRoute.fromJson(row);
+  }
 
   @override
-  Future<TransportVehicle> saveVehicle(TransportVehicle vehicle) async =>
-      throw _ex;
+  Future<void> deleteRoute(
+      {required String tenantId, required String routeId}) async {
+    await _client
+        .from('transport_routes')
+        .delete()
+        .eq('id', routeId)
+        .eq('tenant_id', tenantId)
+        .withNetworkTimeout();
+  }
 
   @override
-  Future<void> deleteVehicle(String id, String tenantId) async => throw _ex;
+  Future<List<TransportStudent>> activeRiders(
+      {required String tenantId}) async {
+    final rows = await _client
+        .from('transport_students')
+        .select('*, students(name)')
+        .eq('tenant_id', tenantId)
+        .eq('is_active', true)
+        .order('created_at')
+        .withNetworkTimeout();
+    return (rows as List)
+        .map((r) => TransportStudent.fromJson(r as Map<String, dynamic>))
+        .toList();
+  }
 
   @override
-  Future<List<TransportDriver>> drivers(String tenantId) async => throw _ex;
+  Future<TransportStudent?> riderForStudent({
+    required String tenantId,
+    required String studentId,
+  }) async {
+    final rows = await _client
+        .from('transport_students')
+        .select('*, students(name)')
+        .eq('tenant_id', tenantId)
+        .eq('student_id', studentId)
+        .eq('is_active', true)
+        .limit(1)
+        .withNetworkTimeout();
+    final list = rows as List;
+    if (list.isEmpty) return null;
+    return TransportStudent.fromJson(list.first as Map<String, dynamic>);
+  }
 
   @override
-  Future<TransportDriver?> driverById(String id, String tenantId) async =>
-      throw _ex;
+  Future<TransportStudent> assign(TransportStudent rider) async {
+    final row = await _client
+        .from('transport_students')
+        .insert(rider.toInsertJson())
+        .select('*, students(name)')
+        .single()
+        .withNetworkTimeout();
+    return TransportStudent.fromJson(row);
+  }
 
   @override
-  Future<TransportDriver> saveDriver(TransportDriver driver) async => throw _ex;
+  Future<void> unassign(
+      {required String tenantId, required String riderId}) async {
+    await _client
+        .from('transport_students')
+        .update({'is_active': false})
+        .eq('id', riderId)
+        .eq('tenant_id', tenantId)
+        .withNetworkTimeout();
+  }
 
   @override
-  Future<void> deleteDriver(String id, String tenantId) async => throw _ex;
+  Future<TransportChargeResult> chargeMonthlyFee({
+    required String tenantId,
+    required String month,
+  }) async {
+    final res = await _client.rpc('transport_charge_monthly_fee', params: {
+      'p_tenant_id': tenantId,
+      'p_month': month,
+    }).withNetworkTimeout();
+    return TransportChargeResult.fromJson(
+        Map<String, dynamic>.from(res as Map));
+  }
+}
 
-  @override
-  Future<List<TransportRoute>> routes(String tenantId) async => throw _ex;
-
-  @override
-  Future<TransportRoute?> routeById(String id, String tenantId) async =>
-      throw _ex;
-
-  @override
-  Future<TransportRoute> saveRoute(TransportRoute route) async => throw _ex;
-
-  @override
-  Future<void> deleteRoute(String id, String tenantId) async => throw _ex;
-
-  @override
-  Future<List<TransportStop>> stops(String routeId, String tenantId) async =>
-      throw _ex;
-
-  @override
-  Future<TransportStop> saveStop(TransportStop stop) async => throw _ex;
-
-  @override
-  Future<void> deleteStop(String id, String tenantId) async => throw _ex;
-
-  @override
-  Future<List<TransportAssignment>> assignments(String tenantId) async =>
-      throw _ex;
-
-  @override
-  Future<TransportAssignment> saveAssignment(
-          TransportAssignment assignment) async =>
-      throw _ex;
-
-  @override
-  Future<void> deleteAssignment(String id, String tenantId) async => throw _ex;
-
-  @override
-  Future<TransportSummary> summary(String tenantId) async => throw _ex;
+/// Map structural server errors to clear Urdu (pure, unit-tested).
+String transportErrorUrdu(Object error) {
+  final s = error.toString();
+  if (s.contains('transport route is full')) {
+    return 'یہ گاڑی بھری ہوئی ہے — گنجائش پوری ہو چکی ہے';
+  }
+  if (s.contains('ux_transport_student_active')) {
+    return 'اس طالب علم کو پہلے سے راستہ ملا ہوا ہے';
+  }
+  if (s.contains('missing fees.create')) {
+    return 'نقل فیس شامل کرنے کے لیے فیس مقرر کرنے کی اجازت بھی چاہیے';
+  }
+  if (s.contains('missing transport.manage')) {
+    return 'ٹرانسپورٹ کے انتظام کی اجازت نہیں ہے';
+  }
+  if (s.contains('23503') || s.contains('foreign key')) {
+    return 'یہ ریکارڈ کسی اور جگہ استعمال ہو رہا ہے، حذف نہیں ہو سکتا';
+  }
+  return 'محفوظ نہیں ہو سکا — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں';
 }

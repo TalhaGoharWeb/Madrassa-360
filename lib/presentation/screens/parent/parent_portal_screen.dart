@@ -18,6 +18,9 @@ import '../../../data/models/timetable.dart';
 import '../../../providers/academic_calendar_provider.dart';
 import '../../../providers/hostel_provider.dart';
 import '../../../providers/library_provider.dart';
+import '../../../providers/masjid_provider.dart';
+import '../../../providers/transport_provider.dart';
+import '../../../data/models/masjid.dart' show PrayerX, prayerTimeLabel;
 import '../../../providers/parent_portal_provider.dart';
 import '../../shell/shell_page_body.dart';
 import '../../viewmodels/finance/financial_views.dart' show monthLabelUrdu;
@@ -50,6 +53,8 @@ class ParentPortalScreen extends ConsumerWidget {
     ref.invalidate(parentTimetableProvider);
     ref.invalidate(parentHostelProvider);
     ref.invalidate(parentBooksProvider);
+    ref.invalidate(parentTransportProvider);
+    ref.invalidate(prayerTimesProvider);
     try {
       await ref.read(parentChildrenProvider.future);
     } catch (_) {}
@@ -358,7 +363,7 @@ class _ChildDetail extends StatelessWidget {
               Tab(text: 'حفظ و نماز'),
               Tab(text: 'گھر کا کام'),
               Tab(text: 'نظام الاوقات'),
-              Tab(text: 'دارالاقامہ و کتب'),
+              Tab(text: 'دارالاقامہ، کتب و نقل'),
             ],
           ),
           Expanded(
@@ -1410,8 +1415,9 @@ class _TimetableTabState extends ConsumerState<_TimetableTab> {
   }
 }
 
-/// دارالاقامہ و کتب — child's hostel room + issued books (15b,
-/// read-only; RLS guardian clauses in migration 076).
+/// دارالاقامہ، کتب و نقل — child's hostel room, issued books,
+/// transport route/stop and masjid jamaat times (15b/15d,
+/// read-only; RLS guardian clauses in migrations 076/078).
 class _HostelBooksTab extends ConsumerWidget {
   const _HostelBooksTab({required this.childId});
   final String childId;
@@ -1420,6 +1426,8 @@ class _HostelBooksTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final hostel = ref.watch(parentHostelProvider(childId));
     final books = ref.watch(parentBooksProvider(childId));
+    final transport = ref.watch(parentTransportProvider(childId));
+    final prayerTimes = ref.watch(prayerTimesProvider);
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
@@ -1464,6 +1472,57 @@ class _HostelBooksTab extends ConsumerWidget {
                         'واپسی کی تاریخ: ${du.DateUtils.formatDate(i.dueAt)}',
                         if (i.isOverdue)
                           '${i.overdueDays(DateTime.now())} دن تاخیر',
+                      ])),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 20),
+        Text('ٹرانسپورٹ', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        transport.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, __) => const Text('معلومات لوڈ نہیں ہو سکیں'),
+          data: (t) => t == null
+              ? const Text('بچہ مدرسے کی گاڑی میں سوار نہیں ہے')
+              : Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.directions_bus_outlined),
+                    title: Text(t.route?.name ?? 'راستہ'),
+                    subtitle: Text(joinMeta([
+                      if (t.rider.stopName != null)
+                        'اسٹاپ: ${t.rider.stopName}',
+                      if (t.route?.driverName != null)
+                        'ڈرائیور ${t.route!.driverName}',
+                      t.route?.vehicleNo,
+                    ])),
+                  ),
+                ),
+        ),
+        const SizedBox(height: 20),
+        Text('مسجد — جماعت کے اوقات',
+            style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        prayerTimes.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, __) => const Text('معلومات لوڈ نہیں ہو سکیں'),
+          data: (times) {
+            final set = times.where((t) => t.isSet).toList();
+            if (set.isEmpty) {
+              return const Text('ابھی اوقات درج نہیں ہیں');
+            }
+            return Column(
+              children: [
+                for (final t in set)
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.mosque_outlined),
+                      title: Text(t.prayer.labelUr),
+                      subtitle: Text(joinMeta([
+                        'اذان ${prayerTimeLabel(t.adhanTime)}',
+                        'جماعت ${prayerTimeLabel(t.jamaatTime)}',
                       ])),
                     ),
                   ),

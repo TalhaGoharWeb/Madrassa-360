@@ -89,6 +89,17 @@ import 'package:madrasa_360/presentation/screens/admin/library_screen.dart'
     show LibraryScreen;
 import 'package:madrasa_360/presentation/screens/hostel/hostel_screen.dart'
     show HostelScreen;
+// نقل، مسجد، کینٹین، اجلاس، فارغ التحصیل (Phase 15d)
+import 'package:madrasa_360/presentation/screens/transport/transport_screen.dart'
+    show TransportScreen;
+import 'package:madrasa_360/presentation/screens/masjid/masjid_screen.dart'
+    show MasjidScreen;
+import 'package:madrasa_360/presentation/screens/canteen/canteen_screen.dart'
+    show CanteenScreen;
+import 'package:madrasa_360/presentation/screens/meetings/meetings_screen.dart'
+    show MeetingsScreen;
+import 'package:madrasa_360/presentation/screens/students/alumni_screen.dart'
+    show AlumniScreen;
 import 'package:madrasa_360/presentation/screens/admin/staff_list_screen.dart'
     show StaffListScreen;
 import 'package:madrasa_360/presentation/screens/settings/user_management_hub.dart'
@@ -263,6 +274,15 @@ const List<NavGroup> kNavGroups = [
           AppPermissions.viewStudents,
           AppPermissions.createStudents,
           AppPermissions.editStudents,
+        ],
+      ),
+      NavDestination(
+        id: 'alumni',
+        labelUr: 'فارغ التحصیل',
+        icon: Icons.school_outlined,
+        builder: _alumniBuilder,
+        requiredPermissions: [
+          AppPermissions.viewStudents,
         ],
       ),
       NavDestination(
@@ -532,6 +552,46 @@ const List<NavGroup> kNavGroups = [
         ],
       ),
       NavDestination(
+        id: 'transport',
+        labelUr: 'ٹرانسپورٹ',
+        icon: Icons.directions_bus_outlined,
+        builder: _transportBuilder,
+        requiredPermissions: [
+          AppPermissions.viewTransport,
+          AppPermissions.manageTransport,
+        ],
+      ),
+      NavDestination(
+        id: 'masjid',
+        labelUr: 'مسجد',
+        icon: Icons.mosque_outlined,
+        builder: _masjidBuilder,
+        requiredPermissions: [
+          AppPermissions.viewMasjid,
+          AppPermissions.manageMasjid,
+        ],
+      ),
+      NavDestination(
+        id: 'canteen',
+        labelUr: 'کینٹین',
+        icon: Icons.fastfood_outlined,
+        builder: _canteenBuilder,
+        requiredPermissions: [
+          AppPermissions.viewCanteen,
+          AppPermissions.manageCanteen,
+        ],
+      ),
+      NavDestination(
+        id: 'meetings',
+        labelUr: 'اجلاس',
+        icon: Icons.groups_outlined,
+        builder: _meetingsBuilder,
+        requiredPermissions: [
+          AppPermissions.viewMeetings,
+          AppPermissions.manageMeetings,
+        ],
+      ),
+      NavDestination(
         id: 'users-roles',
         labelUr: 'صارفین و کردار',
         icon: Icons.manage_accounts_outlined,
@@ -688,6 +748,11 @@ Widget _reportsBuilder(BuildContext context) =>
 Widget _staffBuilder(BuildContext context) => const StaffListScreen();
 Widget _libraryBuilder(BuildContext context) => const LibraryScreen();
 Widget _hostelBuilder(BuildContext context) => const HostelScreen();
+Widget _transportBuilder(BuildContext context) => const TransportScreen();
+Widget _masjidBuilder(BuildContext context) => const MasjidScreen();
+Widget _canteenBuilder(BuildContext context) => const CanteenScreen();
+Widget _meetingsBuilder(BuildContext context) => const MeetingsScreen();
+Widget _alumniBuilder(BuildContext context) => const AlumniScreen();
 Widget _userMgmtBuilder(BuildContext context) =>
     const UserManagementHubScreen();
 Widget _madrassaLogoBuilder(BuildContext context) => const MadrassaLogoScreen();

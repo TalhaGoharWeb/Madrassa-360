@@ -116,6 +116,20 @@ abstract class AppPermissions {
 
   // ── Transport ──
   static const String viewTransport = 'transport.view';
+  // Existed server-side since 005/019; client mirror added 15d (078).
+  static const String manageTransport = 'transport.manage';
+
+  // ── Masjid (Phase 15d, migration 078) ──
+  static const String viewMasjid = 'masjid.view';
+  static const String manageMasjid = 'masjid.manage';
+
+  // ── Canteen (Phase 15d, migration 078) ──
+  static const String viewCanteen = 'canteen.view';
+  static const String manageCanteen = 'canteen.manage';
+
+  // ── Meetings (Phase 15d, migration 078) ──
+  static const String viewMeetings = 'meetings.view';
+  static const String manageMeetings = 'meetings.manage';
 
   // ── Parents ──
   static const String viewParents = 'parents.view';
@@ -263,11 +277,13 @@ abstract class AppPermissions {
   static const String legacyViewUsers = 'view_users';
 
   // ── Catalog sets ───────────────────────────────────────────────────────
-  /// All 83 canonical dotted codes (65 from 005/019 + 6 from 067
+  /// All 90 canonical dotted codes (65 from 005/019 + 6 from 067
   /// + calendar.manage from 068 + 2 donations codes from 070
   /// + 2 salary codes from 072 + 3 homework codes from 073
   /// + 2 timetable codes from 075
-  /// + hostel.rollcall + library.issue from 076).
+  /// + hostel.rollcall + library.issue from 076
+  /// + transport.manage mirror + masjid/canteen/meetings
+  ///   view+manage from 078).
   static const List<String> allDottedCodes = [
     'students.view',
     'students.create',
@@ -328,6 +344,13 @@ abstract class AppPermissions {
     'hostel.manage',
     'hostel.rollcall',
     'transport.view',
+    'transport.manage',
+    'masjid.view',
+    'masjid.manage',
+    'canteen.view',
+    'canteen.manage',
+    'meetings.view',
+    'meetings.manage',
     'parents.view',
     'notifications.view',
     'notifications.send',
@@ -482,6 +505,13 @@ abstract class AppPermissions {
     'hostel.manage': 'دارالاقامہ کا انتظام کرنا',
     'hostel.rollcall': 'رات کی حاضری لگانا',
     'transport.view': 'ٹرانسپورٹ دیکھنا',
+    'transport.manage': 'ٹرانسپورٹ کا انتظام کرنا',
+    'masjid.view': 'مسجد کے اوقات و انتظام دیکھنا',
+    'masjid.manage': 'مسجد کا انتظام کرنا',
+    'canteen.view': 'کینٹین دیکھنا',
+    'canteen.manage': 'کینٹین کا انتظام کرنا',
+    'meetings.view': 'اجلاس دیکھنا',
+    'meetings.manage': 'اجلاس درج کرنا',
     'parents.view': 'والدین کی معلومات دیکھنا',
     'notifications.view': 'اعلانات دیکھنا',
     'notifications.send': 'اعلان بھیجنا',
@@ -598,6 +628,7 @@ abstract class AppPermissions {
     assignHomework,
     markHomework,
     viewTimetable,
+    viewMasjid,
     viewExams,
     viewResults,
     enterResults,
@@ -647,6 +678,7 @@ abstract class AppPermissions {
       recordDonations,
       viewSalary,
       paySalary,
+      viewCanteen,
       viewReports,
       exportReports,
     },
@@ -677,6 +709,7 @@ abstract class AppPermissions {
       recordTarbiyat,
       viewHomework,
       viewTimetable,
+      viewMasjid,
     },
     'parent': {
       viewAnnouncements,
@@ -713,6 +746,14 @@ abstract class AppPermissions {
       markHomework,
       viewTimetable,
       manageTimetable,
+      viewTransport,
+      manageTransport,
+      viewMasjid,
+      manageMasjid,
+      viewCanteen,
+      manageCanteen,
+      viewMeetings,
+      manageMeetings,
       viewDarjas,
       manageDarjas,
       viewReports,
@@ -742,6 +783,8 @@ abstract class AppPermissions {
       markHomework,
       viewTimetable,
       manageTimetable,
+      viewMasjid,
+      viewMeetings,
       viewTeachers,
       viewReports,
       exportReports,
@@ -753,6 +796,12 @@ abstract class AppPermissions {
       deleteStaff,
       viewDocuments,
       manageDocuments,
+      viewTransport,
+      manageTransport,
+      viewMasjid,
+      manageMasjid,
+      viewMeetings,
+      manageMeetings,
       sendNotifications,
       viewUsers,
     },
@@ -770,6 +819,9 @@ abstract class AppPermissions {
       recordDonations,
       viewSalary,
       paySalary,
+      viewCanteen,
+      manageCanteen,
+      viewMeetings,
     },
     'daftar_dar': {
       viewStudents,
@@ -781,6 +833,8 @@ abstract class AppPermissions {
       viewAnnouncements,
       viewDocuments,
       manageDocuments,
+      viewTransport,
+      viewMasjid,
     },
     'nazim_hifz': {
       viewDarjas,
@@ -811,6 +865,7 @@ abstract class AppPermissions {
       viewTarbiyat,
       viewHomework,
       viewTimetable,
+      viewMasjid,
     },
     'warden': {
       viewHostel,
@@ -826,6 +881,7 @@ abstract class AppPermissions {
       recordTarbiyat,
       viewHomework,
       viewTimetable,
+      viewMasjid,
     },
     'mumtahin': {
       viewExams,
@@ -839,6 +895,8 @@ abstract class AppPermissions {
     'store_incharge': {
       viewDocuments,
       manageDocuments,
+      viewCanteen,
+      manageCanteen,
       viewReports,
     },
     'hr_incharge': {
@@ -854,6 +912,7 @@ abstract class AppPermissions {
       viewTarbiyat,
       viewHomework,
       viewTimetable,
+      viewMeetings,
     },
     'platform_owner': allCodes,
     'platform_support': {

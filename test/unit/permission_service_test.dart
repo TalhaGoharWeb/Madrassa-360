@@ -81,7 +81,7 @@ void main() {
   });
 
   group('canonical catalog (019)', () {
-    test('83 dotted codes + 56 legacy codes = 139 unique codes', () {
+    test('90 dotted codes + 56 legacy codes = 146 unique codes', () {
       // Wave 5D (REG-P3-020): 'transport.manage' was removed from the
       // catalog with the transport module's stale metadata (was 66/122).
       // Phase 13a (migration 067): +6 dotted codes (hifz/namaz/
@@ -92,8 +92,11 @@ void main() {
       // Phase 14f (migration 073): +homework.view/assign/mark → 79, 135.
       // Phase 15a (migration 075): +timetable.view/manage → 81, 137.
       // Phase 15b (migration 076): +hostel.rollcall, library.issue → 83, 139.
-      expect(AppPermissions.allDottedCodes, hasLength(83));
-      expect(AppPermissions.allCodes, hasLength(139));
+      // Phase 15d (migration 078): transport.manage mirror restored
+      // (module is real now) + masjid/canteen/meetings view+manage
+      // → 90 dotted, 146 total.
+      expect(AppPermissions.allDottedCodes, hasLength(90));
+      expect(AppPermissions.allCodes, hasLength(146));
       expect(
           AppPermissions.allCodes, containsAll(AppPermissions.allDottedCodes));
     });
