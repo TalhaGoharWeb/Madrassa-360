@@ -146,6 +146,21 @@ String donationThanksMessage({
     '۔ اللہ تعالیٰ قبول فرمائے اور آپ کو اس کا بہترین بدل عطا فرمائے۔\n'
     '${_signOff(madrasaName)}';
 
+/// گھر کا کام نہ کرنے کی یاد دہانی (Phase 14f). [dueLabel] e.g.
+/// «اتوار، 14 دسمبر 2026».
+String homeworkReminderMessage({
+  required String studentName,
+  required String subject,
+  required String title,
+  required String dueLabel,
+  String? madrasaName,
+}) =>
+    'السلام علیکم ورحمۃ اللہ وبرکاتہ\n'
+    'آپ کے بچے $studentName نے $subject کا گھر کا کام ($title) '
+    'ابھی مکمل نہیں کیا۔ یہ کام $dueLabel تک مکمل کرنا تھا۔ '
+    'براہ کرم بچے سے مکمل کرا کر بھیجیں۔\n'
+    '${_signOff(madrasaName)}';
+
 /// Student profile se aam guftagu ka aaghaz (user WhatsApp mein
 /// mazeed likh sakta hai).
 String greetingMessage({required String studentName, String? madrasaName}) =>

@@ -19,10 +19,12 @@ import '../data/models/attendance_status.dart';
 import '../data/models/daily_records.dart';
 import '../data/models/fee.dart';
 import '../data/models/finance.dart';
+import '../data/models/homework.dart';
 import '../data/models/result.dart';
 import '../data/models/student.dart';
 import 'auth_provider.dart';
 import 'daily_records_provider.dart';
+import 'homework_provider.dart';
 
 /// Arguments for scoped attendance reads.
 class ParentAttendanceArgs {
@@ -382,6 +384,58 @@ final parentPublishedExamsProvider = FutureProvider<List<Exam>>((ref) async {
   } catch (e) {
     AppLogger().warning('parentPublishedExamsProvider failed', error: e);
     return <Exam>[];
+  }
+});
+
+/// One child's recent homework + own completion status (Phase
+/// 14f). The child id is re-checked against the guardian link; RLS
+/// (migration 073) allows the guardian only their child's class
+/// assignments and their own child's completion rows — never
+/// another child's marking.
+class ParentHomeworkArgs {
+  final String studentId;
+  final String classId;
+
+  const ParentHomeworkArgs({required this.studentId, required this.classId});
+
+  @override
+  bool operator ==(Object other) =>
+      other is ParentHomeworkArgs &&
+      other.studentId == studentId &&
+      other.classId == classId;
+
+  @override
+  int get hashCode => Object.hash(studentId, classId);
+}
+
+final parentHomeworkProvider = FutureProvider.family<
+    List<({Homework homework, HomeworkStatus? status})>,
+    ParentHomeworkArgs>((ref, args) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  final childIds = await ref.watch(parentChildIdsProvider.future);
+  if (tenantId == null || !childIds.contains(args.studentId)) {
+    return const [];
+  }
+  try {
+    final repo = ref.watch(homeworkRepositoryProvider);
+    final assignments = await repo.recentHomeworkForClass(
+      tenantId: tenantId,
+      classId: args.classId,
+    );
+    final completions = await repo.completionsForHomework(
+      tenantId: tenantId,
+      homeworkIds: [for (final h in assignments) h.id],
+    );
+    return [
+      for (final h in assignments)
+        (
+          homework: h,
+          status: completions[h.id]?[args.studentId]?.status,
+        ),
+    ];
+  } catch (e) {
+    AppLogger().warning('parentHomeworkProvider failed', error: e);
+    return const [];
   }
 });
 

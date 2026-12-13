@@ -81,7 +81,7 @@ void main() {
   });
 
   group('canonical catalog (019)', () {
-    test('76 dotted codes + 56 legacy codes = 132 unique codes', () {
+    test('79 dotted codes + 56 legacy codes = 135 unique codes', () {
       // Wave 5D (REG-P3-020): 'transport.manage' was removed from the
       // catalog with the transport module's stale metadata (was 66/122).
       // Phase 13a (migration 067): +6 dotted codes (hifz/namaz/
@@ -89,8 +89,9 @@ void main() {
       // Phase 13c (migration 068): +calendar.manage → 72 dotted, 128.
       // Phase 14b (migration 070): +donations.view/record → 74, 130.
       // Phase 14e (migration 072): +salary.view/pay → 76, 132.
-      expect(AppPermissions.allDottedCodes, hasLength(76));
-      expect(AppPermissions.allCodes, hasLength(132));
+      // Phase 14f (migration 073): +homework.view/assign/mark → 79, 135.
+      expect(AppPermissions.allDottedCodes, hasLength(79));
+      expect(AppPermissions.allCodes, hasLength(135));
       expect(
           AppPermissions.allCodes, containsAll(AppPermissions.allDottedCodes));
     });

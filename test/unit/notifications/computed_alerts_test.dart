@@ -25,6 +25,7 @@ import 'package:madrasa_360/presentation/viewmodels/finance/finance_overview_pro
 import 'package:madrasa_360/presentation/viewmodels/finance/financial_views.dart';
 import 'package:madrasa_360/providers/admin_dashboard_provider.dart';
 import 'package:madrasa_360/providers/auth_provider.dart';
+import 'package:madrasa_360/providers/homework_provider.dart';
 import 'package:madrasa_360/providers/result_provider.dart';
 
 String _isoDate(DateTime dt) =>
@@ -249,15 +250,19 @@ void main() {
             .overrideWithValue(true),
         hasPermissionProvider(AppPermissions.viewResults)
             .overrideWithValue(true),
+        hasPermissionProvider(AppPermissions.viewHomework)
+            .overrideWithValue(true),
+        homeworkDueSoonCountProvider.overrideWith((ref) async => 2),
       ]);
       addTearDown(container.dispose);
 
       // Let the async sources resolve first, then read the sync provider.
       await container.read(dashboardStatsProvider.future);
       await container.read(allExamsProvider.future);
+      await container.read(homeworkDueSoonCountProvider.future);
       final alerts = container.read(computedAlertsProvider);
       expect(alerts.map((a) => a.id),
-          ['fee-due', 'absence-today', 'results-published']);
+          ['fee-due', 'absence-today', 'results-published', 'homework-due']);
     });
   });
 
@@ -288,6 +293,12 @@ void main() {
             .overrideWithValue(true),
         hasPermissionProvider(AppPermissions.viewResults)
             .overrideWithValue(true),
+        hasPermissionProvider(AppPermissions.viewHomework)
+            .overrideWithValue(false),
+        hasPermissionProvider(AppPermissions.assignHomework)
+            .overrideWithValue(false),
+        hasPermissionProvider(AppPermissions.markHomework)
+            .overrideWithValue(false),
         inboxNotificationsProvider
             .overrideWith((ref) => Stream.value(const [])),
         unreadNotificationsCountProvider.overrideWith((ref) => Stream.value(0)),

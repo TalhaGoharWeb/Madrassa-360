@@ -93,6 +93,11 @@ abstract class AppPermissions {
   static const String viewSalary = 'salary.view';
   static const String paySalary = 'salary.pay';
 
+  // ── Homework (Phase 14f, migration 073) ──
+  static const String viewHomework = 'homework.view';
+  static const String assignHomework = 'homework.assign';
+  static const String markHomework = 'homework.mark';
+
   // ── Library ──
   static const String viewLibrary = 'library.view';
   static const String manageLibrary = 'library.manage';
@@ -250,9 +255,9 @@ abstract class AppPermissions {
   static const String legacyViewUsers = 'view_users';
 
   // ── Catalog sets ───────────────────────────────────────────────────────
-  /// All 76 canonical dotted codes (65 from 005/019 + 6 from 067
+  /// All 79 canonical dotted codes (65 from 005/019 + 6 from 067
   /// + calendar.manage from 068 + 2 donations codes from 070
-  /// + 2 salary codes from 072).
+  /// + 2 salary codes from 072 + 3 homework codes from 073).
   static const List<String> allDottedCodes = [
     'students.view',
     'students.create',
@@ -301,6 +306,9 @@ abstract class AppPermissions {
     'donations.record',
     'salary.view',
     'salary.pay',
+    'homework.view',
+    'homework.assign',
+    'homework.mark',
     'library.view',
     'library.manage',
     'hostel.view',
@@ -448,6 +456,9 @@ abstract class AppPermissions {
     'donations.record': 'عطیات درج کرنا',
     'salary.view': 'تنخواہ دیکھنا',
     'salary.pay': 'تنخواہ ادا کرنا',
+    'homework.view': 'گھر کا کام دیکھنا',
+    'homework.assign': 'گھر کا کام دینا',
+    'homework.mark': 'گھر کا کام جانچنا',
     'library.view': 'کتب خانہ دیکھنا',
     'library.manage': 'کتب خانے کا انتظام کرنا',
     'hostel.view': 'دارالاقامہ دیکھنا',
@@ -565,6 +576,9 @@ abstract class AppPermissions {
     recordNamaz,
     viewTarbiyat,
     recordTarbiyat,
+    viewHomework,
+    assignHomework,
+    markHomework,
     viewExams,
     viewResults,
     enterResults,
@@ -597,6 +611,7 @@ abstract class AppPermissions {
       viewHifz,
       viewNamaz,
       viewTarbiyat,
+      viewHomework,
     },
     'accountant': {
       viewFees,
@@ -638,6 +653,7 @@ abstract class AppPermissions {
       recordNamaz,
       viewTarbiyat,
       recordTarbiyat,
+      viewHomework,
     },
     'parent': {
       viewAnnouncements,
@@ -669,6 +685,9 @@ abstract class AppPermissions {
       recordNamaz,
       viewTarbiyat,
       recordTarbiyat,
+      viewHomework,
+      assignHomework,
+      markHomework,
       viewDarjas,
       manageDarjas,
       viewReports,
@@ -693,6 +712,9 @@ abstract class AppPermissions {
       viewHifz,
       viewNamaz,
       viewTarbiyat,
+      viewHomework,
+      assignHomework,
+      markHomework,
       viewTeachers,
       viewReports,
       exportReports,
@@ -746,6 +768,9 @@ abstract class AppPermissions {
       recordHifz,
       viewNamaz,
       viewTarbiyat,
+      viewHomework,
+      assignHomework,
+      markHomework,
     },
     'nazim_darul_iqama': {
       viewHostel,
@@ -755,6 +780,7 @@ abstract class AppPermissions {
       viewHifz,
       viewNamaz,
       viewTarbiyat,
+      viewHomework,
     },
     'warden': {
       viewHostel,
@@ -767,6 +793,7 @@ abstract class AppPermissions {
       recordNamaz,
       viewTarbiyat,
       recordTarbiyat,
+      viewHomework,
     },
     'mumtahin': {
       viewExams,
@@ -793,6 +820,7 @@ abstract class AppPermissions {
       viewHifz,
       viewNamaz,
       viewTarbiyat,
+      viewHomework,
     },
     'platform_owner': allCodes,
     'platform_support': {

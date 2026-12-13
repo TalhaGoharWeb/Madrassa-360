@@ -10,6 +10,8 @@
 /// * Absence — today's absent count ([dashboardStatsProvider.todayAbsent]).
 /// * Results published — exams in `published`/`locked`
 ///   ([allExamsProvider], migration 058 state machine).
+/// * Homework due — assignments due today/tomorrow
+///   ([homeworkDueSoonCountProvider], migration 073).
 ///
 /// An alert only exists while its condition is true; none published
 /// means no results alert (the exam dashboard's «—» card stays as-is).
@@ -29,6 +31,7 @@ import '../../presentation/viewmodels/finance/finance_overview_provider.dart';
 import '../../presentation/viewmodels/finance/financial_views.dart';
 import '../../providers/admin_dashboard_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/homework_provider.dart';
 import '../../providers/result_provider.dart';
 
 /// One aggregated alert row.
@@ -75,6 +78,8 @@ List<ComputedAlert> buildComputedAlerts({
   required bool canViewFees,
   required bool canViewAttendance,
   required bool canViewResults,
+  int homeworkDueSoon = 0,
+  bool canViewHomework = false,
 }) {
   final alerts = <ComputedAlert>[];
 
@@ -127,6 +132,18 @@ List<ComputedAlert> buildComputedAlerts({
     }
   }
 
+  if (canViewHomework && homeworkDueSoon > 0) {
+    alerts.add(ComputedAlert(
+      id: 'homework-due',
+      icon: Icons.assignment_outlined,
+      titleUrdu: '$homeworkDueSoon گھر کے کام آج/کل مکمل کرنے ہیں',
+      titleEn: '$homeworkDueSoon homework due today/tomorrow',
+      bodyUrdu: 'گھر کا کام کھول کر جانچ دیکھیں',
+      bodyEn: 'Open homework to check completion',
+      destinationId: 'homework',
+    ));
+  }
+
   return alerts;
 }
 
@@ -148,6 +165,13 @@ final computedAlertsProvider = Provider<List<ComputedAlert>>((ref) {
   final canViewResults =
       ref.watch(hasPermissionProvider(AppPermissions.viewResults)) ||
           ref.watch(hasPermissionProvider(AppPermissions.viewExams));
+  final canViewHomework =
+      ref.watch(hasPermissionProvider(AppPermissions.viewHomework)) ||
+          ref.watch(hasPermissionProvider(AppPermissions.assignHomework)) ||
+          ref.watch(hasPermissionProvider(AppPermissions.markHomework));
+  final homeworkDueSoon = canViewHomework
+      ? ref.watch(homeworkDueSoonCountProvider).valueOrNull ?? 0
+      : 0;
   return buildComputedAlerts(
     balances: balances,
     todayAbsent: todayAbsent,
@@ -155,5 +179,7 @@ final computedAlertsProvider = Provider<List<ComputedAlert>>((ref) {
     canViewFees: canViewFees,
     canViewAttendance: canViewAttendance,
     canViewResults: canViewResults,
+    homeworkDueSoon: homeworkDueSoon,
+    canViewHomework: canViewHomework,
   );
 });

@@ -10,6 +10,7 @@ import '../../../data/models/announcement.dart';
 import '../../../data/models/attendance_status.dart';
 import '../../../data/models/daily_records.dart';
 import '../../../data/models/fee.dart';
+import '../../../data/models/homework.dart';
 import '../../../data/models/finance.dart';
 import '../../../data/models/result.dart';
 import '../../../data/models/student.dart';
@@ -41,6 +42,7 @@ class ParentPortalScreen extends ConsumerWidget {
     ref.invalidate(parentHifzRecentProvider);
     ref.invalidate(parentNamazRecentProvider);
     ref.invalidate(parentTarbiyatRecentProvider);
+    ref.invalidate(parentHomeworkProvider);
     try {
       await ref.read(parentChildrenProvider.future);
     } catch (_) {}
@@ -311,7 +313,7 @@ class _ChildDetail extends StatelessWidget {
       if (!child.isActive) child.statusLabel,
     ]);
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Column(
         children: [
           Padding(
@@ -347,6 +349,7 @@ class _ChildDetail extends StatelessWidget {
               Tab(text: 'فیس'),
               Tab(text: 'نتیجہ'),
               Tab(text: 'حفظ و نماز'),
+              Tab(text: 'گھر کا کام'),
             ],
           ),
           Expanded(
@@ -356,6 +359,7 @@ class _ChildDetail extends StatelessWidget {
                 _FeesTab(childId: child.id),
                 _ResultsTab(childId: child.id),
                 _DailyRecordsTab(childId: child.id),
+                _HomeworkTab(childId: child.id, classId: child.classId),
               ],
             ),
           ),
@@ -1124,6 +1128,120 @@ class _SectionTitle extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 2),
       child: Text(title, style: AppTypography.titleMedium),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+// گھر کا کام (Phase 14f)
+// ─────────────────────────────────────────────
+
+/// Recent class homework + this child's own completion status.
+/// RLS (073) scopes assignments to the child's class and
+/// completions to this child only.
+class _HomeworkTab extends ConsumerWidget {
+  const _HomeworkTab({required this.childId, required this.classId});
+
+  final String childId;
+  final String classId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(
+      parentHomeworkProvider(
+        ParentHomeworkArgs(studentId: childId, classId: classId),
+      ),
+    );
+    return async.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (_, __) => const EmptyState(
+        icon: Icons.error_outline,
+        title: 'معلومات لوڈ نہیں ہو سکیں',
+        subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+      ),
+      data: (items) {
+        if (items.isEmpty) {
+          return const EmptyState(
+            icon: Icons.assignment_outlined,
+            title: 'کوئی گھر کا کام نہیں',
+            subtitle: 'حالیہ دنوں میں اس جماعت کو کوئی کام نہیں دیا گیا۔',
+          );
+        }
+        return ListView(
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            const _SectionTitle('حالیہ گھر کا کام'),
+            for (final item in items)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                child: AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${item.homework.subject} — '
+                              '${item.homework.title}',
+                              style: AppTypography.titleSmall,
+                            ),
+                          ),
+                          _HomeworkStatusChip(status: item.status),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        joinMeta([
+                          'دیا گیا: ${_urduDate(item.homework.assignedOn)}',
+                          'مکمل کرنا ہے: ${_urduDate(item.homework.dueOn)}',
+                        ]),
+                        style: AppTypography.bodySmall.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      if (item.homework.description != null &&
+                          item.homework.description!.trim().isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          item.homework.description!,
+                          style: AppTypography.bodyMedium,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _HomeworkStatusChip extends StatelessWidget {
+  const _HomeworkStatusChip({required this.status});
+
+  /// Null = not marked yet (honest «جانچ باقی», never assumed done).
+  final HomeworkStatus? status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, color) = switch (status) {
+      HomeworkStatus.done => ('کر لیا', AppColors.success),
+      HomeworkStatus.notDone => ('نہیں کیا', AppColors.error),
+      null => ('جانچ باقی', AppColors.warning),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Text(
+        label,
+        style: AppTypography.labelMedium.copyWith(color: context.fg(color)),
+      ),
     );
   }
 }

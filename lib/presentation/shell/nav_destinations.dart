@@ -67,6 +67,9 @@ import 'package:madrasa_360/presentation/screens/dashboards/exam_dashboard.dart'
     show ExamDashboardScreen;
 import 'package:madrasa_360/presentation/screens/teacher/results_screen.dart'
     show ResultsScreen;
+// گھر کا کام (Phase 14f)
+import 'package:madrasa_360/presentation/screens/homework/homework_screen.dart'
+    show HomeworkScreen;
 // حاضری
 import 'package:madrasa_360/presentation/screens/teacher/attendance_screen.dart'
     show AttendanceScreen;
@@ -321,6 +324,17 @@ const List<NavGroup> kNavGroups = [
           AppPermissions.enterResults,
           AppPermissions.editResults,
           AppPermissions.publishResults,
+        ],
+      ),
+      NavDestination(
+        id: 'homework',
+        labelUr: 'گھر کا کام',
+        icon: Icons.assignment_outlined,
+        builder: _homeworkBuilder,
+        requiredPermissions: [
+          AppPermissions.viewHomework,
+          AppPermissions.assignHomework,
+          AppPermissions.markHomework,
         ],
       ),
     ],
@@ -598,6 +612,7 @@ Widget _parentPortalBuilder(BuildContext context) => const ParentPortalScreen();
 Widget _darjaBuilder(BuildContext context) => const DarjaScreen();
 Widget _examsBuilder(BuildContext context) => const ExamDashboardScreen();
 Widget _resultsBuilder(BuildContext context) => const ResultsScreen();
+Widget _homeworkBuilder(BuildContext context) => const HomeworkScreen();
 Widget _attendanceBuilder(BuildContext context) => const AttendanceScreen();
 Widget _hifzTarbiyatBuilder(BuildContext context) =>
     const HifzTarbiyatHubScreen();
