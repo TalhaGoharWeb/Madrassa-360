@@ -329,6 +329,16 @@ class AdminReports {
         },
       );
 
+  // ── وفاق نتیجہ خلاصہ (Phase 15e) ──────────────────────────────
+
+  static Future<Uint8List> wifaqResultSummary(ReportContext ctx) => _tabular(
+        ctx,
+        'وفاق نتیجہ خلاصہ',
+        'Wifaq Result Summary',
+        'منتخب امتحان کا کوئی نتیجہ مقامی ریکارڈ میں نہیں ملا۔',
+        'No results found for the selected exam in the local database.',
+      );
+
   // ── تعلیمی کارکردگی ───────────────────────────────────────────
 
   static Future<Uint8List> academicPerformance(ReportContext ctx) => _tabular(

@@ -10,6 +10,10 @@
          If the app ever goes to Play, remove this and use Play in-app
          updates instead. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- QR attendance (phase 15e): camera permission itself is merged
+         from the mobile_scanner plugin manifest; the feature is
+         optional so camera-less devices can still install. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
         android:label="Madrasa 360"
         android:name="${applicationName}"

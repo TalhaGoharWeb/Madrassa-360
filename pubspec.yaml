@@ -118,6 +118,8 @@ dependencies:
   # MissingPluginException crash).
   firebase_core: ^3.15.2             # Firebase init (Android/iOS/macOS only)
   firebase_messaging: ^15.2.0        # FCM push (Android/iOS/macOS only)
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.5.1
 
 dev_dependencies:
   flutter_test:

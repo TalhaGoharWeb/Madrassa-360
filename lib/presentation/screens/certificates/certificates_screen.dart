@@ -4,9 +4,11 @@
 ///
 /// GENERATION IS REAL: every document is produced by the reporting
 /// engine ([ReportsService]) from local data. Success is reported
-/// only after bytes are actually produced. No issuance record is
-/// kept (REG-P2-026 — no backend table); the serial number is an
-/// editable prefilled value printed on the document.
+/// only after bytes are actually produced. Certificate serials can
+/// be server-minted into the issuance registry (REG-P2-026, phase
+/// 15e, migration 079) for later verification; a hand-typed serial
+/// still prints offline but carries no registry record — the UI
+/// states this.
 ///
 /// Renders inside the single [AppShell] via [ShellPageBody].
 
@@ -34,6 +36,7 @@ import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/network_timeout.dart';
 import '../../../core/utils/urdu_number_words.dart';
 import '../../../data/local/database_provider.dart';
+import 'verify_certificate_screen.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/tenant_branding_provider.dart';
 import '../../shell/shell_page_body.dart';
@@ -73,7 +76,12 @@ enum DocumentType {
       'merit_list',
       'میرٹ لسٹ',
       'امتحان کی میرٹ لسٹ — برابر نمبر، برابر پوزیشن',
-      Icons.emoji_events_outlined);
+      Icons.emoji_events_outlined),
+  wifaqSummary(
+      'wifaq_result_summary',
+      'وفاق نتیجہ خلاصہ',
+      'وفاق کو بھیجنے کے لیے کامیاب/ناکام خلاصہ اور فہرست',
+      Icons.summarize_outlined);
 
   const DocumentType(
       this.reportId, this.labelUr, this.descriptionUr, this.icon);
@@ -84,6 +92,7 @@ enum DocumentType {
 
   bool get needsStudent => switch (this) {
         DocumentType.meritList ||
+        DocumentType.wifaqSummary ||
         DocumentType.admissionBlank ||
         DocumentType.admissionRules =>
           false,
@@ -94,7 +103,9 @@ enum DocumentType {
 
   /// Exam selection is mandatory (admit card / merit list).
   bool get needsExam =>
-      this == DocumentType.admitCard || this == DocumentType.meritList;
+      this == DocumentType.admitCard ||
+      this == DocumentType.meritList ||
+      this == DocumentType.wifaqSummary;
 
   /// Exam selection is offered but optional (Wifaq subjects can be
   /// typed by hand when no internal exam record exists).
@@ -157,6 +168,7 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
   List<ReportStudent> _hits = [];
   bool _searching = false;
   bool _busy = false;
+  String? _mintedSerial;
   String? _notice;
   bool _noticeIsError = true;
 
@@ -397,6 +409,44 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
         });
       }
       return null;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Phase 15e: mint a server-registered serial for the selected
+  /// student + certificate type and fill the serial field.
+  Future<void> _mintSerial() async {
+    final tenantId = ref.read(currentTenantIdProvider);
+    final student = _student;
+    if (tenantId == null || student == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _notice = null;
+    });
+    try {
+      final issuance = await ref.read(certificateRepositoryProvider).mint(
+            tenantId: tenantId,
+            studentId: student.id,
+            certType: _type == DocumentType.transfer ? 'transfer' : 'character',
+            issuedOn: _issueDate,
+          );
+      if (!mounted) return;
+      setState(() {
+        _serial.text = issuance.serial;
+        _mintedSerial = issuance.serial;
+        _notice = 'سند نمبر سرور پر درج ہو گیا: ${issuance.serial}';
+        _noticeIsError = false;
+      });
+    } catch (e) {
+      AppLogger().warning('_mintSerial failed', error: e);
+      if (mounted) {
+        setState(() {
+          _notice = 'سند نمبر جاری نہیں ہو سکا — انٹرنیٹ اور اجازت چیک کریں۔ '
+              'ہاتھ سے لکھا نمبر چھپ سکتا ہے مگر اندراج نہیں ہوگا۔';
+          _noticeIsError = true;
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -765,6 +815,23 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
             label: 'سند نمبر',
             hint: 'سرٹیفکیٹ پر چھپنے والا نمبر',
             controller: _serial,
+          ),
+          const SizedBox(height: 8),
+          // Phase 15e: server-minted serial (registry). Minting
+          // needs internet; without it the typed serial still
+          // prints, but verification will not find it — stated.
+          M360SecondaryButton(
+            label: _mintedSerial != null && _mintedSerial == _serial.text.trim()
+                ? 'سند نمبر سرور پر درج ہے'
+                : 'سرور سے سند نمبر جاری کریں',
+            icon: Icons.verified_outlined,
+            fullWidth: true,
+            onPressed: (_busy || _student == null) ? null : _mintSerial,
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'سرور سے جاری شدہ نمبر بعد میں «سند کی تصدیق» سے جانچا جا سکتا ہے۔ '
+            'انٹرنیٹ نہ ہو تو ہاتھ سے لکھا نمبر چھپے گا مگر اس کا اندراج نہیں ہوگا۔',
           ),
           const SizedBox(height: 12),
         ],

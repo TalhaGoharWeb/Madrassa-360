@@ -342,6 +342,13 @@ void main() {
           scrollable: find.descendant(
               of: find.byType(ListView).first,
               matching: find.byType(Scrollable)));
+      // scrollUntilVisible can stop with the button centre just
+      // below the viewport (CI 13 Dec: y=818 in an 800px view —
+      // layout height shifts with the «ابھی جاری ہے» current-period
+      // chip, i.e. time of day). ensureVisible fully reveals it
+      // before the tap, on any weekday/time.
+      await tester.ensureVisible(find.text('دن نقل کریں'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('دن نقل کریں'));
       await tester.pumpAndSettle();
       expect(find.text('کس دن پر نقل کریں؟'), findsOneWidget);

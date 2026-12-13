@@ -24,6 +24,7 @@ import '../../../providers/teacher_portal_provider.dart';
 import '../../shell/shell_page_body.dart';
 import '../../widgets/teacher_pin_gate.dart';
 import '../calendar/academic_calendar_screen.dart';
+import 'qr_attendance_screen.dart';
 import '../calendar/who_didnt_mark_screen.dart';
 import '../whatsapp/whatsapp_queue_screen.dart';
 
@@ -393,6 +394,29 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                 ? null
                 : () {
                     ref.invalidate(academicCalendarProvider);
+                    ref.invalidate(classAttendanceProvider(AttendanceParams(
+                        classId: _classId!,
+                        date: _date,
+                        timing: _selectedTiming)));
+                  },
+          ),
+          // Phase 15e: QR card scanning for this class/date/timing.
+          M360IconButton(
+            icon: Icons.qr_code_scanner,
+            tooltip: 'QR حاضری',
+            onPressed: _classId == null
+                ? null
+                : () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => QrAttendanceScreen(
+                          classId: _classId!,
+                          date: _date,
+                          timing: _selectedTiming,
+                        ),
+                      ),
+                    );
+                    if (!mounted || _classId == null) return;
                     ref.invalidate(classAttendanceProvider(AttendanceParams(
                         classId: _classId!,
                         date: _date,

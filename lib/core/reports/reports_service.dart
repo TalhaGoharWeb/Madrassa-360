@@ -89,6 +89,8 @@ class ReportsService {
         return AdminReports.incomeExpense(ctx);
       case 'exam_results':
         return AdminReports.examResults(ctx);
+      case 'wifaq_result_summary':
+        return AdminReports.wifaqResultSummary(ctx);
       case 'academic_performance':
         return AdminReports.academicPerformance(ctx);
       default:

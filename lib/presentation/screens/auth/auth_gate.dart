@@ -4,6 +4,7 @@ import '../../../core/observability/app_logger.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../providers/auth_provider.dart';
+import '../common/mfa_screen.dart';
 import 'auth_routing.dart';
 import 'change_password_screen.dart';
 import 'login_screen.dart';
@@ -49,6 +50,9 @@ class _AuthGateState extends ConsumerState<AuthGate> {
   /// True when the signed-in user must change their password before
   /// entering the shell (single-tenant path only).
   bool _forceChange = false;
+
+  /// Phase 15e: true once the 2FA challenge verified this launch.
+  bool _mfaDone = false;
 
   @override
   void initState() {
@@ -125,6 +129,18 @@ class _AuthGateState extends ConsumerState<AuthGate> {
     }
     final auth = ref.watch(authProvider);
     if (!auth.isAuthenticated) return const LoginScreen();
+    // Phase 15e: 2FA gate — aal1 session with a verified factor
+    // must challenge before the shell. needsChallenge() fails
+    // open (false) when it cannot be evaluated, so nobody is
+    // stranded; sign-out is always available on the screen.
+    if (!_mfaDone && ref.read(mfaServiceProvider).needsChallenge()) {
+      return MfaChallengeScreen(
+        onDone: () async {
+          if (mounted) setState(() => _mfaDone = true);
+        },
+        onSignOut: () => ref.read(authProvider.notifier).logout(),
+      );
+    }
     // REG-P3-056: flagged single-tenant user goes to the forced change
     // screen, never directly to the shell.
     if (_forceChange) {

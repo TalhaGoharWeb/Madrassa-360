@@ -11,6 +11,7 @@ import 'package:flutter/material.dart' show Color;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../qr/student_qr.dart';
 import '../../utils/urdu_number_words.dart';
 import '../data/report_models.dart';
 import '../pdf_kit.dart';
@@ -213,7 +214,23 @@ class StudentDocuments {
                         ],
                       ),
                     ),
-                    pw.SizedBox(width: 16),
+                    pw.SizedBox(width: 10),
+                    // Phase 15e: QR attendance code (same payload as
+                    // the student profile QR).
+                    pw.Column(
+                      children: [
+                        pw.BarcodeWidget(
+                          barcode: pw.Barcode.qrCode(),
+                          data: StudentQr.encode(
+                              ctx.params.tenantId, student.id),
+                          width: 30,
+                          height: 30,
+                        ),
+                        pw.SizedBox(height: 1),
+                        await s.u('QR حاضری', size: 6),
+                      ],
+                    ),
+                    pw.SizedBox(width: 10),
                     pw.Container(
                       width: 54,
                       height: 26,

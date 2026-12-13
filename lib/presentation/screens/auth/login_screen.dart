@@ -24,6 +24,7 @@ import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../providers/auth_provider.dart';
+import '../common/mfa_screen.dart';
 import 'auth_routing.dart';
 import 'change_password_screen.dart';
 import 'forgot_password_screen.dart';
@@ -162,6 +163,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       return;
     }
     if (!mounted) return;
+
+    // Phase 15e: 2FA gate — aal1 session with a verified factor
+    // challenges before entering the shell (same gate AuthGate
+    // applies on cold start).
+    if (ref.read(mfaServiceProvider).needsChallenge()) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => MfaChallengeScreen(
+            onDone: () async {
+              if (!mounted) return;
+              final dest = postAuthDestination(ref.read(authProvider));
+              if (dest == null) return;
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(builder: (_) => dest),
+                (route) => false,
+              );
+            },
+            onSignOut: () async {
+              await ref.read(authProvider.notifier).logout();
+              if (!mounted) return;
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(builder: (_) => const LoginScreen()),
+                (route) => false,
+              );
+            },
+          ),
+        ),
+      );
+      return;
+    }
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => destination),

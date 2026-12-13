@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart' hide DateUtils;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madrasa_360/core/design/m360.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/money_format.dart';
+import '../../../core/qr/student_qr.dart';
 import '../../../core/utils/whatsapp.dart';
 import '../../../data/models/attendance_status.dart';
 import '../../../data/models/fee.dart';
@@ -450,6 +452,45 @@ class _OverviewTab extends ConsumerWidget {
             },
           ),
         ],
+        // Phase 15e: student QR for QR attendance (also printed on
+        // the ID-card back).
+        const SizedBox(height: 12),
+        M360SecondaryButton(
+          label: 'طالب علم QR کوڈ',
+          icon: Icons.qr_code_2,
+          fullWidth: true,
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: Text(student.name),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    color: Colors.white,
+                    padding: const EdgeInsets.all(12),
+                    child: QrImageView(
+                      data: StudentQr.encode(student.tenantId, student.id),
+                      size: 200,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'حاضری کے وقت استاد اس کوڈ کو اسکین کرے گا۔ '
+                    'یہی کوڈ شناختی کارڈ کی پشت پر بھی چھپتا ہے۔',
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('بند کریں'),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }

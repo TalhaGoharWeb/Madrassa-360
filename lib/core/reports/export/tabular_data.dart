@@ -56,6 +56,8 @@ class TabularData {
         return [await _incomeExpense(ctx)];
       case 'exam_results':
         return [await _examResults(ctx)];
+      case 'wifaq_result_summary':
+        return _wifaqResultSummary(ctx);
       case 'academic_performance':
         return [await _academicPerformance(ctx)];
       case 'attendance_report':
@@ -309,6 +311,82 @@ class TabularData {
           ],
       ],
     );
+  }
+
+  /// Phase 15e: board (Wifaq) submission summary — counts table +
+  /// per-student list with نتیجہ. Pass = percentage >= 50, matching
+  /// the فیل grade band; no board division thresholds are invented.
+  static Future<List<ReportTable>> _wifaqResultSummary(
+      ReportContext ctx) async {
+    final examId = ctx.params.examId;
+    final outcomes = examId == null
+        ? const []
+        : await ctx.data.examOutcomes(ctx.params.tenantId, examId);
+    var pass = 0, fail = 0, unmarked = 0;
+    for (final o in outcomes) {
+      final pct = o.percentage;
+      if (!o.hasMarks || pct == null) {
+        unmarked++;
+      } else if (pct >= 50) {
+        pass++;
+      } else {
+        fail++;
+      }
+    }
+    final marked = pass + fail;
+    return [
+      ReportTable(
+        sheetName: 'Summary',
+        titleUr: 'خلاصہ',
+        headers: const [
+          'کل طلبہ',
+          'کامیاب',
+          'ناکام',
+          'غیر حاضر/بغیر نمبر',
+          'فیصد کامیابی'
+        ],
+        rows: [
+          [
+            '${outcomes.length}',
+            '$pass',
+            '$fail',
+            '$unmarked',
+            marked == 0
+                ? _dash
+                : '${(pass * 100 / marked).toStringAsFixed(1)}%',
+          ],
+        ],
+      ),
+      ReportTable(
+        sheetName: 'WifaqResults',
+        titleUr: 'وفاق نتیجہ فہرست',
+        headers: const [
+          'پوزیشن',
+          'رول نمبر',
+          'نام',
+          'حاصل کردہ',
+          'کل',
+          'فیصد',
+          'گریڈ',
+          'نتیجہ'
+        ],
+        rows: [
+          for (final o in outcomes)
+            [
+              o.position == 0 ? _dash : '${o.position}',
+              o.rollNo ?? _dash,
+              o.studentName,
+              o.hasMarks ? fmtMoney(o.obtained) : _dash,
+              o.hasMarks ? fmtMoney(o.total) : _dash,
+              _pct(o.percentage),
+              gradeFor(o.percentage),
+              !o.hasMarks || o.percentage == null
+                  ? 'بغیر نمبر'
+                  : (o.percentage! >= 50 ? 'کامیاب' : 'ناکام'),
+            ],
+        ],
+      ),
+    ];
   }
 
   static Future<ReportTable> _academicPerformance(ReportContext ctx) async {

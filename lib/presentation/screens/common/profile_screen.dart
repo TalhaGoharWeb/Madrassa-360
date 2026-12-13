@@ -31,6 +31,7 @@ import '../../../providers/theme_provider.dart';
 import '../../shell/shell_page_body.dart';
 import '../auth/login_screen.dart';
 import '../auth/change_password_screen.dart';
+import 'mfa_screen.dart';
 import 'about_screen.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -168,6 +169,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       context,
                       MaterialPageRoute(
                         builder: (_) => const ChangePasswordScreen(),
+                      ),
+                    ),
+                  ),
+                  _SettingsTile(
+                    icon: Icons.verified_user_outlined,
+                    label: 'دوہری تصدیق (2FA)',
+                    subtitle: 'لاگ ان پر اضافی کوڈ',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const MfaScreen(),
                       ),
                     ),
                     isLast: true,

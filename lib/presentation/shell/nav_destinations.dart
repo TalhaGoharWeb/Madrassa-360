@@ -114,6 +114,10 @@ import 'package:madrasa_360/presentation/screens/settings/teacher_pin_screen.dar
     show TeacherPinScreen;
 import 'package:madrasa_360/presentation/screens/settings/delegation_screen.dart'
     show DelegationScreen;
+import 'package:madrasa_360/presentation/screens/settings/my_data_screen.dart'
+    show MyDataScreen;
+import 'package:madrasa_360/presentation/screens/certificates/verify_certificate_screen.dart'
+    show VerifyCertificateScreen;
 
 // ════════════════════════════════════════════════════════════════════════════
 // Badge hooks
@@ -659,6 +663,16 @@ const List<NavGroup> kNavGroups = [
           AppPermissions.issueCertificates,
         ],
       ),
+      NavDestination(
+        id: 'verify-certificate',
+        labelUr: 'سند کی تصدیق',
+        icon: Icons.verified_outlined,
+        builder: _verifyCertificateBuilder,
+        requiredPermissions: [
+          AppPermissions.viewCertificates,
+          AppPermissions.issueCertificates,
+        ],
+      ),
     ],
   ),
 
@@ -685,6 +699,15 @@ const List<NavGroup> kNavGroups = [
         labelUr: 'بیک اپ',
         icon: Icons.backup_outlined,
         builder: _backupBuilder,
+        requiredPermissions: [
+          AppPermissions.manageSettings,
+        ],
+      ),
+      NavDestination(
+        id: 'my-data',
+        labelUr: 'میرا ڈیٹا',
+        icon: Icons.download_outlined,
+        builder: _myDataBuilder,
         requiredPermissions: [
           AppPermissions.manageSettings,
         ],
@@ -767,6 +790,9 @@ Widget _backupBuilder(BuildContext context) => const BackupScreen();
 /// Certificates opens the Phase 8 module: real PDF generation through the
 /// reporting engine + issuance history behind the isolated repository.
 Widget _certificatesBuilder(BuildContext context) => const CertificatesScreen();
+Widget _verifyCertificateBuilder(BuildContext context) =>
+    const VerifyCertificateScreen();
+Widget _myDataBuilder(BuildContext context) => const MyDataScreen();
 
 /// The shell intercepts the 'logout' id (confirmation + sign-out) — this
 /// builder is never rendered.

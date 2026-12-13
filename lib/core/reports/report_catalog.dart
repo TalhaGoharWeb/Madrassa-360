@@ -218,6 +218,18 @@ class ReportCatalog {
       tabular: true,
     ),
     ReportDefinition(
+      id: 'wifaq_result_summary',
+      titleEn: 'Wifaq Result Summary',
+      titleUr: 'وفاق نتیجہ خلاصہ',
+      descriptionEn:
+          'Board submission summary for one exam: pass/fail counts and per-student result list.',
+      descriptionUr:
+          'وفاق کو بھیجنے کے لیے ایک امتحان کا خلاصہ: کامیاب/ناکام گنتی اور طلبہ کی فہرست۔',
+      category: ReportCategory.admin,
+      needsExam: true,
+      tabular: true,
+    ),
+    ReportDefinition(
       id: 'academic_performance',
       titleEn: 'Academic Performance',
       titleUr: 'تعلیمی کارکردگی',
