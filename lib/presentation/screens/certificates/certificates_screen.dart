@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/admission/admission_rules.dart';
 import '../../../core/constants/app_colors.dart';
@@ -169,6 +170,11 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
   bool _searching = false;
   bool _busy = false;
   String? _mintedSerial;
+  // SYNC-H6: stable mint idempotency key per student+type+date,
+  // held until a mint succeeds so a manual retry after a timeout
+  // returns the original serial instead of minting a second one.
+  String? _mintKey;
+  String? _mintKeyFor;
   String? _notice;
   bool _noticeIsError = true;
 
@@ -420,6 +426,14 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
     final tenantId = ref.read(currentTenantIdProvider);
     final student = _student;
     if (tenantId == null || student == null || _busy) return;
+    final certType =
+        _type == DocumentType.transfer ? 'transfer' : 'character';
+    final keyFor = '$tenantId|${student.id}|$certType|'
+        '${_issueDate.toIso8601String().substring(0, 10)}';
+    if (_mintKeyFor != keyFor) {
+      _mintKeyFor = keyFor;
+      _mintKey = const Uuid().v4();
+    }
     setState(() {
       _busy = true;
       _notice = null;
@@ -428,9 +442,12 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
       final issuance = await ref.read(certificateRepositoryProvider).mint(
             tenantId: tenantId,
             studentId: student.id,
-            certType: _type == DocumentType.transfer ? 'transfer' : 'character',
+            certType: certType,
             issuedOn: _issueDate,
+            idempotencyKey: _mintKey,
           );
+      _mintKey = null;
+      _mintKeyFor = null;
       if (!mounted) return;
       setState(() {
         _serial.text = issuance.serial;

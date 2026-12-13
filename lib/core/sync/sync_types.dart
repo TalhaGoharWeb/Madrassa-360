@@ -79,25 +79,129 @@ const Map<String, String> _serverTables = {
 
 /// Entities pulled from the server (all have local tables).
 ///
-/// Reads for the newly-added entities ('staff', 'darja_sections',
-/// 'library_books', 'book_issues', 'accounts', 'transactions', 'income',
-/// 'expenses', 'refunds', 'discounts', 'scholarships', 'invoice_items')
-/// INTENTIONALLY stay remote: their server tables may lack the
-/// `server_version` watermark column and migration 016 was never applied
-/// here, so there is no watermark to pull against. The local tables are
-/// the write-cache + queue support. Pull for them can be enabled once
-/// staging is green.
+/// SYNC-H4 (Wave D): pull used to cover only 9 entities. Staff,
+/// library and finance envelopes were write-cache only, so a second
+/// device (or a direct-module edit) never refreshed them — and the
+/// next local edit pushed the STALE full-row envelope over newer
+/// server work. The old comment claimed these tables might lack
+/// `server_version`; migration 016 adds it (plus `revision` /
+/// `deleted_at`) to all 26 sync tables, staff/library/finance
+/// included, so there IS a watermark to pull against. The real gap
+/// was that direct PostgREST UPDATEs never re-stamped
+/// `server_version` (only INSERT trigger + sync_apply did), so
+/// direct edits were invisible to pull — migration 086 adds a
+/// BEFORE UPDATE stamp trigger on every sync table. Until 086 is
+/// applied, extending pull still converges inserts and sync_apply
+/// writes; it cannot regress anything (protected-row + stale-
+/// revision guards in sync_pull.dart).
+///
+/// 'refunds'/'discounts'/'scholarships' stay out: their local tables
+/// were dropped in Drift v3 (no envelope to pull into).
 const List<String> _pullEntities = [
-  'students',
-  'classes',
   'darjas',
+  'classes',
+  'darja_sections',
+  'students',
+  'staff',
   'attendance',
   'exams',
   'results',
   'announcements',
+  'library_books',
+  'book_issues',
+  'accounts',
   'invoices',
+  'invoice_items',
   'payments',
+  'transactions',
+  'income',
+  'expenses',
 ];
+
+/// SYNC-H3 (Wave D): FK dependency rank per queue entity — parents
+/// push before dependents. Push used to order entities by oldest
+/// queued row only, so e.g. a payment could reach the server before
+/// its invoice/student, hit a foreign-key violation, burn all 5
+/// retries and dead-letter even though the parent was queued right
+/// behind it. Ranks follow the FK graph in the migration chain
+/// (014 finance, 006 academic, 076 library): darjas → classes
+/// (darja_id) → students (class_id) → attendance/exams/invoices →
+/// invoice_items/payments (invoice_id) → refunds (payment_id);
+/// accounts before transactions/income/expenses (account_id).
+/// Unknown entities rank last (they still push; the FK-defer path
+/// in sync_push.dart covers ordering this table cannot know).
+const Map<String, int> _entityDependencyRank = {
+  'darjas': 0,
+  'accounts': 0,
+  'library_books': 0,
+  'staff': 0,
+  'announcements': 0,
+  'classes': 1, // darja_id → darjas
+  'darja_sections': 1, // darja_id → darjas
+  'students': 2, // class_id → classes
+  'attendance': 3, // student_id + class_id
+  'exams': 3, // class_id
+  'invoices': 3, // student_id
+  'fees': 3, // student_id
+  'discounts': 3, // student_id
+  'scholarships': 3, // student_id
+  'book_issues': 3, // book_id + student_id
+  'results': 4, // exam_id + student_id
+  'invoice_items': 4, // invoice_id
+  'payments': 4, // invoice_id + student_id + account_id
+  'transactions': 4, // account_id
+  'income': 4, // account_id
+  'expenses': 4, // account_id
+  'refunds': 5, // payment_id + invoice_id
+};
+
+/// Order [entities] parents-first by [_entityDependencyRank],
+/// preserving the input (oldest-queued-first) order within a rank.
+/// Pure for testing.
+@visibleForTesting
+List<String> orderEntitiesByDependency(List<String> entities) {
+  final indexed = entities.asMap().entries.toList()
+    ..sort((a, b) {
+      final ra = _entityDependencyRank[a.value] ?? 99;
+      final rb = _entityDependencyRank[b.value] ?? 99;
+      if (ra != rb) return ra.compareTo(rb);
+      return a.key.compareTo(b.key);
+    });
+  return [for (final e in indexed) e.value];
+}
+
+/// True when a sync_apply outcome means "a foreign-key parent row is
+/// not on the server yet" (SYNC-H3). Migration 086's wrapper returns
+/// reason `fk_parent_missing` without recording the operation as
+/// applied; the transport also maps a raw PostgREST 23503 to the
+/// same reason so pre-086 servers behave identically. Such failures
+/// must NOT burn retries while the parent is still queued locally.
+@visibleForTesting
+bool isFkParentMissingReason(String reason) =>
+    reason == 'fk_parent_missing' || reason == 'foreign_key_violation';
+
+/// SYNC-H5 (Wave D) pull merge: the server row wins for every key it
+/// carries (including explicit nulls — a cleared field stays
+/// cleared), but keys present ONLY in the local envelope are
+/// preserved. Those are fields this device knows and the server row
+/// does not: 071 admission fields / 074 custom_values written by a
+/// newer app against an older server schema, or local-only metadata.
+/// Replacing the envelope wholesale (the old behaviour) silently
+/// dropped them on every pull. Pure for testing.
+@visibleForTesting
+Map<String, dynamic> mergePulledRow({
+  required Map<String, dynamic>? localData,
+  required Map<String, dynamic> serverRow,
+}) {
+  if (localData == null || localData.isEmpty) {
+    return Map<String, dynamic>.from(serverRow);
+  }
+  return {
+    for (final e in localData.entries)
+      if (!serverRow.containsKey(e.key)) e.key: e.value,
+    ...serverRow,
+  };
+}
 
 /// Decision for a NORMAL (non-financial) entity conflict once the server
 /// row is known to exist. Mirrors the branch inside
@@ -249,11 +353,7 @@ AttendanceMergeDecision decideAttendanceMerge({
 }
 
 /// Queue ops that count as conflicts from the RPC.
-const Set<String> _conflictReasons = {
-  'conflict',
-  'already_exists',
-  'deleted',
-};
+const Set<String> _conflictReasons = {'conflict', 'already_exists', 'deleted'};
 
 const int _claimBatchSize = 25;
 
@@ -317,8 +417,9 @@ class SyncAuthException implements Exception {
 /// behaviour — the 404 was swallowed as a transport failure, so every
 /// queued op burned 5 retries and then died as a dead_letter).
 class SyncRpcMissingException implements Exception {
-  const SyncRpcMissingException(
-      [this.message = 'sync_apply_idempotent not found on server']);
+  const SyncRpcMissingException([
+    this.message = 'sync_apply_idempotent not found on server',
+  ]);
   final String message;
   @override
   String toString() => 'SyncRpcMissingException: $message';
@@ -405,6 +506,17 @@ class SupabaseSyncTransport implements SyncTransport {
       if (isMissingFunctionError(e)) {
         throw const SyncRpcMissingException();
       }
+      // SYNC-H3: a foreign-key violation means a parent row has not
+      // reached the server yet — a deferrable ordering state, not a
+      // transport failure. Surface it as a structured outcome so the
+      // engine can wait for the queued parent instead of burning
+      // retries into dead_letter. (Migration 086 returns the same
+      // reason from inside the RPC; this covers pre-086 servers,
+      // where the raised 23503 rolls the whole RPC back, so no
+      // applied-op record can replay the failure.)
+      if (isForeignKeyError(e)) {
+        return {'ok': false, 'reason': 'fk_parent_missing'};
+      }
       return null;
     } catch (e) {
       AppLogger().warning('SupabaseSyncTransport.applyOp failed', error: e);
@@ -424,9 +536,21 @@ class SupabaseSyncTransport implements SyncTransport {
     return e.message.contains('Could not find the function');
   }
 
+  /// True when [e] is Postgres SQLSTATE 23503 (foreign_key_violation)
+  /// surfaced through PostgREST. Pure so tests can pin it.
+  @visibleForTesting
+  static bool isForeignKeyError(Object e) {
+    if (e is! PostgrestException) return false;
+    if (e.code == '23503') return true;
+    return e.message.contains('violates foreign key constraint');
+  }
+
   @override
   Future<ServerRowFetch> fetchRow(
-      String table, String tenantId, String id) async {
+    String table,
+    String tenantId,
+    String id,
+  ) async {
     try {
       final res = await SupabaseService.client
           .from(table)
@@ -588,8 +712,9 @@ class SyncConflict {
       return Map<String, dynamic>.from(jsonDecode(s) as Map);
     } catch (e) {
       AppLogger().warning(
-          'SyncConflict._decode: JSON decode failed, using fallback',
-          error: e);
+        'SyncConflict._decode: JSON decode failed, using fallback',
+        error: e,
+      );
       return null;
     }
   }
@@ -701,8 +826,9 @@ class LocalRows {
       return Map<String, dynamic>.from(jsonDecode(s) as Map);
     } catch (e) {
       AppLogger().warning(
-          'LocalRows._decode: JSON decode failed, using fallback',
-          error: e);
+        'LocalRows._decode: JSON decode failed, using fallback',
+        error: e,
+      );
       return null;
     }
   }
@@ -722,10 +848,7 @@ class LocalRows {
       final rows = await db.customSelect(
         'SELECT * FROM $table WHERE id = ? AND tenant_id = ? '
         'AND deleted_at IS NULL LIMIT 1',
-        variables: [
-          Variable.withString(id),
-          Variable.withString(tenantId),
-        ],
+        variables: [Variable.withString(id), Variable.withString(tenantId)],
       ).get();
       if (rows.isEmpty) return null;
       return _withData(rows.first.data);
@@ -811,19 +934,16 @@ class SyncQueue {
     required Map<String, dynamic> payload,
     required int baseRevision,
   }) {
-    return enqueueAll(
-      db,
-      [
-        QueueWrite(
-          tenantId: tenantId,
-          entity: entity,
-          entityId: entityId,
-          operation: operation,
-          payload: payload,
-          baseRevision: baseRevision,
-        ),
-      ],
-    );
+    return enqueueAll(db, [
+      QueueWrite(
+        tenantId: tenantId,
+        entity: entity,
+        entityId: entityId,
+        operation: operation,
+        payload: payload,
+        baseRevision: baseRevision,
+      ),
+    ]);
   }
 
   /// Batch variant of [enqueue]: all rows through one drift [Batch].
@@ -863,10 +983,7 @@ class SyncQueue {
     try {
       final rows = await db.customSelect(
         'SELECT 1 FROM $table WHERE id = ? AND tenant_id = ? LIMIT 1',
-        variables: [
-          Variable.withString(id),
-          Variable.withString(tenantId),
-        ],
+        variables: [Variable.withString(id), Variable.withString(tenantId)],
       ).get();
       return rows.isNotEmpty;
     } catch (e) {
@@ -887,10 +1004,7 @@ class SyncQueue {
       final rows = await db.customSelect(
         'SELECT server_revision FROM $table '
         'WHERE id = ? AND tenant_id = ? LIMIT 1',
-        variables: [
-          Variable.withString(id),
-          Variable.withString(tenantId),
-        ],
+        variables: [Variable.withString(id), Variable.withString(tenantId)],
       ).get();
       if (rows.isEmpty) return 0;
       return (rows.first.data['server_revision'] as num?)?.toInt() ?? 0;
@@ -955,8 +1069,9 @@ class _QueueRow {
       return Map<String, dynamic>.from(jsonDecode(payloadJson) as Map);
     } catch (e) {
       AppLogger().warning(
-          '_QueueRow.get payload: JSON decode failed, using fallback',
-          error: e);
+        '_QueueRow.get payload: JSON decode failed, using fallback',
+        error: e,
+      );
       return const {};
     }
   }

@@ -15,6 +15,10 @@
 /// verification runs through the verify-certificate Edge Function.
 library;
 
+import 'dart:async';
+
+import 'package:uuid/uuid.dart';
+
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
 
@@ -70,11 +74,16 @@ class CertificateVerification {
 }
 
 abstract class CertificateRepository {
+  /// SYNC-H6: [idempotencyKey] must be stable per logical mint
+  /// attempt (the screen holds one per student+type+date until a
+  /// mint succeeds). A timeout retry with the same key returns the
+  /// ORIGINAL serial instead of minting a second registry row.
   Future<CertificateIssuance> mint({
     required String tenantId,
     required String studentId,
     required String certType,
     required DateTime issuedOn,
+    String? idempotencyKey,
   });
 
   /// Null = no such serial (honest not-found).
@@ -88,16 +97,28 @@ class SupabaseCertificateRepository implements CertificateRepository {
     required String studentId,
     required String certType,
     required DateTime issuedOn,
+    String? idempotencyKey,
   }) async {
-    final res = await SupabaseService.client.rpc(
-      'certificate_mint',
-      params: {
-        'p_tenant_id': tenantId,
-        'p_student_id': studentId,
-        'p_cert_type': certType,
-        'p_issued_on': issuedOn.toIso8601String().substring(0, 10),
-      },
-    ).withNetworkTimeout();
+    final key = idempotencyKey ?? const Uuid().v4();
+    Future<dynamic> call() => SupabaseService.client.rpc(
+          'certificate_mint',
+          params: {
+            'p_tenant_id': tenantId,
+            'p_student_id': studentId,
+            'p_cert_type': certType,
+            'p_issued_on': issuedOn.toIso8601String().substring(0, 10),
+            'p_idempotency_key': key,
+          },
+        ).withNetworkTimeout();
+    dynamic res;
+    try {
+      res = await call();
+    } on TimeoutException {
+      // Timeout ≠ failure: the mint may have committed. Retry once
+      // with the SAME key — migration 086 dedupes on
+      // (tenant_id, idempotency_key) and returns the original serial.
+      res = await call();
+    }
     final map = Map<String, dynamic>.from(res as Map);
     return CertificateIssuance(
       serial: '${map['serial']}',
@@ -109,10 +130,8 @@ class SupabaseCertificateRepository implements CertificateRepository {
 
   @override
   Future<CertificateVerification?> verify(String serial) async {
-    final res = await SupabaseService.client.rpc(
-      'certificate_verify',
-      params: {'p_serial': serial.trim()},
-    ).withNetworkTimeout();
+    final res = await SupabaseService.client.rpc('certificate_verify',
+        params: {'p_serial': serial.trim()}).withNetworkTimeout();
     if (res == null) return null;
     final map = Map<String, dynamic>.from(res as Map);
     return CertificateVerification(

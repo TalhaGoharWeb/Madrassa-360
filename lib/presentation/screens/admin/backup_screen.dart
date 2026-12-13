@@ -265,7 +265,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         await _service.enqueueCloudCopy(meta.file);
         if (!mounted) return;
         setState(() => _status =
-            'کلاؤڈ کاپی قطار میں لگ گئی — انٹرنیٹ آنے پر اپ لوڈ ہوگی۔');
+            'کلاؤڈ کاپی قطار میں لگ گئی — انٹرنیٹ آنے پر اپ لوڈ ہوگی۔ '
+            'نوٹ: فائل خفیہ نہیں ہے، اس میں شناختی کارڈ نمبر ہو سکتے ہیں۔');
         await _refresh();
       });
 
@@ -298,7 +299,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       header: PageHeader(
         title: 'بیک اپ',
         breadcrumb: 'منتظم',
-        description: 'مکمل ڈیٹا ایک فائل میں — انٹرنیٹ کے بغیر بھی کام کرتا ہے',
+        description: 'اس مدرسے کا مقامی (آف لائن) ڈیٹا ایک فائل میں — '
+              'سرور والے ماڈیول (کینٹین، اجلاس، اسناد وغیرہ) شامل نہیں',
         actions: _withBack(context, []),
       ),
       child: _loading
@@ -314,13 +316,14 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          'مکمل ڈیٹا ایک فائل میں محفوظ کریں',
+                          'مقامی ڈیٹا ایک فائل میں محفوظ کریں',
                           textAlign: TextAlign.center,
                           style: AppTypography.titleSmall,
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'انٹرنیٹ کے بغیر بھی کام کرتا ہے',
+                          'انٹرنیٹ کے بغیر بھی کام کرتا ہے۔ یہ فائل خفیہ نہیں ہے — '
+                          'اس میں شناختی کارڈ نمبر بھی ہو سکتے ہیں، اسے رجسٹر کی طرح محفوظ رکھیں۔',
                           textAlign: TextAlign.center,
                           style: AppTypography.bodySmall,
                         ),

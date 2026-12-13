@@ -3,13 +3,18 @@
 ///
 /// Direct Supabase writes, RLS-enforced (daily-records pattern):
 /// creating/cancelling a plan requires connectivity, stated in UI.
-/// Plan + installments are inserted in two steps; if the schedule
-/// insert fails the plan row is cancelled so no orphan active plan
-/// blocks a retry (partial unique index). Errors throw — never a
-/// fake success.
+/// SYNC-H6: plan + schedule are created by ONE atomic RPC
+/// (fee_installment_plan_create, migration 086) with an idempotency
+/// key — the old two-step insert could orphan an active plan when
+/// the schedule insert timed out after committing (the compensating
+/// cancel then killed a good plan), or report failure for a plan
+/// that actually existed. Errors throw — never a fake success.
 library;
 
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
@@ -29,6 +34,9 @@ abstract class IInstallmentsRepository {
   /// Create a plan + schedule. [baselinePaidPaisa] is the student's
   /// current sum of fees.amount_paid (paisa) — progress derives
   /// from future amount_paid growth, never double-counted.
+  /// [idempotencyKey] stable per logical attempt (dialog holds one
+  /// until success); timeout retries replay it and get the original
+  /// plan back instead of an orphan/duplicate.
   Future<FeeInstallmentPlan> createPlan({
     required String tenantId,
     required String studentId,
@@ -36,6 +44,7 @@ abstract class IInstallmentsRepository {
     required int baselinePaidPaisa,
     required List<FeeInstallment> schedule,
     String? note,
+    String? idempotencyKey,
   });
 
   Future<void> cancelPlan({required String planId});
@@ -50,8 +59,9 @@ class InstallmentsRepository implements IInstallmentsRepository {
   static const _select = '*, fee_installments(id, seq, amount_paisa, due_on)';
 
   @override
-  Future<List<FeeInstallmentPlan>> activePlans(
-      {required String tenantId}) async {
+  Future<List<FeeInstallmentPlan>> activePlans({
+    required String tenantId,
+  }) async {
     return fetchAllPages(
       (from, to) => _client
           .from('fee_installment_plans')
@@ -90,47 +100,39 @@ class InstallmentsRepository implements IInstallmentsRepository {
     required int baselinePaidPaisa,
     required List<FeeInstallment> schedule,
     String? note,
+    String? idempotencyKey,
   }) async {
-    final inserted = await _client
-        .from('fee_installment_plans')
-        .insert({
-          'tenant_id': tenantId,
-          'student_id': studentId,
-          'total_paisa': totalPaisa,
-          'baseline_paid_paisa': baselinePaidPaisa,
-          'installment_count': schedule.length,
-          'note': note,
-          'created_by': _client.auth.currentUser?.id,
-        })
-        .select()
-        .single()
-        .withNetworkTimeout();
-    final planId = inserted['id'] as String;
-    try {
-      await _client.from('fee_installments').insert([
-        for (final s in schedule)
-          {
-            'tenant_id': tenantId,
-            'plan_id': planId,
-            'seq': s.seq,
-            'amount_paisa': s.amountPaisa,
-            'due_on': installmentDateStr(s.dueOn),
+    final key = idempotencyKey ?? const Uuid().v4();
+    Future<dynamic> call() => _client.rpc(
+          'fee_installment_plan_create',
+          params: {
+            'p_tenant_id': tenantId,
+            'p_student_id': studentId,
+            'p_total_paisa': totalPaisa,
+            'p_baseline_paid_paisa': baselinePaidPaisa,
+            'p_schedule': [
+              for (final s in schedule)
+                {
+                  'seq': s.seq,
+                  'amount_paisa': s.amountPaisa,
+                  'due_on': installmentDateStr(s.dueOn),
+                },
+            ],
+            'p_note': note,
+            'p_idempotency_key': key,
           },
-      ]).withNetworkTimeout();
-    } catch (_) {
-      // Roll the orphan back to cancelled so the student is not
-      // blocked by the one-active-plan index on retry.
-      try {
-        await _client
-            .from('fee_installment_plans')
-            .update({'status': 'cancelled'})
-            .eq('id', planId)
-            .withNetworkTimeout();
-      } catch (_) {}
-      rethrow;
+        ).withNetworkTimeout();
+    try {
+      await call();
+    } on TimeoutException {
+      // Timeout ≠ failure: replay the same key; 086 returns the
+      // original plan if the first attempt committed.
+      await call();
     }
-    final plan =
-        await activePlanForStudent(tenantId: tenantId, studentId: studentId);
+    final plan = await activePlanForStudent(
+      tenantId: tenantId,
+      studentId: studentId,
+    );
     if (plan == null) {
       throw StateError('قسط منصوبہ محفوظ نہیں ہو سکا');
     }

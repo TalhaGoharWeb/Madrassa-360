@@ -159,6 +159,7 @@ class FakeCertificateRepository implements CertificateRepository {
     required String studentId,
     required String certType,
     required DateTime issuedOn,
+    String? idempotencyKey,
   }) async =>
       const CertificateIssuance(
         serial: 'M360-2026-000001-AB12',

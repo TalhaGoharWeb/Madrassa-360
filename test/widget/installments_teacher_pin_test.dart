@@ -44,6 +44,7 @@ class FakeInstallmentsRepository implements IInstallmentsRepository {
     required int baselinePaidPaisa,
     required List<FeeInstallment> schedule,
     String? note,
+    String? idempotencyKey,
   }) async {
     createdWith = {
       'totalPaisa': totalPaisa,

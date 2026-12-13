@@ -33,6 +33,12 @@ extension SyncEnginePush on SyncEngine {
     // tenant switch) must not wait for an app restart. The 2-minute
     // lease + heartbeat below bound the strand.
     await _reclaimStaleClaims();
+    // SYNC-H7: standalone pending_uploads (cloud backup copies,
+    // storage deletes) were only ever processed when a queue row
+    // referenced them via _pending_upload_id — a backup's cloud copy
+    // sat in 'pending' forever while the UI said "queued". Drain
+    // them here, bounded per cycle.
+    await _drainStandaloneUploads();
     final entities = await _pendingEntities();
     for (final entity in entities) {
       // PERF-H2: claim batch after batch until the entity drains —
@@ -129,9 +135,14 @@ extension SyncEnginePush on SyncEngine {
     await Future.wait([for (var w = 0; w < workers; w++) worker()]);
   }
 
-  /// Entities with due work, oldest-first (drives FIFO-per-entity order).
-  /// Includes `failed` rows whose backoff has expired (they re-enter the
-  /// queue); `dead_letter` rows are never auto-retried.
+  /// Entities with due work. Includes `failed` rows whose backoff has
+  /// expired (they re-enter the queue); `dead_letter` rows are never
+  /// auto-retried.
+  ///
+  /// SYNC-H3: ordered parents-first by FK dependency rank (oldest
+  /// queued first within a rank) — NOT purely by oldest row, which
+  /// let dependents (payment before invoice, result before exam)
+  /// reach the server first, FK-fail, and burn retries.
   Future<List<String>> _pendingEntities() async {
     final now = _nowMs();
     final rows = await _db.customSelect(
@@ -139,12 +150,36 @@ extension SyncEnginePush on SyncEngine {
       "WHERE tenant_id = ? AND sync_status IN ('pending','failed') "
       'AND (next_retry_at IS NULL OR next_retry_at <= ?) '
       'GROUP BY entity ORDER BY MIN(created_at)',
-      variables: [
-        Variable.withString(_tenantId),
-        Variable.withInt(now),
-      ],
+      variables: [Variable.withString(_tenantId), Variable.withInt(now)],
     ).get();
-    return rows.map((r) => (r.data['entity'] ?? '') as String).toList();
+    return orderEntitiesByDependency(
+      rows.map((r) => (r.data['entity'] ?? '') as String).toList(),
+    );
+  }
+
+  /// SYNC-H7: process standalone `pending_uploads` for this tenant
+  /// (cloud backup copies, storage deletes — rows no queue op
+  /// references). Bounded (10/cycle) and retry-capped: a row that
+  /// failed 5 times stays `failed` and surfaces in the backup UI
+  /// instead of retrying forever. Referenced uploads are included —
+  /// draining one early only unblocks its queue row sooner, and
+  /// [_ensureUploadDone] is a no-op for `done` rows.
+  Future<void> _drainStandaloneUploads() async {
+    try {
+      final rows = await _db.customSelect(
+        'SELECT id FROM pending_uploads WHERE tenant_id = ? '
+        "AND status IN ('pending','failed') AND retry_count < 5 "
+        'ORDER BY created_at LIMIT 10',
+        variables: [Variable.withString(_tenantId)],
+      ).get();
+      for (final r in rows) {
+        if (_authPaused || _disposed) return;
+        await _ensureUploadDone('${r.data['id']}');
+      }
+    } catch (e, st) {
+      // Upload hygiene must not fail the queue push.
+      ErrorBoundary.logOnly(e, st, tag: 'sync/drainUploads');
+    }
   }
 
   /// Atomically claim up to [_claimBatchSize] due rows for [entity]
@@ -292,6 +327,20 @@ extension SyncEnginePush on SyncEngine {
       await _handleConflict(row, result);
       return;
     }
+    if (isFkParentMissingReason(reason)) {
+      // SYNC-H3: a parent row is not on the server yet. If that
+      // parent is still queued locally (pending/failed/in-progress/
+      // dead-letter awaiting review), waiting is correct and must
+      // NOT burn this row's retries — the old path dead-lettered
+      // dependents after 5 FK failures even with the parent queued
+      // behind them. Only when NO queued parent can explain the
+      // violation is it a genuine failure that burns retries and
+      // eventually surfaces as a dead letter.
+      if (await _hasQueuedParent(row)) {
+        await _deferForParent(row);
+        return;
+      }
+    }
     await _recordFailure(row, 'server: $reason');
   }
 
@@ -323,6 +372,52 @@ extension SyncEnginePush on SyncEngine {
     });
   }
 
+  /// SYNC-H3: is any FK parent of [row] still in the local queue?
+  /// Payload values that look like ids (strings) are matched against
+  /// queued entity_ids for this tenant, excluding the row itself and
+  /// `done` rows. A `dead_letter` parent counts: it is awaiting
+  /// explicit review, and the dependent must wait for that decision
+  /// rather than dead-lettering on its own.
+  Future<bool> _hasQueuedParent(_QueueRow row) async {
+    final candidateIds = <String>{
+      for (final e in row.payload.entries)
+        if (e.key != 'id' &&
+            e.key != 'tenant_id' &&
+            e.value is String &&
+            (e.value as String).isNotEmpty)
+          e.value as String,
+    }..remove(row.entityId);
+    if (candidateIds.isEmpty) return false;
+    final rows = await _db.customSelect(
+      'SELECT COUNT(*) AS n FROM sync_queue WHERE tenant_id = ? '
+      "AND sync_status <> 'done' AND operation_id <> ? "
+      'AND entity_id IN (${List.filled(candidateIds.length, '?').join(',')})',
+      variables: [
+        Variable.withString(_tenantId),
+        Variable.withString(row.operationId),
+        for (final id in candidateIds) Variable.withString(id),
+      ],
+    ).get();
+    return ((rows.first.data['n'] as num?)?.toInt() ?? 0) > 0;
+  }
+
+  /// SYNC-H3: park [row] briefly WITHOUT burning a retry while its
+  /// FK parent pushes. Status returns to `pending` (not `failed` —
+  /// nothing failed), retry_count untouched, wake in 30s (the
+  /// backoff-wake timer picks it up; the parent normally lands in
+  /// the same or next cycle thanks to dependency ordering).
+  Future<void> _deferForParent(_QueueRow row) async {
+    await _db.customUpdate(
+      "UPDATE sync_queue SET sync_status = 'pending', "
+      'last_error = ?, next_retry_at = ? WHERE operation_id = ?',
+      variables: [
+        Variable.withString('waiting for parent record to sync'),
+        Variable.withInt(_nowMs() + 30000),
+        Variable.withString(row.operationId),
+      ],
+    );
+  }
+
   /// Release a claim without recording a failure (d6: auth expired —
   /// the row goes back to `pending` untouched, retry count preserved).
   Future<void> _releaseClaim(_QueueRow row) async {
@@ -341,8 +436,10 @@ extension SyncEnginePush on SyncEngine {
   void _onAuthExpired() {
     if (_authPaused || _disposed) return;
     _authPaused = true;
-    AppLogger().error('sync: auth expired — queue paused, re-login required',
-        context: {'tenant_id': _tenantId});
+    AppLogger().error(
+      'sync: auth expired — queue paused, re-login required',
+      context: {'tenant_id': _tenantId},
+    );
     _events.add(SyncEvent.authExpired);
   }
 
@@ -353,8 +450,9 @@ extension SyncEnginePush on SyncEngine {
     if (_serverOutdated || _disposed) return;
     _serverOutdated = true;
     AppLogger().error(
-        'sync: sync_apply_idempotent missing — migration 050 not applied, push paused',
-        context: {'tenant_id': _tenantId});
+      'sync: sync_apply_idempotent missing — migration 050 not applied, push paused',
+      context: {'tenant_id': _tenantId},
+    );
     _events.add(SyncEvent.serverOutdated);
   }
 
@@ -552,10 +650,7 @@ extension SyncEnginePush on SyncEngine {
       await _db.customUpdate(
         'DELETE FROM sync_queue WHERE tenant_id = ? '
         "AND sync_status = 'done' AND created_at < ?",
-        variables: [
-          Variable.withString(_tenantId),
-          Variable.withInt(cutoff),
-        ],
+        variables: [Variable.withString(_tenantId), Variable.withInt(cutoff)],
       );
       await _purgeResolvedConflicts();
     } catch (e, st) {

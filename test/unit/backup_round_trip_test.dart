@@ -146,4 +146,52 @@ void main() {
       await tmp.delete(recursive: true);
     }
   });
+
+  // SYNC-H7: the local DB file is shared by every tenant that signed
+  // in on the device. A tenant backup must contain ONLY that tenant,
+  // must not claim completeness, and must not enqueue a cloud upload
+  // unless explicitly asked.
+  test('backup scrubs other tenants and labels scope/completeness', () async {
+    final tmp = await Directory.systemTemp.createTemp('backup_scrub_test');
+    testSupportDirOverride = tmp;
+    AppDatabase? copyDb;
+    try {
+      final db = await openDatabase();
+      await _insertQueue(db, 'op-tenant-1');
+      await db.customInsert(
+        'INSERT INTO sync_queue (operation_id, tenant_id, entity,'
+        ' entity_id, operation, payload_json, created_at)'
+        " VALUES ('op-tenant-2','tenant-2','students','s9','create',"
+        "'{}',0)",
+      );
+
+      final service = BackupService(db: db, tenantId: 'tenant-1');
+      // Default: no cloud enqueue (opt-in only).
+      final result = await service.createBackup();
+      expect(result.cloudUploadId, isNull);
+      expect(result.manifest.scope, BackupService.scopeTenant);
+      expect(result.manifest.completeness, BackupService.completenessLocalOnly);
+      expect(result.manifest.rowCounts['sync_queue'], 1,
+          reason: 'other tenant row scrubbed before counting');
+
+      final verification = await service.verifyBackup(result.file.path);
+      expect(verification.valid, isTrue, reason: '${verification.reasons}');
+      expect(verification.manifest?.scope, 'tenant');
+
+      copyDb = AppDatabase(NativeDatabase(result.file));
+      final rows =
+          await copyDb.customSelect('SELECT tenant_id FROM sync_queue').get();
+      expect(rows.map((r) => r.data['tenant_id']), ['tenant-1']);
+      await copyDb.close();
+      copyDb = null;
+
+      // Live DB untouched: both tenants still present.
+      expect(await _queueIds(db), ['op-tenant-1', 'op-tenant-2']);
+    } finally {
+      await copyDb?.close();
+      testSupportDirOverride = null;
+      await closeDatabase();
+      await tmp.delete(recursive: true);
+    }
+  });
 }
