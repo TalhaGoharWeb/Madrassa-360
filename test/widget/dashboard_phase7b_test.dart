@@ -276,8 +276,8 @@ void main() {
   });
 
   group('Hostel dashboard', () {
-    testWidgets('shows honest empty states, never invented numbers',
-        (tester) async {
+    // Phase 15b: hostel backend landed — real occupancy stats.
+    testWidgets('shows real occupancy stats and hostel action', (tester) async {
       await _pump(
         tester,
         _container(
@@ -290,13 +290,15 @@ void main() {
         ),
         const HostelDashboardScreen(),
       );
-      expect(find.text('رہائشی طلبہ'),
-          findsOneWidget); // stat only — action omitted (no hostel data source)
-      expect(find.text('غیر حاضر'), findsOneWidget);
-      // Honest empty states, not zeros presented as data.
-      expect(find.text('ابھی دستیاب نہیں'), findsWidgets);
-      // No coming-soon placeholders — the honest backend-missing state.
-      expect(find.text('دارالاقامہ کا ریکارڈ دستیاب نہیں'), findsOneWidget);
+      expect(find.text('رہائشی طلبہ'), findsOneWidget);
+      expect(find.text('کمرے'), findsWidgets);
+      expect(find.text('کل گنجائش'), findsOneWidget);
+      expect(find.text('خالی جگہ'), findsOneWidget);
+      // Quick action opens the real hostel screen (15b).
+      expect(find.text('دارالاقامہ'), findsWidgets);
+      // Backend-missing copy is gone for good.
+      expect(find.text('ابھی دستیاب نہیں'), findsNothing);
+      expect(find.text('دارالاقامہ کا ریکارڈ دستیاب نہیں'), findsNothing);
       expect(find.textContaining('جلد'), findsNothing);
     });
   });

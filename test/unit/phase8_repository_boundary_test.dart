@@ -24,12 +24,6 @@ import 'package:madrasa_360/data/repositories/transport_repository.dart';
 
 const _tenant = 't1';
 
-HostelBuilding _building() => const HostelBuilding(
-      id: 'b1',
-      tenantId: _tenant,
-      name: 'بلاک اے',
-    );
-
 TransportVehicle _vehicle() => const TransportVehicle(
       id: 'v1',
       tenantId: _tenant,
@@ -53,61 +47,23 @@ void main() {
     });
   });
 
-  group('UnavailableHostelRepository', () {
-    const repo = UnavailableHostelRepository();
-
-    test('every read throws BackendUnavailableException', () {
-      expect(() => repo.buildings(_tenant),
-          throwsA(isA<BackendUnavailableException>()));
-      expect(() => repo.buildingById('b1', _tenant),
-          throwsA(isA<BackendUnavailableException>()));
-      expect(() => repo.rooms(_tenant),
-          throwsA(isA<BackendUnavailableException>()));
-      expect(() => repo.roomById('r1', _tenant),
-          throwsA(isA<BackendUnavailableException>()));
-      expect(() => repo.beds(_tenant),
-          throwsA(isA<BackendUnavailableException>()));
-      expect(() => repo.allocations(_tenant),
-          throwsA(isA<BackendUnavailableException>()));
-      expect(() => repo.summary(_tenant),
-          throwsA(isA<BackendUnavailableException>()));
+  // Phase 15b: hostel backend landed (migration 076) — the
+  // unavailable contract is gone; structural errors map to Urdu.
+  group('hostelErrorUrdu (15b)', () {
+    test('capacity trigger maps to room-full message', () {
+      expect(hostelErrorUrdu(Exception('hostel room is full (capacity 4)')),
+          contains('بھرا ہوا'));
     });
-
-    test('every write throws BackendUnavailableException (no fake success)',
-        () {
-      expect(() => repo.saveBuilding(_building()),
-          throwsA(isA<BackendUnavailableException>()));
-      expect(() => repo.deleteBuilding('b1', _tenant),
-          throwsA(isA<BackendUnavailableException>()));
+    test('active-student unique maps clearly', () {
       expect(
-          () => repo.saveRoom(const HostelRoom(
-              id: 'r1', tenantId: _tenant, buildingId: 'b1', roomNo: '101')),
-          throwsA(isA<BackendUnavailableException>()));
-      expect(() => repo.deleteRoom('r1', _tenant),
-          throwsA(isA<BackendUnavailableException>()));
-      expect(
-          () => repo.saveBed(const HostelBed(
-              id: 'bd1', tenantId: _tenant, roomId: 'r1', bedNo: '1')),
-          throwsA(isA<BackendUnavailableException>()));
-      expect(() => repo.deleteBed('bd1', _tenant),
-          throwsA(isA<BackendUnavailableException>()));
-      expect(
-          () => repo.allocate(HostelAllocation(
-              id: 'a1',
-              tenantId: _tenant,
-              bedId: 'bd1',
-              studentId: 's1',
-              studentName: 'طالب',
-              fromDate: DateTime(2026, 1, 1))),
-          throwsA(isA<BackendUnavailableException>()));
-      expect(() => repo.endAllocation('a1', _tenant),
-          throwsA(isA<BackendUnavailableException>()));
+          hostelErrorUrdu(
+              Exception('duplicate key ux_hostel_alloc_active_student')),
+          contains('پہلے سے کمرہ'));
     });
-
-    test('models carry tenant scoping fields', () {
-      final b = _building();
-      expect(b.tenantId, _tenant);
-      expect(b.name, 'بلاک اے');
+    test('unknown error is honest, never coming-soon', () {
+      final m = hostelErrorUrdu(Exception('network'));
+      expect(m, contains('انٹرنیٹ'));
+      expect(m, isNot(contains('جلد')));
     });
   });
 

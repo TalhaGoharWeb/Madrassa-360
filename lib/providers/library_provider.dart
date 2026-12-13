@@ -12,6 +12,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
 import 'package:uuid/uuid.dart';
 import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
@@ -50,7 +51,9 @@ class LibraryState {
 class LibraryNotifier extends StateNotifier<LibraryState> {
   LibraryNotifier(this._ref) : super(const LibraryState());
   final Ref _ref;
-  final _c = SupabaseService.client;
+  // Lazy: constructing the notifier must not require Supabase
+  // initialization (widget tests override state directly).
+  SupabaseClient get _c => SupabaseService.client;
 
   /// [madrasaId] is DEPRECATED (kept for signature compatibility; Phase 8
   /// removes it). Tenant scoping is mandatory via [currentTenantIdProvider].
@@ -138,13 +141,20 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     }
   }
 
-  /// Issues a book: ONE transaction doing TWO local writes — the
-  /// `book_issues` insert + its queue row, AND the `library_books`
-  /// update (available_copies − 1, current value read from state) +
-  /// its queue row — then state updates from the local models.
+  /// Issues a book: ONE local write — the `book_issues` insert +
+  /// its queue row. Availability is DERIVED (total − active
+  /// issues, Phase 15b); the stored available_copies column is no
+  /// longer written (it drifted: return never incremented it, and
+  /// writing it needed library.manage, blocking issue-only staff).
+  /// Refuses when no copy is available — never a fake issue.
   Future<String?> issueBook(BookIssue issue) async {
     final tenantId = _ref.read(currentTenantIdProvider);
     if (tenantId == null) return 'No active tenant';
+    final book = state.books.where((b) => b.id == issue.bookId).firstOrNull;
+    if (book == null) return 'کتاب نہیں ملی';
+    if (availableCopiesFor(book, state.issues) <= 0) {
+      return 'اس کتاب کی کوئی نقل خالی نہیں ہے';
+    }
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final db = _ref.read(appDatabaseProvider);
@@ -159,21 +169,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       final issueBaseRev =
           await SyncQueue.currentRevision(db, 'book_issues', tenantId, issueId);
 
-      // Current available count comes from state (remote-loaded list).
-      final book = state.books.firstWhere((b) => b.id == issue.bookId);
-      final bookId = book.id!;
-      final newAvailable = book.availableCopies - 1;
-      final bookData = {
-        ...book.toJson(),
-        'id': bookId,
-        'tenant_id': tenantId,
-        'available_copies': newAvailable,
-      };
-      final bookBaseRev = await SyncQueue.currentRevision(
-          db, 'library_books', tenantId, bookId);
-
       await db.transaction(() async {
-        // 1) the issue record + its queue row
         await SyncEngine.writeLocalRow(
           db,
           table: 'book_issues',
@@ -182,7 +178,6 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
           indexed: {'book_id': issue.bookId},
           data: issueData,
         );
-
         await SyncQueue.enqueue(
           db,
           tenantId: tenantId,
@@ -192,26 +187,6 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
           payload: {...issueData, 'updated_at': nowIso},
           baseRevision: issueBaseRev,
         );
-
-        // 2) the book's decremented available_copies + its queue row
-        await SyncEngine.writeLocalRow(
-          db,
-          table: 'library_books',
-          id: bookId,
-          tenantId: tenantId,
-          indexed: {'title': book.title},
-          data: bookData,
-        );
-
-        await SyncQueue.enqueue(
-          db,
-          tenantId: tenantId,
-          entity: 'library_books',
-          entityId: bookId,
-          operation: 'update',
-          payload: {...bookData, 'updated_at': nowIso},
-          baseRevision: bookBaseRev,
-        );
       });
 
       engine?.notifyLocalChange();
@@ -220,9 +195,6 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       state = state.copyWith(
         isLoading: false,
         issues: [BookIssue.fromJson(issueData), ...state.issues],
-        books: state.books
-            .map((b) => b.id == bookId ? LibraryBook.fromJson(bookData) : b)
-            .toList(),
       );
       return null;
     } catch (e) {
@@ -339,3 +311,22 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
 
 final libraryProvider = StateNotifierProvider<LibraryNotifier, LibraryState>(
     (ref) => LibraryNotifier(ref));
+
+/// Parent view: one child's issued books (read-only, RLS guardian
+/// clause migration 076). borrower_id holds the student id.
+final parentBooksProvider =
+    FutureProvider.family<List<BookIssue>, String>((ref, studentId) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  if (tenantId == null) return const [];
+  final rows = await SupabaseService.client
+      .from('book_issues')
+      .select()
+      .eq('tenant_id', tenantId)
+      .eq('borrower_id', studentId)
+      .order('issued_at', ascending: false)
+      .limit(30)
+      .withNetworkTimeout();
+  return (rows as List)
+      .map((r) => BookIssue.fromJson(r as Map<String, dynamic>))
+      .toList();
+});

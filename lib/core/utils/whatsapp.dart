@@ -161,6 +161,17 @@ String homeworkReminderMessage({
     'براہ کرم بچے سے مکمل کرا کر بھیجیں۔\n'
     '${_signOff(madrasaName)}';
 
+/// Raat ki roll-call mein ghair hazir — sarparast ko ittila (15b).
+String hostelAbsenceMessage({
+  required String studentName,
+  required String dateLabel,
+  String? madrasaName,
+}) =>
+    'السلام علیکم ورحمۃ اللہ وبرکاتہ\n'
+    'آپ کے بچے $studentName $dateLabel کی رات دارالاقامہ کی حاضری میں '
+    'موجود نہیں تھے۔ براہ کرم مدرسے سے رابطہ کریں۔\n'
+    '${_signOff(madrasaName)}';
+
 /// Student profile se aam guftagu ka aaghaz (user WhatsApp mein
 /// mazeed likh sakta hai).
 String greetingMessage({required String studentName, String? madrasaName}) =>

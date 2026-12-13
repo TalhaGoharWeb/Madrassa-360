@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madrasa_360/core/constants/app_permissions.dart';
 import 'package:madrasa_360/core/services/tenant_context.dart';
+import 'package:madrasa_360/data/models/hostel.dart';
 import 'package:madrasa_360/data/repositories/hostel_repository.dart';
 import 'package:madrasa_360/presentation/screens/certificates/certificates_screen.dart';
 import 'package:madrasa_360/presentation/shell/nav_destinations.dart';
@@ -52,23 +53,19 @@ Future<void> _pump(
 }
 
 void main() {
-  group('Phase 8 provider honesty', () {
-    test('hostel load() lands in backendUnavailable with no backend', () async {
-      final c = _container();
-      await c.read(hostelProvider.notifier).load();
-      final s = c.read(hostelProvider);
-      expect(s.backendUnavailable, isTrue);
-      expect(s.error, isNotNull);
-    });
-
-    test('hostel writes fail honestly — never fake success', () async {
-      final c = _container();
-      final ok = await c.read(hostelProvider.notifier).saveBuilding(
-            const HostelBuilding(id: 'b1', tenantId: 't1', name: 'بلاک اے'),
-          );
-      expect(ok, isFalse);
-      expect(c.read(hostelProvider).error, isNotNull);
-      expect(c.read(hostelProvider).error, isNot(contains('جلد')));
+  // Phase 15b: hostel backend landed — provider serves real rooms
+  // through the repository seam; no unavailable state any more.
+  group('Phase 15b hostel provider', () {
+    test('rooms provider returns occupancy from repository', () async {
+      final c = ProviderContainer(overrides: [
+        currentTenantIdProvider.overrideWithValue('t1'),
+        hostelRepositoryProvider.overrideWithValue(_FakeHostelRepo()),
+      ]);
+      addTearDown(c.dispose);
+      final rooms = await c.read(hostelRoomsProvider.future);
+      expect(rooms, hasLength(1));
+      expect(rooms.single.occupied, 1);
+      expect(rooms.single.free, 3);
     });
   });
 
@@ -97,12 +94,10 @@ void main() {
   });
 
   group('Phase 8 navigation wiring', () {
-    test('hostel destination no longer ships (REG-P1-006)', () {
-      expect(findDestination('hostel'), isNull);
-      expect(
-        kAllDestinations.map((d) => d.id),
-        isNot(contains('hostel')),
-      );
+    test('hostel destination ships since Phase 15b (076)', () {
+      final d = findDestination('hostel');
+      expect(d, isNotNull);
+      expect(d!.requiredPermissions, contains(AppPermissions.rollcallHostel));
     });
 
     test('transport destination no longer ships (REG-P1-007)', () {
@@ -132,4 +127,27 @@ void main() {
       expect(find.byType(CertificatesScreen), findsOneWidget);
     });
   });
+}
+
+class _FakeHostelRepo implements IHostelRepository {
+  @override
+  Future<List<HostelRoom>> listRooms({required String tenantId}) async =>
+      const [
+        HostelRoom(id: 'r1', tenantId: 't1', name: 'کمرہ 1', capacity: 4),
+      ];
+  @override
+  Future<List<HostelAllocation>> activeAllocations(
+          {required String tenantId}) async =>
+      [
+        HostelAllocation(
+          id: 'a1',
+          tenantId: 't1',
+          roomId: 'r1',
+          studentId: 's1',
+          allocatedOn: DateTime(2026, 1, 1),
+        ),
+      ];
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
 }

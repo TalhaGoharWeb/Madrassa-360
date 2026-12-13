@@ -8,8 +8,11 @@ import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/meta_join.dart';
 import '../../../data/models/models.dart';
+import '../../../core/constants/app_permissions.dart';
+import '../../../core/utils/money_format.dart';
 import '../../../providers/library_provider.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../providers/student_provider.dart';
 
 /// کتب خانہ — m360 redesign (Phase 10)
 ///
@@ -28,6 +31,7 @@ class LibraryScreen extends ConsumerStatefulWidget {
 class _LibraryScreenState extends ConsumerState<LibraryScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabs;
+  String _query = '';
 
   @override
   void initState() {
@@ -61,8 +65,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(libraryProvider);
-    final isAdmin =
-        (ref.watch(authProvider).user?.role.name ?? '').contains('admin');
+    // Phase 15b: permission codes, not role-name matching.
+    final canManage =
+        ref.watch(hasPermissionProvider(AppPermissions.manageLibrary));
+    final canIssue = canManage ||
+        ref.watch(hasPermissionProvider(AppPermissions.issueLibrary));
+    final q = _query.trim();
+    final visibleBooks = q.isEmpty
+        ? state.books
+        : state.books
+            .where((b) =>
+                b.title.contains(q) ||
+                (b.author ?? '').contains(q) ||
+                (b.subject ?? '').contains(q) ||
+                (b.shelf ?? '').contains(q))
+            .toList();
 
     return PageContainer(
       scrollable: false,
@@ -71,7 +88,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         breadcrumb: 'منتظم',
         description: 'کتابیں، اجراء اور واپسی کا ریکارڈ',
         actions: _withBack(context, [
-          if (isAdmin)
+          if (canManage)
             M360PrimaryButton(
               label: 'نئی کتاب',
               icon: Icons.add,
@@ -84,6 +101,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
+                  child: TextField(
+                    decoration: const InputDecoration(
+                      hintText: 'کتاب، مصنف، مضمون یا الماری تلاش کریں',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (v) => setState(() => _query = v),
+                  ),
+                ),
                 TabBar(
                   controller: _tabs,
                   labelColor: context.fg(AppColors.primaryDark),
@@ -100,18 +128,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                     controller: _tabs,
                     children: [
                       _BooksList(
-                        books: state.books,
-                        isAdmin: isAdmin,
+                        books: visibleBooks,
+                        issues: state.issues,
+                        canManage: canManage,
+                        canIssue: canIssue,
                         madrasaId: widget.madrasaId,
                       ),
                       _IssuesList(
                         issues:
                             state.issues.where((i) => !i.isReturned).toList(),
-                        isAdmin: isAdmin,
+                        allIssues: state.issues,
+                        canIssue: canIssue,
                       ),
                       _IssuesList(
                         issues: state.issues.where((i) => i.isOverdue).toList(),
-                        isAdmin: isAdmin,
+                        allIssues: state.issues,
+                        canIssue: canIssue,
                         isOverdue: true,
                       ),
                     ],
@@ -139,12 +171,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
 
 class _BooksList extends ConsumerWidget {
   final List<LibraryBook> books;
-  final bool isAdmin;
+  final List<BookIssue> issues;
+  final bool canManage;
+  final bool canIssue;
   final String? madrasaId;
 
   const _BooksList({
     required this.books,
-    required this.isAdmin,
+    required this.issues,
+    required this.canManage,
+    required this.canIssue,
     required this.madrasaId,
   });
 
@@ -166,7 +202,9 @@ class _BooksList extends ConsumerWidget {
   }
 
   Widget _bookRow(BuildContext context, WidgetRef ref, LibraryBook b) {
-    final available = b.availableCopies > 0;
+    // Derived availability (15b) — stored column drifted.
+    final left = availableCopiesFor(b, issues);
+    final available = left > 0;
     return M360Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Row(
@@ -198,6 +236,11 @@ class _BooksList extends ConsumerWidget {
                       style: AppTypography.labelSmall.copyWith(
                           color:
                               Theme.of(context).colorScheme.onSurfaceVariant)),
+                if ((b.shelf ?? '').isNotEmpty)
+                  Text('الماری: ${b.shelf}',
+                      style: AppTypography.labelSmall.copyWith(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant)),
                 if ((b.isbn ?? '').isNotEmpty)
                   M360LatinText(
                     'ISBN: ${b.isbn}',
@@ -206,32 +249,33 @@ class _BooksList extends ConsumerWidget {
                   ),
                 const SizedBox(height: 6),
                 _LibBadge(
-                  label:
-                      available ? 'دستیاب: ${b.availableCopies}' : 'غیر دستیاب',
+                  label: available
+                      ? 'دستیاب: $left از ${b.totalCopies}'
+                      : 'غیر دستیاب',
                   color: context
                       .fg(available ? AppColors.success : AppColors.error),
                 ),
               ],
             ),
           ),
-          if (isAdmin)
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (available)
-                  M360IconButton(
-                    icon: Icons.outbox_outlined,
-                    tooltip: 'کتاب جاری کریں',
-                    onPressed: () => _showIssueDialog(context, ref, b),
-                  ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (canIssue && available)
+                M360IconButton(
+                  icon: Icons.outbox_outlined,
+                  tooltip: 'کتاب جاری کریں',
+                  onPressed: () => _showIssueDialog(context, ref, b),
+                ),
+              if (canManage)
                 M360IconButton(
                   icon: Icons.delete_outline,
                   tooltip: 'کتاب حذف کریں',
                   color: AppColors.error,
                   onPressed: () => _confirmDeleteBook(context, ref, b),
                 ),
-              ],
-            ),
+            ],
+          ),
         ],
       ),
     );
@@ -276,12 +320,14 @@ class _BooksList extends ConsumerWidget {
 
 class _IssuesList extends ConsumerWidget {
   final List<BookIssue> issues;
-  final bool isAdmin;
+  final List<BookIssue> allIssues;
+  final bool canIssue;
   final bool isOverdue;
 
   const _IssuesList({
     required this.issues,
-    required this.isAdmin,
+    required this.allIssues,
+    required this.canIssue,
     this.isOverdue = false,
   });
 
@@ -300,11 +346,11 @@ class _IssuesList extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(
           M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.lg),
       itemCount: issues.length,
-      itemBuilder: (ctx, i) => _issueRow(context, issues[i]),
+      itemBuilder: (ctx, i) => _issueRow(context, ref, issues[i]),
     );
   }
 
-  Widget _issueRow(BuildContext context, BookIssue issue) {
+  Widget _issueRow(BuildContext context, WidgetRef ref, BookIssue issue) {
     return M360Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Row(
@@ -337,18 +383,68 @@ class _IssuesList extends ConsumerWidget {
                 if (isOverdue) ...[
                   const SizedBox(height: 4),
                   _LibBadge(
-                    label: 'واجبُ الواپسی',
+                    label:
+                        '${issue.overdueDays(DateTime.now())} دن تاخیر — تجویز کردہ جرمانہ ${formatPK(suggestedFine(issue, DateTime.now()).round())}',
                     color: AppColors.error,
                   ),
                 ],
               ],
             ),
           ),
-          if (isAdmin)
-            M360SecondaryButton(
-              label: 'واپس کریں',
-              onPressed: () => _showReturnDialog(context, issue),
-            ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (canIssue)
+                M360SecondaryButton(
+                  label: 'واپس کریں',
+                  onPressed: () => _showReturnDialog(context, issue),
+                ),
+              TextButton(
+                onPressed: () => _borrowerHistory(context, issue),
+                child: const Text('ریکارڈ'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _borrowerHistory(BuildContext context, BookIssue issue) {
+    final mine = allIssues
+        .where((i) => i.borrowerId == issue.borrowerId)
+        .toList()
+      ..sort((a, b) => b.issuedAt.compareTo(a.issuedAt));
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${issue.borrowerName} — کتابوں کا ریکارڈ'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: mine.isEmpty
+              ? const Text('کوئی ریکارڈ نہیں')
+              : ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: mine.length,
+                  itemBuilder: (_, i) {
+                    final it = mine[i];
+                    return ListTile(
+                      title: Text(it.bookTitle),
+                      subtitle: Text(joinMeta([
+                        it.isReturned ? 'واپس ہو گئی' : 'ابھی جاری ہے',
+                        if (it.isOverdue)
+                          '${it.overdueDays(DateTime.now())} دن تاخیر',
+                        if ((it.fine ?? 0) > 0)
+                          'جرمانہ ${formatPK(it.fine!.round())}',
+                      ])),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('بند کریں')),
         ],
       ),
     );
@@ -397,6 +493,7 @@ class _BookFormState extends ConsumerState<_BookForm> {
   final _authorCtrl = TextEditingController();
   final _subjectCtrl = TextEditingController();
   final _isbnCtrl = TextEditingController();
+  final _shelfCtrl = TextEditingController();
   final _copiesCtrl = TextEditingController(text: '1');
   bool _saving = false;
 
@@ -406,6 +503,7 @@ class _BookFormState extends ConsumerState<_BookForm> {
     _authorCtrl.dispose();
     _subjectCtrl.dispose();
     _isbnCtrl.dispose();
+    _shelfCtrl.dispose();
     _copiesCtrl.dispose();
     super.dispose();
   }
@@ -420,6 +518,7 @@ class _BookFormState extends ConsumerState<_BookForm> {
             author: _authorCtrl.text.trim(),
             subject: _subjectCtrl.text.trim(),
             isbn: _isbnCtrl.text.trim(),
+            shelf: _shelfCtrl.text.trim(),
             totalCopies: copies,
             availableCopies: copies,
             tenantId: ref.read(currentTenantIdProvider) ?? '',
@@ -457,6 +556,8 @@ class _BookFormState extends ConsumerState<_BookForm> {
             label: 'ISBN (اختیاری)',
             controller: _isbnCtrl,
           ),
+          const SizedBox(height: 12),
+          M360TextField(label: 'الماری / خانہ', controller: _shelfCtrl),
           const SizedBox(height: 12),
           M360TextField(
             label: 'کاپیاں',
@@ -513,6 +614,8 @@ class _IssueFormState extends ConsumerState<_IssueForm> {
   final _nameCtrl = TextEditingController();
   final _idCtrl = TextEditingController();
   String _borrowerType = 'student';
+  String? _studentId;
+  String? _studentName;
   bool _saving = false;
 
   @override
@@ -524,13 +627,22 @@ class _IssueFormState extends ConsumerState<_IssueForm> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_borrowerType == 'student' && _studentId == null) {
+      showM360SnackBar(context, 'طالب علم منتخب کریں', isError: true);
+      return;
+    }
     setState(() => _saving = true);
     try {
-      await ref.read(libraryProvider.notifier).issueBook(BookIssue(
+      final err = await ref.read(libraryProvider.notifier).issueBook(BookIssue(
             bookId: widget.book.id ?? '',
             bookTitle: widget.book.title,
-            borrowerId: _idCtrl.text.trim(),
-            borrowerName: _nameCtrl.text.trim(),
+            // Student id (not roll no) so guardian RLS can match.
+            borrowerId: _borrowerType == 'student'
+                ? (_studentId ?? '')
+                : _idCtrl.text.trim(),
+            borrowerName: _borrowerType == 'student'
+                ? (_studentName ?? '')
+                : _nameCtrl.text.trim(),
             borrowerType: _borrowerType,
             tenantId: ref.read(currentTenantIdProvider) ?? '',
             madrasaId: widget.madrasaId,
@@ -538,6 +650,11 @@ class _IssueFormState extends ConsumerState<_IssueForm> {
             dueAt: DateTime.now().add(const Duration(days: 14)),
           ));
       if (!mounted) return;
+      if (err != null) {
+        setState(() => _saving = false);
+        showM360SnackBar(context, err, isError: true);
+        return;
+      }
       Navigator.of(context).pop(true);
     } catch (e) {
       AppLogger().warning('_IssueFormState._save failed', error: e);
@@ -562,17 +679,47 @@ class _IssueFormState extends ConsumerState<_IssueForm> {
             ),
           ),
           const SizedBox(height: 12),
-          M360TextField(
-            label: 'نام',
-            controller: _nameCtrl,
-            validator: (v) =>
-                (v == null || v.trim().isEmpty) ? 'نام درج کریں' : null,
-          ),
-          const SizedBox(height: 12),
-          M360TextField(
-            label: 'ID / رول نمبر',
-            controller: _idCtrl,
-          ),
+          if (_borrowerType == 'student')
+            Consumer(builder: (context, ref, _) {
+              final students = ref.watch(allStudentsProvider).valueOrNull;
+              if (students == null) {
+                return const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              final active =
+                  students.where((st) => st.status == 'active').toList();
+              return M360Dropdown<String>(
+                label: 'طالب علم منتخب کریں',
+                value: _studentId,
+                items: [
+                  for (final st in active)
+                    M360DropdownItem(
+                        value: st.id, label: '${st.name} — ${st.className}'),
+                ],
+                onChanged: (v) => setState(() {
+                  _studentId = v;
+                  _studentName =
+                      active.where((st) => st.id == v).firstOrNull?.name;
+                }),
+              );
+            })
+          else ...[
+            M360TextField(
+              label: 'نام',
+              controller: _nameCtrl,
+              validator: (v) =>
+                  _borrowerType != 'student' && (v == null || v.trim().isEmpty)
+                      ? 'نام درج کریں'
+                      : null,
+            ),
+            const SizedBox(height: 12),
+            M360TextField(
+              label: 'ID / رول نمبر',
+              controller: _idCtrl,
+            ),
+          ],
           const SizedBox(height: 12),
           M360Dropdown<String>(
             label: 'نوعیت',
@@ -625,7 +772,8 @@ class _ReturnForm extends ConsumerStatefulWidget {
 }
 
 class _ReturnFormState extends ConsumerState<_ReturnForm> {
-  final _fineCtrl = TextEditingController(text: '0');
+  late final _fineCtrl = TextEditingController(
+      text: suggestedFine(widget.issue, DateTime.now()).round().toString());
   bool _saving = false;
 
   @override
@@ -666,7 +814,7 @@ class _ReturnFormState extends ConsumerState<_ReturnForm> {
         const SizedBox(height: 8),
         if (issue.isOverdue)
           Text(
-            'واجبُ الواپسی — جرمانہ لگائیں',
+            'واجبُ الواپسی — ${issue.overdueDays(DateTime.now())} دن تاخیر، تجویز کردہ جرمانہ پہلے سے لکھا ہے (بدل سکتے ہیں)',
             textDirection: TextDirection.rtl,
             style: AppTypography.labelMedium
                 .copyWith(color: context.fg(AppColors.error)),

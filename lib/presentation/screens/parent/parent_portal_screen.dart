@@ -16,6 +16,8 @@ import '../../../data/models/result.dart';
 import '../../../data/models/student.dart';
 import '../../../data/models/timetable.dart';
 import '../../../providers/academic_calendar_provider.dart';
+import '../../../providers/hostel_provider.dart';
+import '../../../providers/library_provider.dart';
 import '../../../providers/parent_portal_provider.dart';
 import '../../shell/shell_page_body.dart';
 import '../../viewmodels/finance/financial_views.dart' show monthLabelUrdu;
@@ -45,6 +47,8 @@ class ParentPortalScreen extends ConsumerWidget {
     ref.invalidate(parentTarbiyatRecentProvider);
     ref.invalidate(parentHomeworkProvider);
     ref.invalidate(parentTimetableProvider);
+    ref.invalidate(parentHostelProvider);
+    ref.invalidate(parentBooksProvider);
     try {
       await ref.read(parentChildrenProvider.future);
     } catch (_) {}
@@ -315,7 +319,7 @@ class _ChildDetail extends StatelessWidget {
       if (!child.isActive) child.statusLabel,
     ]);
     return DefaultTabController(
-      length: 6,
+      length: 7,
       child: Column(
         children: [
           Padding(
@@ -353,6 +357,7 @@ class _ChildDetail extends StatelessWidget {
               Tab(text: 'حفظ و نماز'),
               Tab(text: 'گھر کا کام'),
               Tab(text: 'نظام الاوقات'),
+              Tab(text: 'دارالاقامہ و کتب'),
             ],
           ),
           Expanded(
@@ -364,6 +369,7 @@ class _ChildDetail extends StatelessWidget {
                 _DailyRecordsTab(childId: child.id),
                 _HomeworkTab(childId: child.id, classId: child.classId),
                 _TimetableTab(childId: child.id, classId: child.classId),
+                _HostelBooksTab(childId: child.id),
               ],
             ),
           ),
@@ -1387,6 +1393,72 @@ class _TimetableTabState extends ConsumerState<_TimetableTab> {
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// دارالاقامہ و کتب — child's hostel room + issued books (15b,
+/// read-only; RLS guardian clauses in migration 076).
+class _HostelBooksTab extends ConsumerWidget {
+  const _HostelBooksTab({required this.childId});
+  final String childId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hostel = ref.watch(parentHostelProvider(childId));
+    final books = ref.watch(parentBooksProvider(childId));
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        Text('دارالاقامہ', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        hostel.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, __) => const Text('معلومات لوڈ نہیں ہو سکیں'),
+          data: (h) => h == null
+              ? const Text('بچہ دارالاقامہ میں رہائش پذیر نہیں ہے')
+              : Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.bed_outlined),
+                    title: Text(h.room?.name ?? 'کمرہ'),
+                    subtitle: Text(joinMeta([
+                      h.room?.locationLabel,
+                      if (h.allocation.bedNo != null)
+                        'بستر ${h.allocation.bedNo}',
+                    ])),
+                  ),
+                ),
+        ),
+        const SizedBox(height: 20),
+        Text('جاری کتابیں', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        books.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, __) => const Text('معلومات لوڈ نہیں ہو سکیں'),
+          data: (issues) {
+            final active = issues.where((i) => !i.isReturned).toList();
+            if (active.isEmpty) {
+              return const Text('ابھی کوئی کتاب جاری نہیں ہے');
+            }
+            return Column(
+              children: [
+                for (final i in active)
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.menu_book_outlined),
+                      title: Text(i.bookTitle),
+                      subtitle: Text(joinMeta([
+                        'واپسی کی تاریخ: ${du.DateUtils.formatDate(i.dueAt)}',
+                        if (i.isOverdue)
+                          '${i.overdueDays(DateTime.now())} دن تاخیر',
+                      ])),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
       ],
     );
   }

@@ -1,11 +1,9 @@
 /// دارالاقامہ ڈیش بورڈ — §13 (Phase 7b)
 /// Hostel dashboard (nazim_darul_iqama, warden, hostel_manager).
 ///
-/// HONEST EMPTY STATE: there is no hostel data source in the app yet
-/// (no hostel tables, no residents, no rooms). The cards say so plainly
-/// ('—' + 'ابھی دستیاب نہیں') instead of inventing numbers. Quick
-/// actions point only at real screens (حاضری، رپورٹ); hostel-specific
-/// actions are omitted entirely — never "coming soon" buttons.
+/// Phase 15b: real hostel data (migration 076) — rooms, residents
+/// and occupancy from hostelRoomsProvider; quick action opens the
+/// hostel screen (rooms, allocations, night roll-call).
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +20,8 @@ import '../../shell/shell_nav.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/tenant_branding_provider.dart';
 import '../teacher/attendance_screen.dart';
+import '../hostel/hostel_screen.dart';
+import '../../../providers/hostel_provider.dart';
 
 class HostelDashboardScreen extends ConsumerWidget {
   const HostelDashboardScreen({super.key});
@@ -61,76 +61,63 @@ class HostelDashboardScreen extends ConsumerWidget {
   }
 }
 
-/// Hostel stat cards — honest empty states until a hostel module exists.
-class _HostelStats extends StatelessWidget {
+/// Hostel stat cards — real occupancy (Phase 15b).
+class _HostelStats extends ConsumerWidget {
   final bool Function(String) can;
   final bool Function(String) moduleOk;
 
   const _HostelStats({required this.can, required this.moduleOk});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (!can(AppPermissions.viewHostel) || !moduleOk('hostel')) {
       return const SizedBox.shrink();
     }
+    final rooms = ref.watch(hostelRoomsProvider).valueOrNull;
+    final residents = rooms?.fold<int>(0, (sum, r) => sum + r.occupied);
+    final capacity = rooms?.fold<int>(0, (sum, r) => sum + r.room.capacity);
+    String v(int? n) => n == null ? '—' : '$n';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         M360SectionHeader(title: 'دارالاقامہ کا جائزہ'),
-        // One uniform grid (M360StatGrid): the old two plain Rows sized
-        // each card to its own content, so the subtitle cards rendered
-        // taller than their row-mates. The grid gives all four the same
-        // cell size.
         M360StatGrid(
           children: [
             DashboardStatCard(
               icon: Icons.people_outline,
               label: 'رہائشی طلبہ',
-              value: '—',
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              subtitle: 'ابھی دستیاب نہیں',
+              value: v(residents),
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            DashboardStatCard(
+              icon: Icons.bed_outlined,
+              label: 'کمرے',
+              value: v(rooms?.length),
+              color: Theme.of(context).colorScheme.primary,
             ),
             DashboardStatCard(
               icon: Icons.check_circle_outline,
-              label: 'آج حاضر',
-              value: '—',
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              subtitle: 'ابھی دستیاب نہیں',
+              label: 'کل گنجائش',
+              value: v(capacity),
+              color: Theme.of(context).colorScheme.primary,
             ),
             DashboardStatCard(
-              icon: Icons.time_to_leave_outlined,
-              label: 'چھٹی پر',
-              value: '—',
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              subtitle: 'ابھی دستیاب نہیں',
-            ),
-            DashboardStatCard(
-              icon: Icons.cancel_outlined,
-              label: 'غیر حاضر',
-              value: '—',
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              subtitle: 'ابھی دستیاب نہیں',
+              icon: Icons.event_available_outlined,
+              label: 'خالی جگہ',
+              value: (residents == null || capacity == null)
+                  ? '—'
+                  : '${capacity - residents}',
+              color: Theme.of(context).colorScheme.primary,
             ),
           ],
-        ),
-        SizedBox(height: 12),
-        // Honest backend-unavailable state (BackendUnavailableScreen
-        // pattern): no hostel tables exist yet — never a "جلد آرہا ہے"
-        // marketing placeholder.
-        M360EmptyState(
-          icon: Icons.cloud_off_outlined,
-          title: 'دارالاقامہ کا ریکارڈ دستیاب نہیں',
-          description:
-              'طلبہ، کمرے اور چھٹی کا ریکارڈ ابھی بیک اینڈ سے منسلک نہیں ہے',
         ),
       ],
     );
   }
 }
 
-/// Hostel quick actions. حاضری and رپورٹ reuse real screens;
-/// hostel-specific actions (رہائشی طلبہ، کمرے، چھٹی، وارڈن) have no data
-/// source, so they are omitted — never "coming soon" buttons.
+/// Hostel quick actions (Phase 15b): دارالاقامہ opens the real
+/// hostel screen; حاضری and رپورٹ reuse real screens.
 class _HostelQuickActions extends ConsumerWidget {
   final bool Function(String) can;
   final bool Function(String) moduleOk;
@@ -146,6 +133,11 @@ class _HostelQuickActions extends ConsumerWidget {
     void go(Widget screen) => pushM360Page(context, screen);
 
     final items = [
+      QuickActionItem(
+        icon: Icons.bed_outlined,
+        label: 'دارالاقامہ',
+        onTap: () => go(const HostelScreen()),
+      ),
       if (can(AppPermissions.viewAttendance) ||
           can(AppPermissions.markAttendance))
         QuickActionItem(

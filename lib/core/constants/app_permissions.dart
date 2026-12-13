@@ -105,10 +105,14 @@ abstract class AppPermissions {
   // ── Library ──
   static const String viewLibrary = 'library.view';
   static const String manageLibrary = 'library.manage';
+  // Phase 15b (migration 076): issue/return without full manage.
+  static const String issueLibrary = 'library.issue';
 
   // ── Hostel (dar-ul-iqama) ──
   static const String viewHostel = 'hostel.view';
   static const String manageHostel = 'hostel.manage';
+  // Phase 15b (migration 076): night roll-call.
+  static const String rollcallHostel = 'hostel.rollcall';
 
   // ── Transport ──
   static const String viewTransport = 'transport.view';
@@ -259,10 +263,11 @@ abstract class AppPermissions {
   static const String legacyViewUsers = 'view_users';
 
   // ── Catalog sets ───────────────────────────────────────────────────────
-  /// All 81 canonical dotted codes (65 from 005/019 + 6 from 067
+  /// All 83 canonical dotted codes (65 from 005/019 + 6 from 067
   /// + calendar.manage from 068 + 2 donations codes from 070
   /// + 2 salary codes from 072 + 3 homework codes from 073
-  /// + 2 timetable codes from 075).
+  /// + 2 timetable codes from 075
+  /// + hostel.rollcall + library.issue from 076).
   static const List<String> allDottedCodes = [
     'students.view',
     'students.create',
@@ -318,8 +323,10 @@ abstract class AppPermissions {
     'timetable.manage',
     'library.view',
     'library.manage',
+    'library.issue',
     'hostel.view',
     'hostel.manage',
+    'hostel.rollcall',
     'transport.view',
     'parents.view',
     'notifications.view',
@@ -470,8 +477,10 @@ abstract class AppPermissions {
     'timetable.manage': 'نظام الاوقات ترتیب دینا',
     'library.view': 'کتب خانہ دیکھنا',
     'library.manage': 'کتب خانے کا انتظام کرنا',
+    'library.issue': 'کتاب جاری اور واپس کرنا',
     'hostel.view': 'دارالاقامہ دیکھنا',
     'hostel.manage': 'دارالاقامہ کا انتظام کرنا',
+    'hostel.rollcall': 'رات کی حاضری لگانا',
     'transport.view': 'ٹرانسپورٹ دیکھنا',
     'parents.view': 'والدین کی معلومات دیکھنا',
     'notifications.view': 'اعلانات دیکھنا',
@@ -650,10 +659,12 @@ abstract class AppPermissions {
     'librarian': {
       viewLibrary,
       manageLibrary,
+      issueLibrary,
     },
     'hostel_manager': {
       viewHostel,
       manageHostel,
+      rollcallHostel,
     },
     'staff': {
       viewAttendance,
@@ -792,6 +803,7 @@ abstract class AppPermissions {
     'nazim_darul_iqama': {
       viewHostel,
       manageHostel,
+      rollcallHostel,
       viewStudents,
       viewAttendance,
       viewHifz,
@@ -802,6 +814,7 @@ abstract class AppPermissions {
     },
     'warden': {
       viewHostel,
+      rollcallHostel,
       viewAttendance,
       markAttendance,
       viewStudents,

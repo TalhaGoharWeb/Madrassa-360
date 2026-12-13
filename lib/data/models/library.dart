@@ -11,6 +11,7 @@ class LibraryBook {
   final String? author;
   final String? subject;
   final String? isbn;
+  final String? shelf; // الماری/خانہ (migration 076)
   final int totalCopies;
   final int availableCopies;
   final BookStatus status;
@@ -24,6 +25,7 @@ class LibraryBook {
     this.author,
     this.subject,
     this.isbn,
+    this.shelf,
     this.totalCopies = 1,
     this.availableCopies = 1,
     this.status = BookStatus.available,
@@ -38,6 +40,7 @@ class LibraryBook {
         author: j['author'] as String?,
         subject: j['subject'] as String?,
         isbn: j['isbn'] as String?,
+        shelf: j['shelf'] as String?,
         totalCopies: j['total_copies'] as int? ?? 1,
         availableCopies: j['available_copies'] as int? ?? 1,
         status: BookStatus.values.firstWhere(
@@ -55,6 +58,7 @@ class LibraryBook {
         'author': author,
         'subject': subject,
         'isbn': isbn,
+        'shelf': shelf,
         'total_copies': totalCopies,
         'available_copies': availableCopies,
         'status': status.name,
@@ -126,4 +130,28 @@ class BookIssue {
       };
 
   bool get isOverdue => !isReturned && DateTime.now().isAfter(dueAt);
+
+  /// Whole days past due (0 when not overdue). Pure given [now].
+  int overdueDays(DateTime now) {
+    if (isReturned) return 0;
+    final due = DateTime(dueAt.year, dueAt.month, dueAt.day);
+    final today = DateTime(now.year, now.month, now.day);
+    final d = today.difference(due).inDays;
+    return d > 0 ? d : 0;
+  }
 }
+
+/// Derived availability (15b): total copies minus active issues.
+/// The stored available_copies column drifted (return never
+/// incremented it), so it is no longer written or trusted.
+int availableCopiesFor(LibraryBook book, List<BookIssue> issues) {
+  final active =
+      issues.where((i) => i.bookId == book.id && !i.isReturned).length;
+  final left = book.totalCopies - active;
+  return left < 0 ? 0 : left;
+}
+
+/// Suggested fine: [perDayRupees] × overdue days (pure).
+double suggestedFine(BookIssue issue, DateTime now,
+        {double perDayRupees = 10}) =>
+    issue.overdueDays(now) * perDayRupees;

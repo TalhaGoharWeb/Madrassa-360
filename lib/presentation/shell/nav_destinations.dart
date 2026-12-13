@@ -87,6 +87,8 @@ import 'package:madrasa_360/presentation/screens/finance/finance_hub_screen.dart
 // ادارہ
 import 'package:madrasa_360/presentation/screens/admin/library_screen.dart'
     show LibraryScreen;
+import 'package:madrasa_360/presentation/screens/hostel/hostel_screen.dart'
+    show HostelScreen;
 import 'package:madrasa_360/presentation/screens/admin/staff_list_screen.dart'
     show StaffListScreen;
 import 'package:madrasa_360/presentation/screens/settings/user_management_hub.dart'
@@ -513,6 +515,18 @@ const List<NavGroup> kNavGroups = [
         requiredPermissions: [
           AppPermissions.viewLibrary,
           AppPermissions.manageLibrary,
+          AppPermissions.issueLibrary,
+        ],
+      ),
+      NavDestination(
+        id: 'hostel',
+        labelUr: 'دارالاقامہ',
+        icon: Icons.bed_outlined,
+        builder: _hostelBuilder,
+        requiredPermissions: [
+          AppPermissions.viewHostel,
+          AppPermissions.manageHostel,
+          AppPermissions.rollcallHostel,
         ],
       ),
       NavDestination(
@@ -662,6 +676,7 @@ Widget _reportsBuilder(BuildContext context) =>
     const FinanceHubScreen(section: FinanceSection.reports);
 Widget _staffBuilder(BuildContext context) => const StaffListScreen();
 Widget _libraryBuilder(BuildContext context) => const LibraryScreen();
+Widget _hostelBuilder(BuildContext context) => const HostelScreen();
 Widget _userMgmtBuilder(BuildContext context) =>
     const UserManagementHubScreen();
 Widget _madrassaLogoBuilder(BuildContext context) => const MadrassaLogoScreen();

@@ -1,224 +1,214 @@
 /// دارالاقامہ ریپوزیٹری
-/// Hostel repository — isolated boundary for the hostel module (Phase 8).
+/// Hostel repository (Phase 15b, migration 076).
 ///
-/// BACKEND STATUS: no hostel tables exist in the Supabase migrations
-/// (001–023) or in the local Drift database — see
-/// `docs/audit-backend-capabilities.md`. The models and the
-/// [HostelRepository] interface below are the complete, stable contract
-/// the UI is built against. [UnavailableHostelRepository] is the current
-/// implementation: every call throws [BackendUnavailableException] so the
-/// UI renders an honest backend-unavailable state instead of fake data
-/// or fake success.
+/// WRITE PATH — direct Supabase writes, RLS-enforced (067/073
+/// pattern): hostel is not a sync_apply entity. Roll-call upserts
+/// on UNIQUE(tenant_id, room_id, student_id, roll_date), so saves
+/// are idempotent and retryable; failures throw the real error —
+/// never fake success. Consequence, stated in the UI: managing
+/// rooms/allocations and roll-call require connectivity.
 ///
-/// When the backend lands (tables + RLS + sync envelope), only a new
-/// implementation class is needed — no UI or provider changes.
+/// Structural guards live server-side (076): one active allocation
+/// per student, one per room+bed, capacity trigger. The client
+/// maps those violations to clear Urdu messages.
+library;
 
-import '../../core/errors/app_exceptions.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// بستر کی حالت
-enum HostelBedStatus {
-  available, // خالی
-  occupied, // مصروف
-  maintenance, // مرمت میں
-}
+import '../../core/services/supabase_service.dart';
+import '../../core/utils/network_timeout.dart';
+import '../models/hostel.dart';
 
-/// رہائش کی حالت
-enum HostelAllocationStatus {
-  active, // فعال
-  ended, // ختم شدہ
-}
-
-/// عمارت — hostel building / block.
-class HostelBuilding {
-  final String id;
-  final String tenantId;
-  final String name;
-  final String? wardenName;
-  final String? notes;
-
-  const HostelBuilding({
-    required this.id,
-    required this.tenantId,
-    required this.name,
-    this.wardenName,
-    this.notes,
-  });
-}
-
-/// کمرہ — a room inside a building.
-class HostelRoom {
-  final String id;
-  final String tenantId;
-  final String buildingId;
-  final String roomNo;
-  final String? floor;
-  final int capacity;
-
-  const HostelRoom({
-    required this.id,
-    required this.tenantId,
-    required this.buildingId,
-    required this.roomNo,
-    this.floor,
-    this.capacity = 0,
-  });
-}
-
-/// بستر — a single bed inside a room.
-class HostelBed {
-  final String id;
-  final String tenantId;
-  final String roomId;
-  final String bedNo;
-  final HostelBedStatus status;
-
-  const HostelBed({
-    required this.id,
-    required this.tenantId,
-    required this.roomId,
-    required this.bedNo,
-    this.status = HostelBedStatus.available,
-  });
-}
-
-/// رہائش — a student's allocation to a bed.
-class HostelAllocation {
-  final String id;
-  final String tenantId;
-  final String bedId;
-  final String studentId;
-  final String studentName;
-  final DateTime fromDate;
-  final DateTime? toDate;
-  final HostelAllocationStatus status;
-
-  const HostelAllocation({
-    required this.id,
-    required this.tenantId,
-    required this.bedId,
-    required this.studentId,
-    required this.studentName,
-    required this.fromDate,
-    this.toDate,
-    this.status = HostelAllocationStatus.active,
-  });
-}
-
-/// خلاصہ — occupancy summary (served by the real backend when it exists).
-class HostelSummary {
-  final int buildings;
-  final int rooms;
-  final int beds;
-  final int occupiedBeds;
-
-  const HostelSummary({
-    this.buildings = 0,
-    this.rooms = 0,
-    this.beds = 0,
-    this.occupiedBeds = 0,
-  });
-}
-
-// ─────────────────────────────────────────────
-// Interface
-// ─────────────────────────────────────────────
-
-/// Stable contract for hostel data. Deletions are archive-style when the
-/// backend exists (soft delete / `deleted_at`); the unavailable
-/// implementation throws before any of that matters.
-abstract class HostelRepository {
-  // عمارتیں
-  Future<List<HostelBuilding>> buildings(String tenantId);
-  Future<HostelBuilding?> buildingById(String id, String tenantId);
-  Future<HostelBuilding> saveBuilding(HostelBuilding building);
-  Future<void> deleteBuilding(String id, String tenantId);
-
-  // کمرے
-  Future<List<HostelRoom>> rooms(String tenantId, {String? buildingId});
-  Future<HostelRoom?> roomById(String id, String tenantId);
+abstract class IHostelRepository {
+  Future<List<HostelRoom>> listRooms({required String tenantId});
   Future<HostelRoom> saveRoom(HostelRoom room);
-  Future<void> deleteRoom(String id, String tenantId);
+  Future<void> deleteRoom({required String tenantId, required String roomId});
 
-  // بستر
-  Future<List<HostelBed>> beds(String tenantId, {String? roomId});
-  Future<HostelBed> saveBed(HostelBed bed);
-  Future<void> deleteBed(String id, String tenantId);
+  /// Active allocations tenant-wide, with student names.
+  Future<List<HostelAllocation>> activeAllocations({required String tenantId});
 
-  // رہائش
-  Future<List<HostelAllocation>> allocations(String tenantId,
-      {String? studentId});
+  /// One student's active allocation (parent view), or null.
+  Future<HostelAllocation?> allocationForStudent({
+    required String tenantId,
+    required String studentId,
+  });
+
   Future<HostelAllocation> allocate(HostelAllocation allocation);
-  Future<void> endAllocation(String id, String tenantId);
+  Future<void> vacate({
+    required String tenantId,
+    required String allocationId,
+    required DateTime vacatedOn,
+  });
 
-  // خلاصہ
-  Future<HostelSummary> summary(String tenantId);
+  /// Roll-call marks for one room+date, keyed by studentId.
+  Future<Map<String, HostelRollCall>> rollCallsForRoomDate({
+    required String tenantId,
+    required String roomId,
+    required DateTime date,
+  });
+
+  /// Bulk upsert roll-call marks (idempotent).
+  Future<void> saveRollCalls(List<HostelRollCall> marks);
 }
 
-// ─────────────────────────────────────────────
-// Current implementation: backend pending
-// ─────────────────────────────────────────────
+class HostelRepository implements IHostelRepository {
+  HostelRepository({SupabaseClient? client}) : _clientOverride = client;
 
-/// Current hostel implementation. No hostel tables exist yet, so every
-/// operation throws [BackendUnavailableException] — the providers catch
-/// it and render the honest unavailable state. No fake data, no fake
-/// success, no silent no-ops.
-class UnavailableHostelRepository implements HostelRepository {
-  const UnavailableHostelRepository();
-
-  static const _ex = BackendUnavailableException(
-    technicalDetails:
-        'hostel tables not provisioned (see docs/audit-backend-capabilities.md)',
-  );
+  final SupabaseClient? _clientOverride;
+  SupabaseClient get _client => _clientOverride ?? SupabaseService.client;
 
   @override
-  Future<List<HostelBuilding>> buildings(String tenantId) async => throw _ex;
+  Future<List<HostelRoom>> listRooms({required String tenantId}) async {
+    final rows = await _client
+        .from('hostel_rooms')
+        .select()
+        .eq('tenant_id', tenantId)
+        .order('name')
+        .withNetworkTimeout();
+    return (rows as List)
+        .map((r) => HostelRoom.fromJson(r as Map<String, dynamic>))
+        .toList();
+  }
 
   @override
-  Future<HostelBuilding?> buildingById(String id, String tenantId) async =>
-      throw _ex;
+  Future<HostelRoom> saveRoom(HostelRoom room) async {
+    final payload = room.toInsertJson();
+    final row = room.id.isEmpty
+        ? await _client
+            .from('hostel_rooms')
+            .insert(payload)
+            .select()
+            .single()
+            .withNetworkTimeout()
+        : await _client
+            .from('hostel_rooms')
+            .update(payload)
+            .eq('id', room.id)
+            .eq('tenant_id', room.tenantId)
+            .select()
+            .single()
+            .withNetworkTimeout();
+    return HostelRoom.fromJson(row);
+  }
 
   @override
-  Future<HostelBuilding> saveBuilding(HostelBuilding building) async =>
-      throw _ex;
+  Future<void> deleteRoom(
+      {required String tenantId, required String roomId}) async {
+    await _client
+        .from('hostel_rooms')
+        .delete()
+        .eq('id', roomId)
+        .eq('tenant_id', tenantId)
+        .withNetworkTimeout();
+  }
 
   @override
-  Future<void> deleteBuilding(String id, String tenantId) async => throw _ex;
+  Future<List<HostelAllocation>> activeAllocations(
+      {required String tenantId}) async {
+    final rows = await _client
+        .from('hostel_allocations')
+        .select('*, students(name)')
+        .eq('tenant_id', tenantId)
+        .isFilter('vacated_on', null)
+        .order('allocated_on')
+        .withNetworkTimeout();
+    return (rows as List)
+        .map((r) => HostelAllocation.fromJson(r as Map<String, dynamic>))
+        .toList();
+  }
 
   @override
-  Future<List<HostelRoom>> rooms(String tenantId, {String? buildingId}) async =>
-      throw _ex;
+  Future<HostelAllocation?> allocationForStudent({
+    required String tenantId,
+    required String studentId,
+  }) async {
+    final rows = await _client
+        .from('hostel_allocations')
+        .select('*, students(name)')
+        .eq('tenant_id', tenantId)
+        .eq('student_id', studentId)
+        .isFilter('vacated_on', null)
+        .limit(1)
+        .withNetworkTimeout();
+    final list = rows as List;
+    if (list.isEmpty) return null;
+    return HostelAllocation.fromJson(list.first as Map<String, dynamic>);
+  }
 
   @override
-  Future<HostelRoom?> roomById(String id, String tenantId) async => throw _ex;
+  Future<HostelAllocation> allocate(HostelAllocation allocation) async {
+    final row = await _client
+        .from('hostel_allocations')
+        .insert(allocation.toInsertJson())
+        .select('*, students(name)')
+        .single()
+        .withNetworkTimeout();
+    return HostelAllocation.fromJson(row);
+  }
 
   @override
-  Future<HostelRoom> saveRoom(HostelRoom room) async => throw _ex;
+  Future<void> vacate({
+    required String tenantId,
+    required String allocationId,
+    required DateTime vacatedOn,
+  }) async {
+    await _client
+        .from('hostel_allocations')
+        .update({'vacated_on': hostelDateStr(vacatedOn)})
+        .eq('id', allocationId)
+        .eq('tenant_id', tenantId)
+        .withNetworkTimeout();
+  }
 
   @override
-  Future<void> deleteRoom(String id, String tenantId) async => throw _ex;
+  Future<Map<String, HostelRollCall>> rollCallsForRoomDate({
+    required String tenantId,
+    required String roomId,
+    required DateTime date,
+  }) async {
+    final rows = await _client
+        .from('hostel_roll_calls')
+        .select()
+        .eq('tenant_id', tenantId)
+        .eq('room_id', roomId)
+        .eq('roll_date', hostelDateStr(date))
+        .withNetworkTimeout();
+    final out = <String, HostelRollCall>{};
+    for (final r in rows as List) {
+      final m = HostelRollCall.fromJson(r as Map<String, dynamic>);
+      out[m.studentId] = m;
+    }
+    return out;
+  }
 
   @override
-  Future<List<HostelBed>> beds(String tenantId, {String? roomId}) async =>
-      throw _ex;
+  Future<void> saveRollCalls(List<HostelRollCall> marks) async {
+    if (marks.isEmpty) return;
+    final uid = _client.auth.currentUser?.id;
+    await _client.from('hostel_roll_calls').upsert(
+      [
+        for (final m in marks)
+          {...m.toUpsertJson(), 'marked_by': m.markedBy ?? uid},
+      ],
+      onConflict: 'tenant_id,room_id,student_id,roll_date',
+    ).withNetworkTimeout();
+  }
+}
 
-  @override
-  Future<HostelBed> saveBed(HostelBed bed) async => throw _ex;
-
-  @override
-  Future<void> deleteBed(String id, String tenantId) async => throw _ex;
-
-  @override
-  Future<List<HostelAllocation>> allocations(String tenantId,
-          {String? studentId}) async =>
-      throw _ex;
-
-  @override
-  Future<HostelAllocation> allocate(HostelAllocation allocation) async =>
-      throw _ex;
-
-  @override
-  Future<void> endAllocation(String id, String tenantId) async => throw _ex;
-
-  @override
-  Future<HostelSummary> summary(String tenantId) async => throw _ex;
+/// Map structural server errors to clear Urdu (pure, unit-tested).
+String hostelErrorUrdu(Object error) {
+  final s = error.toString();
+  if (s.contains('hostel room is full')) {
+    return 'یہ کمرہ بھرا ہوا ہے — گنجائش پوری ہو چکی ہے';
+  }
+  if (s.contains('ux_hostel_alloc_active_student')) {
+    return 'اس طالب علم کو پہلے سے کمرہ ملا ہوا ہے';
+  }
+  if (s.contains('ux_hostel_alloc_active_bed')) {
+    return 'یہ بستر پہلے سے کسی اور کو ملا ہوا ہے';
+  }
+  if (s.contains('23503') || s.contains('foreign key')) {
+    return 'یہ ریکارڈ کسی اور جگہ استعمال ہو رہا ہے، حذف نہیں ہو سکتا';
+  }
+  return 'محفوظ نہیں ہو سکا — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں';
 }
