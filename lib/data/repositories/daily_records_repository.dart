@@ -86,6 +86,22 @@ abstract class IDailyRecordsRepository {
     int limit = 14,
   });
 
+  /// Recent hifz records for several students (parent view),
+  /// newest first, capped at [limit] rows total.
+  Future<List<HifzDailyRecord>> hifzRecentForStudents({
+    required String tenantId,
+    required List<String> studentIds,
+    int limit = 14,
+  });
+
+  /// Recent tarbiyat records for several students (parent view),
+  /// newest first, capped at [limit] rows total.
+  Future<List<TarbiyatDailyRecord>> tarbiyatRecentForStudents({
+    required String tenantId,
+    required List<String> studentIds,
+    int limit = 14,
+  });
+
   /// Tarbiyat records for [studentIds] on [date], keyed by student id.
   Future<Map<String, TarbiyatDailyRecord>> tarbiyatRecordsForDate({
     required String tenantId,
@@ -293,6 +309,46 @@ class DailyRecordsRepository implements IDailyRecordsRepository {
         .withNetworkTimeout();
     return (rows as List)
         .map((r) => NamazDailyRecord.fromJson(r as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<List<HifzDailyRecord>> hifzRecentForStudents({
+    required String tenantId,
+    required List<String> studentIds,
+    int limit = 14,
+  }) async {
+    if (studentIds.isEmpty) return const [];
+    final rows = await _client
+        .from('hifz_daily_records')
+        .select()
+        .eq('tenant_id', tenantId)
+        .inFilter('student_id', studentIds)
+        .order('record_date', ascending: false)
+        .limit(limit)
+        .withNetworkTimeout();
+    return (rows as List)
+        .map((r) => HifzDailyRecord.fromJson(r as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<List<TarbiyatDailyRecord>> tarbiyatRecentForStudents({
+    required String tenantId,
+    required List<String> studentIds,
+    int limit = 14,
+  }) async {
+    if (studentIds.isEmpty) return const [];
+    final rows = await _client
+        .from('tarbiyat_daily_records')
+        .select()
+        .eq('tenant_id', tenantId)
+        .inFilter('student_id', studentIds)
+        .order('record_date', ascending: false)
+        .limit(limit)
+        .withNetworkTimeout();
+    return (rows as List)
+        .map((r) => TarbiyatDailyRecord.fromJson(r as Map<String, dynamic>))
         .toList();
   }
 

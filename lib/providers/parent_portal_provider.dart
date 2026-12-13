@@ -18,6 +18,7 @@ import '../data/models/attendance_record.dart';
 import '../data/models/attendance_status.dart';
 import '../data/models/daily_records.dart';
 import '../data/models/fee.dart';
+import '../data/models/finance.dart';
 import '../data/models/result.dart';
 import '../data/models/student.dart';
 import 'auth_provider.dart';
@@ -72,7 +73,11 @@ final parentChildIdsProvider = FutureProvider<List<String>>((ref) async {
   }
 });
 
-/// The parent's own children (tenant-scoped, link-scoped).
+/// The parent's own children (tenant-scoped, link-scoped), with class
+/// and darja names joined for display. The darja name rides the
+/// classes→darjas FK (proven pattern, daily-records listClasses);
+/// students.darja_id has no declared FK in the migration chain, so a
+/// direct students→darjas embed is not safe to assume.
 final parentChildrenProvider = FutureProvider<List<Student>>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   final childIds = await ref.watch(parentChildIdsProvider.future);
@@ -81,14 +86,20 @@ final parentChildrenProvider = FutureProvider<List<Student>>((ref) async {
   try {
     final query = SupabaseService.client
         .from('students')
-        .select()
+        .select('*, classes(name, darjas(name))')
         .eq('tenant_id', tenantId)
         .inFilter('id', childIds)
         .order('roll_no');
     final rows = await query.withNetworkTimeout();
-    return (rows as List)
-        .map((r) => Student.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return (rows as List).map((r) {
+      final m = r as Map<String, dynamic>;
+      final student = Student.fromJson(m);
+      final darja = (m['classes'] as Map?)?['darjas'];
+      final darjaName = darja is Map ? darja['name'] as String? : null;
+      return (darjaName == null || darjaName.isEmpty)
+          ? student
+          : student.copyWith(darjaName: darjaName);
+    }).toList();
   } catch (e) {
     AppLogger().warning('parentChildrenProvider failed', error: e);
     return <Student>[];
@@ -236,9 +247,8 @@ final parentAnnouncementsProvider =
 });
 
 /// Hifz progress (30-para tracker) for the parent's own children
-/// (Phase 13a). Read-only. RLS additionally requires the child row's
-/// `parent_user_id` to match the caller (migration 067, attendance
-/// pattern) — a guardian link without parent_user_id sees nothing,
+/// (Phase 13a). Read-only. RLS (migration 069) allows the guardian
+/// link (student_guardians) or the legacy parent_user_id fallback —
 /// never another child's data.
 final parentHifzProgressProvider =
     FutureProvider<Map<String, StudentHifzProgress>>((ref) async {
@@ -279,3 +289,236 @@ final parentNamazRecentProvider =
     return <NamazDailyRecord>[];
   }
 });
+
+/// Recent hifz records for the parent's own children (Phase 14a),
+/// newest first. Same RLS posture as [parentHifzProgressProvider].
+final parentHifzRecentProvider =
+    FutureProvider<List<HifzDailyRecord>>((ref) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  final childIds = await ref.watch(parentChildIdsProvider.future);
+  if (tenantId == null || childIds.isEmpty) return <HifzDailyRecord>[];
+  try {
+    return await ref
+        .watch(dailyRecordsRepositoryProvider)
+        .hifzRecentForStudents(
+          tenantId: tenantId,
+          studentIds: childIds,
+          limit: 30,
+        );
+  } catch (e) {
+    AppLogger().warning('parentHifzRecentProvider failed', error: e);
+    return <HifzDailyRecord>[];
+  }
+});
+
+/// Recent tarbiyat records for the parent's own children (Phase 14a),
+/// newest first. Same RLS posture as [parentHifzProgressProvider].
+final parentTarbiyatRecentProvider =
+    FutureProvider<List<TarbiyatDailyRecord>>((ref) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  final childIds = await ref.watch(parentChildIdsProvider.future);
+  if (tenantId == null || childIds.isEmpty) return <TarbiyatDailyRecord>[];
+  try {
+    return await ref
+        .watch(dailyRecordsRepositoryProvider)
+        .tarbiyatRecentForStudents(
+          tenantId: tenantId,
+          studentIds: childIds,
+          limit: 30,
+        );
+  } catch (e) {
+    AppLogger().warning('parentTarbiyatRecentProvider failed', error: e);
+    return <TarbiyatDailyRecord>[];
+  }
+});
+
+/// Posted fee payments (receipts) for the parent's own children
+/// (Phase 14a), newest first. Draft/void receipts never leave the
+/// server for a parent: the query filters status='posted' AND
+/// migration 069's payments SELECT policy enforces the same.
+final parentPaymentsProvider = FutureProvider<List<Payment>>((ref) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  final childIds = await ref.watch(parentChildIdsProvider.future);
+  if (tenantId == null || childIds.isEmpty) return <Payment>[];
+
+  try {
+    final query = SupabaseService.client
+        .from('payments')
+        .select()
+        .eq('tenant_id', tenantId)
+        .inFilter('student_id', childIds)
+        .eq('status', 'posted')
+        .order('payment_date', ascending: false);
+    final rows = await query.withNetworkTimeout();
+    return (rows as List)
+        .map((r) => Payment.fromJson(r as Map<String, dynamic>))
+        .toList();
+  } catch (e) {
+    AppLogger().warning('parentPaymentsProvider failed', error: e);
+    return <Payment>[];
+  }
+});
+
+/// Published/locked exams in the tenant (Phase 14a) — labels for the
+/// result rows. Draft exams are excluded client-side as well as by
+/// the results RLS publish gate (058/069): a parent only ever sees
+/// results the madrasa has published.
+final parentPublishedExamsProvider = FutureProvider<List<Exam>>((ref) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  if (tenantId == null) return <Exam>[];
+
+  try {
+    final query = SupabaseService.client
+        .from('exams')
+        .select()
+        .eq('tenant_id', tenantId)
+        .inFilter('status', ['published', 'locked']).order('exam_date',
+            ascending: false);
+    final rows = await query.withNetworkTimeout();
+    return (rows as List)
+        .map((r) => Exam.fromJson(r as Map<String, dynamic>))
+        .where((e) => e.status != ExamStatus.draft)
+        .toList();
+  } catch (e) {
+    AppLogger().warning('parentPublishedExamsProvider failed', error: e);
+    return <Exam>[];
+  }
+});
+
+// ─────────────────────────────────────────────
+// Pure child-scoping helpers (Phase 14a)
+// ─────────────────────────────────────────────
+//
+// The portal's client-side companion to RLS: every per-child view
+// re-checks the guardian link before rendering, so a forged/deep-
+// linked child id yields nothing even before the server is asked.
+
+/// True only when [studentId] is one of the caller's linked children.
+bool isLinkedChild(List<String> childIds, String studentId) =>
+    childIds.contains(studentId);
+
+/// Rows belonging to [studentId] — but ONLY when that child is
+/// linked; an unlinked id always yields []. [studentIdOf] extracts
+/// the row's student id.
+List<T> scopeToLinkedChild<T>(
+  List<T> rows,
+  List<String> childIds,
+  String studentId,
+  String? Function(T row) studentIdOf,
+) {
+  if (!isLinkedChild(childIds, studentId)) return <T>[];
+  return rows.where((r) => studentIdOf(r) == studentId).toList();
+}
+
+/// One calendar day's attendance across timings, collapsed with the
+/// Phase 13c counting semantics: present/late in ANY timing counts
+/// as attended (present beats late), else absent in any timing,
+/// else leave.
+class ParentAttendanceDay {
+  final String date; // yyyy-MM-dd
+  final List<AttendanceRecord> records; // one per timing register
+  final AttendanceStatus dayStatus;
+
+  const ParentAttendanceDay({
+    required this.date,
+    required this.records,
+    required this.dayStatus,
+  });
+}
+
+/// Group attendance rows by day (newest first) with the collapsed
+/// day status. Rows for other students must already be scoped out.
+List<ParentAttendanceDay> groupAttendanceByDay(List<AttendanceRecord> records) {
+  final byDate = <String, List<AttendanceRecord>>{};
+  for (final r in records) {
+    byDate.putIfAbsent(r.date, () => []).add(r);
+  }
+  final dates = byDate.keys.toList()..sort((a, b) => b.compareTo(a));
+  return [
+    for (final date in dates)
+      ParentAttendanceDay(
+        date: date,
+        records: byDate[date]!,
+        dayStatus: _collapseDayStatus(byDate[date]!),
+      ),
+  ];
+}
+
+AttendanceStatus _collapseDayStatus(List<AttendanceRecord> records) {
+  var hasLate = false;
+  var hasAbsent = false;
+  for (final r in records) {
+    switch (r.status) {
+      case AttendanceStatus.present:
+        return AttendanceStatus.present;
+      case AttendanceStatus.late:
+        hasLate = true;
+      case AttendanceStatus.absent:
+        hasAbsent = true;
+      case AttendanceStatus.leave:
+        break;
+    }
+  }
+  if (hasLate) return AttendanceStatus.late;
+  if (hasAbsent) return AttendanceStatus.absent;
+  return AttendanceStatus.leave;
+}
+
+/// Day-status counts for one calendar month ('yyyy-MM' prefix).
+/// Returns a record of (present, late, absent, leave) DAY counts —
+/// a day with three timing registers still counts once.
+({int present, int late, int absent, int leave}) attendanceMonthSummary(
+  List<AttendanceRecord> records,
+  String yearMonth,
+) {
+  var present = 0, late = 0, absent = 0, leave = 0;
+  for (final day in groupAttendanceByDay(records)) {
+    if (!day.date.startsWith(yearMonth)) continue;
+    switch (day.dayStatus) {
+      case AttendanceStatus.present:
+        present++;
+      case AttendanceStatus.late:
+        late++;
+      case AttendanceStatus.absent:
+        absent++;
+      case AttendanceStatus.leave:
+        leave++;
+    }
+  }
+  return (present: present, late: late, absent: absent, leave: leave);
+}
+
+/// One published exam's results for a child, aggregated.
+class ParentExamResult {
+  final Exam exam;
+  final List<SubjectResult> subjects;
+
+  const ParentExamResult({required this.exam, required this.subjects});
+
+  double get totalObtained =>
+      subjects.fold(0, (sum, s) => sum + s.marksObtained);
+  double get totalMarks => subjects.fold(0, (sum, s) => sum + s.totalMarks);
+  double get percentage =>
+      totalMarks > 0 ? (totalObtained / totalMarks) * 100 : 0;
+}
+
+/// Group result rows under their published exams (newest exam
+/// first). Rows whose exam is not in [publishedExams] (draft or
+/// unknown) are dropped — defence in depth beside the RLS gate.
+List<ParentExamResult> groupResultsByPublishedExam(
+  List<SubjectResult> results,
+  List<Exam> publishedExams,
+) {
+  final byId = {for (final e in publishedExams) e.id: e};
+  final grouped = <String, List<SubjectResult>>{};
+  for (final r in results) {
+    if (!byId.containsKey(r.examId)) continue;
+    grouped.putIfAbsent(r.examId, () => []).add(r);
+  }
+  final exams = grouped.keys.map((id) => byId[id]!).toList()
+    ..sort((a, b) => b.examDate.compareTo(a.examDate));
+  return [
+    for (final exam in exams)
+      ParentExamResult(exam: exam, subjects: grouped[exam.id]!),
+  ];
+}

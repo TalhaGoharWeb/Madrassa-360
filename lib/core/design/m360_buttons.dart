@@ -27,6 +27,7 @@ class M360PrimaryButton extends StatelessWidget {
     this.fullWidth = false,
     this.icon,
     this.semanticLabel,
+    this.compact = false,
   });
 
   /// Urdu label, rendered in Nastaleeq.
@@ -37,6 +38,12 @@ class M360PrimaryButton extends StatelessWidget {
 
   /// Shows a loading spinner and disables the button.
   final bool isLoading;
+
+  /// Tighter horizontal padding for half-width rows (e.g. the
+  /// attendance sticky bar at 360px, where the default lg padding
+  /// ellipsised «WhatsApp (1)» beside Save — owner screenshot
+  /// 13 Dec). Touch height is unchanged.
+  final bool compact;
 
   /// Stretches the button to the parent width.
   final bool fullWidth;
@@ -63,8 +70,8 @@ class M360PrimaryButton extends StatelessWidget {
         disabledBackgroundColor: _disabledBackground(context),
         disabledForegroundColor: _disabledForeground(context),
         minimumSize: const Size(88, M360TouchTarget.minHeight),
-        padding: const EdgeInsets.symmetric(
-          horizontal: M360Spacing.lg,
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? M360Spacing.sm : M360Spacing.lg,
           vertical: M360Spacing.xs,
         ),
         shape: RoundedRectangleBorder(
@@ -101,6 +108,7 @@ class M360SecondaryButton extends StatelessWidget {
     this.fullWidth = false,
     this.icon,
     this.semanticLabel,
+    this.compact = false,
   });
 
   /// Urdu label, rendered in Nastaleeq.
@@ -121,6 +129,10 @@ class M360SecondaryButton extends StatelessWidget {
   /// Accessibility label; defaults to [label].
   final String? semanticLabel;
 
+  /// Tighter horizontal padding for half-width rows — see
+  /// [M360PrimaryButton.compact].
+  final bool compact;
+
   bool get _disabled => onPressed == null || isLoading;
 
   @override
@@ -131,8 +143,8 @@ class M360SecondaryButton extends StatelessWidget {
         foregroundColor: context.fg(AppColors.primary),
         disabledForegroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
         minimumSize: const Size(88, M360TouchTarget.minHeight),
-        padding: const EdgeInsets.symmetric(
-          horizontal: M360Spacing.lg,
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? M360Spacing.sm : M360Spacing.lg,
           vertical: M360Spacing.xs,
         ),
         side: BorderSide(color: context.fg(AppColors.primary), width: 1.5),

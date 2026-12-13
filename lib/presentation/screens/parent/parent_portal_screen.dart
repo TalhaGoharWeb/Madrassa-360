@@ -1,0 +1,1129 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_typography.dart';
+import '../../../core/utils/date_utils.dart' as du;
+import '../../../core/utils/meta_join.dart';
+import '../../../core/utils/money_format.dart';
+import '../../../data/models/announcement.dart';
+import '../../../data/models/attendance_status.dart';
+import '../../../data/models/daily_records.dart';
+import '../../../data/models/fee.dart';
+import '../../../data/models/finance.dart';
+import '../../../data/models/result.dart';
+import '../../../data/models/student.dart';
+import '../../../providers/academic_calendar_provider.dart';
+import '../../../providers/parent_portal_provider.dart';
+import '../../shell/shell_page_body.dart';
+import '../../viewmodels/finance/financial_views.dart' show monthLabelUrdu;
+import '../../widgets/common/app_widgets.dart';
+
+/// والدین پورٹل — میرے بچے
+/// Parent portal home (Phase 14a): the guardian's linked children
+/// (student_guardians + tenant scope, RLS-enforced server-side by
+/// migration 069) and tenant announcements for parents. Tapping a
+/// child opens [ParentChildScreen] with attendance / fees / results /
+/// hifz-namaz sections. Announcements live here, not inside a child,
+/// because they are tenant-wide, not child-specific.
+class ParentPortalScreen extends ConsumerWidget {
+  const ParentPortalScreen({super.key});
+
+  Future<void> _refresh(WidgetRef ref) async {
+    ref.invalidate(parentChildIdsProvider);
+    ref.invalidate(parentChildrenProvider);
+    ref.invalidate(parentAnnouncementsProvider);
+    ref.invalidate(parentFeesProvider);
+    ref.invalidate(parentPaymentsProvider);
+    ref.invalidate(parentResultsProvider);
+    ref.invalidate(parentPublishedExamsProvider);
+    ref.invalidate(parentHifzProgressProvider);
+    ref.invalidate(parentHifzRecentProvider);
+    ref.invalidate(parentNamazRecentProvider);
+    ref.invalidate(parentTarbiyatRecentProvider);
+    try {
+      await ref.read(parentChildrenProvider.future);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final childrenAsync = ref.watch(parentChildrenProvider);
+    final announcementsAsync = ref.watch(parentAnnouncementsProvider);
+
+    return ShellPageBody(
+      child: RefreshIndicator(
+        onRefresh: () => _refresh(ref),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+              child: Text('میرے بچے', style: AppTypography.titleLarge),
+            ),
+            childrenAsync.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (_, __) => const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('بچوں کی معلومات لوڈ نہیں ہو سکیں۔ '
+                    'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔'),
+              ),
+              data: (children) {
+                if (children.isEmpty) {
+                  return const EmptyState(
+                    icon: Icons.family_restroom_outlined,
+                    title: 'کوئی بچہ منسلک نہیں',
+                    subtitle: 'ابھی کوئی طالب علم آپ کے اکاؤنٹ سے منسلک '
+                        'نہیں ہے۔ منسلک کرنے کے لیے مدرسے کی انتظامیہ '
+                        'سے رابطہ کریں۔',
+                  );
+                }
+                return Column(
+                  children: [
+                    for (final child in children) _ChildCard(child: child),
+                  ],
+                );
+              },
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+              child: Text('اعلانات', style: AppTypography.titleLarge),
+            ),
+            announcementsAsync.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (_, __) => const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('اعلانات لوڈ نہیں ہو سکے۔'),
+              ),
+              data: (announcements) {
+                if (announcements.isEmpty) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: Text('ابھی کوئی اعلان نہیں ہے۔'),
+                  );
+                }
+                return Column(
+                  children: [
+                    for (final a in announcements.take(20))
+                      _AnnouncementCard(announcement: a),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChildCard extends StatelessWidget {
+  const _ChildCard({required this.child});
+
+  final Student child;
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = joinMeta([
+      if (child.darjaName.isNotEmpty) child.darjaName,
+      if (child.className.isNotEmpty) child.className,
+      if (child.rollNo.isNotEmpty) 'رول نمبر ${child.rollNo}',
+      if (!child.isActive) child.statusLabel,
+    ]);
+    return AppCard(
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ParentChildScreen(childId: child.id),
+        ),
+      ),
+      child: Row(
+        children: [
+          _ChildAvatar(child: child),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(child.name, style: AppTypography.titleMedium),
+                if (meta.isNotEmpty)
+                  Text(
+                    meta,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Icon(
+            Icons.chevron_left,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChildAvatar extends StatelessWidget {
+  const _ChildAvatar({required this.child, this.radius = 26});
+
+  final Student child;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = child.photoUrl;
+    final hasPhoto = photo != null && photo.isNotEmpty;
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: context.fg(AppColors.primary).withValues(alpha: 0.12),
+      backgroundImage: hasPhoto ? NetworkImage(photo) : null,
+      onBackgroundImageError: hasPhoto ? (_, __) {} : null,
+      child: hasPhoto
+          ? null
+          : Text(
+              child.name.isEmpty ? '؟' : child.name.characters.first,
+              style: AppTypography.titleMedium.copyWith(
+                color: context.fg(AppColors.primary),
+              ),
+            ),
+    );
+  }
+}
+
+class _AnnouncementCard extends StatelessWidget {
+  const _AnnouncementCard({required this.announcement});
+
+  final Announcement announcement;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = announcement.createdAt;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.campaign_outlined,
+                  color: context.fg(AppColors.primary), size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child:
+                    Text(announcement.title, style: AppTypography.titleSmall),
+              ),
+              if (announcement.isPinned)
+                Icon(Icons.push_pin_outlined,
+                    size: 18, color: context.fg(AppColors.warning)),
+            ],
+          ),
+          if (announcement.body.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(announcement.body, style: AppTypography.bodyMedium),
+          ],
+          if (date != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              du.DateUtils.formatDateUrdu(date),
+              style: AppTypography.labelSmall.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// ایک بچے کی تفصیل — حاضری، فیس، نتیجہ، حفظ و نماز
+/// One linked child's detail. The child id is re-checked against the
+/// guardian link before anything renders: an unlinked id (deep link,
+/// stale route, tampering) shows an honest refusal and no data is
+/// queried for it. RLS (069) enforces the same boundary server-side.
+class ParentChildScreen extends ConsumerWidget {
+  const ParentChildScreen({super.key, required this.childId});
+
+  final String childId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final childIdsAsync = ref.watch(parentChildIdsProvider);
+    final childrenAsync = ref.watch(parentChildrenProvider);
+
+    return ShellPageBody(
+      child: childIdsAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, __) => const EmptyState(
+          icon: Icons.error_outline,
+          title: 'معلومات لوڈ نہیں ہو سکیں',
+          subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+        ),
+        data: (childIds) {
+          if (!isLinkedChild(childIds, childId)) {
+            return const EmptyState(
+              icon: Icons.lock_outline,
+              title: 'یہ طالب علم منسلک نہیں',
+              subtitle: 'یہ طالب علم آپ کے اکاؤنٹ سے منسلک نہیں ہے، '
+                  'اس لیے اس کی معلومات نہیں دکھائی جا سکتیں۔',
+            );
+          }
+          final children = childrenAsync.valueOrNull ?? const <Student>[];
+          Student? child;
+          for (final c in children) {
+            if (c.id == childId) child = c;
+          }
+          if (child == null) {
+            return childrenAsync.isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : const EmptyState(
+                    icon: Icons.person_off_outlined,
+                    title: 'طالب علم نہیں ملا',
+                    subtitle: 'اس طالب علم کا ریکارڈ دستیاب نہیں ہے۔',
+                  );
+          }
+          return _ChildDetail(child: child);
+        },
+      ),
+    );
+  }
+}
+
+class _ChildDetail extends StatelessWidget {
+  const _ChildDetail({required this.child});
+
+  final Student child;
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = joinMeta([
+      if (child.darjaName.isNotEmpty) child.darjaName,
+      if (child.className.isNotEmpty) child.className,
+      if (child.rollNo.isNotEmpty) 'رول نمبر ${child.rollNo}',
+      if (!child.isActive) child.statusLabel,
+    ]);
+    return DefaultTabController(
+      length: 4,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Row(
+              children: [
+                _ChildAvatar(child: child, radius: 30),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(child.name, style: AppTypography.titleLarge),
+                      if (meta.isNotEmpty)
+                        Text(
+                          meta,
+                          style: AppTypography.bodySmall.copyWith(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: const [
+              Tab(text: 'حاضری'),
+              Tab(text: 'فیس'),
+              Tab(text: 'نتیجہ'),
+              Tab(text: 'حفظ و نماز'),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                _AttendanceTab(childId: child.id),
+                _FeesTab(childId: child.id),
+                _ResultsTab(childId: child.id),
+                _DailyRecordsTab(childId: child.id),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+// حاضری
+// ─────────────────────────────────────────────
+
+class _AttendanceTab extends ConsumerWidget {
+  const _AttendanceTab({required this.childId});
+
+  final String childId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final attendanceAsync = ref.watch(
+      parentAttendanceProvider(
+        ParentAttendanceArgs(studentId: childId, days: 60),
+      ),
+    );
+    final calendar = ref.watch(academicCalendarProvider).valueOrNull;
+    final timingNames = <String, String>{
+      if (calendar != null)
+        for (final t in calendar.timings)
+          if (t.id != null) t.id!: t.nameUrdu,
+    };
+    final showTiming = calendar?.hasMultipleTimings ?? false;
+
+    return attendanceAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (_, __) => const EmptyState(
+        icon: Icons.error_outline,
+        title: 'حاضری لوڈ نہیں ہو سکی',
+        subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+      ),
+      data: (records) {
+        if (records.isEmpty) {
+          return const EmptyState(
+            icon: Icons.fact_check_outlined,
+            title: 'حاضری کا ریکارڈ نہیں',
+            subtitle: 'ابھی اس طالب علم کی حاضری درج نہیں ہوئی۔',
+          );
+        }
+        final now = DateTime.now();
+        final yearMonth = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+        final summary = attendanceMonthSummary(records, yearMonth);
+        final days = groupAttendanceByDay(records);
+        return ListView(
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'اس مہینے کی حاضری (${monthLabelUrdu(yearMonth)})',
+                    style: AppTypography.titleSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _CountChip(
+                          label: 'حاضر',
+                          count: summary.present,
+                          color: AppColors.success),
+                      _CountChip(
+                          label: 'تاخیر',
+                          count: summary.late,
+                          color: AppColors.info),
+                      _CountChip(
+                          label: 'غیر حاضر',
+                          count: summary.absent,
+                          color: AppColors.error),
+                      _CountChip(
+                          label: 'چھٹی',
+                          count: summary.leave,
+                          color: AppColors.warning),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            for (final day in days)
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _urduDate(day.date),
+                            style: AppTypography.titleSmall,
+                          ),
+                        ),
+                        _StatusChip(status: day.dayStatus),
+                      ],
+                    ),
+                    if (showTiming || day.records.length > 1) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final r in day.records)
+                            _TimingStatusChip(
+                              timingName: timingNames[r.timingId] ??
+                                  (r.timingId == null ? 'روزانہ' : 'حاضری'),
+                              status: r.status,
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+String _urduDate(String isoDate) {
+  final parsed = DateTime.tryParse(isoDate);
+  return parsed == null ? isoDate : du.DateUtils.formatDateUrdu(parsed);
+}
+
+Color _statusColor(AttendanceStatus status) => switch (status) {
+      AttendanceStatus.present => AppColors.success,
+      AttendanceStatus.absent => AppColors.error,
+      AttendanceStatus.leave => AppColors.warning,
+      AttendanceStatus.late => AppColors.info,
+    };
+
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({required this.status});
+
+  final AttendanceStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _statusColor(status);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Text(
+        status.urduLabel,
+        style: AppTypography.labelMedium.copyWith(color: context.fg(color)),
+      ),
+    );
+  }
+}
+
+class _TimingStatusChip extends StatelessWidget {
+  const _TimingStatusChip({required this.timingName, required this.status});
+
+  final String timingName;
+  final AttendanceStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _statusColor(status);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Text(
+        '$timingName: ${status.urduLabel}',
+        style: AppTypography.labelMedium.copyWith(color: context.fg(color)),
+      ),
+    );
+  }
+}
+
+class _CountChip extends StatelessWidget {
+  const _CountChip({
+    required this.label,
+    required this.count,
+    required this.color,
+  });
+
+  final String label;
+  final int count;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Text(
+        '$label: $count دن',
+        style: AppTypography.labelMedium.copyWith(color: context.fg(color)),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+// فیس
+// ─────────────────────────────────────────────
+
+class _FeesTab extends ConsumerWidget {
+  const _FeesTab({required this.childId});
+
+  final String childId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final childIds =
+        ref.watch(parentChildIdsProvider).valueOrNull ?? const <String>[];
+    final feesAsync = ref.watch(parentFeesProvider);
+    final paymentsAsync = ref.watch(parentPaymentsProvider);
+
+    return feesAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (_, __) => const EmptyState(
+        icon: Icons.error_outline,
+        title: 'فیس لوڈ نہیں ہو سکی',
+        subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+      ),
+      data: (allFees) {
+        final fees =
+            scopeToLinkedChild(allFees, childIds, childId, (f) => f.studentId);
+        final payments = scopeToLinkedChild(
+          paymentsAsync.valueOrNull ?? const <Payment>[],
+          childIds,
+          childId,
+          (p) => p.studentId,
+        );
+        if (fees.isEmpty && payments.isEmpty) {
+          return const EmptyState(
+            icon: Icons.receipt_long_outlined,
+            title: 'فیس کا ریکارڈ نہیں',
+            subtitle: 'ابھی اس طالب علم کی فیس کا کوئی ریکارڈ نہیں ہے۔',
+          );
+        }
+        final totalDue = fees.fold<double>(0, (s, f) => s + f.amountDue);
+        final totalPaid = fees.fold<double>(0, (s, f) => s + f.amountPaid);
+        final remaining = totalDue - totalPaid;
+        return ListView(
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            AppCard(
+              child: Row(
+                children: [
+                  Expanded(child: _FeeStat('کل فیس', formatPK(totalDue))),
+                  Expanded(child: _FeeStat('ادا شدہ', formatPK(totalPaid))),
+                  Expanded(
+                    child: _FeeStat(
+                      'باقی',
+                      formatPK(remaining),
+                      color: remaining > 0 ? AppColors.error : null,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (fees.isNotEmpty) ...[
+              _SectionTitle('ماہانہ فیس'),
+              for (final fee in fees) _FeeRow(fee: fee),
+            ],
+            if (payments.isNotEmpty) ...[
+              _SectionTitle('ادائیگیاں'),
+              for (final payment in payments) _PaymentRow(payment: payment),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _FeeStat extends StatelessWidget {
+  const _FeeStat(this.label, this.value, {this.color});
+
+  final String label;
+  final String value;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(
+          value,
+          style: AppTypography.titleMedium.copyWith(
+            color: color == null ? null : context.fg(color!),
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        Text(
+          label,
+          style: AppTypography.labelSmall.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FeeRow extends StatelessWidget {
+  const _FeeRow({required this.fee});
+
+  final Fee fee;
+
+  @override
+  Widget build(BuildContext context) {
+    final paid = fee.status == FeeStatus.paid;
+    final color = paid ? AppColors.success : AppColors.warning;
+    return AppCard(
+      child: Row(
+        children: [
+          Icon(
+            paid ? Icons.check_circle_outline : Icons.pending_outlined,
+            color: context.fg(color),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(monthLabelUrdu(fee.month),
+                    style: AppTypography.titleSmall),
+                Text(
+                  joinMeta([
+                    'واجب الادا: ${formatPK(fee.amountDue)}',
+                    'ادا شدہ: ${formatPK(fee.amountPaid)}',
+                    if (fee.remaining > 0) 'باقی: ${formatPK(fee.remaining)}',
+                  ]),
+                  style: AppTypography.bodySmall.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Text(
+              fee.status.urduLabel,
+              style:
+                  AppTypography.labelMedium.copyWith(color: context.fg(color)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PaymentRow extends StatelessWidget {
+  const _PaymentRow({required this.payment});
+
+  final Payment payment;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Row(
+        children: [
+          Icon(Icons.receipt_outlined, color: context.fg(AppColors.success)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(formatPK(payment.amount / 100),
+                    style: AppTypography.titleSmall),
+                Text(
+                  joinMeta([
+                    du.DateUtils.formatDateUrdu(payment.paymentDate),
+                    payment.method.urduLabel,
+                    if (payment.receiptNumber != null &&
+                        payment.receiptNumber!.isNotEmpty)
+                      'رسید: ${payment.receiptNumber}',
+                  ]),
+                  style: AppTypography.bodySmall.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+// نتیجہ
+// ─────────────────────────────────────────────
+
+class _ResultsTab extends ConsumerWidget {
+  const _ResultsTab({required this.childId});
+
+  final String childId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final childIds =
+        ref.watch(parentChildIdsProvider).valueOrNull ?? const <String>[];
+    final resultsAsync = ref.watch(parentResultsProvider);
+    final examsAsync = ref.watch(parentPublishedExamsProvider);
+
+    if (resultsAsync.isLoading || examsAsync.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (resultsAsync.hasError || examsAsync.hasError) {
+      return const EmptyState(
+        icon: Icons.error_outline,
+        title: 'نتیجہ لوڈ نہیں ہو سکا',
+        subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+      );
+    }
+    final results = scopeToLinkedChild<SubjectResult>(
+      resultsAsync.valueOrNull ?? const <SubjectResult>[],
+      childIds,
+      childId,
+      (r) => r.studentId,
+    );
+    final grouped = groupResultsByPublishedExam(
+      results,
+      examsAsync.valueOrNull ?? const <Exam>[],
+    );
+    if (grouped.isEmpty) {
+      return const EmptyState(
+        icon: Icons.grade_outlined,
+        title: 'کوئی نتیجہ شائع نہیں ہوا',
+        subtitle: 'جب مدرسہ امتحان کا نتیجہ شائع کرے گا تو یہاں '
+            'نظر آئے گا۔',
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        for (final result in grouped)
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(result.exam.name,
+                          style: AppTypography.titleMedium),
+                    ),
+                    Text(
+                      '${result.percentage.toStringAsFixed(0)}٪',
+                      style: AppTypography.titleMedium.copyWith(
+                        color: context.fg(AppColors.primary),
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  joinMeta([
+                    _urduDate(result.exam.examDate),
+                    'کل: ${result.totalObtained.toStringAsFixed(0)} / '
+                        '${result.totalMarks.toStringAsFixed(0)}',
+                  ]),
+                  style: AppTypography.bodySmall.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (final subject in result.subjects)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(subject.subject,
+                              style: AppTypography.bodyMedium),
+                        ),
+                        Text(
+                          '${subject.marksObtained.toStringAsFixed(0)} / '
+                          '${subject.totalMarks.toStringAsFixed(0)}',
+                          style: AppTypography.bodyMedium,
+                        ),
+                        const SizedBox(width: 12),
+                        SizedBox(
+                          width: 44,
+                          child: Text(
+                            subject.grade,
+                            textAlign: TextAlign.end,
+                            style: AppTypography.bodyMedium.copyWith(
+                              color: context.fg(AppColors.primary),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+// حفظ و نماز
+// ─────────────────────────────────────────────
+
+class _DailyRecordsTab extends ConsumerWidget {
+  const _DailyRecordsTab({required this.childId});
+
+  final String childId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final childIds =
+        ref.watch(parentChildIdsProvider).valueOrNull ?? const <String>[];
+    final progress =
+        ref.watch(parentHifzProgressProvider).valueOrNull ?? const {};
+    final hifz = scopeToLinkedChild<HifzDailyRecord>(
+      ref.watch(parentHifzRecentProvider).valueOrNull ??
+          const <HifzDailyRecord>[],
+      childIds,
+      childId,
+      (r) => r.studentId,
+    );
+    final namaz = scopeToLinkedChild<NamazDailyRecord>(
+      ref.watch(parentNamazRecentProvider).valueOrNull ??
+          const <NamazDailyRecord>[],
+      childIds,
+      childId,
+      (r) => r.studentId,
+    );
+    final tarbiyat = scopeToLinkedChild<TarbiyatDailyRecord>(
+      ref.watch(parentTarbiyatRecentProvider).valueOrNull ??
+          const <TarbiyatDailyRecord>[],
+      childIds,
+      childId,
+      (r) => r.studentId,
+    );
+    final childProgress =
+        isLinkedChild(childIds, childId) ? progress[childId] : null;
+
+    if (childProgress == null &&
+        hifz.isEmpty &&
+        namaz.isEmpty &&
+        tarbiyat.isEmpty) {
+      return const EmptyState(
+        icon: Icons.menu_book_outlined,
+        title: 'حفظ و نماز کا ریکارڈ نہیں',
+        subtitle: 'ابھی اس طالب علم کا حفظ، نماز یا تربیت کا ریکارڈ '
+            'درج نہیں ہوا۔',
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        if (childProgress != null) ...[
+          _SectionTitle('حفظ کی پیش رفت'),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  joinMeta([
+                    'شعبہ: ${childProgress.track.labelUr}',
+                    'مکمل پارے: ${childProgress.completedParas} از 30',
+                    if (childProgress.currentPara != null)
+                      'جاری پارہ: ${childProgress.currentPara}',
+                  ]),
+                  style: AppTypography.bodyMedium,
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: (childProgress.completedParas / 30).clamp(0, 1),
+                    minHeight: 10,
+                    color: context.fg(AppColors.primary),
+                    backgroundColor:
+                        context.fg(AppColors.primary).withValues(alpha: 0.12),
+                  ),
+                ),
+                if (childProgress.targetDate != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'ہدف کی تاریخ: '
+                    '${du.DateUtils.formatDateUrdu(childProgress.targetDate!)}',
+                    style: AppTypography.bodySmall.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+        if (hifz.isNotEmpty) ...[
+          _SectionTitle('حفظ کے روزانہ ریکارڈ'),
+          for (final record in hifz.take(14)) _HifzRow(record: record),
+        ],
+        if (namaz.isNotEmpty) ...[
+          _SectionTitle('نماز کا ریکارڈ'),
+          for (final record in namaz.take(14)) _NamazRow(record: record),
+        ],
+        if (tarbiyat.isNotEmpty) ...[
+          _SectionTitle('تربیت'),
+          for (final record in tarbiyat.take(14)) _TarbiyatRow(record: record),
+        ],
+      ],
+    );
+  }
+}
+
+class _HifzRow extends StatelessWidget {
+  const _HifzRow({required this.record});
+
+  final HifzDailyRecord record;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = <String>[
+      if (record.sabaqPara != null)
+        'سبق: پارہ ${record.sabaqPara}'
+            '${record.sabaqGrade != null ? ' (${record.sabaqGrade!.labelUr})' : ''}',
+      if (record.sabqiPara != null)
+        'سبقی: پارہ ${record.sabqiPara}'
+            '${record.sabqiGrade != null ? ' (${record.sabqiGrade!.labelUr})' : ''}',
+      if (record.manzilPara != null)
+        'منزل: پارہ ${record.manzilPara}'
+            '${record.manzilGrade != null ? ' (${record.manzilGrade!.labelUr})' : ''}',
+    ];
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(_urduDate(record.recordDate), style: AppTypography.titleSmall),
+          if (parts.isNotEmpty)
+            Text(joinMeta(parts), style: AppTypography.bodyMedium),
+          if (record.listenerName != null && record.listenerName!.isNotEmpty)
+            Text(
+              'سننے والے: ${record.listenerName}',
+              style: AppTypography.bodySmall.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NamazRow extends StatelessWidget {
+  const _NamazRow({required this.record});
+
+  final NamazDailyRecord record;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(_urduDate(record.recordDate), style: AppTypography.titleSmall),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final prayer in Prayer.values)
+                if (record.statusOf(prayer) != null)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: _namazColor(record.statusOf(prayer)!)
+                          .withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      '${prayer.labelUr}: '
+                      '${record.statusOf(prayer)!.labelUr}',
+                      style: AppTypography.labelMedium.copyWith(
+                        color:
+                            context.fg(_namazColor(record.statusOf(prayer)!)),
+                      ),
+                    ),
+                  ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _namazColor(NamazStatus status) => switch (status) {
+        NamazStatus.masjid => AppColors.success,
+        NamazStatus.home => AppColors.info,
+        NamazStatus.qada => AppColors.warning,
+        NamazStatus.missed => AppColors.error,
+      };
+}
+
+class _TarbiyatRow extends StatelessWidget {
+  const _TarbiyatRow({required this.record});
+
+  final TarbiyatDailyRecord record;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(_urduDate(record.recordDate), style: AppTypography.titleSmall),
+          Text(
+            joinMeta([
+              if (record.akhlaq != null) 'اخلاق: ${record.akhlaq} از 5',
+              if (record.aadab != null) 'آداب: ${record.aadab} از 5',
+              if (record.routine != null) 'معمول: ${record.routine} از 5',
+            ]),
+            style: AppTypography.bodyMedium,
+          ),
+          if (record.goal != null && record.goal!.isNotEmpty)
+            Text(
+              'ہدف: ${record.goal}',
+              style: AppTypography.bodySmall.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 2),
+      child: Text(title, style: AppTypography.titleMedium),
+    );
+  }
+}

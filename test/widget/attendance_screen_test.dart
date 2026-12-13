@@ -14,6 +14,8 @@
 /// real [AttendanceRecordNotifier] are exercised.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -101,6 +103,17 @@ void main() {
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
     await initializeDateFormatting('ur');
+    // Real app fonts: the Ahem test font's 1em glyphs are far wider
+    // than Nafees, so the 360px no-ellipsis assertion below must
+    // measure the real font (stat_card_360_test pattern).
+    for (final (family, asset) in [
+      ('NafeesNastaleeq', 'assets/fonts/NafeesNastaleeq.ttf'),
+      ('NotoNaskhArabic', 'assets/fonts/NotoNaskhArabic-Regular.ttf'),
+    ]) {
+      final loader = FontLoader(family);
+      loader.addFont(rootBundle.load(asset));
+      await loader.load();
+    }
     await Supabase.initialize(
       url: 'http://127.0.0.1:54321',
       publishableKey: 'widget-test-anon-key',
@@ -213,6 +226,35 @@ void main() {
       // Bulk action populated _edits → clear button appears.
       // (The save test below verifies the actual status values end-to-end.)
       expect(find.text(AppStrings.clearEdits), findsOneWidget);
+    });
+
+    testWidgets('mark-all label renders in full (no ellipsis) at 360px',
+        (tester) async {
+      // Owner screenshot 13 Dec: «سب کو حا...» — the label shared a
+      // half-width row with the date field and truncated.
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await pumpScreen(tester, classes: const [classOne]);
+
+      final label = find.text(AppStrings.markAllPresent);
+      expect(label, findsOneWidget);
+      final paragraph = tester.renderObject<RenderParagraph>(label);
+      expect(
+        paragraph.didExceedMaxLines,
+        isFalse,
+        reason: 'mark-all label must not ellipsise at 360px',
+      );
+
+      // Owner screenshot 13 Dec: the sticky-bar WhatsApp button
+      // (1 absentee in the roster) truncated to «...WhatsApp».
+      final whatsapp = find.text('WhatsApp (1)');
+      expect(whatsapp, findsOneWidget);
+      expect(
+        tester.renderObject<RenderParagraph>(whatsapp).didExceedMaxLines,
+        isFalse,
+        reason: 'WhatsApp label must not ellipsise at 360px',
+      );
     });
 
     testWidgets('save stores the effective records and shows confirmation',

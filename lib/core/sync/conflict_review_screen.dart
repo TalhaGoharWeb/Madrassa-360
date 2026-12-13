@@ -61,7 +61,19 @@ class ConflictReviewScreen extends ConsumerWidget {
               Tab(text: 'تنازعات', icon: Icon(Icons.compare_arrows)),
               Tab(text: 'ناکام بھیج', icon: Icon(Icons.error_outline)),
             ],
-            labelStyle: AppTypography.labelNastaliq,
+            // The AppBar header is brand-green in both themes, but
+            // the theme TabBar colours are primary-on-surface —
+            // dark green on green, barely readable (owner
+            // screenshot 13 Dec). Pin on-primary colours here.
+            labelColor: Colors.white,
+            unselectedLabelColor: Colors.white70,
+            indicatorColor: Colors.white,
+            labelStyle: AppTypography.labelNastaliq.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+            ),
+            unselectedLabelStyle:
+                AppTypography.labelNastaliq.copyWith(color: Colors.white70),
           ),
         ),
         body: const TabBarView(

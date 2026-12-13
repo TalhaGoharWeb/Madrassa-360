@@ -58,8 +58,8 @@ import 'package:madrasa_360/presentation/screens/dashboards/my_classes_screen.da
     show MyClassesScreen;
 import 'package:madrasa_360/presentation/screens/dashboards/my_students_screen.dart'
     show MyStudentsScreen;
-import 'package:madrasa_360/presentation/screens/parent/fee_history_screen.dart'
-    show FeeHistoryScreen;
+import 'package:madrasa_360/presentation/screens/parent/parent_portal_screen.dart'
+    show ParentPortalScreen;
 // تعلیمی نظام
 import 'package:madrasa_360/presentation/screens/admin/darja_screen.dart'
     show DarjaScreen;
@@ -272,10 +272,14 @@ const List<NavGroup> kNavGroups = [
         visibleForRoleKeys: ['teacher', 'ustad', 'ustad_hifz'],
       ),
       NavDestination(
+        // Phase 14a: the parent entry is now the full portal
+        // (children → attendance/fees/results/hifz-namaz +
+        // announcements). The id stays 'parent-fees' so existing
+        // deep links / shell-nav requests keep resolving.
         id: 'parent-fees',
-        labelUr: 'فیس کا ریکارڈ',
-        icon: Icons.receipt_long_outlined,
-        builder: _feeHistoryBuilder,
+        labelUr: 'میرے بچے',
+        icon: Icons.family_restroom_outlined,
+        builder: _parentPortalBuilder,
         visibleForRoleKeys: ['parent'],
       ),
     ],
@@ -572,7 +576,7 @@ Widget _guideBuilder(BuildContext context) =>
 Widget _studentListBuilder(BuildContext context) => const StudentListScreen();
 Widget _myClassesBuilder(BuildContext context) => const MyClassesScreen();
 Widget _myStudentsBuilder(BuildContext context) => const MyStudentsScreen();
-Widget _feeHistoryBuilder(BuildContext context) => const FeeHistoryScreen();
+Widget _parentPortalBuilder(BuildContext context) => const ParentPortalScreen();
 Widget _darjaBuilder(BuildContext context) => const DarjaScreen();
 Widget _examsBuilder(BuildContext context) => const ExamDashboardScreen();
 Widget _resultsBuilder(BuildContext context) => const ResultsScreen();

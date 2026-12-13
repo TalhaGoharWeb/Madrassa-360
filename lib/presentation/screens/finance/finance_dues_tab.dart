@@ -134,7 +134,10 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
     return Padding(
       padding: const EdgeInsets.only(bottom: M360Spacing.sm),
       child: M360SecondaryButton(
-        label: 'والدین کو WhatsApp یاد دہانی (${dues.length})',
+        // Shortened (13 Dec sweep): the full «والدین کو WhatsApp
+        // یاد دہانی (N)» ellipsises at 360px even full-width once
+        // icon + button padding are counted.
+        label: 'WhatsApp یاد دہانی (${dues.length})',
         icon: Icons.chat,
         fullWidth: true,
         onPressed: () => _openReminderQueue(dues),

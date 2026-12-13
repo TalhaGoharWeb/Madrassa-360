@@ -11,7 +11,12 @@ import '../../shell/shell_page_body.dart';
 import '../../widgets/common/app_widgets.dart';
 
 /// فیس کی تاریخ
-/// Fee History Screen for Parents
+/// Fee History Screen for Parents.
+///
+/// Phase 14a: the parent nav entry now opens the full portal
+/// (parent_portal_screen.dart), whose per-child فیس tab supersedes
+/// this aggregate view. This screen is retained (phase-8 pinned-
+/// header regression coverage) but is no longer a nav destination.
 class FeeHistoryScreen extends StatelessWidget {
   const FeeHistoryScreen({super.key});
 

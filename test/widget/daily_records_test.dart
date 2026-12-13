@@ -129,6 +129,22 @@ class FakeDailyRecordsRepository implements IDailyRecordsRepository {
       const [];
 
   @override
+  Future<List<HifzDailyRecord>> hifzRecentForStudents({
+    required String tenantId,
+    required List<String> studentIds,
+    int limit = 14,
+  }) async =>
+      const [];
+
+  @override
+  Future<List<TarbiyatDailyRecord>> tarbiyatRecentForStudents({
+    required String tenantId,
+    required List<String> studentIds,
+    int limit = 14,
+  }) async =>
+      const [];
+
+  @override
   Future<Map<String, TarbiyatDailyRecord>> tarbiyatRecordsForDate({
     required String tenantId,
     required List<String> studentIds,

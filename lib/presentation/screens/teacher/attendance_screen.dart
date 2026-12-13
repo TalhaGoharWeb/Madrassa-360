@@ -48,7 +48,7 @@ import '../whatsapp/whatsapp_queue_screen.dart';
 ///
 /// * One-tap per-student segmented control — حاضر (green) / چھٹی (amber) /
 ///   غیر حاضر (red) / تاخیر (blue, compact) — big touch targets.
-/// * "سب کو حاضر کریں" (mark all present) quick action under the
+/// * "سب حاضر کریں" (mark all present) quick action under the
 ///   class/date header.
 /// * Sticky bottom bar with live counts and the primary
 ///   "حاضری محفوظ کریں" CTA with a saving state.
@@ -609,7 +609,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
           Row(
             children: [
               Expanded(
-                flex: 3,
+                flex: 2,
                 child: M360TappableCard(
                   onTap: _pickDate,
                   padding: const EdgeInsets.symmetric(
@@ -632,8 +632,14 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                 ),
               ),
               const SizedBox(width: 8),
+              // Button takes the wider share (was date 3 : button
+              // 2): at 360px the 2/5 share left ~128dp for icon +
+              // label + button padding and the label ellipsised
+              // («سب کو حا...», owner screenshot 13 Dec). The date
+              // text ellipsises by design; the action label must
+              // not. Label also shortened to «سب حاضر کریں».
               Expanded(
-                flex: 2,
+                flex: 3,
                 child: M360SecondaryButton(
                   label: AppStrings.markAllPresent,
                   icon: Icons.done_all,
@@ -1114,10 +1120,14 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                 if (countOf(AttendanceStatus.absent) > 0) ...[
                   Expanded(
                     child: M360SecondaryButton(
-                      label:
-                          'WhatsApp پیغام (${countOf(AttendanceStatus.absent)})',
+                      // Shortened (owner screenshot 13 Dec):
+                      // «WhatsApp پیغام (1)» ellipsised in the
+                      // half-width sticky-bar button at 360px; the
+                      // chat icon already says what it does.
+                      label: 'WhatsApp (${countOf(AttendanceStatus.absent)})',
                       icon: Icons.chat,
                       fullWidth: true,
+                      compact: true,
                       onPressed: () => _openAbsenceQueue(effective),
                     ),
                   ),
@@ -1128,6 +1138,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                     label: AppStrings.saveAttendance,
                     icon: Icons.save,
                     fullWidth: true,
+                    compact: true,
                     isLoading: _saving,
                     onPressed: _saving ? null : () => _saveAttendance(base),
                   ),

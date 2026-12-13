@@ -35,7 +35,10 @@ class AppStrings {
   static const String leaveCount = 'چھٹی پر';
   static const String late = 'تاخیر';
   static const String lateCount = 'تاخیر سے';
-  static const String markAllPresent = 'سب کو حاضر کریں';
+  // Shortened from 'سب کو حاضر کریں' (owner screenshot 13 Dec): the
+  // full label ellipsised in its half-width row beside the date
+  // field at 360px.
+  static const String markAllPresent = 'سب حاضر کریں';
   static const String markAllAbsent = 'سب کو غیر حاضر کریں';
   static const String clearEdits = 'صاف کریں';
   static const String selectDate = 'تاریخ منتخب کریں';
