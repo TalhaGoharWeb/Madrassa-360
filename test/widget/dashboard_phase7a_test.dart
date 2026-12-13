@@ -197,6 +197,48 @@ void main() {
       expect(find.text('مالیات'), findsOneWidget);
       expect(find.text('فیس'), findsOneWidget);
     });
+
+    // Owner report 13 Dec 2026: «مدرسے کے شعبے» rendered as a flat grey
+    // block. The section must never leave a grey placeholder: collapsed
+    // shows the header only, expanding shows the tiles immediately.
+    testWidgets('collapsed shows header only, tap expands tiles',
+        (tester) async {
+      await _pump(
+        tester,
+        _container(),
+        DashboardSection(
+          title: 'مدرسے کے شعبے',
+          icon: Icons.dashboard_outlined,
+          initiallyExpanded: false,
+          tiles: [
+            SectionTile(
+              icon: Icons.people_outline,
+              label: 'طلبہ',
+              onTap: () {},
+            ),
+            SectionTile(
+              icon: Icons.payments_outlined,
+              label: 'فیس',
+              onTap: () {},
+            ),
+          ],
+        ),
+      );
+      expect(find.text('مدرسے کے شعبے'), findsOneWidget);
+      expect(find.text('طلبہ'), findsNothing);
+      // No ExpansionTile: its children are the grey-block surface.
+      expect(find.byType(ExpansionTile), findsNothing);
+
+      await tester.tap(find.text('مدرسے کے شعبے'));
+      await tester.pumpAndSettle();
+      expect(find.text('طلبہ'), findsOneWidget);
+      expect(find.text('فیس'), findsOneWidget);
+
+      await tester.tap(find.text('مدرسے کے شعبے'));
+      await tester.pumpAndSettle();
+      expect(find.text('طلبہ'), findsNothing);
+      expect(find.text('مدرسے کے شعبے'), findsOneWidget);
+    });
   });
 
   group('DashboardScaffold', () {

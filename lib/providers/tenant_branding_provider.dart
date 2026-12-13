@@ -251,11 +251,17 @@ final tenantModulesProvider = FutureProvider<Set<String>>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return <String>{};
   try {
+    // withNetworkTimeout: a stalled query must not pend forever — while
+    // this provider loads, the dashboard shows skeletons and hides
+    // module-gated tiles, so an indefinite pend reads as a greyed-out
+    // dashboard section (owner report 13 Dec 2026). On timeout the
+    // catch below fails closed with an empty set, like any read error.
     final rows = await SupabaseService.client
         .from('tenant_modules')
         .select('module')
         .eq('tenant_id', tenantId)
-        .eq('enabled', true);
+        .eq('enabled', true)
+        .withNetworkTimeout();
     return <String>{
       for (final r in (rows as List))
         (r as Map<String, dynamic>)['module'] as String
