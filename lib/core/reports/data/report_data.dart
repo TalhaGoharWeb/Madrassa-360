@@ -14,6 +14,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../../data/local/app_database.dart';
+import '../../../data/models/custom_field.dart' show decodeCustomValues;
 import '../../observability/app_logger.dart';
 import 'report_models.dart';
 
@@ -117,6 +118,7 @@ class ReportData {
       docBFormReceived: d['doc_b_form_received'] == true,
       docPreviousCertificateReceived:
           d['doc_previous_certificate_received'] == true,
+      customValues: decodeCustomValues(d['custom_values']),
     );
   }
 
@@ -212,6 +214,7 @@ class ReportData {
         name: (r['name'] as String?) ?? '',
         designation: _s(r['designation']) ?? _s(d['designation']),
         phone: _s(d['phone']) ?? _s(d['phone_number']),
+        customValues: decodeCustomValues(d['custom_values']),
       );
     }).toList();
   }

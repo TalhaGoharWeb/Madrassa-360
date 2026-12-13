@@ -10,12 +10,14 @@ import '../../../core/utils/whatsapp.dart';
 import '../../../data/models/attendance_status.dart';
 import '../../../data/models/fee.dart';
 import '../../../data/models/result.dart';
+import '../../../data/models/custom_field.dart';
 import '../../../data/models/student.dart';
 import '../../../providers/attendance_provider.dart';
 import '../../../providers/fee_provider.dart';
 import '../../../providers/result_provider.dart';
 import '../../../providers/student_provider.dart';
 import '../../widgets/common/app_widgets.dart';
+import '../common/custom_fields_section.dart';
 import '../reports/reports_hub_screen.dart';
 import '../whatsapp/whatsapp_queue_screen.dart';
 import 'student_dialogs.dart';
@@ -669,6 +671,11 @@ class _PersonalInfoTab extends ConsumerWidget {
               ),
             ],
           ),
+        ),
+        // Custom fields (14g): active fields with recorded values.
+        CustomValuesRows(
+          entity: CustomFieldEntity.student,
+          values: student.customValues,
         ),
       ],
     );

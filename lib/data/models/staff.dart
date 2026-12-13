@@ -1,6 +1,8 @@
 /// عملہ کا ماڈل (Supabase)
 /// Staff model — maps to the public.staff table
 
+import 'custom_field.dart' show decodeCustomValues;
+
 /// Full staff member model backed by Supabase.
 ///
 /// [tenantId] is the multi-tenant owner (public.tenants) — required.
@@ -19,6 +21,10 @@ class Staff {
   final String? photoUrl;
   final bool isActive;
 
+  /// Tenant-defined custom field values (phase 14g, migration
+  /// 074), keyed by definition id. Rides the envelope whole.
+  final Map<String, dynamic> customValues;
+
   const Staff({
     required this.id,
     required this.tenantId,
@@ -33,6 +39,7 @@ class Staff {
     this.userId,
     this.photoUrl,
     this.isActive = true,
+    this.customValues = const {},
   });
 
   factory Staff.fromJson(Map<String, dynamic> json) {
@@ -50,6 +57,7 @@ class Staff {
       userId: json['user_id'] as String?,
       photoUrl: json['photo_url'] as String?,
       isActive: json['is_active'] as bool? ?? true,
+      customValues: decodeCustomValues(json['custom_values']),
     );
   }
 
@@ -66,9 +74,14 @@ class Staff {
         'user_id': userId,
         'photo_url': photoUrl,
         'is_active': isActive,
+        'custom_values': customValues,
       };
 
-  Staff copyWith({String? photoUrl, bool? isActive}) {
+  Staff copyWith({
+    String? photoUrl,
+    bool? isActive,
+    Map<String, dynamic>? customValues,
+  }) {
     return Staff(
       id: id,
       tenantId: tenantId,
@@ -83,6 +96,7 @@ class Staff {
       userId: userId,
       photoUrl: photoUrl ?? this.photoUrl,
       isActive: isActive ?? this.isActive,
+      customValues: customValues ?? this.customValues,
     );
   }
 

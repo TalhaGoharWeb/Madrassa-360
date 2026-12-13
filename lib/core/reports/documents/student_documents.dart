@@ -96,7 +96,7 @@ class StudentDocuments {
       titleUr: 'شناختی کارڈ',
       titleEn: 'ID Card',
       pageFormat: card,
-      margin: const pw.EdgeInsets.all(8),
+      margin: const pw.EdgeInsets.all(4),
       bare: true,
       body: (s) async => [
         await _idCardWidget(s, ctx, student),
@@ -106,9 +106,11 @@ class StudentDocuments {
     );
   }
 
-  /// Card back (owner screenshot 13 Dec: the old back was a blank
-  /// half-card): madrasa identity + contact, found-card line,
-  /// session/validity, signature + seal space.
+  /// Card back (owner screenshots 13 Dec: first a blank half-card,
+  /// then «card axha nhi lag raha» — cramped seal/signature, dead
+  /// space). Balanced: identity header, contact block, found-card
+  /// line in a tinted strip, signature + seal side by side with
+  /// breathing room.
   static Future<pw.Widget> _idCardBackWidget(
     PdfBuildScope s,
     ReportContext ctx,
@@ -116,66 +118,86 @@ class StudentDocuments {
   ) async {
     const white = Color(0xFFFFFFFF);
     final b = ctx.branding;
-    final session = ctx.params.sessionYear?.trim();
     return pw.Container(
       decoration: pw.BoxDecoration(
         border: pw.Border.all(color: PdfBuildScope.line),
-        borderRadius: pw.BorderRadius.circular(6),
+        borderRadius: pw.BorderRadius.circular(8),
       ),
       child: pw.Column(
         mainAxisSize: pw.MainAxisSize.min,
         children: [
-          pw.Container(
-            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: pw.BoxDecoration(color: s.primary),
-            child: pw.Row(
-              children: [
-                s.logoOrEmblem(size: 20),
-                pw.SizedBox(width: 6),
-                pw.Expanded(
-                  child: await _fitUrdu(
-                    s,
-                    b.nameUrdu ?? b.name,
-                    size: 11,
-                    maxWidth: 90,
-                    bold: true,
-                    color: white,
-                    align: ui.TextAlign.left,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          await _cardHeader(s, ctx),
           pw.Padding(
-            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            padding: const pw.EdgeInsets.fromLTRB(10, 4, 10, 5),
             child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: [
-                if (b.addressLine != null) await s.u(b.addressLine!, size: 8),
-                if (b.contactLine != null)
-                  await s.auto(b.contactLine!.replaceAll('فون: ', 'Ph: '),
-                      size: 8),
+                if (b.addressLine != null &&
+                    !(student.dateOfBirth != null &&
+                        ctx.params.showGuardianPhone &&
+                        student.phone != null))
+                  pw.Align(
+                    alignment: pw.Alignment.centerRight,
+                    child: await s.u(b.addressLine!, size: 7.5),
+                  ),
+                // Madrasa contact rides the front footer; on the
+                // back it yields to the guardian phone when shown
+                // (CR80 height budget).
+                if (b.contactLine != null &&
+                    !(ctx.params.showGuardianPhone && student.phone != null))
+                  pw.Align(
+                    alignment: pw.Alignment.centerRight,
+                    child: await s.auto(
+                        b.contactLine!.replaceAll('فون: ', 'Ph: '),
+                        size: 8),
+                  ),
                 if (b.registrationNumber != null &&
                     b.registrationNumber!.trim().isNotEmpty)
-                  await s.auto('Reg. No: ${b.registrationNumber!.trim()}',
-                      size: 8),
-                pw.SizedBox(height: 3),
-                await s.u(
-                  'اگر یہ کارڈ ملے تو براہ کرم مدرسے کو اطلاع دیں۔',
-                  size: 8,
-                  bold: true,
-                ),
-                if (session != null && session.isNotEmpty)
-                  await _idLine(s, 'سیشن / میعاد', session),
+                  pw.Align(
+                    alignment: pw.Alignment.centerRight,
+                    child: await s.auto(
+                        'Reg. No: ${b.registrationNumber!.trim()}',
+                        size: 8),
+                  ),
+                if (student.dateOfBirth != null &&
+                    student.dateOfBirth!.trim().isNotEmpty)
+                  await _idLine(s, 'تاریخ پیدائش', student.dateOfBirth!.trim()),
+                if (ctx.params.showGuardianPhone && student.phone != null)
+                  pw.Align(
+                    alignment: pw.Alignment.centerRight,
+                    child: await _fitUrdu(s, 'والد کا فون: ${student.phone!}',
+                        size: 7.5, maxWidth: 200),
+                  ),
                 pw.SizedBox(height: 4),
+                pw.Container(
+                  padding:
+                      const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: pw.BoxDecoration(
+                    color: s.primary,
+                    borderRadius: pw.BorderRadius.circular(4),
+                  ),
+                  child: pw.Center(
+                    child: await _fitUrdu(
+                      s,
+                      'کارڈ ملے تو اطلاع دیں',
+                      size: 7.5,
+                      maxWidth: 205,
+                      bold: true,
+                      color: white,
+                      align: ui.TextAlign.center,
+                    ),
+                  ),
+                ),
+                pw.SizedBox(height: 5),
                 pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
                   children: [
                     pw.Expanded(
                       child: pw.Column(
-                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                         children: [
                           pw.Container(
-                            height: 16,
+                            height: 12,
                             decoration: pw.BoxDecoration(
                               border: pw.Border(
                                 bottom:
@@ -183,24 +205,77 @@ class StudentDocuments {
                               ),
                             ),
                           ),
-                          await s.u('دستخط مہتمم', size: 7),
+                          pw.SizedBox(height: 3),
+                          pw.Align(
+                            alignment: pw.Alignment.centerRight,
+                            child: await s.u('دستخط مہتمم', size: 7.5),
+                          ),
                         ],
                       ),
                     ),
-                    pw.SizedBox(width: 10),
+                    pw.SizedBox(width: 16),
                     pw.Container(
-                      width: 52,
-                      height: 34,
+                      width: 54,
+                      height: 26,
                       decoration: pw.BoxDecoration(
                         border: pw.Border.all(color: PdfBuildScope.line),
-                        borderRadius: pw.BorderRadius.circular(4),
+                        borderRadius: pw.BorderRadius.circular(6),
                       ),
                       child: pw.Center(
-                        child: await s.u('مہر مدرسہ', size: 7),
+                        child: await s.u('مہر مدرسہ',
+                            size: 8, color: const Color(0xFF757575)),
                       ),
                     ),
                   ],
                 ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Shared card header: logo, madrasa name prominent on its own
+  /// line, card title as a smaller separate line under it — never
+  /// run together (owner screenshot: «شناختی کارڈڈیمو مدرسہ»).
+  static Future<pw.Widget> _cardHeader(
+    PdfBuildScope s,
+    ReportContext ctx, {
+    String? subtitleUr,
+  }) async {
+    const white = Color(0xFFFFFFFF);
+    return pw.Container(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      decoration: pw.BoxDecoration(
+        color: s.primary,
+        borderRadius: const pw.BorderRadius.only(
+          topLeft: pw.Radius.circular(8),
+          topRight: pw.Radius.circular(8),
+        ),
+      ),
+      child: pw.Row(
+        children: [
+          s.logoOrEmblem(size: 24),
+          pw.SizedBox(width: 8),
+          pw.Expanded(
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.end,
+              children: [
+                await _fitUrdu(
+                  s,
+                  ctx.branding.nameUrdu ?? ctx.branding.name,
+                  size: 11,
+                  maxWidth: 150,
+                  bold: true,
+                  color: white,
+                  align: ui.TextAlign.right,
+                ),
+                if (subtitleUr != null) ...[
+                  pw.SizedBox(height: 1),
+                  await s.u(subtitleUr,
+                      size: 7, color: const Color(0xFFD7ECE9)),
+                ],
               ],
             ),
           ),
@@ -227,66 +302,66 @@ class StudentDocuments {
     return pw.Container(
       decoration: pw.BoxDecoration(
         border: pw.Border.all(color: PdfBuildScope.line),
-        borderRadius: pw.BorderRadius.circular(6),
+        borderRadius: pw.BorderRadius.circular(8),
       ),
       child: pw.Column(
         mainAxisSize: pw.MainAxisSize.min,
         children: [
-          pw.Container(
-            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: pw.BoxDecoration(color: s.primary),
-            child: pw.Row(
-              children: [
-                s.logoOrEmblem(size: 22),
-                pw.SizedBox(width: 6),
-                pw.Expanded(
-                  child: await _fitUrdu(
-                    s,
-                    ctx.branding.nameUrdu ?? ctx.branding.name,
-                    size: 11,
-                    maxWidth: 65,
-                    bold: true,
-                    color: white,
-                    align: ui.TextAlign.left,
-                  ),
-                ),
-                await s.u('شناختی کارڈ', size: 10, bold: true, color: white),
-              ],
-            ),
+          await _cardHeader(
+            s,
+            ctx,
+            subtitleUr:
+                (p.sessionYear != null && p.sessionYear!.trim().isNotEmpty)
+                    ? 'شناختی کارڈ | سیشن ${p.sessionYear!.trim()}'
+                    : 'شناختی کارڈ',
           ),
           pw.Padding(
-            padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            padding: const pw.EdgeInsets.fromLTRB(10, 5, 10, 5),
             child: pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
+                // Photo area: bordered box, centred initial badge —
+                // never a lone glyph in a corner (owner screenshot).
                 pw.Container(
-                  width: 50,
-                  height: 46,
+                  width: 56,
+                  height: 58,
                   decoration: pw.BoxDecoration(
-                      border: pw.Border.all(color: PdfBuildScope.line)),
-                  child: pw.Center(
-                    child: await s.u(initial,
-                        size: 22, bold: true, color: ctx.branding.primary),
+                    border: pw.Border.all(color: PdfBuildScope.line),
+                    borderRadius: pw.BorderRadius.circular(6),
+                  ),
+                  child: pw.Column(
+                    mainAxisAlignment: pw.MainAxisAlignment.center,
+                    children: [
+                      pw.Container(
+                        width: 38,
+                        height: 38,
+                        decoration: pw.BoxDecoration(
+                          color: s.primary,
+                          shape: pw.BoxShape.circle,
+                        ),
+                        child: pw.Center(
+                          child: await s.u(initial,
+                              size: 18, bold: true, color: white),
+                        ),
+                      ),
+                      pw.SizedBox(height: 3),
+                      await s.u('تصویر',
+                          size: 7.5, color: const Color(0xFF757575)),
+                    ],
                   ),
                 ),
-                pw.SizedBox(width: 10),
+                pw.SizedBox(width: 12),
                 pw.Expanded(
                   child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                     children: [
                       await _idLine(s, 'نام', student.name),
                       await _idLine(s, 'ولدیت', student.fatherName ?? '—'),
                       await _idLine(s, 'رول نمبر', student.rollNo ?? '—'),
                       await _idLine(s, 'جماعت', cls ?? '—'),
-                      if (student.dateOfBirth != null &&
-                          student.dateOfBirth!.trim().isNotEmpty)
-                        await _idLine(
-                            s, 'تاریخ پیدائش', student.dateOfBirth!.trim()),
-                      if (p.sessionYear != null &&
-                          p.sessionYear!.trim().isNotEmpty)
-                        await _idLine(s, 'سیشن', p.sessionYear!.trim()),
-                      if (p.showGuardianPhone && student.phone != null)
-                        await _idLine(s, 'والد کا فون', student.phone!),
+                      // CR80 height budget: DOB + guardian phone
+                      // live on the back; session rides the header
+                      // subtitle. Four lines fit the card.
                     ],
                   ),
                 ),
@@ -294,26 +369,26 @@ class StudentDocuments {
             ),
           ),
           pw.Container(
-            padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 4),
-            decoration: pw.BoxDecoration(color: s.primary),
+            padding:
+                const pw.EdgeInsets.symmetric(vertical: 3.5, horizontal: 8),
+            decoration: pw.BoxDecoration(
+              color: s.primary,
+              borderRadius: const pw.BorderRadius.only(
+                bottomLeft: pw.Radius.circular(8),
+                bottomRight: pw.Radius.circular(8),
+              ),
+            ),
             child: pw.Column(
               mainAxisSize: pw.MainAxisSize.min,
               children: [
-                if (ctx.branding.addressLine != null)
+                if (ctx.branding.contactLine != null)
                   pw.Center(
-                    child: await s.u(
-                      ctx.branding.addressLine!,
-                      size: 6,
+                    child: await s.auto(
+                      ctx.branding.contactLine!.replaceAll('فون: ', 'Ph: '),
+                      size: 8,
                       color: white,
                     ),
                   ),
-                pw.Center(
-                  child: await s.auto(
-                    ctx.branding.contactLine?.replaceAll('فون: ', 'Ph: ') ?? '',
-                    size: 7,
-                    color: white,
-                  ),
-                ),
               ],
             ),
           ),
@@ -566,21 +641,35 @@ class StudentDocuments {
     );
   }
 
+  /// One label/value line on the card: RTL two-column — label in a
+  /// fixed-width right column, clear gap, value beside it. The old
+  /// LTR row jammed value and label into one run («محمد احمنام:»,
+  /// owner screenshot 13 Dec); never concatenate the two.
   static Future<pw.Widget> _idLine(
       PdfBuildScope s, String labelUr, String value) async {
     return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 2),
+      padding: const pw.EdgeInsets.only(bottom: 3),
+      // pw Flex has no RTL: explicit order — value, gap, label at
+      // the right edge (fieldRow pattern).
       child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
         children: [
-          pw.SizedBox(
-            width: 62,
-            child: await s.u('$labelUr :',
-                size: 8, bold: true, color: const Color(0xFF616161)),
-          ),
           pw.Expanded(
-            child: UrduPdf.isUrdu(value)
-                ? await _fitUrdu(s, value, size: 9, maxWidth: 95)
-                : await s.auto(value, size: 9),
+            child: pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: UrduPdf.isUrdu(value)
+                  ? await _fitUrdu(s, value, size: 8.5, maxWidth: 105)
+                  : await s.auto(value, size: 8.5),
+            ),
+          ),
+          pw.SizedBox(width: 8),
+          pw.SizedBox(
+            width: 64,
+            child: pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: await s.u(labelUr,
+                  size: 8, bold: true, color: const Color(0xFF616161)),
+            ),
           ),
         ],
       ),

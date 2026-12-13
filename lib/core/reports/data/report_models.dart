@@ -52,6 +52,9 @@ class ReportStudent {
   final bool docBFormReceived;
   final bool docPreviousCertificateReceived;
 
+  /// Custom field values (phase 14g), keyed by definition id.
+  final Map<String, dynamic> customValues;
+
   const ReportStudent({
     required this.id,
     required this.name,
@@ -89,6 +92,7 @@ class ReportStudent {
     this.docFatherCnicReceived = false,
     this.docBFormReceived = false,
     this.docPreviousCertificateReceived = false,
+    this.customValues = const {},
   });
 
   /// Present address with legacy fallback (pre-071 rows).
@@ -134,11 +138,15 @@ class ReportStaff {
   final String name;
   final String? designation;
   final String? phone;
+
+  /// Custom field values (phase 14g), keyed by definition id.
+  final Map<String, dynamic> customValues;
   const ReportStaff({
     required this.id,
     required this.name,
     this.designation,
     this.phone,
+    this.customValues = const {},
   });
 }
 

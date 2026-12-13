@@ -92,6 +92,8 @@ import 'package:madrasa_360/presentation/screens/settings/madrassa_logo_screen.d
     show MadrassaLogoScreen;
 import 'package:madrasa_360/presentation/screens/settings/demo_data_screen.dart'
     show DemoDataScreen;
+import 'package:madrasa_360/presentation/screens/settings/custom_fields_screen.dart'
+    show CustomFieldsScreen;
 import 'package:madrasa_360/presentation/screens/settings/delegation_screen.dart'
     show DelegationScreen;
 
@@ -523,6 +525,15 @@ const List<NavGroup> kNavGroups = [
         ],
       ),
       NavDestination(
+        id: 'custom-fields',
+        labelUr: 'اپنے خانے',
+        icon: Icons.edit_note_outlined,
+        builder: _customFieldsBuilder,
+        requiredPermissions: [
+          AppPermissions.manageSettings,
+        ],
+      ),
+      NavDestination(
         id: 'demo-data',
         labelUr: 'ڈیمو ڈیٹا',
         icon: Icons.science_outlined,
@@ -641,6 +652,7 @@ Widget _userMgmtBuilder(BuildContext context) =>
     const UserManagementHubScreen();
 Widget _madrassaLogoBuilder(BuildContext context) => const MadrassaLogoScreen();
 Widget _demoDataBuilder(BuildContext context) => const DemoDataScreen();
+Widget _customFieldsBuilder(BuildContext context) => const CustomFieldsScreen();
 Widget _delegationBuilder(BuildContext context) => const DelegationScreen();
 Widget _aboutBuilder(BuildContext context) => const AboutScreen();
 Widget _profileBuilder(BuildContext context) => const ProfileScreen();

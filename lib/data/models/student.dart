@@ -2,6 +2,7 @@
 /// Student model — maps to the public.students table
 
 import 'attendance_status.dart';
+import 'custom_field.dart' show decodeCustomValues;
 
 /// Full student model backed by Supabase.
 /// Used by [StudentRepository] and all real providers.
@@ -78,6 +79,10 @@ class Student {
   final double? admissionFee;
   final double? monthlyFee;
 
+  /// Tenant-defined custom field values (phase 14g, migration
+  /// 074), keyed by definition id. Rides the envelope whole.
+  final Map<String, dynamic> customValues;
+
   /// Documents checklist (درکار کوائف) received state.
   final bool docFatherCnicReceived;
   final bool docBFormReceived;
@@ -130,6 +135,7 @@ class Student {
     this.familyNo,
     this.admissionFee,
     this.monthlyFee,
+    this.customValues = const {},
     this.docFatherCnicReceived = false,
     this.docBFormReceived = false,
     this.docPreviousCertificateReceived = false,
@@ -206,6 +212,7 @@ class Student {
       familyNo: _s(json['family_no']),
       admissionFee: _n(json['admission_fee']),
       monthlyFee: _n(json['monthly_fee']),
+      customValues: decodeCustomValues(json['custom_values']),
       docFatherCnicReceived: _b(json['doc_father_cnic_received']),
       docBFormReceived: _b(json['doc_b_form_received']),
       docPreviousCertificateReceived:
@@ -250,6 +257,7 @@ class Student {
         'family_no': familyNo,
         'admission_fee': admissionFee,
         'monthly_fee': monthlyFee,
+        'custom_values': customValues,
         'doc_father_cnic_received': docFatherCnicReceived,
         'doc_b_form_received': docBFormReceived,
         'doc_previous_certificate_received': docPreviousCertificateReceived,
@@ -304,6 +312,7 @@ class Student {
     Object? familyNo = _unset,
     Object? admissionFee = _unset,
     Object? monthlyFee = _unset,
+    Map<String, dynamic>? customValues,
     bool? docFatherCnicReceived,
     bool? docBFormReceived,
     bool? docPreviousCertificateReceived,
@@ -351,6 +360,7 @@ class Student {
       familyNo: s(familyNo, this.familyNo),
       admissionFee: n(admissionFee, this.admissionFee),
       monthlyFee: n(monthlyFee, this.monthlyFee),
+      customValues: customValues ?? this.customValues,
       docFatherCnicReceived:
           docFatherCnicReceived ?? this.docFatherCnicReceived,
       docBFormReceived: docBFormReceived ?? this.docBFormReceived,

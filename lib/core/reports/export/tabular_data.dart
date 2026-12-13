@@ -8,6 +8,8 @@
 /// Empty data → null (callers render the standard empty notice / write
 /// headers only). Zeros are never synthesised.
 
+import '../../../data/models/custom_field.dart';
+import '../../../data/repositories/custom_fields_repository.dart';
 import '../data/report_models.dart';
 import '../report_context.dart';
 
@@ -67,14 +69,38 @@ class TabularData {
 
   // ── admin ──────────────────────────────────────────────────────
 
+  /// Active custom fields from the local cache only (reports never
+  /// touch the network); empty = register unchanged (phase 14g).
+  static Future<List<CustomFieldDefinition>> _customColumns(
+    String tenantId,
+    CustomFieldEntity entity,
+  ) async {
+    try {
+      final definitions = await CustomFieldsRepository()
+          .cachedDefinitions(tenantId: tenantId, entity: entity);
+      return activeCustomFields(definitions);
+    } catch (_) {
+      return const [];
+    }
+  }
+
   static Future<ReportTable> _studentRegister(ReportContext ctx) async {
     final p = ctx.params;
     final list = await ctx.data
         .students(p.tenantId, classId: p.classId, darjaId: p.darjaId);
+    final custom = await _customColumns(p.tenantId, CustomFieldEntity.student);
     return ReportTable(
       sheetName: 'Students',
       titleUr: 'طلبہ رجسٹر',
-      headers: const ['رول نمبر', 'نام', 'ولدیت', 'جماعت', 'درجہ', 'فون'],
+      headers: [
+        'رول نمبر',
+        'نام',
+        'ولدیت',
+        'جماعت',
+        'درجہ',
+        'فون',
+        for (final d in custom) d.labelUrdu,
+      ],
       rows: [
         for (final s in list)
           [
@@ -84,6 +110,7 @@ class TabularData {
             s.className ?? _dash,
             s.darjaName ?? _dash,
             s.phone ?? _dash,
+            for (final d in custom) customValueDisplay(d, s.customValues[d.id]),
           ],
       ],
     );
@@ -91,13 +118,25 @@ class TabularData {
 
   static Future<ReportTable> _teacherRegister(ReportContext ctx) async {
     final list = await ctx.data.staff(ctx.params.tenantId);
+    final custom =
+        await _customColumns(ctx.params.tenantId, CustomFieldEntity.staff);
     return ReportTable(
       sheetName: 'Staff',
       titleUr: 'اساتذہ رجسٹر',
-      headers: const ['نام', 'عہدہ', 'فون'],
+      headers: [
+        'نام',
+        'عہدہ',
+        'فون',
+        for (final d in custom) d.labelUrdu,
+      ],
       rows: [
         for (final s in list)
-          [s.name, s.designation ?? _dash, s.phone ?? _dash],
+          [
+            s.name,
+            s.designation ?? _dash,
+            s.phone ?? _dash,
+            for (final d in custom) customValueDisplay(d, s.customValues[d.id]),
+          ],
       ],
     );
   }

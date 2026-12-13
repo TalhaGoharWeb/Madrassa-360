@@ -15,6 +15,7 @@ library;
 import 'package:excel/excel.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../data/models/custom_field.dart';
 import '../../data/models/darja.dart';
 import '../../data/models/staff.dart';
 import '../../data/models/student.dart';
@@ -93,6 +94,34 @@ class _FeeParseError implements Exception {
   final String message;
 }
 
+/// Mapping key for a custom field column (phase 14g).
+String customImportKey(String definitionId) => 'custom:$definitionId';
+
+/// Coerce the row's mapped custom-field cells (phase 14g). An
+/// unmapped field is skipped (admin's choice in the mapping step);
+/// a mapped-but-invalid cell, or an empty cell for a required
+/// field, is a row error — never silently dropped.
+Map<String, dynamic> _customValuesForRow(
+  List<String> row,
+  Map<String, int> mapping,
+  List<CustomFieldDefinition> customFields,
+) {
+  final out = <String, dynamic>{};
+  for (final d in customFields) {
+    if (!mapping.containsKey(customImportKey(d.id))) continue;
+    final raw = _cell(row, mapping, customImportKey(d.id));
+    final value = coerceCustomValue(d, raw);
+    if (value == null) {
+      if (d.isRequired) {
+        throw FormatException('${d.labelUrdu} درج نہیں');
+      }
+      continue;
+    }
+    out[d.id] = value;
+  }
+  return out;
+}
+
 /// A validated student row, one step from a [Student]. When the
 /// file's class matched no darja and «نئی جماعت بنائیں» is on,
 /// [pendingDarjaName] carries the name to create at save time
@@ -129,6 +158,7 @@ class StudentDraft {
     this.familyNo,
     this.admissionFee,
     this.monthlyFee,
+    this.customValues = const {},
   });
 
   final String name;
@@ -168,6 +198,9 @@ class StudentDraft {
   final double? admissionFee;
   final double? monthlyFee;
 
+  /// Custom field values (phase 14g), keyed by definition id.
+  final Map<String, dynamic> customValues;
+
   Student toStudent({required String tenantId, required String darjaId}) {
     return Student(
       id: const Uuid().v4(),
@@ -205,6 +238,7 @@ class StudentDraft {
       familyNo: familyNo,
       admissionFee: admissionFee,
       monthlyFee: monthlyFee,
+      customValues: customValues,
     );
   }
 }
@@ -248,6 +282,7 @@ List<PreparedRow<StudentDraft>> prepareStudentRows({
   Darja? defaultDarja,
   bool createMissingDarja = false,
   required String todayIso,
+  List<CustomFieldDefinition> customFields = const [],
 }) {
   final usableDarjas = darjas
       .where((d) => d.id != null && d.id!.isNotEmpty && d.isActive)
@@ -385,6 +420,14 @@ List<PreparedRow<StudentDraft>> prepareStudentRows({
       continue;
     }
 
+    final Map<String, dynamic> customValues;
+    try {
+      customValues = _customValuesForRow(row, mapping, customFields);
+    } on FormatException catch (e) {
+      out.add(fail(e.message, name));
+      continue;
+    }
+
     final whatsapp = opt('whatsapp_no');
     // A sheet with only a WhatsApp column still yields a contact
     // number (pre-14d sheets mapped WhatsApp onto phone).
@@ -429,6 +472,7 @@ List<PreparedRow<StudentDraft>> prepareStudentRows({
         familyNo: opt('family_no'),
         admissionFee: admissionFee,
         monthlyFee: monthlyFee,
+        customValues: customValues,
       ),
     ));
   }
@@ -465,6 +509,7 @@ List<PreparedRow<Staff>> prepareStaffRows({
   required String tenantId,
   required Set<String> existingKeys,
   required String todayIso,
+  List<CustomFieldDefinition> customFields = const [],
 }) {
   final seen = {...existingKeys};
   final out = <PreparedRow<Staff>>[];
@@ -520,6 +565,14 @@ List<PreparedRow<Staff>> prepareStaffRows({
     }
     seen.add(key);
 
+    final Map<String, dynamic> customValues;
+    try {
+      customValues = _customValuesForRow(row, mapping, customFields);
+    } on FormatException catch (e) {
+      out.add(fail(e.message, name));
+      continue;
+    }
+
     final departmentRaw = _cell(row, mapping, 'department');
     final department = departmentRaw.isEmpty
         ? 'تعلیمی'
@@ -539,6 +592,7 @@ List<PreparedRow<Staff>> prepareStaffRows({
         department: department,
         salary: salary,
         cnic: cnic.isEmpty ? null : cnic,
+        customValues: customValues,
       ),
     ));
   }

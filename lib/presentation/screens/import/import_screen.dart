@@ -24,10 +24,12 @@ import '../../../core/import/import_fields.dart';
 import '../../../core/import/tabular_file.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
+import '../../../data/models/custom_field.dart';
 import '../../../data/models/darja.dart';
 import '../../../data/models/staff.dart';
 import '../../../providers/dashboard_data_provider.dart'
     show safeDarjaListProvider;
+import '../../../providers/custom_fields_provider.dart';
 import '../../../providers/darja_provider.dart';
 import '../../../providers/staff_provider.dart';
 import '../../../providers/student_provider.dart';
@@ -92,6 +94,21 @@ class ImportScreen extends ConsumerStatefulWidget {
 }
 
 class _ImportScreenState extends ConsumerState<ImportScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Start loading custom-field definitions (14g) so they are
+    // ready by file-pick time; never awaited, never blocking.
+    Future.microtask(() {
+      if (!mounted) return;
+      ref.read(customFieldDefinitionsProvider(
+        widget._isStudents
+            ? CustomFieldEntity.student
+            : CustomFieldEntity.staff,
+      ));
+    });
+  }
+
   _Step _step = _Step.pick;
   String? _pickError;
   bool _busy = false;
@@ -101,6 +118,8 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
   // Reference data for preparation.
   List<Darja> _darjas = const [];
+  // Custom fields (14g): active definitions for this entity.
+  List<CustomFieldDefinition> _customFields = const [];
   Set<String> _existingRolls = const {};
   Set<String> _existingStaffKeys = const {};
   bool _staffRegisterUnavailable = false;
@@ -141,6 +160,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       setState(() {
         _table = table;
         _mapping = autoDetectMapping(_fields, table.headers);
+        _autoDetectCustomColumns(table);
         _step = _Step.mapping;
       });
     } on ImportParseException catch (e) {
@@ -157,6 +177,12 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
   Future<void> _loadReferenceData() async {
     final tenantId = ref.read(currentTenantIdProvider);
+    // Custom fields (14g): whatever definitions have loaded by
+    // pick time (cache-first in the repository). Never block the
+    // import on them — worst case no custom columns this run.
+    _customFields = ref.read(activeCustomFieldsProvider(
+      widget._isStudents ? CustomFieldEntity.student : CustomFieldEntity.staff,
+    ));
     if (widget._isStudents) {
       _darjas = await ref.read(safeDarjaListProvider.future);
       if (tenantId != null) {
@@ -185,6 +211,26 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     }
   }
 
+  /// Match custom-field labels (Urdu or English) against headers
+  /// the standard fields did not claim (phase 14g).
+  void _autoDetectCustomColumns(ParsedTable table) {
+    final claimed = _mapping.values.toSet();
+    for (final d in _customFields) {
+      final labels = {
+        normalizeHeader(d.labelUrdu),
+        if (d.labelEnglish != null) normalizeHeader(d.labelEnglish!),
+      };
+      for (var c = 0; c < table.headers.length; c++) {
+        if (claimed.contains(c)) continue;
+        if (labels.contains(normalizeHeader(table.headers[c]))) {
+          _mapping[customImportKey(d.id)] = c;
+          claimed.add(c);
+          break;
+        }
+      }
+    }
+  }
+
   Future<void> _shareTemplateFile() async {
     try {
       await ref.read(importTemplateSharerProvider)(widget.kind);
@@ -208,6 +254,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       defaultDarja: _defaultDarja,
       createMissingDarja: _createMissingDarja,
       todayIso: _todayIso,
+      customFields: _customFields,
     );
   }
 
@@ -218,6 +265,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       tenantId: ref.read(currentTenantIdProvider) ?? '',
       existingKeys: _existingStaffKeys,
       todayIso: _todayIso,
+      customFields: _customFields,
     );
   }
 
@@ -336,6 +384,11 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Kick off custom-field definitions load (14g) so they are
+    // ready by file-pick time; the section is optional throughout.
+    ref.watch(activeCustomFieldsProvider(
+      widget._isStudents ? CustomFieldEntity.student : CustomFieldEntity.staff,
+    ));
     return PopScope(
       canPop: _step != _Step.importing,
       child: ShellPageBody(
@@ -483,6 +536,27 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                       ),
                     ),
                   ),
+                const SizedBox(height: M360Spacing.sm),
+              ],
+              for (final d in _customFields) ...[
+                M360Dropdown<int>(
+                  label:
+                      '${d.labelUrdu} (اپنا خانہ)${d.isRequired ? ' (ضروری)' : ''}',
+                  hint: 'منتخب نہیں',
+                  items: [
+                    const M360DropdownItem(value: -1, label: 'منتخب نہیں'),
+                    for (var c = 0; c < table.columnCount; c++)
+                      M360DropdownItem(
+                        value: c,
+                        label: table.headers[c].isEmpty
+                            ? 'کالم ${c + 1}'
+                            : table.headers[c],
+                      ),
+                  ],
+                  value: _mapping[customImportKey(d.id)] ?? -1,
+                  onChanged: (value) =>
+                      _setMapping(customImportKey(d.id), value ?? -1),
+                ),
                 const SizedBox(height: M360Spacing.sm),
               ],
               if (widget._isStudents) ...[

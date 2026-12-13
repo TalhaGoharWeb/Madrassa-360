@@ -16,11 +16,14 @@ import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../data/models/darja.dart';
 import '../../../data/models/fee.dart';
+import '../../../data/models/custom_field.dart';
 import '../../../data/models/student.dart';
 import '../../../data/repositories/student_repository.dart';
 import '../../../providers/dashboard_data_provider.dart';
 import '../../../providers/fee_provider.dart';
+import '../../../providers/custom_fields_provider.dart';
 import '../../../providers/student_provider.dart';
+import '../common/custom_fields_section.dart';
 import 'admission_fields_section.dart';
 
 /// Mutable holder for the darja picker's resolved selection (real row id +
@@ -147,6 +150,7 @@ class StudentDialogs {
     final fatherNameController = TextEditingController();
     final phoneController = TextEditingController();
     var admissionValues = AdmissionFormValues.fromStudent(null);
+    var customEdited = <String, Object?>{};
 
     final darjaSelection = DarjaSelection();
     String selectedSection = sectionOptions.first;
@@ -230,6 +234,11 @@ class StudentDialogs {
                     initial: null,
                     onChanged: (v) => admissionValues = v,
                   ),
+                  CustomFieldsSection(
+                    entity: CustomFieldEntity.student,
+                    initialValues: const {},
+                    onChanged: (v) => customEdited = v,
+                  ),
                 ],
               ),
             ),
@@ -259,6 +268,7 @@ class StudentDialogs {
                         fatherNameController: fatherNameController,
                         phoneController: phoneController,
                         admissionValues: admissionValues,
+                        customEdited: customEdited,
                         darjaId: darjaSelection.id ?? '',
                         darjaName: darjaSelection.name,
                         section: selectedSection,
@@ -282,6 +292,7 @@ class StudentDialogs {
     required TextEditingController fatherNameController,
     required TextEditingController phoneController,
     required AdmissionFormValues admissionValues,
+    required Map<String, Object?> customEdited,
     required String darjaId,
     required String darjaName,
     required String section,
@@ -320,6 +331,14 @@ class StudentDialogs {
       // allotted darja when the office left it blank.
       final student = admissionValues.applyTo(base).copyWith(
             desiredClass: admissionValues.desiredClass ?? darjaName,
+            // Custom fields (14g): rendered fields only; nothing
+            // stored yet on a new record.
+            customValues: mergeCustomValues(
+              stored: const {},
+              rendered: ref
+                  .read(activeCustomFieldsProvider(CustomFieldEntity.student)),
+              edited: customEdited,
+            ),
           );
       final saved =
           await ref.read(studentNotifierProvider.notifier).save(student);
@@ -364,6 +383,7 @@ class StudentDialogs {
         TextEditingController(text: student.fatherName);
     final phoneController = TextEditingController(text: student.phone ?? '');
     var admissionValues = AdmissionFormValues.fromStudent(student);
+    var customEdited = <String, Object?>{};
 
     // Preselect the student's darja row id (darjaId stays the darja UUID;
     // classId is the resolved class row). A legacy display-string id won't
@@ -457,6 +477,11 @@ class StudentDialogs {
                     initial: student,
                     onChanged: (v) => admissionValues = v,
                   ),
+                  CustomFieldsSection(
+                    entity: CustomFieldEntity.student,
+                    initialValues: student.customValues,
+                    onChanged: (v) => customEdited = v,
+                  ),
                 ],
               ),
             ),
@@ -483,20 +508,31 @@ class StudentDialogs {
                         // edit (parentUserId, status, …); admissionValues
                         // writes the 14d admission fields, including
                         // clearing ones the user emptied.
-                        final updated = admissionValues.applyTo(
-                          student.copyWith(
-                            name: nameController.text.trim(),
-                            fatherName: fatherNameController.text.trim(),
-                            darjaId: darjaSelection.id ?? '',
-                            darjaName: darjaSelection.name,
-                            classId: darjaSelection.id ?? '',
-                            className: darjaSelection.name,
-                            section: selectedSection,
-                            phone: phoneController.text.trim().isEmpty
-                                ? null
-                                : phoneController.text.trim(),
-                          ),
-                        );
+                        final updated = admissionValues
+                            .applyTo(
+                              student.copyWith(
+                                name: nameController.text.trim(),
+                                fatherName: fatherNameController.text.trim(),
+                                darjaId: darjaSelection.id ?? '',
+                                darjaName: darjaSelection.name,
+                                classId: darjaSelection.id ?? '',
+                                className: darjaSelection.name,
+                                section: selectedSection,
+                                phone: phoneController.text.trim().isEmpty
+                                    ? null
+                                    : phoneController.text.trim(),
+                              ),
+                            )
+                            .copyWith(
+                              // Custom fields (14g): rendered fields
+                              // replace, deactivated values retained.
+                              customValues: mergeCustomValues(
+                                stored: student.customValues,
+                                rendered: ref.read(activeCustomFieldsProvider(
+                                    CustomFieldEntity.student)),
+                                edited: customEdited,
+                              ),
+                            );
                         final saved = await ref
                             .read(studentNotifierProvider.notifier)
                             .save(updated);

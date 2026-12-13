@@ -17,9 +17,12 @@ import '../../../core/observability/app_logger.dart';
 import '../../../core/services/image_pick.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/money_format.dart';
+import '../../../data/models/custom_field.dart';
 import '../../../data/models/staff.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../providers/custom_fields_provider.dart';
 import '../../../providers/staff_provider.dart';
+import '../common/custom_fields_section.dart';
 import '../import/import_screen.dart';
 import '../../shell/shell_nav.dart';
 
@@ -447,6 +450,11 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
                     value: formatPK(staff.salary ?? 0),
                     iconColor: AppColors.success,
                   ),
+                  // Custom fields (14g): active + recorded only.
+                  CustomValuesRows(
+                    entity: CustomFieldEntity.staff,
+                    values: staff.customValues,
+                  ),
                   const SizedBox(height: 24),
                   Row(
                     children: [
@@ -650,6 +658,7 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
   DateTime? _joiningDate;
   XFile? _pickedPhoto;
   bool _saving = false;
+  Map<String, Object?> _customEdited = {};
 
   static const _departments = ['تعلیمی', 'انتظامیہ', 'مالیات'];
 
@@ -707,6 +716,14 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
         userId: existing?.userId,
         photoUrl: existing?.photoUrl,
         isActive: existing?.isActive ?? true,
+        // Custom fields (14g): rendered fields replace,
+        // deactivated values retained.
+        customValues: mergeCustomValues(
+          stored: existing?.customValues ?? const {},
+          rendered:
+              ref.read(activeCustomFieldsProvider(CustomFieldEntity.staff)),
+          edited: _customEdited,
+        ),
       );
       final saved = await ref.read(staffNotifierProvider.notifier).save(staff);
       if (_pickedPhoto != null) {
@@ -838,6 +855,11 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
               onChanged: (d) => setState(() => _joiningDate = d),
             ),
           ],
+          CustomFieldsSection(
+            entity: CustomFieldEntity.staff,
+            initialValues: existing?.customValues ?? const {},
+            onChanged: (v) => _customEdited = v,
+          ),
           const SizedBox(height: 16),
           Row(
             children: [

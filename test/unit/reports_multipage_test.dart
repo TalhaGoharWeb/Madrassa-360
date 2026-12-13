@@ -151,4 +151,43 @@ void main() {
       debugPrint('ID-CARD PAGES: ${_pageCount(bytes)}');
     },
   );
+
+  test(
+    'demo ID card (all fields on) fits CR80 front + back = 2 pages',
+    () async {
+      // Owner defect 13 Dec: label/value jammed, photo glyph in a
+      // corner, cramped back. The redesign must still fit the
+      // CR80 page exactly (front + back), never spill.
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await db.customStatement(
+        'INSERT INTO students (id, tenant_id, name, roll_no, updated_at, data) '
+        'VALUES (?, ?, ?, ?, ?, ?)',
+        [
+          's1',
+          't1',
+          'محمد احمد',
+          'D-2026-001',
+          0,
+          jsonEncode({
+            'father_name': 'محمد اسلم',
+            'phone': '03001234567',
+            'date_of_birth': '2015-03-04',
+          }),
+        ],
+      );
+      final ctx = _ctx(
+        db,
+        const ReportParams(
+          tenantId: 't1',
+          studentId: 's1',
+          sessionYear: '2026-27',
+          showGuardianPhone: true,
+        ),
+        branding: _branding(nameUrdu: 'ڈیمو مدرسہ'),
+      );
+      final bytes = await StudentDocuments.idCard(ctx);
+      expect(_pageCount(bytes), 2);
+    },
+  );
 }
