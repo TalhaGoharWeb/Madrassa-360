@@ -9,6 +9,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/design/m360.dart';
@@ -192,6 +193,10 @@ class InstallmentsSection extends ConsumerWidget {
         TextEditingController(text: outstandingRupees.round().toString());
     final countController = TextEditingController(text: '3');
     var firstDue = DateTime.now().add(const Duration(days: 7));
+    // SYNC-H6: one idempotency key for this dialog's create attempt;
+    // the dialog stays open on error, so a manual retry replays the
+    // same key and cannot orphan/duplicate a plan.
+    final createKey = const Uuid().v4();
     final created = await showM360Dialog<bool>(
       context,
       title: '$studentName — قسط منصوبہ',
@@ -271,6 +276,7 @@ class InstallmentsSection extends ConsumerWidget {
                     totalPaisa: total * 100,
                     baselinePaidPaisa: (totalPaidRupees * 100).round(),
                     schedule: schedule,
+                    idempotencyKey: createKey,
                   );
               if (context.mounted) Navigator.of(context).pop(true);
             } catch (e) {

@@ -4,7 +4,10 @@
 /// connectivity, stated in the UI.
 library;
 
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
@@ -14,8 +17,10 @@ import '../models/meetings.dart';
 abstract class IMeetingsRepository {
   Future<List<Meeting>> listMeetings({required String tenantId});
   Future<Meeting> saveMeeting(Meeting meeting);
-  Future<void> deleteMeeting(
-      {required String tenantId, required String meetingId});
+  Future<void> deleteMeeting({
+    required String tenantId,
+    required String meetingId,
+  });
 
   /// Alumni extras keyed by studentId.
   Future<Map<String, AlumniProfile>> alumniProfiles({required String tenantId});
@@ -45,18 +50,27 @@ class MeetingsRepository implements IMeetingsRepository {
 
   @override
   Future<Meeting> saveMeeting(Meeting meeting) async {
+    // SYNC-H6: a new meeting gets a CLIENT-generated id and is
+    // upserted on it. Previously the server generated the id on
+    // insert, so a timeout (row committed, response lost) followed
+    // by a retry inserted a duplicate meeting. Now the timeout
+    // retry below re-upserts the same id — one row, honest result.
+    // RLS still gates both paths (078 insert/update policies both
+    // require meetings.manage).
+    final id = meeting.id.isEmpty ? const Uuid().v4() : meeting.id;
     final payload = {
       ...meeting.toInsertJson(),
+      'id': id,
       'created_by': _client.auth.currentUser?.id,
     };
-    final row = meeting.id.isEmpty
-        ? await _client
+    Future<dynamic> call() => meeting.id.isEmpty
+        ? _client
             .from('meetings')
-            .insert(payload)
+            .upsert(payload, onConflict: 'id')
             .select()
             .single()
             .withNetworkTimeout()
-        : await _client
+        : _client
             .from('meetings')
             .update(payload)
             .eq('id', meeting.id)
@@ -64,12 +78,20 @@ class MeetingsRepository implements IMeetingsRepository {
             .select()
             .single()
             .withNetworkTimeout();
-    return Meeting.fromJson(row);
+    dynamic row;
+    try {
+      row = await call();
+    } on TimeoutException {
+      row = await call(); // same id — dedupes, never duplicates
+    }
+    return Meeting.fromJson(row as Map<String, dynamic>);
   }
 
   @override
-  Future<void> deleteMeeting(
-      {required String tenantId, required String meetingId}) async {
+  Future<void> deleteMeeting({
+    required String tenantId,
+    required String meetingId,
+  }) async {
     await _client
         .from('meetings')
         .delete()
@@ -79,8 +101,9 @@ class MeetingsRepository implements IMeetingsRepository {
   }
 
   @override
-  Future<Map<String, AlumniProfile>> alumniProfiles(
-      {required String tenantId}) async {
+  Future<Map<String, AlumniProfile>> alumniProfiles({
+    required String tenantId,
+  }) async {
     final profiles = await fetchAllPages(
       (from, to) => _client
           .from('alumni_profiles')
@@ -101,10 +124,7 @@ class MeetingsRepository implements IMeetingsRepository {
   Future<void> saveAlumniProfile(AlumniProfile profile) async {
     await _client
         .from('alumni_profiles')
-        .upsert(
-          profile.toUpsertJson(),
-          onConflict: 'tenant_id,student_id',
-        )
+        .upsert(profile.toUpsertJson(), onConflict: 'tenant_id,student_id')
         .withNetworkTimeout();
   }
 }

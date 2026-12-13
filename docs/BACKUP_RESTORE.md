@@ -1,16 +1,28 @@
 # Backup & Restore — one-file offline tenant backup
 
-Phase 6 · worker 3/4. Every madrasa can save its **complete** data in **one
-single file**, with **zero internet** required. Pakistan has severe internet
-problems, so offline is a hard requirement, not a feature.
+Phase 6 · worker 3/4. Every madrasa can save its **local offline** data in
+**one single file**, with **zero internet** required. Pakistan has severe
+internet problems, so offline is a hard requirement, not a feature.
+
+> **SYNC-H7 honesty (Wave D):** this file is NOT the madrasa's complete
+> data. Server-only direct-module records (canteen, meetings, certificates,
+> installment plans, donations, salary, timetable, transport, masjid,
+> homework, daily records, hostel) are absent — the manifest records
+> `completeness: local_offline_data_only`. The file is **plaintext** and
+> contains personal data including CNICs (no cipher dependency exists in
+> the app; `crypto` is hash-only) — handle it like a paper register. Other
+> tenants' rows are scrubbed before the manifest is written
+> (`scope: tenant`); pre-Wave-D backups may contain every tenant that ever
+> signed in on the device.
 
 ## 1. Architecture — why one file
 
-The local Drift database is already a single SQLite file per tenant
-(`<appSupport>/Madrassa360/madrassa360.db`, see
+The local Drift database is a single SQLite file shared by every tenant
+that signs in on the device (`<appSupport>/Madrassa360/madrassa360.db`, see
 `lib/data/local/database_provider.dart`). A backup is therefore not an
-export format to invent — it is a **checkpointed copy of that file** with a
-`_backup_manifest` table written **into the copy**. The backup is literally
+export format to invent — it is a **consistent `VACUUM INTO` snapshot** of
+that file, scrubbed to the active tenant, with a `_backup_manifest` table
+written **into the copy**. The backup is literally
 one `.db` file a madrasa can keep on a USB stick, email to itself, or file
 away — and it opens in any SQLite browser.
 
@@ -26,6 +38,9 @@ away — and it opens in any SQLite browser.
 | `schema_version` | drift `schemaVersion` (currently `1`) |
 | `row_counts` | JSON: `{ "students": 412, … }` for all 26 user tables |
 | `data_sha256` | SHA-256 over the data (see below) |
+| `scope` | `tenant` (other tenants scrubbed) — legacy files lack it |
+| `completeness` | `local_offline_data_only` — server-only modules absent |
+| `encryption` | `none_plaintext_sensitive` — NOT encrypted, contains CNICs |
 
 The checksum is **deterministic**: for every user table (discovered from
 `sqlite_master`, name order), every row in `rowid` order, every column
@@ -50,16 +65,12 @@ maintain.
 **In the app** (admin → Backup screen): tap *Backup now*. Steps performed
 by `BackupService.createBackup()`:
 
-1. `PRAGMA wal_checkpoint(TRUNCATE)` on the live DB — flushes the WAL
-   into the main file. **Without this, recent writes living only in the
-   `-wal` sidecar would be silently missing from the copy.** This is the
-   single most important line in the backup path.
-2. File-copy `madrassa360.db` →
-   `<appSupport>/Madrassa360/backups/madrassa360-backup-<tenantId>-<UTC timestamp>.db`
-   (a custom `destinationDir` may be passed instead — e.g. a USB mount).
-3. Open the copy, compute per-table row counts + data SHA-256, write
-   `_backup_manifest` into the copy, close it.
-4. Optionally enqueue a cloud copy (default on) — see §5.
+1. `VACUUM INTO` a consistent snapshot (safe while the app writes; the old
+   checkpoint + raw file copy could tear under live writes).
+2. Scrub every other tenant's rows from the copy, `VACUUM` to purge freed
+   pages, then compute per-table row counts + data SHA-256 and write
+   `_backup_manifest` into the copy.
+3. Cloud copy is **opt-in per backup** (default off) — see §5.
 
 All steps are local; no network is touched.
 
@@ -109,13 +120,15 @@ the DB until restart.
 
 ## 5. Cloud copy behavior (best-effort)
 
-When online, the backup file is uploaded to the Supabase Storage bucket
-**`tenant-backups`** (provisioned by platform ops) at
-`{tenant_id}/backups/<fileName>`. Implementation reuses the Phase-5
-`pending_uploads` machinery (`PendingUploadQueue.enqueueUpload`); the sync
-engine's existing retry/upload path performs the bytes upload with upsert
-on the next online window. The backup file itself is referenced directly
-as `local_path` — no staging copy needed.
+Only when the admin explicitly asks (per-backup cloud-copy action) is the
+file uploaded to the Supabase Storage bucket **`tenant-backups`** at
+`{tenant_id}/backups/<fileName>`. The bucket and its tenant-bound,
+`settings.update`-gated policies are created by migration **086** (before
+086 the bucket did not exist and uploads could never succeed). The sync
+engine drains standalone `pending_uploads` on every online cycle
+(SYNC-H7 — previously only queue-referenced uploads were processed, so a
+cloud copy sat `pending` forever). Remember the file is plaintext with
+CNICs; the cloud copy is a deliberate, warned choice.
 
 Contract, stated plainly:
 

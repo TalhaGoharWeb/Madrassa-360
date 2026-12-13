@@ -1,13 +1,25 @@
 /// بیک اپ سروس — One-file offline tenant backup & restore.
 ///
-/// USER REQUIREMENT (hard): every madrasa must be able to save its COMPLETE
-/// data in ONE single file, and it must work OFFLINE (Pakistan has severe
-/// internet problems). The local Drift DB is already a single SQLite file
-/// per tenant — this service builds on that fact:
+/// USER REQUIREMENT (hard): every madrasa must be able to save its data
+/// in ONE single file, and it must work OFFLINE (Pakistan has severe
+/// internet problems).
 ///
-///   backup  = checkpoint WAL → file copy of `madrassa360.db` →
-///             `_backup_manifest` table written INTO the copy →
-///             one `.db` file the madrasa can keep on a USB stick.
+/// SYNC-H7 honesty (Wave D): this backup is the LOCAL offline
+/// database for ONE tenant — it is NOT the madrasa's complete data.
+/// Direct-module records that live only on the server (canteen,
+/// meetings, certificates, installment plans, donations, salary,
+/// timetable, transport, masjid, homework, daily records, hostel)
+/// are NOT in this file, and the manifest + UI say so
+/// (`completeness: local_offline_data_only`). The file contains
+/// plaintext personal data (including CNICs from 071 admission
+/// fields): there is no cipher dependency in the app today
+/// (`crypto` is hash-only), so treat the file like a register —
+/// the cloud copy is opt-in per backup, never automatic.
+///
+///   backup  = VACUUM INTO (consistent snapshot, safe while the app
+///             writes) → scrub other tenants' rows → VACUUM (purge
+///             freed pages) → `_backup_manifest` written INTO the
+///             copy → one `.db` file for a USB stick.
 ///
 /// The manifest (tenant_id, exported_at, app_version, schema_version,
 /// per-table row counts, SHA-256 of the data) travels INSIDE the file, so
@@ -68,6 +80,8 @@ class BackupManifest {
     required this.schemaVersion,
     required this.rowCounts,
     required this.dataSha256,
+    this.scope = 'whole_device_legacy',
+    this.completeness = 'unknown_legacy',
   });
 
   final String tenantId;
@@ -76,6 +90,16 @@ class BackupManifest {
   final int schemaVersion;
   final Map<String, int> rowCounts;
   final String dataSha256;
+
+  /// SYNC-H7: 'tenant' = other tenants scrubbed before manifest;
+  /// 'whole_device_legacy' = pre-Wave-D backup (may contain every
+  /// tenant that ever signed in on the device).
+  final String scope;
+
+  /// SYNC-H7: 'local_offline_data_only' = server-only direct-module
+  /// records are absent; never claim COMPLETE. Legacy backups read
+  /// 'unknown_legacy'.
+  final String completeness;
 
   int get totalRows => rowCounts.values.fold(0, (a, b) => a + b);
 
@@ -95,6 +119,8 @@ class BackupManifest {
       schemaVersion: int.tryParse(kv['schema_version'] ?? '') ?? -1,
       rowCounts: rowCounts,
       dataSha256: kv['data_sha256'] ?? '',
+      scope: kv['scope'] ?? 'whole_device_legacy',
+      completeness: kv['completeness'] ?? 'unknown_legacy',
     );
   }
 }
@@ -203,6 +229,11 @@ class BackupService {
   /// `{tenant_id}/backups/<fileName>`. See docs/BACKUP_RESTORE.md.
   static const cloudBucket = 'tenant-backups';
 
+  /// SYNC-H7 manifest values (see [BackupManifest.scope] /
+  /// [BackupManifest.completeness]).
+  static const scopeTenant = 'tenant';
+  static const completenessLocalOnly = 'local_offline_data_only';
+
   /// Keys that MUST be present in every manifest.
   static const requiredManifestKeys = <String>{
     'tenant_id',
@@ -241,23 +272,24 @@ class BackupService {
 
   /// Create a one-file backup of the live database.
   ///
-  /// Steps: WAL checkpoint (TRUNCATE) → copy `madrassa360.db` →
-  /// compute per-table row counts + SHA-256 over the data →
-  /// write `_backup_manifest` INTO the copy → optional cloud-copy enqueue.
+  /// Steps: VACUUM INTO consistent snapshot → scrub other tenants →
+  /// VACUUM → per-table row counts + SHA-256 → write
+  /// `_backup_manifest` INTO the copy → optional cloud-copy enqueue.
   ///
-  /// Works fully offline. When [enqueueCloudCopy] is true (default) the
-  /// file is registered in `pending_uploads` via [PendingUploadQueue] and
-  /// the sync engine uploads it on the next online window (best-effort;
-  /// the local file is the source of truth).
+  /// Works fully offline. The cloud copy is opt-in
+  /// ([enqueueCloudCopy], default false — SYNC-H7); when requested,
+  /// the sync engine drains the standalone upload on its next
+  /// online cycle.
   Future<BackupResult> createBackup({
     String? destinationDir,
-    bool enqueueCloudCopy = true,
+    // SYNC-H7: cloud copy is OPT-IN. The file holds plaintext CNICs
+    // and the tenant-backups bucket only exists once migration 086
+    // is applied; silently enqueueing an upload of the whole local
+    // DB on every backup was neither honest nor safe. The backup
+    // screen's explicit cloud-copy action remains available (and
+    // the sync engine now actually drains standalone uploads).
+    bool enqueueCloudCopy = false,
   }) async {
-    // 1. Flush the WAL into the main DB file so the copy is complete and
-    //    self-contained. Without this, recent writes could live only in
-    //    the -wal sidecar and the copy would silently miss them.
-    await _db.customStatement('PRAGMA wal_checkpoint(TRUNCATE);');
-
     final live = await databaseFile();
     if (!await live.exists()) {
       throw StateError('Live database file not found at ${live.path}.');
@@ -268,12 +300,28 @@ class BackupService {
         : await Directory(destinationDir).create(recursive: true);
     final fileName =
         '${BackupService.backupFilePrefix}-$_tenantId-${_timestamp()}.db';
-    final copy = await live.copy(p.join(dir.path, fileName));
+    final copyPath = p.join(dir.path, fileName);
+
+    // SYNC-H7 torn snapshot: checkpoint + raw file copy raced with
+    // live writes — a write landing mid-copy produced a torn file
+    // whose manifest checksum still "verified" (it was computed on
+    // the torn copy). VACUUM INTO takes a consistent snapshot under
+    // SQLite's own locking, safe while the app keeps writing.
+    await _vacuumInto(_db, copyPath);
+    final copy = File(copyPath);
 
     BackupManifest manifest;
     AppDatabase? copyDb;
     try {
       copyDb = AppDatabase(NativeDatabase(File(copy.path)));
+      // SYNC-H7 multi-tenant leak: the local DB is ONE file for every
+      // tenant that signed in on this device, but the manifest named
+      // only the active tenant — a "tenant backup" carried other
+      // madrasas' students and CNICs. Scrub every other tenant's
+      // rows, then VACUUM so freed pages (with the scrubbed bytes)
+      // do not linger in the file.
+      await _scrubOtherTenants(copyDb);
+      await copyDb.customStatement('VACUUM;');
       final rowCounts = await _tableRowCounts(copyDb);
       final sha = await _dataChecksum(copyDb);
       await _writeManifest(copyDb, rowCounts, sha);
@@ -284,6 +332,8 @@ class BackupService {
         schemaVersion: _db.schemaVersion,
         rowCounts: rowCounts,
         dataSha256: sha,
+        scope: scopeTenant,
+        completeness: completenessLocalOnly,
       );
     } finally {
       await copyDb?.close();
@@ -291,9 +341,6 @@ class BackupService {
 
     String? uploadId;
     if (enqueueCloudCopy) {
-      // Reuses the Phase-5 pending_uploads machinery — no new queue, no
-      // new retry logic. The sync engine's _ensureUploadDone performs the
-      // byte upload with upsert on its next online pass.
       uploadId = await PendingUploadQueue.enqueueUpload(
         _db,
         tenantId: _tenantId,
@@ -316,8 +363,6 @@ class BackupService {
         cloudUploadId: uploadId,
       );
     } catch (e, st) {
-      // Non-fatal: the backup itself succeeded; only the post-backup
-      // notification hook failed. Phase 7: classify + log, same UX.
       ErrorBoundary.handleErrorSimple(e, st, tag: 'backup/post-notify');
     }
 
@@ -327,6 +372,32 @@ class BackupService {
       sizeBytes: sizeBytes,
       cloudUploadId: uploadId,
     );
+  }
+
+  /// Consistent snapshot of [db] into a NEW file at [path] via
+  /// `VACUUM INTO` (target must not exist). Path is single-quote
+  /// escaped; VACUUM INTO does not accept bound parameters on all
+  /// SQLite builds, so a literal is the portable form.
+  Future<void> _vacuumInto(AppDatabase db, String path) async {
+    final escaped = path.replaceAll("'", "''");
+    await db.customStatement("VACUUM INTO '$escaped';");
+  }
+
+  /// Delete every row that does not belong to this service's tenant
+  /// from the backup copy: for each user table carrying a
+  /// `tenant_id` column, rows of other tenants (or NULL) go.
+  Future<void> _scrubOtherTenants(AppDatabase copyDb) async {
+    for (final table in await _userTables(copyDb)) {
+      final cols =
+          await copyDb.customSelect('PRAGMA table_info("$table")').get();
+      final hasTenant = cols.any((r) => '${r.data['name']}' == 'tenant_id');
+      if (!hasTenant) continue;
+      await copyDb.customUpdate(
+        'DELETE FROM "$table" '
+        'WHERE tenant_id IS NULL OR tenant_id <> ?',
+        variables: [Variable.withString(_tenantId)],
+      );
+    }
   }
 
   /// User tables in the database, discovered dynamically so the manifest
@@ -391,6 +462,11 @@ class BackupService {
       'schema_version': _db.schemaVersion.toString(),
       'row_counts': jsonEncode(rowCounts),
       'data_sha256': sha,
+      'scope': scopeTenant,
+      'completeness': completenessLocalOnly,
+      // Plaintext warning travels with the file (SYNC-H7): no cipher
+      // dependency exists in the app, so the backup is NOT encrypted.
+      'encryption': 'none_plaintext_sensitive',
     };
     for (final entry in kv.entries) {
       await db.customInsert(
@@ -417,18 +493,27 @@ class BackupService {
     final file = File(path);
     if (!await file.exists()) {
       return BackupVerification(
-          path: path, valid: false, reasons: ['file_not_found']);
+        path: path,
+        valid: false,
+        reasons: ['file_not_found'],
+      );
     }
     final size = await file.length();
     if (size < 100) {
       return BackupVerification(
-          path: path, valid: false, reasons: ['file_too_small:$size']);
+        path: path,
+        valid: false,
+        reasons: ['file_too_small:$size'],
+      );
     }
     // Cheap pre-check: SQLite files start with a fixed 16-byte magic.
     final header = await file.openRead(0, 16).first;
     if (utf8.decode(header, allowMalformed: true) != 'SQLite format 3\u0000') {
       return BackupVerification(
-          path: path, valid: false, reasons: ['not_a_sqlite_file']);
+        path: path,
+        valid: false,
+        reasons: ['not_a_sqlite_file'],
+      );
     }
 
     AppDatabase? db;
@@ -502,7 +587,8 @@ class BackupService {
           final actual = ((crows.first.data['c'] as num?)?.toInt() ?? -1);
           if (actual != entry.value) {
             reasons.add(
-                'row_count_mismatch:${entry.key}:manifest=${entry.value},actual=$actual');
+              'row_count_mismatch:${entry.key}:manifest=${entry.value},actual=$actual',
+            );
           }
         }
         final actualSha = await _dataChecksum(db);
@@ -576,17 +662,20 @@ class BackupService {
       );
     }
 
-    // Checkpoint so the pre-restore copy is complete, then snapshot it.
-    await _db.customStatement('PRAGMA wal_checkpoint(TRUNCATE);');
+    // SYNC-H7: consistent snapshot for the pre-restore copy too —
+    // checkpoint + raw copy could tear under live writes, and this
+    // copy is the rollback safety net.
     final live = await databaseFile();
     final backupsDir = await defaultBackupDir();
-    final preRestore = File(p.join(
-      backupsDir.path,
-      '${BackupService.preRestorePrefix}-$_tenantId-${_timestamp()}.db',
-    ));
-    await live.copy(preRestore.path);
-    if (await preRestore.length() != await live.length()) {
-      throw StateError('Pre-restore copy size mismatch — aborting restore.');
+    final preRestore = File(
+      p.join(
+        backupsDir.path,
+        '${BackupService.preRestorePrefix}-$_tenantId-${_timestamp()}.db',
+      ),
+    );
+    await _vacuumInto(_db, preRestore.path);
+    if (!await preRestore.exists() || await preRestore.length() == 0) {
+      throw StateError('Pre-restore snapshot failed — aborting restore.');
     }
 
     try {
@@ -610,9 +699,7 @@ class BackupService {
       final ok = check.isNotEmpty &&
           '${check.first.data.values.first}'.toLowerCase() == 'ok';
       if (!ok) {
-        throw StateError(
-          'integrity_check failed on the restored database.',
-        );
+        throw StateError('integrity_check failed on the restored database.');
       }
 
       return (
@@ -637,8 +724,10 @@ class BackupService {
         await preRestore.copy(live.path);
         await openDatabase();
       } catch (rollbackErr) {
-        AppLogger()
-            .warning('BackupService.restoreBackup failed', error: rollbackErr);
+        AppLogger().warning(
+          'BackupService.restoreBackup failed',
+          error: rollbackErr,
+        );
         throw StateError(
           'Restore failed ($e) AND rollback failed ($rollbackErr). '
           'A known-good copy exists at ${preRestore.path} — restore it manually.',
@@ -679,14 +768,16 @@ class BackupService {
         ErrorBoundary.handleErrorSimple(e, st, tag: 'backup/list-verify');
         note = 'unreadable';
       }
-      out.add(BackupMetadata(
-        file: entity,
-        sizeBytes: stat.size,
-        modifiedAt: stat.modified,
-        manifest: manifest,
-        cloudStatus: await _cloudStatusFor(name),
-        note: note,
-      ));
+      out.add(
+        BackupMetadata(
+          file: entity,
+          sizeBytes: stat.size,
+          modifiedAt: stat.modified,
+          manifest: manifest,
+          cloudStatus: await _cloudStatusFor(name),
+          note: note,
+        ),
+      );
     }
     out.sort((a, b) {
       final ad = a.manifest?.exportedAt;
@@ -722,7 +813,8 @@ class BackupService {
     final dirCanonical = p.canonicalize(backupsDir.path);
     if (!p.isWithin(dirCanonical, canonical)) {
       throw StateError(
-          'Refusing to delete outside the backups directory: $path');
+        'Refusing to delete outside the backups directory: $path',
+      );
     }
     final live = await databaseFile();
     if (p.canonicalize(live.path) == canonical) {

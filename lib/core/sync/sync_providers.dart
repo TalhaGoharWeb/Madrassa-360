@@ -68,8 +68,22 @@ final pendingSyncCountProvider = StreamProvider<int>((ref) async* {
       "'dead_letter')",
       variables: [Variable.withString(tenantId)],
     ).get();
-    if (rows.isEmpty) return 0;
-    return (rows.first.data['n'] as num?)?.toInt() ?? 0;
+    var n = rows.isEmpty ? 0 : ((rows.first.data['n'] as num?)?.toInt() ?? 0);
+    // SYNC-H4: quarantined pull rows (one bad server row skipped so
+    // the entity could keep pulling) count too — a skipped row must
+    // surface in the badge, never disappear silently. The table is
+    // created lazily by the pull path; absent = zero.
+    try {
+      final q = await db.customSelect(
+        'SELECT COUNT(*) AS n FROM sync_pull_quarantine '
+        'WHERE tenant_id = ?',
+        variables: [Variable.withString(tenantId)],
+      ).get();
+      if (q.isNotEmpty) n += (q.first.data['n'] as num?)?.toInt() ?? 0;
+    } catch (_) {
+      // Table not created yet — no quarantined rows.
+    }
+    return n;
   }
 
   // Refresh whenever the engine reports a local change or a cycle ends.
@@ -79,8 +93,10 @@ final pendingSyncCountProvider = StreamProvider<int>((ref) async* {
     try {
       ref.state = AsyncData(await count());
     } catch (e) {
-      AppLogger().warning('pendingSyncCountProvider failed',
-          error: e); /* provider already disposed */
+      AppLogger().warning(
+        'pendingSyncCountProvider failed',
+        error: e,
+      ); /* provider already disposed */
     }
   });
   ref.onDispose(() {
@@ -114,8 +130,10 @@ final syncConflictsProvider = StreamProvider<List<SyncConflict>>((ref) async* {
     try {
       ref.state = AsyncData(await load());
     } catch (e) {
-      AppLogger().warning('syncConflictsProvider failed',
-          error: e); /* provider already disposed */
+      AppLogger().warning(
+        'syncConflictsProvider failed',
+        error: e,
+      ); /* provider already disposed */
     }
   });
   ref.onDispose(() {
@@ -160,8 +178,10 @@ final syncDeadLettersProvider = StreamProvider<List<DeadLetter>>((ref) async* {
     try {
       ref.state = AsyncData(await load());
     } catch (e) {
-      AppLogger().warning('syncDeadLettersProvider failed',
-          error: e); /* provider already disposed */
+      AppLogger().warning(
+        'syncDeadLettersProvider failed',
+        error: e,
+      ); /* provider already disposed */
     }
   });
   ref.onDispose(() {
@@ -184,8 +204,10 @@ final syncAuthRequiredProvider = StreamProvider<bool>((ref) async* {
         ref.state = const AsyncData(false);
       }
     } catch (e) {
-      AppLogger().warning('syncAuthRequiredProvider failed',
-          error: e); /* provider already disposed */
+      AppLogger().warning(
+        'syncAuthRequiredProvider failed',
+        error: e,
+      ); /* provider already disposed */
     }
   });
   ref.onDispose(() {
@@ -213,8 +235,10 @@ final syncServerOutdatedProvider = StreamProvider<bool>((ref) async* {
         ref.state = const AsyncData(false);
       }
     } catch (e) {
-      AppLogger().warning('syncServerOutdatedProvider failed',
-          error: e); /* provider already disposed */
+      AppLogger().warning(
+        'syncServerOutdatedProvider failed',
+        error: e,
+      ); /* provider already disposed */
     }
   });
   ref.onDispose(() {
