@@ -89,6 +89,10 @@ abstract class AppPermissions {
   static const String viewDonations = 'donations.view';
   static const String recordDonations = 'donations.record';
 
+  // ── Salary (Phase 14e, migration 072) ──
+  static const String viewSalary = 'salary.view';
+  static const String paySalary = 'salary.pay';
+
   // ── Library ──
   static const String viewLibrary = 'library.view';
   static const String manageLibrary = 'library.manage';
@@ -246,8 +250,9 @@ abstract class AppPermissions {
   static const String legacyViewUsers = 'view_users';
 
   // ── Catalog sets ───────────────────────────────────────────────────────
-  /// All 74 canonical dotted codes (65 from 005/019 + 6 from 067
-  /// + calendar.manage from 068 + 2 donations codes from 070).
+  /// All 76 canonical dotted codes (65 from 005/019 + 6 from 067
+  /// + calendar.manage from 068 + 2 donations codes from 070
+  /// + 2 salary codes from 072).
   static const List<String> allDottedCodes = [
     'students.view',
     'students.create',
@@ -294,6 +299,8 @@ abstract class AppPermissions {
     'finance.approve',
     'donations.view',
     'donations.record',
+    'salary.view',
+    'salary.pay',
     'library.view',
     'library.manage',
     'hostel.view',
@@ -439,6 +446,8 @@ abstract class AppPermissions {
     'finance.approve': 'مالی لین دین کی منظوری دینا',
     'donations.view': 'عطیات دیکھنا',
     'donations.record': 'عطیات درج کرنا',
+    'salary.view': 'تنخواہ دیکھنا',
+    'salary.pay': 'تنخواہ ادا کرنا',
     'library.view': 'کتب خانہ دیکھنا',
     'library.manage': 'کتب خانے کا انتظام کرنا',
     'hostel.view': 'دارالاقامہ دیکھنا',
@@ -601,6 +610,8 @@ abstract class AppPermissions {
       approveFinance,
       viewDonations,
       recordDonations,
+      viewSalary,
+      paySalary,
       viewReports,
       exportReports,
     },
@@ -708,6 +719,8 @@ abstract class AppPermissions {
       approveFinance,
       viewDonations,
       recordDonations,
+      viewSalary,
+      paySalary,
     },
     'daftar_dar': {
       viewStudents,

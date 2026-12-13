@@ -29,6 +29,7 @@ import 'finance_expenses_tab.dart';
 import 'finance_invoices_tab.dart';
 import 'finance_ledger_tab.dart';
 import 'finance_payments_tab.dart';
+import 'salary_tab.dart';
 
 /// The finance areas of the hub.
 enum FinanceSection {
@@ -53,6 +54,9 @@ enum FinanceSection {
   /// عطیات
   donations,
 
+  /// تنخواہ
+  salary,
+
   /// مالی رپورٹس
   reports,
 }
@@ -75,6 +79,8 @@ extension FinanceSectionNav on FinanceSection {
         return 'finance_expenses';
       case FinanceSection.donations:
         return 'finance_donations';
+      case FinanceSection.salary:
+        return 'finance_salary';
       case FinanceSection.reports:
         return 'finance_reports';
     }
@@ -96,6 +102,8 @@ extension FinanceSectionNav on FinanceSection {
         return 'اخراجات';
       case FinanceSection.donations:
         return 'عطیات';
+      case FinanceSection.salary:
+        return 'تنخواہ';
       case FinanceSection.reports:
         return 'مالی رپورٹس';
     }
@@ -117,6 +125,8 @@ extension FinanceSectionNav on FinanceSection {
         return Icons.shopping_cart_outlined;
       case FinanceSection.donations:
         return Icons.volunteer_activism_outlined;
+      case FinanceSection.salary:
+        return Icons.payments_outlined;
       case FinanceSection.reports:
         return Icons.bar_chart_outlined;
     }
@@ -170,6 +180,8 @@ class FinanceHubScreen extends ConsumerWidget {
         return 'اخراجات کا اندراج اور منظوری';
       case FinanceSection.donations:
         return 'چندہ، زکوٰۃ، صدقہ اور فطرہ — مد وار حساب اور رسید';
+      case FinanceSection.salary:
+        return 'عملے کی ماہانہ تنخواہ، کٹوتی اور پرچی';
       case FinanceSection.reports:
         return 'فیس، واجبات اور مالیاتی رپورٹس کا مکمل کیٹلاگ';
     }
@@ -191,6 +203,8 @@ class FinanceHubScreen extends ConsumerWidget {
         return const FinanceExpensesTab();
       case FinanceSection.donations:
         return const FinanceDonationsTab();
+      case FinanceSection.salary:
+        return const FinanceSalaryTab();
       case FinanceSection.reports:
         return const ReportsHubScreen();
     }
