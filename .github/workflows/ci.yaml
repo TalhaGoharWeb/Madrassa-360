@@ -22,7 +22,7 @@ env:
 jobs:
   analyze:
     name: flutter analyze
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
     steps:
       - uses: actions/checkout@v5
       - name: Set up Flutter
@@ -37,7 +37,7 @@ jobs:
 
   format:
     name: dart format check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
     steps:
       - uses: actions/checkout@v5
       - name: Set up Flutter
@@ -54,7 +54,7 @@ jobs:
 
   test:
     name: flutter test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
     steps:
       - uses: actions/checkout@v5
       - name: Set up Flutter
@@ -69,7 +69,7 @@ jobs:
 
   mock-guard:
     name: no-mock-data guard
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
     steps:
       - uses: actions/checkout@v5
       - name: Set up Flutter
@@ -82,7 +82,7 @@ jobs:
 
   error-guard:
     name: no-raw-error guard
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
     steps:
       - uses: actions/checkout@v5
       - name: Set up Flutter
@@ -95,7 +95,7 @@ jobs:
 
   sql:
     name: validate Supabase migrations (pglast)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
     steps:
       - uses: actions/checkout@v5
       - name: Set up Python
@@ -119,7 +119,7 @@ jobs:
 
   deno:
     name: Deno check + lint (Edge Functions)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
     steps:
       - uses: actions/checkout@v5
       - name: Set up Deno
@@ -144,7 +144,7 @@ jobs:
 
   deno-test:
     name: Deno unit tests (Edge Functions)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
     steps:
       - uses: actions/checkout@v5
       - name: Set up Deno
@@ -169,7 +169,7 @@ jobs:
 
   integration-test:
     name: flutter integration test (full tenant flow)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
     steps:
       - uses: actions/checkout@v5
       # REG-P2-038: `flutter test integration_test/` runs the test on the
@@ -200,7 +200,7 @@ jobs:
 
   version-consistency:
     name: version copies consistent
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
     steps:
       - uses: actions/checkout@v5
       - run: python3 tool/check_versions.py

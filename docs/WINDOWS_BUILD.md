@@ -57,7 +57,7 @@ flutter run -d windows
 iscc installer\madrassa360.iss /O+ /O"installer\Output" /F"Madrassa360-Setup-<version>"
 ```
 
-CI (`.github/workflows/build-windows.yaml` on `windows-latest`, via
+CI (`.github/workflows/build-windows.yaml` on pinned `windows-2025`, via
 `Minionguyjpro/Inno-Setup-Action`) additionally passes
 `/DVersion=<version> /DBuild=<build>` read from root `version.json`, so the
 installer's internal `AppVersion` can never drift from the release version;
@@ -153,9 +153,12 @@ Unsigned installers trigger Windows SmartScreen warnings. The pipeline:
    A self-signed signature proves the *process* works; it does **not** earn
    SmartScreen reputation — only the production cert in Secrets does that.
 
-Current status: `build-windows.yaml` / `release.yaml` do **not** sign yet —
-wiring the Secrets-based signing step into the release workflow is a
-follow-up for the CI workstream.
+Current status (Wave C/D): `build-windows.yaml` signs the installer
+automatically **when** the `WINDOWS_CERT_BASE64` +
+`WINDOWS_CERT_PASSWORD` GitHub secrets exist, and stays honestly
+unsigned (SmartScreen warning) when they do not. Buying the
+certificate is an **owner decision** — until then every release is
+unsigned. It never fake-signs.
 
 ---
 
@@ -237,3 +240,42 @@ follow-up for the CI workstream.
   verifies all version copies agree with `version.json`
   (`tool/check_versions.py`). Web has no CI job because it cannot
   compile today (WIN-C1) — that is an owner decision, not a green lie.
+
+## Wave D notes (deep audit 2026-12-13, Area 6 remainder)
+
+- **Password reset (WIN-H1):** the reset email now redirects to
+  `io.supabase.madrasa360://login-callback` on desktop/iOS (installer
+  registers the protocol; runner forwards to the running instance)
+  and keeps `https://madrassa360.com/auth/callback` on Android/web.
+  **Owner action:** both URLs must be in the Supabase Auth redirect
+  allowlist (Dashboard → Authentication → URL Configuration), or
+  Supabase falls back to the Site URL and the link opens a browser.
+  macOS/Linux do not register the scheme yet (no installer/protocol
+  registration there) — reset on those platforms needs that
+  registration first. The portable zip also does not register it.
+- **Sign-out wipe honesty (WIN-H3):** backups (`Madrassa360/backups`)
+  and logs (`Madrassa360/logs`) are never deleted by a wipe. Locked
+  files are retried; anything still undeletable is quarantined into
+  `backups/` and reported as an INCOMPLETE wipe (log error, last-user
+  marker kept so the next different-user login retries) — never
+  claimed wiped.
+- **Portable vs installed share data (WIN-L):** the portable zip and
+  the installed app use the SAME `%APPDATA%` database. Running an
+  older portable build against newer data hits the downgrade guard
+  (honest refusal, file untouched). They are not isolated profiles.
+- **Splash watchdog (WIN-M):** if the first Flutter frame has not
+  arrived in 30 s, the native splash is destroyed and the main
+  window shown, instead of a topmost splash forever.
+- **Installer (WIN-L):** no `[Dirs]` entries (they created folders in
+  the installing admin's profile); upgrade deletes stale `{app}\data`
+  before installing; uninstall removes the HKLM protocol key and the
+  uninstalling user's `HKCU\Software\Madrassa 360` window-state key
+  (a different app user's key remains — four harmless DWORDs).
+- **CI pinning (WIN-M):** runners pinned (`ubuntu-24.04`,
+  `windows-2025`); actions remain on mutable major tags with weekly
+  Dependabot review (`.github/dependabot.yml`) — full-SHA pinning
+  needs verified SHAs, not invented ones.
+- **Version copies (WIN-M):** `tool/check_versions.py` now checks
+  every copy: pubspec, Runner.rc string+number, installer
+  Version+Build, `lib/main.dart` kAppVersion, app_version fallback.
+- **Web:** not a target; blockers documented in `docs/WEB_STATUS.md`.

@@ -231,6 +231,42 @@ Future<void> closeDatabase() async {
   await db?.close();
 }
 
+/// WIN-H3 — delete [files] with retries, returning the paths that
+/// still exist afterwards. On Windows a just-closed SQLite file can
+/// stay locked briefly (antivirus / indexer / WAL checkpoint), so a
+/// single delete attempt half-fails and the old code then re-opened
+/// the SAME file and claimed the tenant data was wiped. Retrying a
+/// few times clears the transient lock; anything still present is
+/// reported, never silently claimed deleted. [deleteFile] is
+/// injectable for tests.
+@visibleForTesting
+Future<List<String>> deleteFilesWithRetry(
+  List<File> files, {
+  int attempts = 4,
+  Duration delay = const Duration(milliseconds: 250),
+  Future<void> Function(File file)? deleteFile,
+}) async {
+  final failed = <String>[];
+  for (final file in files) {
+    var gone = false;
+    for (var attempt = 0; attempt < attempts && !gone; attempt++) {
+      try {
+        if (!await file.exists()) {
+          gone = true;
+          break;
+        }
+        await (deleteFile?.call(file) ?? file.delete());
+        gone = !await file.exists();
+      } catch (_) {
+        gone = false;
+      }
+      if (!gone && attempt + 1 < attempts) await Future<void>.delayed(delay);
+    }
+    if (!gone) failed.add(file.path);
+  }
+  return failed;
+}
+
 /// SEC-H12 — Secure tenant-data wipe for sign-out / account switch.
 ///
 /// Closes the database, deletes the SQLite file **and** its WAL/SHM/journal
@@ -239,19 +275,64 @@ Future<void> closeDatabase() async {
 /// appDatabaseProvider)` (and anything watching it, e.g. the sync engine)
 /// so the fresh instance is used afterwards.
 ///
-/// Never throws — a failed wipe is logged by the caller; the sign-out
-/// itself must not be blocked by it.
+/// WIN-H3 honesty: deletion is retried and VERIFIED. If the database
+/// file (or a WAL/SHM/journal companion, which can hold rows) cannot
+/// be deleted, it is renamed into `backups/` as a wipe-failed
+/// quarantine so the previous tenant's data is at least out of the
+/// live path, and a [StateError] is thrown either way — the caller
+/// must never report "wiped" and must keep the last-user marker so
+/// the next different-user login retries (quarantine path). The old
+/// code re-opened the undeleted file and logged success.
 Future<AppDatabase> wipeAndReopenDatabase() async {
   await closeDatabase();
   final file = await databaseFile();
-  for (final suffix in <String>['', '-wal', '-shm', '-journal']) {
+  final targets = <File>[
+    file,
+    for (final suffix in const <String>['-wal', '-shm', '-journal'])
+      File('${file.path}$suffix'),
+  ];
+  final failed = await deleteFilesWithRetry(targets);
+  if (failed.isNotEmpty) {
+    // Last resort: park whatever remains in backups/ (never deleted
+    // by a wipe) so a fresh database can start without resurrecting
+    // the previous tenant's rows in the live file.
+    String? parked;
     try {
-      final f = suffix.isEmpty ? file : File('${file.path}$suffix');
-      if (await f.exists()) await f.delete();
+      final backupsDir = Directory(p.join(p.dirname(file.path), 'backups'));
+      await backupsDir.create(recursive: true);
+      final stamp = DateTime.now().toUtc().millisecondsSinceEpoch;
+      final dest = p.join(backupsDir.path, 'madrassa360-wipe-failed-$stamp.db');
+      if (await file.exists()) {
+        await file.rename(dest);
+        parked = dest;
+      }
+      for (final suffix in const <String>['-wal', '-shm', '-journal']) {
+        final companion = File('${file.path}$suffix');
+        if (await companion.exists()) {
+          await companion.rename('$dest$suffix');
+        }
+      }
     } catch (e) {
-      AppLogger().warning('wipeAndReopenDatabase failed', error: e);
-      // Best effort per companion file — keep trying the rest.
+      AppLogger().error(
+        'wipeAndReopenDatabase: delete AND quarantine-rename failed; '
+        'previous tenant database may still be live at ${file.path}',
+        error: e,
+      );
     }
+    if (parked != null || !await file.exists()) {
+      // Isolated, but NOT wiped — say so, then start fresh.
+      final db = AppDatabase(NativeDatabase.createInBackground(file));
+      _instance = db;
+      throw StateError(
+        'database wipe incomplete: could not delete $failed; '
+        'remaining data quarantined at ${parked ?? 'companions only'} '
+        'instead of deleted',
+      );
+    }
+    throw StateError(
+      'database wipe incomplete: could not delete $failed and could '
+      'not quarantine it; previous tenant data may still be live',
+    );
   }
   final db = AppDatabase(NativeDatabase.createInBackground(file));
   _instance = db;

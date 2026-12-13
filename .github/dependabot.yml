@@ -1,0 +1,12 @@
+# WIN-M: workflow actions use mutable major tags (actions/checkout@v5
+# etc.) — pinning every action to a full commit SHA was not done
+# because the SHAs could not be verified from this environment, and
+# an invented SHA would break CI. Dependabot surfaces action updates
+# weekly so tag drift is reviewed instead of silently absorbed.
+# Runner images ARE pinned (ubuntu-24.04, windows-2025).
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

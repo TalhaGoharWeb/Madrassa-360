@@ -8,6 +8,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import '../../core/services/supabase_service.dart';
 import '../../core/observability/app_logger.dart';
@@ -214,6 +216,34 @@ String mapAuthErrorToUrdu(String message) {
 // AuthRepository
 // ─────────────────────────────────────────────────────────────
 
+/// WIN-H1 — password-reset redirect target, chosen per platform.
+///
+/// Desktop (Windows/macOS/Linux) and iOS use the custom scheme
+/// `io.supabase.madrasa360://login-callback`: the Windows installer
+/// registers that protocol in HKLM and the runner forwards the link
+/// to the running instance (main.cpp `SendAppLinkToInstance`), and
+/// iOS registers it in Info.plist. The old hard-coded https callback
+/// opened a browser on Windows and never reached the app, so reset
+/// could not complete there. Android keeps the https App Link
+/// (manifest intent-filter for madrassa360.com/auth/callback) and
+/// web keeps https (a custom scheme means nothing in a browser).
+///
+/// OWNER ACTION: both URLs must be in the Supabase project's Auth
+/// redirect allowlist (Dashboard → Authentication → URL
+/// Configuration), or Supabase silently falls back to the Site URL.
+/// macOS/Linux do not register the scheme yet — see
+/// docs/WINDOWS_BUILD.md (Wave D notes).
+@visibleForTesting
+String passwordResetRedirectTo({
+  required TargetPlatform platform,
+  required bool isWeb,
+}) {
+  if (isWeb || platform == TargetPlatform.android) {
+    return 'https://madrassa360.com/auth/callback';
+  }
+  return 'io.supabase.madrasa360://login-callback';
+}
+
 class AuthRepository {
   final _client = SupabaseService.client;
 
@@ -290,10 +320,10 @@ class AuthRepository {
   // ── Password Reset / Account Recovery ────────────────────────
 
   /// Send a password-reset email via Supabase Auth.
-  /// The recovery link redirects to the app's callback scheme
-  /// (`https://madrassa360.com/auth/callback` via App Links); the SDK's deep-link
-  /// observer turns it into a PASSWORD_RECOVERY session, which the auth
-  /// provider routes to the set-new-password screen (SEC-H13).
+  /// The recovery link redirects per platform ([passwordResetRedirectTo]:
+  /// custom scheme on desktop/iOS, https App Link on Android); the SDK's
+  /// deep-link observer turns it into a PASSWORD_RECOVERY session, which
+  /// the auth provider routes to the set-new-password screen (SEC-H13).
   /// Throws [ValidationException] for a blank email, [AuthenticationException]
   /// for rate-limits, [NetworkException] when offline.
   ///
@@ -308,7 +338,10 @@ class AuthRepository {
       await _client.auth
           .resetPasswordForEmail(
             cleanEmail,
-            redirectTo: 'https://madrassa360.com/auth/callback',
+            redirectTo: passwordResetRedirectTo(
+              platform: defaultTargetPlatform,
+              isWeb: kIsWeb,
+            ),
           )
           .withNetworkTimeout();
     } on sb.AuthException catch (e) {

@@ -178,7 +178,9 @@ void main() {
       await brandingFile.create(recursive: true);
       await brandingFile.writeAsString('logo');
 
-      await SecureWipe.wipeOnSignOut(_refOf(container));
+      final outcome = await SecureWipe.wipeOnSignOut(_refOf(container));
+      // WIN-H3: a clean wipe reports complete — and only then.
+      expect(outcome.complete, isTrue, reason: '$outcome');
 
       // WIN-H3: backups and logs survive a sign-out wipe.
       expect(await backupFile.exists(), isTrue);

@@ -350,7 +350,8 @@ class _ReportFilterSheetState extends ConsumerState<_ReportFilterSheet> {
         await file.writeAsBytes(bytes);
         if (mounted) {
           setState(() {
-            _notice = 'محفوظ ہو گیا';
+            // WIN-M: show the full path, not a bare "saved".
+            _notice = 'محفوظ ہو گئی: ${file.path}';
             _noticeIsError = false;
           });
         }

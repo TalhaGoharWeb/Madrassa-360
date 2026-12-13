@@ -135,6 +135,19 @@ bool logoutNeedsUnsyncedWarning(UnsyncedWork? work) =>
 /// user can log back in and sync.
 bool shouldWipeOnSignedOut({required bool explicitLogout}) => explicitLogout;
 
+/// WIN-H3 — honest result of a wipe. [complete] is false when any
+/// step failed (locked file on Windows, undeletable cache, prefs
+/// error): the caller must not claim the device is clean and must
+/// keep the last-user marker so the next different-user login
+/// retries via the quarantine path. [failures] names each step.
+class WipeOutcome {
+  const WipeOutcome({required this.complete, this.failures = const []});
+  final bool complete;
+  final List<String> failures;
+  @override
+  String toString() => 'WipeOutcome(complete: $complete, failures: $failures)';
+}
+
 class SecureWipe {
   SecureWipe._();
 
@@ -164,8 +177,11 @@ class SecureWipe {
   };
 
   /// Wipe all tenant data for an explicit, confirmed sign-out.
-  /// Safe to call when already wiped; never throws.
-  static Future<void> wipeOnSignOut(Ref ref) => _wipe(ref);
+  /// Safe to call when already wiped; never throws. The returned
+  /// [WipeOutcome] is the truth — check [WipeOutcome.complete]
+  /// before telling anyone the device is clean (WIN-H3).
+  static Future<WipeOutcome> wipeOnSignOut(Ref ref) async =>
+      (await _wipe(ref)).outcome;
 
   /// Account-switch variant: the previous user's database (with its
   /// unsynced queue/conflicts/uploads) is renamed into
@@ -178,11 +194,15 @@ class SecureWipe {
   static Future<String?> quarantineOnAccountSwitch(
     Ref ref, {
     required String previousUserId,
-  }) =>
-      _wipe(ref, quarantineLabel: previousUserId);
+  }) async =>
+      (await _wipe(ref, quarantineLabel: previousUserId)).quarantinedPath;
 
-  static Future<String?> _wipe(Ref ref, {String? quarantineLabel}) async {
+  static Future<({String? quarantinedPath, WipeOutcome outcome})> _wipe(
+    Ref ref, {
+    String? quarantineLabel,
+  }) async {
     String? quarantinedPath;
+    final failures = <String>[];
 
     // 1. Stop the sync engine first — no more network or DB writes.
     try {
@@ -203,6 +223,7 @@ class SecureWipe {
       }
       ref.invalidate(appDatabaseProvider);
     } catch (e) {
+      failures.add('database: $e');
       // Quarantine failure must never fall through to deletion: the
       // database file stays where it is and the new session proceeds
       // with tenant-scoped queries. A wipe failure is logged; the
@@ -244,18 +265,36 @@ class SecureWipe {
           if (_preservedSupportChildren.contains(name)) continue;
           if (name.startsWith('madrassa360.db')) continue;
           if (quarantineLabel != null && name == 'uploads') continue;
-          try {
-            await child.delete(recursive: true);
-          } catch (e) {
-            // One locked file (Windows) must not abort the rest.
-            AppLogger()
-                .warning('[Wipe] support child delete failed: $name', error: e);
+          // Retry: a locked file on Windows (WIN-H3) is often a
+          // transient antivirus/indexer hold. Still failing after
+          // retries is recorded — never claimed wiped.
+          var deleted = false;
+          for (var attempt = 0; attempt < 3 && !deleted; attempt++) {
+            try {
+              await child.delete(recursive: true);
+              deleted = !await child.exists();
+            } catch (e) {
+              if (attempt == 2) {
+                failures.add('support/$name: $e');
+                AppLogger().warning(
+                  '[Wipe] support child delete failed: $name',
+                  error: e,
+                );
+              }
+            }
+            if (!deleted && attempt < 2) {
+              await Future<void>.delayed(const Duration(milliseconds: 250));
+            }
+          }
+          if (!deleted && !failures.any((f) => f.startsWith('support/$name'))) {
+            failures.add('support/$name: still exists after retries');
           }
         }
       } else {
         await dir.create(recursive: true);
       }
     } catch (e) {
+      failures.add('support-dir: $e');
       AppLogger().warning('[Wipe] support-dir clear failed', error: e);
     }
 
@@ -267,15 +306,25 @@ class SecureWipe {
         await prefs.remove(key);
       }
     } catch (e) {
+      failures.add('preferences: $e');
       AppLogger().warning('[Wipe] preferences clear failed', error: e);
     }
 
-    AppLogger().info(
-      quarantineLabel != null
-          ? '[Wipe] account switch: previous database quarantined at '
-              '$quarantinedPath'
-          : '[Wipe] tenant data wiped on sign-out',
-    );
-    return quarantinedPath;
+    final outcome = WipeOutcome(complete: failures.isEmpty, failures: failures);
+    if (outcome.complete) {
+      AppLogger().info(
+        quarantineLabel != null
+            ? '[Wipe] account switch: previous database quarantined at '
+                '$quarantinedPath'
+            : '[Wipe] tenant data wiped on sign-out',
+      );
+    } else {
+      // WIN-H3: never log/claim a clean wipe that did not happen.
+      AppLogger().error(
+        '[Wipe] INCOMPLETE wipe (${failures.length} failure(s)): '
+        '${failures.join('; ')}',
+      );
+    }
+    return (quarantinedPath: quarantinedPath, outcome: outcome);
   }
 }

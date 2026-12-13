@@ -204,6 +204,9 @@ void _runMainApp() {
 /// Redacted, truncated one-liner for the crash screen's details box.
 String _shortError(Object e) {
   final s = '${AppLogger.redact('$e')}';
+  // WIN-M downgrade guard: its Urdu refusal ("update the app, your
+  // data was not changed") must reach the user whole, not truncated.
+  if (e is DatabaseDowngradeException) return s;
   return s.length > 240 ? '${s.substring(0, 240)}…' : s;
 }
 

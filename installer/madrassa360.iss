@@ -70,19 +70,24 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: checkedonce
 Name: "startmenuentry"; Description: "Create a &Start Menu entry"; GroupDescription: "Additional shortcuts:"; Flags: checkedonce
 
-[Dirs]
-; Per-user data directory. uninsneveruninstall => the uninstaller NEVER
-; deletes it, so the Drift database, logs and crash reports survive both
-; upgrades and uninstalls. (See installer/README.md for manual removal.)
-;
-; Path truth (verified against path_provider_windows 2.3.0): the support
-; directory is %APPDATA%\<CompanyName>\<ProductName> taken from the exe
-; version info ("Madrassa 360" for both, Runner.rc), and the app appends
-; its own "Madrassa360" subfolder. The nested path looks odd but is where
-; the data actually lives — do not "tidy" it without a data migration.
-Name: "{userappdata}\Madrassa 360\Madrassa 360\Madrassa360"; Flags: uninsneveruninstall
-Name: "{userappdata}\Madrassa 360\Madrassa 360\Madrassa360\logs"; Flags: uninsneveruninstall
-Name: "{userappdata}\Madrassa 360\Madrassa 360\Madrassa360\logs\crashes"; Flags: uninsneveruninstall
+; [Dirs] intentionally ABSENT (WIN-L): this is a per-machine admin
+; install, so {userappdata} here resolves to the INSTALLING ADMIN's
+; profile, not the madrasa user's — the old entries created empty
+; folders in the wrong profile and protected nothing. The app itself
+; creates its data directory on first run under the real user's
+; %APPDATA%\Madrassa 360\Madrassa 360\Madrassa360 (path_provider
+; CompanyName\ProductName + app subfolder; database, logs, crashes).
+; The uninstaller never touches it (see [UninstallDelete] below), so
+; data survives upgrades and uninstalls. Do not "tidy" the nested
+; path without a data migration.
+
+[InstallDelete]
+; WIN-L stale files on upgrade: the Flutter asset bundle ({app}\data)
+; is replaced wholesale — delete it first so assets removed/renamed
+; in a newer build do not linger and get loaded. Program files
+; (exe/DLLs) are overwritten via ignoreversion in [Files]. User data
+; is NOT under {app} and is never touched here.
+Type: filesandordirs; Name: "{app}\data"
 
 [Files]
 ; Release build output of `flutter build windows --release`.
@@ -104,6 +109,13 @@ Root: HKLM; Subkey: "Software\Classes\io.supabase.madrasa360"; ValueType: string
 Root: HKLM; Subkey: "Software\Classes\io.supabase.madrasa360"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKLM; Subkey: "Software\Classes\io.supabase.madrasa360\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\madrasa_360.exe,0"
 Root: HKLM; Subkey: "Software\Classes\io.supabase.madrasa360\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\madrasa_360.exe"" ""%1"""
+; WIN-L registry leftovers: the runner saves window placement under
+; HKCU\Software\Madrassa 360\WindowState. Remove that key on
+; uninstall. Caveat: a per-machine uninstall runs elevated, so HKCU
+; is the uninstalling admin's hive — when the app user differs, their
+; WindowState key remains (harmless: four DWORDs, reused on reinstall;
+; documented in installer/README.md).
+Root: HKCU; Subkey: "Software\Madrassa 360"; Flags: uninsdeletekey
 
 [Run]
 Filename: "{app}\madrasa_360.exe"; Description: "Launch Madrassa 360"; Flags: nowait postinstall skipifsilent
