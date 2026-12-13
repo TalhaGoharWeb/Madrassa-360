@@ -85,6 +85,10 @@ abstract class AppPermissions {
   static const String deleteFinance = 'finance.delete';
   static const String approveFinance = 'finance.approve';
 
+  // ── Donations (Phase 14b, migration 070) ──
+  static const String viewDonations = 'donations.view';
+  static const String recordDonations = 'donations.record';
+
   // ── Library ──
   static const String viewLibrary = 'library.view';
   static const String manageLibrary = 'library.manage';
@@ -242,7 +246,8 @@ abstract class AppPermissions {
   static const String legacyViewUsers = 'view_users';
 
   // ── Catalog sets ───────────────────────────────────────────────────────
-  /// All 71 canonical dotted codes (65 from 005/019 + 6 from 067).
+  /// All 74 canonical dotted codes (65 from 005/019 + 6 from 067
+  /// + calendar.manage from 068 + 2 donations codes from 070).
   static const List<String> allDottedCodes = [
     'students.view',
     'students.create',
@@ -287,6 +292,8 @@ abstract class AppPermissions {
     'finance.update',
     'finance.delete',
     'finance.approve',
+    'donations.view',
+    'donations.record',
     'library.view',
     'library.manage',
     'hostel.view',
@@ -430,6 +437,8 @@ abstract class AppPermissions {
     'finance.update': 'مالی ریکارڈ درست کرنا',
     'finance.delete': 'مالی ریکارڈ ختم کرنا',
     'finance.approve': 'مالی لین دین کی منظوری دینا',
+    'donations.view': 'عطیات دیکھنا',
+    'donations.record': 'عطیات درج کرنا',
     'library.view': 'کتب خانہ دیکھنا',
     'library.manage': 'کتب خانے کا انتظام کرنا',
     'hostel.view': 'دارالاقامہ دیکھنا',
@@ -590,6 +599,8 @@ abstract class AppPermissions {
       updateFinance,
       deleteFinance,
       approveFinance,
+      viewDonations,
+      recordDonations,
       viewReports,
       exportReports,
     },
@@ -695,6 +706,8 @@ abstract class AppPermissions {
       updateFinance,
       deleteFinance,
       approveFinance,
+      viewDonations,
+      recordDonations,
     },
     'daftar_dar': {
       viewStudents,

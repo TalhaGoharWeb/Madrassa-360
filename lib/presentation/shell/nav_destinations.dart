@@ -431,6 +431,15 @@ const List<NavGroup> kNavGroups = [
         ],
       ),
       NavDestination(
+        id: 'finance_donations',
+        labelUr: 'عطیات',
+        icon: Icons.volunteer_activism_outlined,
+        builder: _financeDonationsBuilder,
+        requiredPermissions: [
+          AppPermissions.viewDonations,
+        ],
+      ),
+      NavDestination(
         id: 'finance_reports',
         labelUr: 'مالی رپورٹس',
         icon: Icons.bar_chart_outlined,
@@ -596,6 +605,8 @@ Widget _financeLedgerBuilder(BuildContext context) =>
     const FinanceHubScreen(section: FinanceSection.ledger);
 Widget _financeExpensesBuilder(BuildContext context) =>
     const FinanceHubScreen(section: FinanceSection.expenses);
+Widget _financeDonationsBuilder(BuildContext context) =>
+    const FinanceHubScreen(section: FinanceSection.donations);
 Widget _reportsBuilder(BuildContext context) =>
     const FinanceHubScreen(section: FinanceSection.reports);
 Widget _staffBuilder(BuildContext context) => const StaffListScreen();

@@ -35,6 +35,8 @@ enum TransactionCategory {
   donation,
   zakat,
   sadqa,
+  fitrana,
+  construction,
   salary,
   fee,
   refund,
@@ -55,6 +57,10 @@ extension TransactionCategoryX on TransactionCategory {
         return 'زکوٰۃ';
       case TransactionCategory.sadqa:
         return 'صدقہ';
+      case TransactionCategory.fitrana:
+        return 'فطرہ';
+      case TransactionCategory.construction:
+        return 'تعمیر';
       case TransactionCategory.salary:
         return 'تنخواہ';
       case TransactionCategory.fee:

@@ -131,6 +131,21 @@ String announcementMessage({
     '$title\n$body\n'
     '${_signOff(madrasaName)}';
 
+/// عطیے کا شکریہ — donor ko raseed ki ittila (Phase 14b).
+String donationThanksMessage({
+  required String donorName,
+  required double amountRupees,
+  required String fundLabel,
+  String? receiptNumber,
+  String? madrasaName,
+}) =>
+    'السلام علیکم ورحمۃ اللہ وبرکاتہ\n'
+    '$donorName صاحب، آپ کا $fundLabel کا عطیہ ${formatPK(amountRupees)} '
+    'وصول ہو گیا ہے'
+    '${receiptNumber == null || receiptNumber.isEmpty ? '' : ' (رسید نمبر: $receiptNumber)'}'
+    '۔ اللہ تعالیٰ قبول فرمائے اور آپ کو اس کا بہترین بدل عطا فرمائے۔\n'
+    '${_signOff(madrasaName)}';
+
 /// Student profile se aam guftagu ka aaghaz (user WhatsApp mein
 /// mazeed likh sakta hai).
 String greetingMessage({required String studentName, String? madrasaName}) =>
