@@ -229,3 +229,104 @@ fnTest(
     assertError(r, 429, "rate_limited");
   },
 );
+
+// ── SEC-H2 (Wave A): remove_membership rank gate ─────────────────────────
+// Previously any roles.assign holder could remove the tenant_owner /
+// mohtamim: the handler checked only callerCan(roles) + last-owner.
+
+const TARGET_ID = "88888888-8888-4888-8888-888888888888";
+
+fnTest(
+  "SEC-H2: junior roles.assign holder cannot remove tenant_owner",
+  "manage-users",
+  memberStub(["roles.assign"], {
+    memberships: [
+      { tenant_id: TENANT_ID, user_id: MEMBER_ID, role: "teacher" },
+      { tenant_id: TENANT_ID, user_id: TARGET_ID, role: "tenant_owner" },
+      // A second owner, so last-owner protection is not what blocks.
+      {
+        tenant_id: TENANT_ID,
+        user_id: "99999999-9999-4999-8999-999999999999",
+        role: "tenant_owner",
+      },
+    ],
+  }),
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      { action: "remove_membership", user_id: TARGET_ID, tenant_id: TENANT_ID },
+      MEMBER_TOKEN,
+    );
+    assertError(r, 403, "forbidden");
+  },
+);
+
+fnTest(
+  "SEC-H2: junior roles.assign holder cannot remove managerial template role",
+  "manage-users",
+  memberStub([], {
+    memberships: [
+      { tenant_id: TENANT_ID, user_id: MEMBER_ID, role: "teacher" },
+      { tenant_id: TENANT_ID, user_id: TARGET_ID, role: "mohtamim" },
+    ],
+    rpc: {
+      // Caller holds only roles.assign; the mohtamim target holds
+      // managerial codes (targetIsManagerial probe).
+      user_effective_permission: (p) =>
+        p["p_user_id"] === TARGET_ID ? true : p["p_code"] === "roles.assign",
+    },
+  }),
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      { action: "remove_membership", user_id: TARGET_ID, tenant_id: TENANT_ID },
+      MEMBER_TOKEN,
+    );
+    assertError(r, 403, "forbidden");
+  },
+);
+
+fnTest(
+  "SEC-H2: junior roles.assign holder can still remove a teacher",
+  "manage-users",
+  memberStub(["roles.assign"], {
+    memberships: [
+      { tenant_id: TENANT_ID, user_id: MEMBER_ID, role: "teacher" },
+      { tenant_id: TENANT_ID, user_id: TARGET_ID, role: "teacher" },
+    ],
+  }),
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      { action: "remove_membership", user_id: TARGET_ID, tenant_id: TENANT_ID },
+      MEMBER_TOKEN,
+    );
+    assertEq(r.status, 200, r.text);
+  },
+);
+
+fnTest(
+  "SEC-H2: tenant_admin cannot remove tenant_owner (legacy rank)",
+  "manage-users",
+  {
+    users: { [MEMBER_TOKEN]: { id: MEMBER_ID, email: "admin@test.local" } },
+    memberships: [
+      { tenant_id: TENANT_ID, user_id: MEMBER_ID, role: "tenant_admin" },
+      { tenant_id: TENANT_ID, user_id: TARGET_ID, role: "tenant_owner" },
+      {
+        tenant_id: TENANT_ID,
+        user_id: "99999999-9999-4999-8999-999999999999",
+        role: "tenant_owner",
+      },
+    ],
+    tenants: { [TENANT_ID]: { id: TENANT_ID, status: "active" } },
+  },
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      { action: "remove_membership", user_id: TARGET_ID, tenant_id: TENANT_ID },
+      MEMBER_TOKEN,
+    );
+    assertError(r, 403, "forbidden");
+  },
+);

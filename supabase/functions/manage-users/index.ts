@@ -919,6 +919,46 @@ async function handleRemoveMembership(
   if (!existing) {
     return json({ error: "not_found", message: "No such membership." }, 404);
   }
+
+  // SEC-H2 (Wave A): remove_membership previously had NO rank gate —
+  // any roles.assign holder could remove the tenant_owner/mohtamim.
+  // Apply the same gates as assign_membership: canMutateUser (self,
+  // platform-admin target, footprint scope, rank/ceiling) PLUS a rank
+  // check on this membership row itself, because canMutateUser's
+  // footprint only sees ACTIVE memberships and this handler also
+  // deletes inactive rows. Last-owner protection below is unchanged.
+  if (!scope.isPlatformAdmin) {
+    const gate = await canMutateUser(supabase, scope, userId, "roles");
+    if (!gate.ok) return json({ error: "forbidden", message: gate.message }, 403);
+    const existingRole = existing.role as string;
+    const legacyRank = scope.tenantRanks.get(tenantId) ?? 0;
+    const targetRank = TENANT_ROLE_RANK[existingRole];
+    if (legacyRank > 0) {
+      if ((targetRank ?? 0) > legacyRank) {
+        return json(
+          { error: "forbidden", message: "Target holds a higher role than you in this tenant." },
+          403,
+        );
+      }
+    } else {
+      const ceiling = scope.permissionCeilings.get(tenantId) ?? 0;
+      if (targetRank !== undefined) {
+        if (targetRank >= ceiling) {
+          return json(
+            { error: "forbidden", message: "Target holds a role at or above your authority ceiling." },
+            403,
+          );
+        }
+      } else if (await targetIsManagerial(supabase, tenantId, userId)) {
+        return json(
+          { error: "forbidden", message: "Target holds a managerial role and cannot be managed by a junior administrator." },
+          403,
+        );
+      }
+    }
+  } else if (await isPlatformAdminUser(supabase, userId)) {
+    return json({ error: "forbidden", message: "Platform admins are managed via set_platform_role." }, 403);
+  }
   if (existing.role === "tenant_owner") {
     const remaining = await ownerCount(supabase, tenantId, userId);
     if (remaining === 0) {

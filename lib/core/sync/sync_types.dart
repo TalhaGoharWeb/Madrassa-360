@@ -810,6 +810,11 @@ class SyncQueue {
 // ─────────────────────────────────────────────
 
 class _QueueRow {
+  /// SQLite rowid — the exact insertion order of the queue. `created_at`
+  /// is only millisecond-resolution, so chained ops enqueued in the same
+  /// millisecond cannot be ordered by it; re-basing (SYNC-C2) keys off
+  /// this instead. 0 when the SELECT did not project it.
+  final int rowId;
   final String operationId;
   final String tenantId;
   final String entity;
@@ -822,6 +827,7 @@ class _QueueRow {
   final int retryCount;
 
   _QueueRow({
+    this.rowId = 0,
     required this.operationId,
     required this.tenantId,
     required this.entity,
@@ -835,6 +841,7 @@ class _QueueRow {
   });
 
   factory _QueueRow.fromData(Map<String, dynamic> d) => _QueueRow(
+        rowId: (d['_rowid'] as num?)?.toInt() ?? 0,
         operationId: (d['operation_id'] ?? '') as String,
         tenantId: (d['tenant_id'] ?? '') as String,
         entity: (d['entity'] ?? '') as String,

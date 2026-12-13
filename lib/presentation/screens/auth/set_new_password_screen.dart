@@ -21,6 +21,7 @@ import '../../../core/utils/error_handler.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../providers/auth_provider.dart';
+import 'logout_guard.dart';
 
 class SetNewPasswordScreen extends ConsumerStatefulWidget {
   const SetNewPasswordScreen({super.key});
@@ -74,10 +75,12 @@ class _SetNewPasswordScreenState extends ConsumerState<SetNewPasswordScreen> {
   }
 
   /// Revoke the recovery session and return to the login screen.
+  /// SYNC-C1: one tap when all synced; unsynced offline work gets the
+  /// warning first, and cancelling stays on this screen.
   Future<void> _backToLogin() async {
-    try {
-      await ref.read(authProvider.notifier).logout();
-    } finally {
+    final loggedOut =
+        await guardedLogout(context, ref, confirmWhenClean: false);
+    if (loggedOut) {
       ref.read(authProvider.notifier).completePasswordRecovery();
     }
   }

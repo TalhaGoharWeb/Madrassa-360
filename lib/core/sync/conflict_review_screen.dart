@@ -184,11 +184,22 @@ class _DeadLettersTab extends ConsumerWidget {
   Future<void> _retryAll(BuildContext context, WidgetRef ref) async {
     final engine = ref.read(syncEngineProvider);
     if (engine == null) return;
-    await engine.retryAllDeadLetters();
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('سب ناکام بھیج دوبارہ قطار میں')),
-      );
+    try {
+      await engine.retryAllDeadLetters();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('سب ناکام بھیج دوبارہ قطار میں')),
+        );
+      }
+    } catch (e) {
+      // e.g. rows parked for conflict review were skipped — say so
+      // instead of reporting a blanket success.
+      AppLogger().warning('_DeadLettersTab._retryAll failed', error: e);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('دوبارہ بھیجنا مکمل نہیں ہوا: $e')),
+        );
+      }
     }
   }
 }
@@ -330,6 +341,13 @@ class _DeadLetterCardState extends ConsumerState<_DeadLetterCard> {
           const SnackBar(content: Text('دوبارہ قطار میں — سنک جاری ہے')),
         );
       }
+    } catch (e) {
+      AppLogger().warning('_DeadLetterCardState._retry failed', error: e);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('دوبارہ نہیں بھیجا جا سکا: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -366,6 +384,13 @@ class _DeadLetterCardState extends ConsumerState<_DeadLetterCard> {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('ناکام بھیج خارج کر دیا گیا')),
+        );
+      }
+    } catch (e) {
+      AppLogger().warning('_DeadLetterCardState._discard failed', error: e);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('خارج نہیں ہو سکا: $e')),
         );
       }
     } finally {

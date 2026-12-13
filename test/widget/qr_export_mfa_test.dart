@@ -351,7 +351,7 @@ void main() {
         tester,
         MfaChallengeScreen(
           onDone: () async => done = true,
-          onSignOut: () async {},
+          onSignOut: (context, ref) async {},
         ),
         extra: [mfaServiceProvider.overrideWithValue(mfa)],
       );

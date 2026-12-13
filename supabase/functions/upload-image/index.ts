@@ -313,6 +313,26 @@ Deno.serve(async (req: Request): Promise<Response> => {
     /* best-effort — never blocks the upload */
   }
 
+  // SEC-H3 (Wave A): oldPath comes from photo_url/logo_url, which
+  // tenant callers can write directly — trusting it let a caller
+  // plant another tenant's (or another entity's) bucket path and
+  // have this function's service-role delete remove it. Only ever
+  // delete a path matching THIS tenant/entity's deterministic
+  // layout (the same shape constructed above, any image extension).
+  // tenantId/entityId are UUID-validated by the body schema, so
+  // they are regex-safe. A non-matching value is NOT an error:
+  // legacy/external URLs must not block a legitimate replacement
+  // forever — the delete is skipped (worst case an orphan remains)
+  // and the upload proceeds, overwriting the planted value.
+  if (oldPath) {
+    const ownPathPattern = needsEntity
+      ? new RegExp(
+        `^${tenantId}/${kind === "student_photo" ? "students" : "staff"}/${entityId}\\.(png|jpg|webp)$`,
+      )
+      : new RegExp(`^${tenantId}/logo\\.(png|jpg|webp)$`);
+    if (!ownPathPattern.test(oldPath)) oldPath = null;
+  }
+
   const { error: upErr } = await supabase.storage
     .from(cfg.bucket)
     .upload(path, bytes, {

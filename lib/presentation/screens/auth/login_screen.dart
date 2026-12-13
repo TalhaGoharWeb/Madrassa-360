@@ -28,6 +28,7 @@ import '../common/mfa_screen.dart';
 import 'auth_routing.dart';
 import 'change_password_screen.dart';
 import 'forgot_password_screen.dart';
+import 'logout_guard.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -180,10 +181,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 (route) => false,
               );
             },
-            onSignOut: () async {
-              await ref.read(authProvider.notifier).logout();
-              if (!mounted) return;
-              Navigator.of(context).pushAndRemoveUntil(
+            onSignOut: (mfaContext, mfaRef) async {
+              // SYNC-C1: escape hatch stays one tap when all synced,
+              // but unsynced offline work still gets the warning.
+              final loggedOut = await guardedLogout(mfaContext, mfaRef,
+                  confirmWhenClean: false);
+              if (!loggedOut || !mfaContext.mounted) return;
+              Navigator.of(mfaContext).pushAndRemoveUntil(
                 MaterialPageRoute(builder: (_) => const LoginScreen()),
                 (route) => false,
               );

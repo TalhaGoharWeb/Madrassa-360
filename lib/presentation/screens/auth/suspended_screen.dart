@@ -21,14 +21,16 @@ import '../../../core/utils/date_utils.dart' as app_dates;
 import '../../../data/repositories/auth_repository.dart';
 import '../../../providers/auth_provider.dart';
 import 'login_screen.dart';
+import 'logout_guard.dart';
 import 'tenant_picker_screen.dart';
 
 class SuspendedScreen extends ConsumerWidget {
   const SuspendedScreen({super.key});
 
   Future<void> _signOut(BuildContext context, WidgetRef ref) async {
-    await ref.read(authProvider.notifier).logout();
-    if (!context.mounted) return;
+    // SYNC-C1: never wipe unsynced offline work without the warning.
+    final loggedOut = await guardedLogout(context, ref);
+    if (!loggedOut || !context.mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (route) => false,

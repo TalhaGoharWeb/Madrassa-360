@@ -18,6 +18,7 @@ import '../../shell/app_shell.dart';
 import 'auth_routing.dart';
 import 'change_password_screen.dart';
 import 'login_screen.dart';
+import 'logout_guard.dart';
 import 'suspended_screen.dart';
 
 /// Short Urdu labels for common membership roles.
@@ -119,8 +120,9 @@ class _TenantPickerScreenState extends ConsumerState<TenantPickerScreen> {
   }
 
   Future<void> _signOut() async {
-    await ref.read(authProvider.notifier).logout();
-    if (!mounted) return;
+    // SYNC-C1: never wipe unsynced offline work without the warning.
+    final loggedOut = await guardedLogout(context, ref);
+    if (!loggedOut || !mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (route) => false,

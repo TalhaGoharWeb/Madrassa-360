@@ -28,6 +28,7 @@ import {
   ownerStub,
   postJson,
   postRaw,
+  TENANT2_ID,
   TENANT_ID,
 } from "../test_support/harness.ts";
 
@@ -248,5 +249,76 @@ fnTest(
   async ({ base }) => {
     const r = await postJson(base, LOGO_BODY, OWNER_TOKEN);
     assertError(r, 500, "upload_failed");
+  },
+);
+
+// ── SEC-H3 (Wave A): oldPath delete must stay inside own tenant/entity ──
+// photo_url is tenant-writable; a planted foreign path must never reach
+// the service-role storage delete. The upload itself still succeeds.
+
+const STUDENT_ID = "88888888-8888-4888-8888-888888888888";
+
+fnTest(
+  "SEC-H3: planted cross-tenant photo_url is not deleted on replace",
+  "upload-image",
+  ownerStub({
+    tableRows: {
+      students: [{
+        id: STUDENT_ID,
+        tenant_id: TENANT_ID,
+        // Attacker-planted: another tenant's student photo path.
+        photo_url: `${TENANT2_ID}/students/${STUDENT_ID}.jpg`,
+      }],
+    },
+  }),
+  async ({ base, requests }) => {
+    const r = await postJson(
+      base,
+      {
+        tenant_id: TENANT_ID,
+        kind: "student_photo",
+        entity_id: STUDENT_ID,
+        content_base64: PNG_1X1,
+      },
+      OWNER_TOKEN,
+    );
+    assertEq(r.status, 200, r.text);
+    assert(
+      !requests.some((q) => q.startsWith("DELETE /storage/")),
+      `expected no storage DELETE, got: ${requests.join(" | ")}`,
+    );
+  },
+);
+
+fnTest(
+  "SEC-H3: own previous photo (different extension) is still deleted",
+  "upload-image",
+  ownerStub({
+    tableRows: {
+      students: [{
+        id: STUDENT_ID,
+        tenant_id: TENANT_ID,
+        photo_url: `${TENANT_ID}/students/${STUDENT_ID}.jpg`,
+      }],
+    },
+  }),
+  async ({ base, requests }) => {
+    const r = await postJson(
+      base,
+      {
+        tenant_id: TENANT_ID,
+        kind: "student_photo",
+        entity_id: STUDENT_ID,
+        content_base64: PNG_1X1,
+      },
+      OWNER_TOKEN,
+    );
+    assertEq(r.status, 200, r.text);
+    assert(
+      requests.some((q) => q.startsWith("DELETE /storage/")),
+      `expected a storage DELETE for the orphaned .jpg, got: ${
+        requests.join(" | ")
+      }`,
+    );
   },
 );

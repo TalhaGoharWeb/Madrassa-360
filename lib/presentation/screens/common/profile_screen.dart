@@ -30,6 +30,7 @@ import '../../../providers/tenant_branding_provider.dart';
 import '../../../providers/theme_provider.dart';
 import '../../shell/shell_page_body.dart';
 import '../auth/login_screen.dart';
+import '../auth/logout_guard.dart';
 import '../auth/change_password_screen.dart';
 import 'mfa_screen.dart';
 import 'about_screen.dart';
@@ -832,18 +833,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   void _showLogoutConfirmation(BuildContext context) {
-    showM360ConfirmDialog(
-      context,
-      title: 'لاگ آؤٹ کی تصدیق',
-      message: 'کیا آپ واقعی لاگ آؤٹ کرنا چاہتے ہیں؟',
-      confirmLabel: 'لاگ آؤٹ',
-      danger: true,
-    ).then((confirmed) async {
-      if (!confirmed) return;
-      // Real sign-out: revoke the Supabase session + clear tenant
-      // context (handled inside the auth provider).
-      await ref.read(authProvider.notifier).logout();
-      if (!context.mounted) return;
+    // SYNC-C1 guard: warns with the unsynced count before the logout
+    // wipe can destroy offline work; plain confirm when all synced.
+    guardedLogout(context, ref).then((loggedOut) {
+      if (!loggedOut || !context.mounted) return;
       // Navigate back to login screen
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const LoginScreen()),

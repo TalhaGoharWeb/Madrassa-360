@@ -201,7 +201,11 @@ class _MfaScreenState extends ConsumerState<MfaScreen> {
 /// Sign-out is always available — the user is never trapped.
 class MfaChallengeScreen extends ConsumerStatefulWidget {
   final Future<void> Function() onDone;
-  final Future<void> Function() onSignOut;
+
+  /// Receives THIS screen's context/ref: the sign-out guard may show
+  /// a dialog (SYNC-C1 unsynced-work warning), and the caller's
+  /// context can already be disposed (login route was replaced).
+  final Future<void> Function(BuildContext context, WidgetRef ref) onSignOut;
   const MfaChallengeScreen(
       {super.key, required this.onDone, required this.onSignOut});
 
@@ -280,7 +284,7 @@ class _MfaChallengeScreenState extends ConsumerState<MfaChallengeScreen> {
           M360SecondaryButton(
             label: 'لاگ آؤٹ کریں',
             fullWidth: true,
-            onPressed: _busy ? null : () => widget.onSignOut(),
+            onPressed: _busy ? null : () => widget.onSignOut(context, ref),
           ),
           const SizedBox(height: M360Spacing.md),
           const Text(

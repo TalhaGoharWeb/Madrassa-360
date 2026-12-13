@@ -34,6 +34,7 @@ import 'package:madrasa_360/core/sync/conflict_review_screen.dart';
 import 'package:madrasa_360/core/sync/sync_providers.dart';
 import 'package:madrasa_360/providers/auth_provider.dart';
 import 'package:madrasa_360/providers/tenant_branding_provider.dart';
+import 'package:madrasa_360/presentation/screens/auth/logout_guard.dart';
 import 'package:madrasa_360/presentation/screens/auth/tenant_picker_screen.dart'
     show TenantPickerScreen;
 
@@ -111,15 +112,10 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   Future<void> _confirmLogout() async {
-    final confirmed = await showM360ConfirmDialog(
-      context,
-      title: 'لاگ آؤٹ',
-      message: 'کیا آپ واقعی لاگ آؤٹ کرنا چاہتے ہیں؟',
-      confirmLabel: 'لاگ آؤٹ',
-    );
-    if (confirmed && mounted) {
-      await ref.read(authProvider.notifier).logout();
-    }
+    // SYNC-C1: plain confirm when everything is synced; Urdu warning
+    // with the unsynced count (sync now / logout anyway / cancel)
+    // when offline work would be destroyed by the logout wipe.
+    await guardedLogout(context, ref);
   }
 
   void _openSearch(List<NavDestination> visible) {
@@ -739,7 +735,10 @@ class _SyncPauseBanners extends ConsumerWidget {
       await repo.refreshSession();
     } catch (e) {
       AppLogger().warning('_SyncPauseBanners._reauth failed', error: e);
-      await auth.logout();
+      // SYNC-C1: a dead refresh token is session expiry, not an
+      // explicit logout — land on the login screen WITHOUT wiping
+      // the local database or its unsynced queue.
+      await auth.signOutWithoutWipe();
       return;
     }
     engine?.clearAuthPaused();

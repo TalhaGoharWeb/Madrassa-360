@@ -103,3 +103,62 @@ Future<AppDatabase> wipeAndReopenDatabase() async {
   _instance = db;
   return db;
 }
+
+/// SYNC-C1 — quarantine the local database on account switch.
+///
+/// When a different user signs in while the previous user's offline
+/// work (sync queue / conflicts / pending uploads) is still unsynced,
+/// deleting the database would destroy that work and blocking the
+/// login would strand the new user. Instead the database file (with
+/// its WAL/SHM/journal companions) is renamed into
+/// `Madrassa360/backups/` — the folder a sign-out wipe never deletes
+/// (WIN-H3) — and a fresh empty database is created and memoized.
+/// The parked file keeps every row and can be restored by support /
+/// a future restore UI; it is named
+/// `madrassa360-quarantine-<label>-<timestamp>.db`.
+///
+/// [label] identifies the previous account (sanitized, truncated).
+/// Throws when the rename fails; the caller must then leave the
+/// database in place (never fall through to deletion). Callers must
+/// `ref.invalidate(appDatabaseProvider)` afterwards, as with
+/// [wipeAndReopenDatabase].
+Future<File> quarantineAndReopenDatabase({required String label}) async {
+  await closeDatabase();
+  final file = await databaseFile();
+  final backupsDir = Directory(p.join(p.dirname(file.path), 'backups'));
+  await backupsDir.create(recursive: true);
+
+  final safeLabel = label
+      .replaceAll(RegExp(r'[^A-Za-z0-9-]'), '')
+      .padRight(8, '0')
+      .substring(0, 8);
+  final t = DateTime.now().toUtc();
+  String two(int n) => n.toString().padLeft(2, '0');
+  final stamp = '${t.year}${two(t.month)}${two(t.day)}-'
+      '${two(t.hour)}${two(t.minute)}${two(t.second)}';
+  final parked = File(p.join(
+    backupsDir.path,
+    'madrassa360-quarantine-$safeLabel-$stamp.db',
+  ));
+
+  if (await file.exists()) {
+    await file.rename(parked.path);
+    for (final suffix in <String>['-wal', '-shm', '-journal']) {
+      final companion = File('${file.path}$suffix');
+      if (await companion.exists()) {
+        await companion.rename('${parked.path}$suffix');
+      }
+    }
+  } else {
+    // No database file yet (nothing was ever written): park an empty
+    // marker so the caller still gets a truthful path, and start fresh.
+    await parked.create(recursive: true);
+  }
+
+  final db = AppDatabase(NativeDatabase.createInBackground(file));
+  _instance = db;
+  AppLogger().warning(
+    'Local database quarantined on account switch: ${parked.path}',
+  );
+  return parked;
+}

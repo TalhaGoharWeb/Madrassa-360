@@ -8,6 +8,7 @@ import '../data/delegation_repository.dart';
 import '../core/errors/app_exceptions.dart';
 import '../core/errors/error_boundary.dart';
 import '../core/security/secure_wipe.dart';
+import '../data/local/database_provider.dart';
 import '../core/services/authorization_service.dart';
 import '../core/services/permission_service.dart';
 import '../core/services/role_service.dart';
@@ -44,7 +45,10 @@ const kRememberMeKey = 'auth_remember_me';
 const kRememberedEmailKey = 'auth_remembered_email';
 
 /// Last signed-in user id — used to detect an account switch without a
-/// clean sign-out first (SEC-H12 backstop: wipe before wiring the new user).
+/// clean sign-out first (SEC-H12 backstop). Kept across session expiry /
+/// cold start (SYNC-C1: those never wipe) so the switch check in
+/// `_handleSignedIn` can wipe-or-quarantine before wiring the new user;
+/// removed only by an explicit, confirmed logout.
 const kLastUserIdKey = 'auth_last_user_id';
 
 /// Consecutive failed login attempts (progressive client-side backoff).
@@ -70,6 +74,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
   late final AuthRepository _repo;
   StreamSubscription<sb.AuthState>? _authSub;
 
+  /// SYNC-C1: true only between an explicit [logout] tap and the first
+  /// `_handleSignedOut` that consumes it (the SIGNED_OUT event and
+  /// [logout]'s finally race; whichever runs first wipes, the second
+  /// is a no-op). Session expiry / cold start never set this, so they
+  /// never wipe the local database or its unsynced queue.
+  bool _explicitLogoutPending = false;
+
   AuthNotifier(this._ref) : super(AuthState.initial()) {
     _repo = _ref.read(authRepositoryProvider);
     _init();
@@ -92,6 +103,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final remember =
           StorageService.getBool(kRememberMeKey, defaultValue: true) ?? true;
       if (!remember) {
+        // SYNC-C1: honoring "don't remember me" ends the SESSION, it
+        // does not destroy offline work. No wipe here — the data stays
+        // for the same user's next login, and an explicit logout (with
+        // the unsynced-work warning) is what wipes.
         await _repo.signOut();
         await _handleSignedOut();
         return;
@@ -165,15 +180,37 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   // ── Sign out ─────────────────────────────────────────────────
 
-  /// Sign out: revoke the Supabase session, clear tenant context
-  /// (incl. the persisted active-tenant id), and reset state.
+  /// Explicit, user-confirmed sign out: revoke the Supabase session,
+  /// wipe local tenant data (SEC-H12; backups/logs preserved), clear
+  /// tenant context, and reset state.
+  ///
+  /// Callers in the UI must go through the logout guard
+  /// (`guardedLogout`) first: when unsynced work exists it warns with
+  /// the count and offers sync-now / logout-anyway / cancel, so this
+  /// wipe is never a surprise (SYNC-C1).
   Future<void> logout() async {
+    _explicitLogoutPending = true;
     try {
       await _repo.signOut();
     } catch (e, st) {
       ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/logout');
     } finally {
-      // SIGNED_OUT event will also fire; _handleSignedOut is idempotent.
+      // SIGNED_OUT event will also fire; the first _handleSignedOut
+      // consumes _explicitLogoutPending and wipes, the second no-ops.
+      await _handleSignedOut();
+    }
+  }
+
+  /// End the session WITHOUT wiping local data — for a dead/expired
+  /// session discovered programmatically (e.g. the sync re-auth banner
+  /// when the refresh token is gone). The user lands on the login
+  /// screen and their offline work stays for the next login (SYNC-C1).
+  Future<void> signOutWithoutWipe() async {
+    try {
+      await _repo.signOut();
+    } catch (e, st) {
+      ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/signout-no-wipe');
+    } finally {
       await _handleSignedOut();
     }
   }
@@ -345,7 +382,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
             await _refreshSessionUser();
             break;
           case sb.AuthChangeEvent.signedOut:
-            // Includes expired/revoked refresh tokens.
+            // Includes expired/revoked refresh tokens. SYNC-C1: this
+            // wipes ONLY when an explicit logout() is in flight;
+            // expiry keeps the local database and unsynced queue.
             await _handleSignedOut();
             break;
           default:
@@ -378,12 +417,45 @@ class AuthNotifier extends StateNotifier<AuthState> {
         return;
       }
 
-      // SEC-H12 backstop: if a *different* user signed in without a clean
-      // sign-out first (app killed, session expired), wipe the previous
-      // tenant's offline data before wiring the new session.
+      // SEC-H12 backstop + SYNC-C1: if a *different* user signed in
+      // without a clean sign-out first (app killed, session expired),
+      // the previous user's offline data must not leak into the new
+      // session — but unsynced work must not be destroyed either.
+      // Nothing unsynced → wipe as before. Unsynced queue/conflicts/
+      // uploads (or an unknown count) → quarantine the database file
+      // into the backups folder and start fresh; the login proceeds.
       final lastUserId = StorageService.getString(kLastUserIdKey);
       if (lastUserId != null && lastUserId != user.id) {
-        await SecureWipe.wipeOnSignOut(_ref);
+        UnsyncedWork? work;
+        try {
+          work = await countUnsyncedWork(_ref.read(appDatabaseProvider));
+        } catch (e) {
+          AppLogger().warning(
+            '[Auth] unsynced count failed on account switch',
+            error: e,
+          );
+        }
+        switch (accountSwitchAction(work)) {
+          case AccountSwitchAction.wipe:
+            await SecureWipe.wipeOnSignOut(_ref);
+            break;
+          case AccountSwitchAction.quarantine:
+            final parked = await SecureWipe.quarantineOnAccountSwitch(
+              _ref,
+              previousUserId: lastUserId,
+            );
+            if (parked != null) {
+              await StorageService.saveString(
+                SecureWipe.quarantinePathKey,
+                parked,
+              );
+              await StorageService.saveInt(
+                SecureWipe.quarantineCountKey,
+                work?.total ?? -1,
+              );
+            }
+            break;
+        }
       }
       await StorageService.saveString(kLastUserIdKey, user.id);
 
@@ -510,7 +582,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   /// Tear down everything tied to the session.
+  ///
+  /// SYNC-C1: the local database (and its unsynced sync queue,
+  /// conflicts and pending uploads) is wiped ONLY when this sign-out
+  /// is the explicit, guard-confirmed [logout]. Session expiry, a
+  /// cold start without a session, "remember me" off, and a
+  /// deactivated account all keep the data — the same user logging
+  /// back in resumes exactly where they left off, and a different
+  /// user triggers the wipe-or-quarantine check in `_handleSignedIn`.
   Future<void> _handleSignedOut() async {
+    final explicitLogout = _explicitLogoutPending;
+    _explicitLogoutPending = false;
+    final wipe = shouldWipeOnSignedOut(explicitLogout: explicitLogout);
     final userId = state.user?.id;
     try {
       // Phase 5: drop in-memory authorization state and this user's
@@ -524,18 +607,32 @@ class AuthNotifier extends StateNotifier<AuthState> {
         await DelegationRepository.clearDelegationCache(userId);
       }
       _ref.invalidate(tenantMembershipsProvider);
-      await _ref.read(activeTenantIdProvider.notifier).clear();
+      if (wipe) {
+        await _ref.read(activeTenantIdProvider.notifier).clear();
+      }
+      // No wipe: keep the active-tenant state + persisted choice so the
+      // same user returns to the same tenant and its queue resumes.
+      // While signed out the membership list is empty, so
+      // currentTenantIdProvider is null and the sync engine stays off.
     } catch (e, st) {
       ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/signout-cleanup');
     }
-    // SEC-H12: the offline database holds the tenant's full synced dataset —
-    // close it, delete the file (+ WAL/SHM), clear caches and preferences so
-    // the next device user inherits nothing. Never blocks the sign-out.
-    try {
-      await SecureWipe.wipeOnSignOut(_ref);
-      await StorageService.remove(kLastUserIdKey);
-    } catch (e, st) {
-      ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/signout-wipe');
+    if (wipe) {
+      // SEC-H12: the offline database holds the tenant's full synced
+      // dataset — close it, delete the file (+ WAL/SHM), clear caches
+      // and preferences so the next device user inherits nothing.
+      // Backups and logs are preserved (WIN-H3). Never blocks sign-out.
+      try {
+        await SecureWipe.wipeOnSignOut(_ref);
+        await StorageService.remove(kLastUserIdKey);
+      } catch (e, st) {
+        ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/signout-wipe');
+      }
+    } else {
+      AppLogger().info(
+        '[Auth] session ended without wipe — local data kept for '
+        'the next login (SYNC-C1)',
+      );
     }
     state = AuthState.unauthenticated();
   }

@@ -336,6 +336,13 @@ extension SyncEngineConflicts on SyncEngine {
   /// `_operation_id` in the conflict record). The old code marked every
   /// non-done queue row for the entity done, silently dropping newer user
   /// work queued after the conflict was parked.
+  ///
+  /// SYNC-H2: the local row is deleted ONLY when the server confirms
+  /// the row is absent ([ServerRowAbsent]). A transient fetch failure
+  /// ([ServerRowFetchFailed]) throws and leaves the local row, the
+  /// conflict and the parked op exactly as they were — the old code
+  /// treated a failed fetch as "deleted on server" and destroyed the
+  /// local record on a network hiccup, then reported success.
   Future<void> resolveConflictKeepServer(int conflictId) async {
     final conflict = await _getConflict(conflictId);
     if (conflict == null || conflict.resolved) return;
@@ -347,12 +354,16 @@ extension SyncEngineConflicts on SyncEngine {
         case ServerRowFound(:final row):
           serverRow = row;
         case ServerRowAbsent():
+          break; // server confirmed gone — converge on deleted below
         case ServerRowFetchFailed():
-          break; // treat as deleted below
+          throw StateError(
+              'سرور سے ریکارڈ حاصل نہیں ہو سکا — مقامی ریکارڈ برقرار ہے، '
+              'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں');
       }
     } on SyncAuthException {
       _onAuthExpired();
-      return;
+      throw StateError(
+          'نشست ختم ہو گئی ہے — دوبارہ لاگ اِن کریں، پھر دوبارہ کوشش کریں');
     }
     final table = _localTables[conflict.entity];
     await _db.transaction(() async {
@@ -412,11 +423,15 @@ extension SyncEngineConflicts on SyncEngine {
     if (conflict == null || conflict.resolved) return;
     if (conflict.isFinancial) {
       throw StateError(
-          'Financial entity ${conflict.entity}: corrections must go '
-          'through the finance reversal flow, not sync retry.');
+          'مالیاتی ریکارڈ سنک سے دوبارہ نہیں بھیجا جا سکتا — اصلاح صرف '
+          'فنانس ریورسل فلو سے کریں');
     }
     int freshBase = conflict.serverRevision;
-    if (freshBase == 0) {
+    var operation = conflict.operation;
+    // Always re-base on the CURRENT server revision (the conflict may
+    // have been parked long ago): "retry local" means apply this
+    // payload on top of what the server holds now.
+    if (operation != 'create') {
       final serverTable = _serverTables[conflict.entity] ?? conflict.entity;
       try {
         switch (await _transport.fetchRow(
@@ -424,12 +439,24 @@ extension SyncEngineConflicts on SyncEngine {
           case ServerRowFound(:final row):
             freshBase = (row['revision'] as num?)?.toInt() ?? 0;
           case ServerRowAbsent():
+            // Server row is gone: re-applying an UPDATE would only
+            // converge to "deleted" and destroy the local record the
+            // user just chose to keep — re-create it under the same
+            // id. A DELETE stays a delete (both sides already agree
+            // the row should be gone; push converges via not_found).
+            if (operation == 'update') operation = 'create';
           case ServerRowFetchFailed():
-            break; // keep 0
+            // No proven base revision: enqueueing with base 0 would
+            // conflict and park again while the UI reports success.
+            // Keep the conflict open and say so.
+            throw StateError(
+                'سرور سے ریکارڈ حاصل نہیں ہو سکا — تنازع برقرار ہے، '
+                'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں');
         }
       } on SyncAuthException {
         _onAuthExpired();
-        return;
+        throw StateError(
+            'نشست ختم ہو گئی ہے — دوبارہ لاگ اِن کریں، پھر دوبارہ کوشش کریں');
       }
     }
     await _db.transaction(() async {
@@ -438,7 +465,7 @@ extension SyncEngineConflicts on SyncEngine {
         tenantId: _tenantId,
         entity: conflict.entity,
         entityId: conflict.entityId,
-        operation: conflict.operation,
+        operation: operation,
         payload: conflict.cleanLocalPayload,
         baseRevision: freshBase,
       );

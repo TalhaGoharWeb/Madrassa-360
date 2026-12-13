@@ -115,7 +115,7 @@ extension SyncEnginePush on SyncEngine {
       '  WHERE tenant_id = ? AND entity = ? '
       "  AND sync_status IN ('pending','failed') "
       '  AND (next_retry_at IS NULL OR next_retry_at <= ?) '
-      '  ORDER BY created_at LIMIT ?'
+      '  ORDER BY created_at, rowid LIMIT ?'
       ')',
       variables: [
         Variable.withString('in_progress'),
@@ -130,15 +130,33 @@ extension SyncEnginePush on SyncEngine {
 
   Future<List<_QueueRow>> _claimedRows(String entity) async {
     final rows = await _db.customSelect(
-      'SELECT * FROM sync_queue '
+      'SELECT *, rowid AS _rowid FROM sync_queue '
       "WHERE tenant_id = ? AND entity = ? AND sync_status = 'in_progress' "
-      'ORDER BY created_at',
+      'ORDER BY created_at, rowid',
       variables: [
         Variable.withString(_tenantId),
         Variable.withString(entity),
       ],
     ).get();
     return rows.map((r) => _QueueRow.fromData(r.data)).toList();
+  }
+
+  /// The current DB state of a claimed queue row, or null when it is no
+  /// longer `in_progress` for this tenant (already completed, parked or
+  /// discarded by another path — pushing the stale snapshot would
+  /// re-apply or conflict on work that is already settled).
+  Future<_QueueRow?> _freshClaimedRow(String operationId) async {
+    final rows = await _db.customSelect(
+      'SELECT *, rowid AS _rowid FROM sync_queue '
+      'WHERE operation_id = ? AND tenant_id = ? '
+      "AND sync_status = 'in_progress' LIMIT 1",
+      variables: [
+        Variable.withString(operationId),
+        Variable.withString(_tenantId),
+      ],
+    ).get();
+    if (rows.isEmpty) return null;
+    return _QueueRow.fromData(rows.first.data);
   }
 
   /// Reclaim rows whose claim lease expired (previous process died mid-push).
@@ -162,7 +180,16 @@ extension SyncEnginePush on SyncEngine {
   /// referencing the future public URL is pushed. A queue row carrying a
   /// `_pending_upload_id` payload key is not releasable until its upload
   /// is done — the RPC must never see a URL the server cannot resolve yet.
-  Future<void> _pushRow(_QueueRow row) async {
+  Future<void> _pushRow(_QueueRow claimed) async {
+    // SYNC-C2: re-read the claimed row before pushing. The batch snapshot
+    // goes stale while earlier ops for the same record complete: when a
+    // chained op (e.g. payment draft → post, enqueued offline with the
+    // same base_revision) is marked done, _markDone re-bases the pending
+    // successors in the DB — the in-memory copy still carries the old
+    // base_revision and would conflict server-side forever. A row that
+    // is no longer claimed (completed/discarded elsewhere) is skipped.
+    final row = await _freshClaimedRow(claimed.operationId);
+    if (row == null) return;
     final uploadId = row.payload['_pending_upload_id'];
     if (uploadId is String && uploadId.isNotEmpty) {
       if (!await _ensureUploadDone(uploadId)) {
@@ -347,10 +374,46 @@ extension SyncEnginePush on SyncEngine {
 
   /// Success: mark the queue row done AND stamp the local envelope's
   /// `server_revision` in the SAME transaction (crash safety).
+  ///
+  /// SYNC-C2: the same transaction re-bases every LATER queued op for
+  /// the same record onto [newRevision]. Chained offline ops (payment
+  /// draft → post, income draft → approved → posted, ledger draft →
+  /// post) are all enqueued against the pre-sync `server_revision`
+  /// (often 0), so without this the second op always conflicts
+  /// server-side — financial ops then park in conflict review forever
+  /// while the UI already reported success. The successors were
+  /// authored on top of this op locally (full-row payloads), so
+  /// applying them in order on the fresh revision is exactly the
+  /// sequence the user performed. Only ops inserted AFTER this one
+  /// (rowid order) are re-based: an earlier op still sitting in
+  /// backoff carries an older snapshot and must keep its stale base
+  /// so it conflicts honestly instead of overwriting newer work.
+  /// Dead letters are untouched — they need explicit review/retry
+  /// (retryDeadLetter re-bases itself).
   Future<void> _markDone(_QueueRow row, int newRevision) async {
     final table = _localTables[row.entity];
     await _db.transaction(() async {
       await _completeQueueRow(row.operationId);
+      await _db.customUpdate(
+        'UPDATE sync_queue SET base_revision = ? '
+        'WHERE tenant_id = ? AND entity = ? AND entity_id = ? '
+        'AND operation_id <> ? '
+        "AND sync_status IN ('pending', 'failed', 'in_progress') "
+        'AND base_revision < ? '
+        'AND (CASE WHEN ? > 0 THEN rowid > ? '
+        '          ELSE created_at >= ? END)',
+        variables: [
+          Variable.withInt(newRevision),
+          Variable.withString(row.tenantId),
+          Variable.withString(row.entity),
+          Variable.withString(row.entityId),
+          Variable.withString(row.operationId),
+          Variable.withInt(newRevision),
+          Variable.withInt(row.rowId),
+          Variable.withInt(row.rowId),
+          Variable.withInt(row.createdAtMs),
+        ],
+      );
       if (table != null) {
         // Entities without a local table (e.g. 'fees') skip this step.
         await _db.customUpdate(

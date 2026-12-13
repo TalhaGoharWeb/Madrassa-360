@@ -30,8 +30,11 @@
 ///   5. `deleteBackup` refuses anything outside the backups directory and
 ///      refuses the live DB path.
 ///
-/// NOT compiled/analyzed in this environment (no Flutter/Dart toolchain) —
-/// run `flutter analyze` + `flutter test` on a dev machine before merging.
+/// SYNC-C3 (2026-12-13 audit): verifyBackup used to look for the
+/// manifest in the data-table list that deliberately excludes it, so
+/// every backup failed verification and restore always threw. Fixed;
+/// covered by the round-trip test in
+/// test/unit/backup_round_trip_test.dart.
 
 import 'dart:convert';
 import 'dart:io';
@@ -215,7 +218,10 @@ class BackupService {
   /// `<appSupport>/Madrassa360/backups` — created on demand. On Windows
   /// this is under %APPDATA%, never Program Files.
   Future<Directory> defaultBackupDir() async {
-    final supportDir = await getApplicationSupportDirectory();
+    // Same test override the database + wipe use, so tests (and only
+    // tests) can point backups at a temp dir without platform channels.
+    final supportDir =
+        testSupportDirOverride ?? await getApplicationSupportDirectory();
     final dir = Directory(p.join(supportDir.path, 'Madrassa360', 'backups'));
     await dir.create(recursive: true);
     return dir;
@@ -224,8 +230,11 @@ class BackupService {
   String _timestamp() {
     final t = DateTime.now().toUtc();
     String two(int n) => n.toString().padLeft(2, '0');
+    // Milliseconds included: two backups (or a backup + pre-restore
+    // copy) inside the same second must not overwrite each other.
     return '${t.year}${two(t.month)}${two(t.day)}-'
-        '${two(t.hour)}${two(t.minute)}${two(t.second)}';
+        '${two(t.hour)}${two(t.minute)}${two(t.second)}'
+        '${t.millisecond.toString().padLeft(3, '0')}';
   }
 
   // ── create ─────────────────────────────────────────────────────
@@ -367,6 +376,11 @@ class BackupService {
     Map<String, int> rowCounts,
     String sha,
   ) async {
+    // DROP first: after a restore the live database itself carries a
+    // _backup_manifest table, so the next backup's copy already has
+    // one and a bare CREATE TABLE would throw — making every backup
+    // after the first restore fail.
+    await db.customStatement('DROP TABLE IF EXISTS $manifestTable');
     await db.customStatement(
       'CREATE TABLE $manifestTable (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
     );
@@ -424,8 +438,20 @@ class BackupService {
       // itself will refuse writes on this connection.
       await db.customStatement('PRAGMA query_only = ON;');
 
+      // SYNC-C3 root cause: _userTables deliberately EXCLUDES the
+      // manifest table (it is written after the checksum), so checking
+      // `tables.contains(manifestTable)` here failed for every backup
+      // ever created and restore always threw. Ask sqlite_master for
+      // the manifest directly; `tables` stays the data-table list for
+      // the row-count / checksum checks below.
       final tables = await _userTables(db);
-      if (!tables.contains(manifestTable)) {
+      final manifestRows = await db
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = '$manifestTable'",
+          )
+          .get();
+      if (manifestRows.isEmpty) {
         return BackupVerification(
           path: path,
           valid: false,

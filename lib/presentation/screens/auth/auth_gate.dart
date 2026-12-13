@@ -8,6 +8,7 @@ import '../common/mfa_screen.dart';
 import 'auth_routing.dart';
 import 'change_password_screen.dart';
 import 'login_screen.dart';
+import 'logout_guard.dart';
 import 'set_new_password_screen.dart';
 import 'splash_screen.dart';
 
@@ -138,7 +139,10 @@ class _AuthGateState extends ConsumerState<AuthGate> {
         onDone: () async {
           if (mounted) setState(() => _mfaDone = true);
         },
-        onSignOut: () => ref.read(authProvider.notifier).logout(),
+        // SYNC-C1: one tap when all synced; unsynced work warns first.
+        onSignOut: (mfaContext, mfaRef) async {
+          await guardedLogout(mfaContext, mfaRef, confirmWhenClean: false);
+        },
       );
     }
     // REG-P3-056: flagged single-tenant user goes to the forced change
