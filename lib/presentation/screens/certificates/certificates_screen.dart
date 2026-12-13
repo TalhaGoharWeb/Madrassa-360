@@ -435,8 +435,7 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
       });
       return;
     }
-    final certType =
-        _type == DocumentType.transfer ? 'transfer' : 'character';
+    final certType = _type == DocumentType.transfer ? 'transfer' : 'character';
     final keyFor = '$tenantId|${student.id}|$certType|'
         '${_issueDate.toIso8601String().substring(0, 10)}';
     if (_mintKeyFor != keyFor) {

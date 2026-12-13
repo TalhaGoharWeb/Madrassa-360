@@ -266,7 +266,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         if (!mounted) return;
         setState(() => _status =
             'کلاؤڈ کاپی قطار میں لگ گئی — انٹرنیٹ آنے پر اپ لوڈ ہوگی۔ '
-            'نوٹ: فائل خفیہ نہیں ہے، اس میں شناختی کارڈ نمبر ہو سکتے ہیں۔');
+                'نوٹ: فائل خفیہ نہیں ہے، اس میں شناختی کارڈ نمبر ہو سکتے ہیں۔');
         await _refresh();
       });
 
@@ -300,7 +300,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         title: 'بیک اپ',
         breadcrumb: 'منتظم',
         description: 'اس مدرسے کا مقامی (آف لائن) ڈیٹا ایک فائل میں — '
-              'سرور والے ماڈیول (کینٹین، اجلاس، اسناد وغیرہ) شامل نہیں',
+            'سرور والے ماڈیول (کینٹین، اجلاس، اسناد وغیرہ) شامل نہیں',
         actions: _withBack(context, []),
       ),
       child: _loading
