@@ -221,8 +221,8 @@ class StudentDocuments {
                       children: [
                         pw.BarcodeWidget(
                           barcode: pw.Barcode.qrCode(),
-                          data: StudentQr.encode(
-                              ctx.params.tenantId, student.id),
+                          data:
+                              StudentQr.encode(ctx.params.tenantId, student.id),
                           width: 30,
                           height: 30,
                         ),
