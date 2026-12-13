@@ -19,7 +19,10 @@ every number comes from the local Drift database (`AppDatabase`).
 
 | id | اردو | English | Data sources (local tables) |
 |---|---|---|---|
-| `admission_form` | داخلہ فارم | Admission Form | `students` (+`classes`,`darjas` for names; `data` JSON: father_name, date_of_birth, date_of_admit, phone, address) |
+| `admission_form` | داخلہ فارم | Admission Form | `students` (+`classes`,`darjas` for names; `data` JSON: full 14d admission fields — B-form/CNICs, mother/guardian, addresses, previous education, office fees, document flags) |
+| `admission_form_blank` | خالی داخلہ فارم | Admission Form (Blank) | branding only — same layout, empty lines for hand-filling |
+| `admission_rules` | شرائط داخلہ و ہدایات | Admission Rules & Instructions | branding cache (`tenant_settings.admission_rules`, migration 071; tenant-editable, original default) |
+| `wifaq_admission_form` | وفاق امتحانی داخلہ فارم | Wifaq Exam Admission Form | `students` (+`exams`/`results` for subject list when an exam is selected); one student or whole-class batch |
 | `student_id_card` | شناختی کارڈ | Student ID Card (CR80) | `students`, `classes` |
 | `character_certificate` | کردار سرٹیفکیٹ | Character Certificate | `students`, `classes`. **Conduct is left blank for the principal** — the system never invents it. |
 | `transfer_certificate` | منتقلی سرٹیفکیٹ | Transfer / Leaving Certificate | `students`, `invoices`, `payments` (dues = billed − paid − discounts) |
@@ -50,7 +53,7 @@ The hub screen only shows the relevant filter widgets.
 
 | report | PDF | CSV | XLSX |
 |---|---|---|---|
-| admission_form, student_id_card, character_certificate, transfer_certificate, result_card | ✅ | — | — |
+| admission_form, admission_form_blank, admission_rules, wifaq_admission_form, student_id_card, character_certificate, transfer_certificate, result_card | ✅ | — | — |
 | attendance_report, fee_statement, student_register, teacher_register, attendance_summary, fee_collection, outstanding_fees, income_expense, exam_results, academic_performance | ✅ | ✅ | ✅ |
 
 ---
@@ -60,7 +63,7 @@ The hub screen only shows the relevant filter widgets.
 ```
 lib/core/reports/
 ├── report_params.dart      # ReportParams (tenant + filters), ReportDefinition
-├── report_catalog.dart     # the 15 static definitions
+├── report_catalog.dart     # the 20 static definitions
 ├── report_context.dart     # ReportContext handed to every builder
 ├── report_branding.dart    # offline branding loader (cache → fallback)
 ├── urdu_pdf.dart           # Urdu rasteriser (Flutter engine → PNG)
@@ -71,6 +74,7 @@ lib/core/reports/
 │   └── report_data.dart    # local-DB fetchers (customSelect, tenant-scoped)
 ├── documents/
 │   ├── document_helpers.dart
+│   ├── admission_documents.dart  # داخلہ فارم / شرائط / وفاق فارم (14d)
 │   ├── student_documents.dart  # 4 builders
 │   ├── student_reports.dart    # 3 builders
 │   └── admin_reports.dart      # 8 builders

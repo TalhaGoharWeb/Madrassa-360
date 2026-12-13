@@ -10,6 +10,13 @@ import 'attendance_status.dart';
 /// every query and insert must be scoped to it (Phase 2 SaaS).
 /// `fromJson` also accepts the legacy `madrasa_id` key so old
 /// SharedPreferences caches keep decoding during the migration.
+///
+/// Phase 14d admission fields (migration 071) are all optional:
+/// B-form/CNICs, mother/guardian particulars, present/permanent
+/// addresses, previous education, office-use fee rates and the
+/// documents-received checklist. The legacy [address] column is
+/// retained and mirrored from [presentAddress] so older screens and
+/// clients keep reading a sensible value.
 class Student {
   final String id;
   final String tenantId;
@@ -30,10 +37,51 @@ class Student {
   final String? parentUserId;
   final String? dateOfBirth;
   final String? dateOfAdmit;
+
+  /// Guardian contact number (form label «فون نمبر», profile shows
+  /// «والد کا فون» — phase 13b). WhatsApp messages use this unless
+  /// [whatsappNo] is recorded separately.
   final String? phone;
+
+  /// Legacy address column — mirrored from [presentAddress] on save
+  /// (phase 14d) so pre-071 readers keep working.
   final String? address;
   final String? photoUrl;
   final bool isActive;
+
+  // ── Phase 14d admission fields (migration 071) ────────────────
+  final String? bFormNo;
+  final String? fatherCnic;
+  final String? motherName;
+  final String? motherCnic;
+  final String? fatherOccupation;
+  final String? guardianName;
+  final String? guardianRelation;
+  final String? guardianCnic;
+  final String? presentAddress;
+  final String? permanentAddress;
+  final String? district;
+  final String? whatsappNo;
+  final String? previousEducation;
+  final String? previousInstitution;
+  final String? previousDuration;
+
+  /// Class/darja sought at admission (مطلوبہ درجہ); the allotted
+  /// class stays [classId]/[darjaId].
+  final String? desiredClass;
+
+  /// Family number (خاندان نمبر), office use.
+  final String? familyNo;
+
+  /// Fee rates recorded on the admission form (rupees). Actual
+  /// collection rides fees/invoices — these are the agreed rates.
+  final double? admissionFee;
+  final double? monthlyFee;
+
+  /// Documents checklist (درکار کوائف) received state.
+  final bool docFatherCnicReceived;
+  final bool docBFormReceived;
+  final bool docPreviousCertificateReceived;
 
   // Transient — populated by AttendanceRepository when loading class list
   final AttendanceStatus attendanceStatus;
@@ -63,14 +111,62 @@ class Student {
     this.address,
     this.photoUrl,
     this.isActive = true,
+    this.bFormNo,
+    this.fatherCnic,
+    this.motherName,
+    this.motherCnic,
+    this.fatherOccupation,
+    this.guardianName,
+    this.guardianRelation,
+    this.guardianCnic,
+    this.presentAddress,
+    this.permanentAddress,
+    this.district,
+    this.whatsappNo,
+    this.previousEducation,
+    this.previousInstitution,
+    this.previousDuration,
+    this.desiredClass,
+    this.familyNo,
+    this.admissionFee,
+    this.monthlyFee,
+    this.docFatherCnicReceived = false,
+    this.docBFormReceived = false,
+    this.docPreviousCertificateReceived = false,
     this.attendanceStatus = AttendanceStatus.present,
   });
+
+  /// Present address with legacy fallback: pre-071 rows only carry
+  /// [address].
+  String? get effectivePresentAddress => presentAddress ?? address;
+
+  /// WhatsApp number: the dedicated field when recorded, else the
+  /// guardian contact [phone].
+  String? get effectiveWhatsappNo =>
+      (whatsappNo != null && whatsappNo!.trim().isNotEmpty)
+          ? whatsappNo
+          : phone;
+
+  static String? _s(dynamic v) {
+    if (v == null) return null;
+    final s = v.toString().trim();
+    return s.isEmpty ? null : s;
+  }
+
+  static double? _n(dynamic v) {
+    if (v == null) return null;
+    if (v is num) return v.toDouble();
+    return double.tryParse(v.toString());
+  }
+
+  static bool _b(dynamic v) => v == true || v == 1 || v == 'true';
 
   /// Build from a Supabase row.
   /// Pass [selectWithJoin: true] when the query includes
   /// `.select('*, darjas(name), classes(name)')`.
   factory Student.fromJson(Map<String, dynamic> json) {
     final status = json['status'] as String? ?? statusActive;
+    final legacyAddress = _s(json['address']);
     return Student(
       id: json['id'] as String,
       tenantId: (json['tenant_id'] ?? json['madrasa_id'] ?? '') as String,
@@ -87,9 +183,33 @@ class Student {
       dateOfBirth: json['date_of_birth'] as String?,
       dateOfAdmit: json['date_of_admit'] as String?,
       phone: json['phone'] as String?,
-      address: json['address'] as String?,
+      address: legacyAddress,
       photoUrl: json['photo_url'] as String?,
       isActive: json['is_active'] as bool? ?? status == statusActive,
+      bFormNo: _s(json['b_form_no']),
+      fatherCnic: _s(json['father_cnic']),
+      motherName: _s(json['mother_name']),
+      motherCnic: _s(json['mother_cnic']),
+      fatherOccupation: _s(json['father_occupation']),
+      guardianName: _s(json['guardian_name']),
+      guardianRelation: _s(json['guardian_relation']),
+      guardianCnic: _s(json['guardian_cnic']),
+      // Pre-071 rows: the legacy address IS the present address.
+      presentAddress: _s(json['present_address']) ?? legacyAddress,
+      permanentAddress: _s(json['permanent_address']),
+      district: _s(json['district']),
+      whatsappNo: _s(json['whatsapp_no']),
+      previousEducation: _s(json['previous_education']),
+      previousInstitution: _s(json['previous_institution']),
+      previousDuration: _s(json['previous_duration']),
+      desiredClass: _s(json['desired_class']),
+      familyNo: _s(json['family_no']),
+      admissionFee: _n(json['admission_fee']),
+      monthlyFee: _n(json['monthly_fee']),
+      docFatherCnicReceived: _b(json['doc_father_cnic_received']),
+      docBFormReceived: _b(json['doc_b_form_received']),
+      docPreviousCertificateReceived:
+          _b(json['doc_previous_certificate_received']),
     );
   }
 
@@ -107,9 +227,32 @@ class Student {
         'date_of_birth': dateOfBirth,
         'date_of_admit': dateOfAdmit,
         'phone': phone,
-        'address': address,
+        // Legacy mirror: pre-071 readers see the present address.
+        'address': presentAddress ?? address,
         'photo_url': photoUrl,
         'is_active': isActive,
+        'b_form_no': bFormNo,
+        'father_cnic': fatherCnic,
+        'mother_name': motherName,
+        'mother_cnic': motherCnic,
+        'father_occupation': fatherOccupation,
+        'guardian_name': guardianName,
+        'guardian_relation': guardianRelation,
+        'guardian_cnic': guardianCnic,
+        'present_address': presentAddress,
+        'permanent_address': permanentAddress,
+        'district': district,
+        'whatsapp_no': whatsappNo,
+        'previous_education': previousEducation,
+        'previous_institution': previousInstitution,
+        'previous_duration': previousDuration,
+        'desired_class': desiredClass,
+        'family_no': familyNo,
+        'admission_fee': admissionFee,
+        'monthly_fee': monthlyFee,
+        'doc_father_cnic_received': docFatherCnicReceived,
+        'doc_b_form_received': docBFormReceived,
+        'doc_previous_certificate_received': docPreviousCertificateReceived,
       };
 
   /// Urdu label for the lifecycle status.
@@ -119,6 +262,11 @@ class Student {
         statusGraduated => 'فارغ التحصیل',
         _ => 'فعال',
       };
+
+  /// Sentinel distinguishing "argument omitted" from "set to null"
+  /// for nullable fields — clearing a field in the edit form must
+  /// actually clear it (the old `?? this.field` shape could not).
+  static const Object _unset = Object();
 
   Student copyWith({
     String? rollNo,
@@ -130,15 +278,41 @@ class Student {
     String? className,
     String? section,
     String? status,
-    String? parentUserId,
-    String? dateOfBirth,
-    String? dateOfAdmit,
-    String? phone,
-    String? address,
-    String? photoUrl,
+    Object? parentUserId = _unset,
+    Object? dateOfBirth = _unset,
+    Object? dateOfAdmit = _unset,
+    Object? phone = _unset,
+    Object? address = _unset,
+    Object? photoUrl = _unset,
     bool? isActive,
+    Object? bFormNo = _unset,
+    Object? fatherCnic = _unset,
+    Object? motherName = _unset,
+    Object? motherCnic = _unset,
+    Object? fatherOccupation = _unset,
+    Object? guardianName = _unset,
+    Object? guardianRelation = _unset,
+    Object? guardianCnic = _unset,
+    Object? presentAddress = _unset,
+    Object? permanentAddress = _unset,
+    Object? district = _unset,
+    Object? whatsappNo = _unset,
+    Object? previousEducation = _unset,
+    Object? previousInstitution = _unset,
+    Object? previousDuration = _unset,
+    Object? desiredClass = _unset,
+    Object? familyNo = _unset,
+    Object? admissionFee = _unset,
+    Object? monthlyFee = _unset,
+    bool? docFatherCnicReceived,
+    bool? docBFormReceived,
+    bool? docPreviousCertificateReceived,
     AttendanceStatus? attendanceStatus,
   }) {
+    String? s(Object? v, String? current) =>
+        identical(v, _unset) ? current : v as String?;
+    double? n(Object? v, double? current) =>
+        identical(v, _unset) ? current : (v as num?)?.toDouble();
     return Student(
       id: id,
       tenantId: tenantId,
@@ -151,13 +325,37 @@ class Student {
       className: className ?? this.className,
       section: section ?? this.section,
       status: status ?? this.status,
-      parentUserId: parentUserId ?? this.parentUserId,
-      dateOfBirth: dateOfBirth ?? this.dateOfBirth,
-      dateOfAdmit: dateOfAdmit ?? this.dateOfAdmit,
-      phone: phone ?? this.phone,
-      address: address ?? this.address,
-      photoUrl: photoUrl ?? this.photoUrl,
+      parentUserId: s(parentUserId, this.parentUserId),
+      dateOfBirth: s(dateOfBirth, this.dateOfBirth),
+      dateOfAdmit: s(dateOfAdmit, this.dateOfAdmit),
+      phone: s(phone, this.phone),
+      address: s(address, this.address),
+      photoUrl: s(photoUrl, this.photoUrl),
       isActive: isActive ?? this.isActive,
+      bFormNo: s(bFormNo, this.bFormNo),
+      fatherCnic: s(fatherCnic, this.fatherCnic),
+      motherName: s(motherName, this.motherName),
+      motherCnic: s(motherCnic, this.motherCnic),
+      fatherOccupation: s(fatherOccupation, this.fatherOccupation),
+      guardianName: s(guardianName, this.guardianName),
+      guardianRelation: s(guardianRelation, this.guardianRelation),
+      guardianCnic: s(guardianCnic, this.guardianCnic),
+      presentAddress: s(presentAddress, this.presentAddress),
+      permanentAddress: s(permanentAddress, this.permanentAddress),
+      district: s(district, this.district),
+      whatsappNo: s(whatsappNo, this.whatsappNo),
+      previousEducation: s(previousEducation, this.previousEducation),
+      previousInstitution: s(previousInstitution, this.previousInstitution),
+      previousDuration: s(previousDuration, this.previousDuration),
+      desiredClass: s(desiredClass, this.desiredClass),
+      familyNo: s(familyNo, this.familyNo),
+      admissionFee: n(admissionFee, this.admissionFee),
+      monthlyFee: n(monthlyFee, this.monthlyFee),
+      docFatherCnicReceived:
+          docFatherCnicReceived ?? this.docFatherCnicReceived,
+      docBFormReceived: docBFormReceived ?? this.docBFormReceived,
+      docPreviousCertificateReceived:
+          docPreviousCertificateReceived ?? this.docPreviousCertificateReceived,
       attendanceStatus: attendanceStatus ?? this.attendanceStatus,
     );
   }

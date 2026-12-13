@@ -48,6 +48,29 @@ class ReportParams {
   /// student (classId must be set).
   final bool wholeClass;
 
+  // ── Admission documents (phase 14d) ──
+  /// Blank داخلہ فارم for hand-filling (no student needed).
+  final bool blankForm;
+
+  /// Sharait text override for previewing edits before saving;
+  /// null = tenant rules / app default.
+  final String? rulesOverride;
+
+  /// Wifaq form: exam/darja title printed on the form, e.g.
+  /// «درجہ عالیہ بنات سال دوم». Falls back to the selected exam
+  /// name, then the student's darja.
+  final String? examTitle;
+
+  /// Wifaq form: district override (else the student's district).
+  final String? district;
+
+  /// Wifaq form: previous-year board roll number.
+  final String? previousRollNo;
+
+  /// Wifaq form: editable subject list (one per line or comma
+  /// separated). Empty = subjects recorded for the selected exam.
+  final String? subjectsText;
+
   const ReportParams({
     required this.tenantId,
     this.studentId,
@@ -64,6 +87,12 @@ class ReportParams {
     this.sessionYear,
     this.showGuardianPhone = false,
     this.wholeClass = false,
+    this.blankForm = false,
+    this.rulesOverride,
+    this.examTitle,
+    this.district,
+    this.previousRollNo,
+    this.subjectsText,
   });
 
   /// `YYYY-MM-DD` or null.

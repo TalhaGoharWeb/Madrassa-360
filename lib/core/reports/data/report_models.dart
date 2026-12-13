@@ -28,6 +28,30 @@ class ReportStudent {
   /// draw a placeholder/initial unless bytes are already local.
   final String? photoUrl;
 
+  // ── Phase 14d admission fields (migration 071) ────────────────
+  final String? bFormNo;
+  final String? fatherCnic;
+  final String? motherName;
+  final String? motherCnic;
+  final String? fatherOccupation;
+  final String? guardianName;
+  final String? guardianRelation;
+  final String? guardianCnic;
+  final String? presentAddress;
+  final String? permanentAddress;
+  final String? district;
+  final String? whatsappNo;
+  final String? previousEducation;
+  final String? previousInstitution;
+  final String? previousDuration;
+  final String? desiredClass;
+  final String? familyNo;
+  final double? admissionFee;
+  final double? monthlyFee;
+  final bool docFatherCnicReceived;
+  final bool docBFormReceived;
+  final bool docPreviousCertificateReceived;
+
   const ReportStudent({
     required this.id,
     required this.name,
@@ -43,7 +67,32 @@ class ReportStudent {
     this.section,
     this.status,
     this.photoUrl,
+    this.bFormNo,
+    this.fatherCnic,
+    this.motherName,
+    this.motherCnic,
+    this.fatherOccupation,
+    this.guardianName,
+    this.guardianRelation,
+    this.guardianCnic,
+    this.presentAddress,
+    this.permanentAddress,
+    this.district,
+    this.whatsappNo,
+    this.previousEducation,
+    this.previousInstitution,
+    this.previousDuration,
+    this.desiredClass,
+    this.familyNo,
+    this.admissionFee,
+    this.monthlyFee,
+    this.docFatherCnicReceived = false,
+    this.docBFormReceived = false,
+    this.docPreviousCertificateReceived = false,
   });
+
+  /// Present address with legacy fallback (pre-071 rows).
+  String? get effectivePresentAddress => presentAddress ?? address;
 }
 
 class ReportClass {

@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import '../../data/local/app_database.dart';
 import 'data/report_data.dart';
 import 'documents/admin_reports.dart';
+import 'documents/admission_documents.dart';
 import 'documents/card_documents.dart';
 import 'documents/student_documents.dart';
 import 'documents/student_reports.dart';
@@ -49,7 +50,13 @@ class ReportsService {
     switch (reportId) {
       // ── student documents ──
       case 'admission_form':
-        return StudentDocuments.admissionForm(ctx);
+        return AdmissionDocuments.admissionForm(ctx);
+      case 'admission_form_blank':
+        return AdmissionDocuments.admissionForm(ctx, blank: true);
+      case 'admission_rules':
+        return AdmissionDocuments.admissionRules(ctx);
+      case 'wifaq_admission_form':
+        return AdmissionDocuments.wifaqAdmissionForm(ctx);
       case 'student_id_card':
         return StudentDocuments.idCard(ctx);
       case 'character_certificate':

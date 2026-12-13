@@ -50,6 +50,9 @@ class ReportBranding {
   /// Madrasa registration number for certificates; null when unset
   /// (builders leave a blank line — never invent one).
   final String? registrationNumber;
+
+  /// Tenant-editable admission sharait (071); null = app default.
+  final String? admissionRules;
   final Uint8List? logoBytes;
   final Color primary;
   final Color secondary;
@@ -62,6 +65,7 @@ class ReportBranding {
     this.phone,
     this.email,
     this.registrationNumber,
+    this.admissionRules,
     this.logoBytes,
     required this.primary,
     required this.secondary,
@@ -79,6 +83,7 @@ class ReportBranding {
       phone: b.phone,
       email: b.email,
       registrationNumber: b.registrationNumber,
+      admissionRules: b.admissionRules,
       logoBytes: logoBytes,
       primary: b.primaryColor,
       secondary: b.secondaryColor,
@@ -204,6 +209,7 @@ Future<void> cacheReportBranding(
         'secondary_color': hexOf(branding.secondaryColor),
         'accent_color': hexOf(branding.accentColor),
         'font': branding.fontFamily,
+        'admission_rules': branding.admissionRules,
       },
     });
     await db.customStatement(

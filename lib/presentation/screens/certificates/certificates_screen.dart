@@ -1,5 +1,6 @@
 /// اسناد و دستاویزات
-/// Certificates & printable documents hub (phase 14c).
+/// Certificates & printable documents hub (phase 14c; admission
+/// documents added phase 14d).
 ///
 /// GENERATION IS REAL: every document is produced by the reporting
 /// engine ([ReportsService]) from local data. Success is reported
@@ -17,6 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 
+import '../../../core/admission/admission_rules.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
@@ -24,40 +26,83 @@ import '../../../core/design/m360.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/reports/data/report_data.dart';
 import '../../../core/reports/data/report_models.dart';
+import '../../../core/reports/report_branding.dart';
 import '../../../core/reports/report_params.dart';
 import '../../../core/reports/reports_service.dart';
+import '../../../core/services/supabase_service.dart';
 import '../../../core/services/tenant_context.dart';
+import '../../../core/utils/network_timeout.dart';
 import '../../../core/utils/urdu_number_words.dart';
 import '../../../data/local/database_provider.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../providers/tenant_branding_provider.dart';
 import '../../shell/shell_page_body.dart';
 import '../daily_records/daily_record_widgets.dart';
 
 /// دستاویز کی قسم — maps to real report ids in the catalog.
 enum DocumentType {
-  character('character_certificate', 'کردار سرٹیفکیٹ',
-      'کوائف، عرصہ تعلیم، اخلاق و حاضری کی گواہی، دستخط و مہر'),
-  transfer('transfer_certificate', 'منتقلی سرٹیفکیٹ',
-      'مدرسہ چھوڑنے کا سرٹیفکیٹ — مکمل کوائف و واجبات کی سچی تفصیل'),
+  admissionForm(
+      'admission_form',
+      'داخلہ فارم',
+      'طالب علم کے ریکارڈ سے پُر شدہ مکمل داخلہ فارم',
+      Icons.assignment_outlined),
+  admissionBlank('admission_form_blank', 'خالی داخلہ فارم',
+      'ہاتھ سے بھرنے کے لیے خالی فارم', Icons.assignment_add),
+  admissionRules('admission_rules', 'شرائط داخلہ و ہدایات',
+      'مدرسے کی اپنی شرائط — ترمیم بھی یہیں سے ہوتی ہے', Icons.rule_outlined),
+  wifaqForm('wifaq_admission_form', 'وفاق امتحانی داخلہ فارم',
+      'ریکارڈ سے پُر شدہ — ایک طالب علم یا پوری جماعت', Icons.school_outlined),
+  character(
+      'character_certificate',
+      'کردار سرٹیفکیٹ',
+      'کوائف، عرصہ تعلیم، اخلاق و حاضری کی گواہی، دستخط و مہر',
+      Icons.workspace_premium_outlined),
+  transfer(
+      'transfer_certificate',
+      'منتقلی سرٹیفکیٹ',
+      'مدرسہ چھوڑنے کا سرٹیفکیٹ — مکمل کوائف و واجبات کی سچی تفصیل',
+      Icons.exit_to_app_outlined),
   idCard('student_id_card', 'شناختی کارڈ',
-      'ایک طالب علم کا کارڈ یا پوری جماعت کی شیٹ'),
-  admitCard('admit_card', 'داخلہ کارڈ',
-      'امتحانی داخلہ کارڈ — ایک طالب علم یا پوری جماعت'),
-  meritList('merit_list', 'میرٹ لسٹ',
-      'امتحان کی میرٹ لسٹ — برابر نمبر، برابر پوزیشن');
+      'ایک طالب علم کا کارڈ یا پوری جماعت کی شیٹ', Icons.badge_outlined),
+  admitCard(
+      'admit_card',
+      'داخلہ کارڈ',
+      'امتحانی داخلہ کارڈ — ایک طالب علم یا پوری جماعت',
+      Icons.confirmation_number_outlined),
+  meritList(
+      'merit_list',
+      'میرٹ لسٹ',
+      'امتحان کی میرٹ لسٹ — برابر نمبر، برابر پوزیشن',
+      Icons.emoji_events_outlined);
 
-  const DocumentType(this.reportId, this.labelUr, this.descriptionUr);
+  const DocumentType(
+      this.reportId, this.labelUr, this.descriptionUr, this.icon);
   final String reportId;
   final String labelUr;
   final String descriptionUr;
+  final IconData icon;
 
-  bool get needsStudent => this != DocumentType.meritList;
+  bool get needsStudent => switch (this) {
+        DocumentType.meritList ||
+        DocumentType.admissionBlank ||
+        DocumentType.admissionRules =>
+          false,
+        _ => true,
+      };
   bool get isCertificate =>
       this == DocumentType.character || this == DocumentType.transfer;
+
+  /// Exam selection is mandatory (admit card / merit list).
   bool get needsExam =>
       this == DocumentType.admitCard || this == DocumentType.meritList;
+
+  /// Exam selection is offered but optional (Wifaq subjects can be
+  /// typed by hand when no internal exam record exists).
+  bool get offersExam => needsExam || this == DocumentType.wifaqForm;
   bool get canWholeClass =>
-      this == DocumentType.idCard || this == DocumentType.admitCard;
+      this == DocumentType.idCard ||
+      this == DocumentType.admitCard ||
+      this == DocumentType.wifaqForm;
 }
 
 /// اسناد — documents hub entry screen (nav destination).
@@ -68,6 +113,8 @@ class CertificatesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final canIssue =
         ref.watch(hasPermissionProvider(AppPermissions.issueCertificates));
+    final canEditRules =
+        ref.watch(hasPermissionProvider(AppPermissions.manageSettings));
 
     return ShellPageBody(
       child: Column(
@@ -78,11 +125,12 @@ class CertificatesScreen extends ConsumerWidget {
             child: PageHeader(
               title: 'اسناد و دستاویزات',
               description:
-                  'سرٹیفکیٹ، شناختی کارڈ، داخلہ کارڈ اور میرٹ لسٹ تیار کریں',
+                  'داخلہ فارم، شرائط، وفاق فارم، سرٹیفکیٹ، کارڈ اور میرٹ لسٹ تیار کریں',
             ),
           ),
           Expanded(
-            child: _DocumentsForm(canIssue: canIssue),
+            child:
+                _DocumentsForm(canIssue: canIssue, canEditRules: canEditRules),
           ),
         ],
       ),
@@ -92,14 +140,18 @@ class CertificatesScreen extends ConsumerWidget {
 
 class _DocumentsForm extends ConsumerStatefulWidget {
   final bool canIssue;
-  const _DocumentsForm({required this.canIssue});
+
+  /// settings.update — may edit the tenant sharait text. The server
+  /// RLS on tenant_settings is authoritative; this only gates UI.
+  final bool canEditRules;
+  const _DocumentsForm({required this.canIssue, required this.canEditRules});
 
   @override
   ConsumerState<_DocumentsForm> createState() => _DocumentsFormState();
 }
 
 class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
-  DocumentType _type = DocumentType.character;
+  DocumentType _type = DocumentType.admissionForm;
   ReportStudent? _student;
   String _search = '';
   List<ReportStudent> _hits = [];
@@ -118,6 +170,18 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
   DateTime _leavingDate = DateTime.now();
   bool _wholeClass = false;
   bool _showPhone = false;
+
+  // Admission document options (phase 14d).
+  final _examTitle = TextEditingController();
+  final _subjects = TextEditingController();
+  final _previousRoll = TextEditingController();
+  final _district = TextEditingController();
+  final _rules = TextEditingController(text: kDefaultAdmissionRules);
+  bool _rulesLoaded = false;
+  bool _rulesEdited = false;
+  bool _savingRules = false;
+
+  bool get _effectiveWholeClass => _type.canWholeClass && _wholeClass;
 
   List<ReportClass> _classes = [];
   List<ReportExam> _exams = [];
@@ -139,6 +203,11 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
     _wajahText.dispose();
     _serial.dispose();
     _session.dispose();
+    _examTitle.dispose();
+    _subjects.dispose();
+    _previousRoll.dispose();
+    _district.dispose();
+    _rules.dispose();
     super.dispose();
   }
 
@@ -190,11 +259,74 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
     }
   }
 
+  /// Seeds the sharait editor from the offline branding cache
+  /// (tenant's saved rules, else the app default). Runs once, the
+  /// first time the rules document is opened; never overwrites
+  /// text the admin has started editing.
+  Future<void> _loadRules() async {
+    if (_rulesLoaded) return;
+    _rulesLoaded = true;
+    final tenantId = ref.read(currentTenantIdProvider);
+    if (tenantId == null) return;
+    try {
+      final branding =
+          await loadReportBranding(ref.read(appDatabaseProvider), tenantId);
+      if (!mounted || _rulesEdited) return;
+      final saved = branding.admissionRules;
+      if (saved != null && saved.trim().isNotEmpty) {
+        setState(() => _rules.text = saved);
+      }
+    } catch (e) {
+      AppLogger().warning('_loadRules failed', error: e);
+    }
+  }
+
+  /// Saves the sharait text to tenant_settings (RLS: tenant admins
+  /// only — the server decides, this button is just UI). Requires
+  /// connectivity; failure is reported, never faked.
+  Future<void> _saveRules() async {
+    final tenantId = ref.read(currentTenantIdProvider);
+    if (tenantId == null) return;
+    setState(() {
+      _savingRules = true;
+      _notice = null;
+    });
+    try {
+      final text = _rules.text.trim();
+      await SupabaseService.client.from('tenant_settings').upsert(
+        {
+          'tenant_id': tenantId,
+          'admission_rules': text.isEmpty ? null : text,
+        },
+        onConflict: 'tenant_id',
+      ).withNetworkTimeout();
+      // Refresh branding so the offline cache (and therefore the
+      // printed page) picks up the saved rules.
+      ref.invalidate(tenantBrandingProvider);
+      if (!mounted) return;
+      setState(() {
+        _rulesEdited = false;
+        _notice = 'شرائط محفوظ ہو گئیں۔ اب یہی شرائط چھپیں گی۔';
+        _noticeIsError = false;
+      });
+    } catch (e) {
+      AppLogger().warning('_saveRules failed', error: e);
+      if (!mounted) return;
+      setState(() {
+        _notice =
+            'شرائط محفوظ نہیں ہو سکیں — انٹرنیٹ اور اجازت چیک کر کے دوبارہ کوشش کریں۔';
+        _noticeIsError = true;
+      });
+    } finally {
+      if (mounted) setState(() => _savingRules = false);
+    }
+  }
+
   String? _validate() {
-    if (_type.needsStudent && !_wholeClass && _student == null) {
+    if (_type.needsStudent && !_effectiveWholeClass && _student == null) {
       return 'براہ کرم طالب علم منتخب کریں۔';
     }
-    if (_type.canWholeClass && _wholeClass && _classId == null) {
+    if (_effectiveWholeClass && _classId == null) {
       return 'براہ کرم جماعت منتخب کریں۔';
     }
     if (_type.needsExam && _examId == null) {
@@ -227,6 +359,8 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
     try {
       final wajah =
           _wajahText.text.trim().isNotEmpty ? _wajahText.text.trim() : _wajah;
+      String? opt(TextEditingController c) =>
+          c.text.trim().isEmpty ? null : c.text.trim();
       return await _service.generatePdf(
         _type.reportId,
         ReportParams(
@@ -238,11 +372,20 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
           leavingReason: wajah,
           issueDate: _issueDate,
           leavingDate: _leavingDate,
-          serialNo: _serial.text.trim().isEmpty ? null : _serial.text.trim(),
-          sessionYear:
-              _session.text.trim().isEmpty ? null : _session.text.trim(),
+          serialNo: opt(_serial),
+          sessionYear: opt(_session),
           showGuardianPhone: _showPhone,
-          wholeClass: _wholeClass,
+          wholeClass: _effectiveWholeClass,
+          blankForm: _type == DocumentType.admissionBlank,
+          // Preview unsaved sharait edits exactly as typed; when
+          // untouched, the tenant's saved rules (or default) print.
+          rulesOverride: _type == DocumentType.admissionRules && _rulesEdited
+              ? _rules.text
+              : null,
+          examTitle: opt(_examTitle),
+          district: opt(_district),
+          previousRollNo: opt(_previousRoll),
+          subjectsText: opt(_subjects),
         ),
       );
     } catch (e) {
@@ -357,7 +500,13 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
           _TypeCard(
             type: t,
             selected: _type == t,
-            onTap: () => setState(() => _type = t),
+            onTap: () {
+              setState(() {
+                _type = t;
+                if (!t.canWholeClass) _wholeClass = false;
+              });
+              if (t == DocumentType.admissionRules) _loadRules();
+            },
           ),
           const SizedBox(height: 8),
         ],
@@ -375,7 +524,7 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
           ),
           const SizedBox(height: 12),
         ],
-        if (_type.needsStudent && !_wholeClass) ...[
+        if (_type.needsStudent && !_effectiveWholeClass) ...[
           const M360SectionHeader(title: 'طالب علم'),
           M360SearchField(
             hint: 'نام یا رول نمبر سے تلاش کریں...',
@@ -443,7 +592,7 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
           ],
           const SizedBox(height: 12),
         ],
-        if (_wholeClass || _type == DocumentType.meritList) ...[
+        if (_effectiveWholeClass || _type == DocumentType.meritList) ...[
           M360Dropdown<String>(
             label: 'جماعت',
             hint: 'جماعت منتخب کریں',
@@ -461,12 +610,17 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
           ),
           const SizedBox(height: 12),
         ],
-        if (_type.needsExam) ...[
+        if (_type.offersExam) ...[
           M360Dropdown<String>(
-            label: 'امتحان',
+            label: _type.needsExam ? 'امتحان' : 'امتحان (اختیاری)',
             hint: _exams.isEmpty ? 'کوئی امتحان نہیں ملا' : 'امتحان منتخب کریں',
-            value: _examId,
+            value: _examId ?? (_type.needsExam ? null : '__none__'),
             items: [
+              if (!_type.needsExam)
+                const M360DropdownItem(
+                  value: '__none__',
+                  label: 'امتحان منتخب نہیں',
+                ),
               for (final e in _exams)
                 M360DropdownItem(
                   value: e.id,
@@ -475,8 +629,88 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
                       : '${e.name} — ${e.className}',
                 ),
             ],
-            onChanged: (v) => setState(() => _examId = v),
+            onChanged: (v) =>
+                setState(() => _examId = v == '__none__' ? null : v),
           ),
+          const SizedBox(height: 12),
+        ],
+        if (_type == DocumentType.wifaqForm) ...[
+          const M360SectionHeader(
+            title: 'وفاق فارم کے اختیارات',
+            subtitle: 'خالی چھوڑیں تو ریکارڈ کی معلومات چھپیں گی',
+          ),
+          M360TextField(
+            label: 'امتحان / درجہ (اختیاری)',
+            hint: 'مثلاً درجہ عالیہ بنات سال دوم',
+            controller: _examTitle,
+          ),
+          const SizedBox(height: 12),
+          M360TextField(
+            label: 'مضامین (اختیاری)',
+            hint:
+                'ہر مضمون الگ سطر میں لکھیں — خالی ہو تو منتخب امتحان کے مضامین آئیں گے',
+            controller: _subjects,
+            maxLines: 4,
+          ),
+          const SizedBox(height: 12),
+          M360TextField(
+            label: 'سابقہ سال کا رول نمبر (اختیاری)',
+            controller: _previousRoll,
+          ),
+          const SizedBox(height: 12),
+          M360TextField(
+            label: 'ضلع (اختیاری)',
+            hint: 'طالب علم کے ریکارڈ سے مختلف ہو تو',
+            controller: _district,
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (_type == DocumentType.admissionRules) ...[
+          const M360SectionHeader(
+            title: 'شرائط کا متن',
+            subtitle: 'ہر شرط الگ سطر میں لکھیں — نمبر خود لگیں گے',
+          ),
+          M360TextField(
+            label: 'شرائط داخلہ و ہدایات',
+            controller: _rules,
+            maxLines: 14,
+            enabled: widget.canEditRules,
+            onChanged: (_) => _rulesEdited = true,
+          ),
+          const SizedBox(height: 8),
+          if (widget.canEditRules)
+            Row(
+              children: [
+                Expanded(
+                  child: M360SecondaryButton(
+                    label: 'شرائط محفوظ کریں',
+                    icon: Icons.save_outlined,
+                    compact: true,
+                    isLoading: _savingRules,
+                    onPressed: _savingRules ? null : _saveRules,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: M360SecondaryButton(
+                    label: 'اصل شرائط بحال کریں',
+                    icon: Icons.restart_alt_outlined,
+                    compact: true,
+                    onPressed: () => setState(() {
+                      _rules.text = kDefaultAdmissionRules;
+                      _rulesEdited = true;
+                    }),
+                  ),
+                ),
+              ],
+            )
+          else
+            Text(
+              'شرائط تبدیل کرنے کی اجازت صرف منتظم کو ہے۔ پیش نظارہ اور پرنٹ سب کے لیے ہے۔',
+              textDirection: TextDirection.rtl,
+              style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
           const SizedBox(height: 12),
         ],
         if (_type.isCertificate) ...[
@@ -648,7 +882,7 @@ class _TypeCard extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: Icon(
-              Icons.workspace_premium_outlined,
+              type.icon,
               color: selected ? AppColors.accent : AppColors.primary,
             ),
           ),

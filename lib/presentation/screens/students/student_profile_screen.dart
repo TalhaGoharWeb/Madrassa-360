@@ -596,11 +596,59 @@ class _PersonalInfoTab extends ConsumerWidget {
                   label: 'فون نمبر',
                   value: student.phone!,
                 ),
-              if (student.address != null)
+              if (student.whatsappNo != null)
+                InfoTile(
+                  icon: Icons.chat_outlined,
+                  label: 'واٹس ایپ نمبر',
+                  value: student.whatsappNo!,
+                ),
+              if (student.bFormNo != null)
+                InfoTile(
+                  icon: Icons.badge_outlined,
+                  label: 'ب فارم نمبر',
+                  value: student.bFormNo!,
+                ),
+              if (student.motherName != null)
+                InfoTile(
+                  icon: Icons.person_outline,
+                  label: 'والدہ کا نام',
+                  value: student.motherName!,
+                ),
+              if (student.guardianName != null)
+                InfoTile(
+                  icon: Icons.family_restroom_outlined,
+                  label: 'سرپرست',
+                  value: student.guardianRelation == null
+                      ? student.guardianName!
+                      : '${student.guardianName} (${student.guardianRelation})',
+                ),
+              if (student.effectivePresentAddress != null)
                 InfoTile(
                   icon: Icons.location_on,
-                  label: 'پتہ',
-                  value: student.address!,
+                  label: 'موجودہ پتہ',
+                  value: student.effectivePresentAddress!,
+                ),
+              if (student.permanentAddress != null)
+                InfoTile(
+                  icon: Icons.home_outlined,
+                  label: 'مستقل پتہ',
+                  value: student.permanentAddress!,
+                ),
+              if (student.previousInstitution != null ||
+                  student.previousEducation != null)
+                InfoTile(
+                  icon: Icons.menu_book_outlined,
+                  label: 'سابقہ تعلیم',
+                  value: [
+                    student.previousEducation,
+                    student.previousInstitution,
+                  ].whereType<String>().join(' — '),
+                ),
+              if (student.familyNo != null)
+                InfoTile(
+                  icon: Icons.group_outlined,
+                  label: 'خاندان نمبر',
+                  value: student.familyNo!,
                 ),
               if (student.dateOfBirth != null)
                 InfoTile(

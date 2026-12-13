@@ -61,6 +61,10 @@ class TenantBranding {
   /// Defaults to true — an uploaded logo appears on documents at once.
   final bool useLogoOnReports;
 
+  /// Tenant-editable admission sharait (migration 071,
+  /// `tenant_settings.admission_rules`); null = app default rules.
+  final String? admissionRules;
+
   const TenantBranding({
     required this.name,
     this.nameUrdu,
@@ -77,6 +81,7 @@ class TenantBranding {
     required this.fontFamily,
     required this.language,
     this.useLogoOnReports = true,
+    this.admissionRules,
   });
 
   /// Neutral product defaults used when logged out or when the tenant row
@@ -145,6 +150,7 @@ class TenantBranding {
       fontFamily: normalizeFontFamily(s['font'] as String?),
       language: (s['language'] as String?) ?? 'ur',
       useLogoOnReports: (tenant['use_logo_on_reports'] as bool?) ?? true,
+      admissionRules: s['admission_rules'] as String?,
     );
   }
 
@@ -208,7 +214,27 @@ final tenantBrandingProvider = FutureProvider<TenantBranding>((ref) async {
 
   final tenantRow = results[0];
   if (tenantRow == null) return TenantBranding.fallback();
-  return TenantBranding.fromRows(tenantRow, results[1]);
+  final settingsRow = results[1];
+  // Phase 14d: admission_rules arrives with migration 071. Read it
+  // in a separate best-effort query so branding (and every screen
+  // behind it) keeps working on a server that has not applied 071
+  // yet — the sharait page then prints the app default.
+  String? admissionRules;
+  try {
+    final rulesRow = await client
+        .from('tenant_settings')
+        .select('admission_rules')
+        .eq('tenant_id', tenantId)
+        .maybeSingle()
+        .withNetworkTimeout();
+    admissionRules = rulesRow?['admission_rules'] as String?;
+  } catch (_) {
+    admissionRules = null;
+  }
+  return TenantBranding.fromRows(tenantRow, {
+    ...?settingsRow,
+    'admission_rules': admissionRules,
+  });
 });
 
 // ─────────────────────────────────────────────

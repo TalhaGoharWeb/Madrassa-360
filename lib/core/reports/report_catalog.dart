@@ -1,5 +1,6 @@
 /// رپورٹ کیٹلاگ
-/// Static catalog of the 15 Phase-6 reports.
+/// Static catalog of reports (Phase 6 engine; admission documents
+/// added phase 14d).
 ///
 /// The catalog drives the hub screen (grouping, filter sheet, export
 /// buttons). Adding a report = one entry here + a builder in
@@ -17,8 +18,38 @@ class ReportCatalog {
       titleEn: 'Admission Form',
       titleUr: 'داخلہ فارم',
       descriptionEn:
-          'Printable admission form pre-filled from the student record.',
-      descriptionUr: 'طالب علم کے ریکارڈ سے پُر شدہ داخلہ فارم۔',
+          'Full admission form pre-filled from the student record: particulars, parents/guardian, previous education, office use and documents checklist.',
+      descriptionUr:
+          'ریکارڈ سے پُر شدہ مکمل داخلہ فارم: کوائف، والدین و سرپرست، سابقہ تعلیم، دفتری خانہ اور درکار کوائف۔',
+      category: ReportCategory.student,
+      needsStudent: true,
+    ),
+    ReportDefinition(
+      id: 'admission_form_blank',
+      titleEn: 'Admission Form (Blank)',
+      titleUr: 'خالی داخلہ فارم',
+      descriptionEn:
+          'Blank admission form for hand-filling at the office desk.',
+      descriptionUr: 'ہاتھ سے بھرنے کے لیے خالی داخلہ فارم۔',
+      category: ReportCategory.student,
+    ),
+    ReportDefinition(
+      id: 'admission_rules',
+      titleEn: 'Admission Rules & Instructions',
+      titleUr: 'شرائط داخلہ و ہدایات',
+      descriptionEn:
+          'Tenant-editable admission rules page with student, guardian and mohtamim signature lines.',
+      descriptionUr: 'مدرسے کی اپنی شرائط و ہدایات کا صفحہ بمعہ دستخط و مہر۔',
+      category: ReportCategory.student,
+    ),
+    ReportDefinition(
+      id: 'wifaq_admission_form',
+      titleEn: 'Wifaq Exam Admission Form',
+      titleUr: 'وفاق امتحانی داخلہ فارم',
+      descriptionEn:
+          'Board exam admission form filled from the record, with subject checkboxes and madrasa attestation; one student or whole class.',
+      descriptionUr:
+          'وفاق امتحان کا داخلہ فارم ریکارڈ سے پُر شدہ، مضامین اور تصدیق مدرسہ سمیت۔',
       category: ReportCategory.student,
       needsStudent: true,
     ),

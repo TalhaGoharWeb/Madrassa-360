@@ -20,6 +20,7 @@ import '../../data/models/staff.dart';
 import '../../data/models/student.dart';
 import '../../data/repositories/student_repository.dart'
     show DuplicateStudentException;
+import '../utils/cnic_format.dart';
 import 'import_fields.dart';
 import 'tabular_file.dart';
 
@@ -86,6 +87,12 @@ String _cell(List<String> row, Map<String, int> mapping, String key) {
 // Students
 // ─────────────────────────────────────────────────────────────────
 
+/// Internal control-flow for an unreadable fee cell (phase 14d).
+class _FeeParseError implements Exception {
+  const _FeeParseError(this.message);
+  final String message;
+}
+
 /// A validated student row, one step from a [Student]. When the
 /// file's class matched no darja and «نئی جماعت بنائیں» is on,
 /// [pendingDarjaName] carries the name to create at save time
@@ -103,6 +110,25 @@ class StudentDraft {
     required this.address,
     required this.dateOfBirth,
     required this.dateOfAdmit,
+    this.bFormNo,
+    this.fatherCnic,
+    this.motherName,
+    this.motherCnic,
+    this.fatherOccupation,
+    this.guardianName,
+    this.guardianRelation,
+    this.guardianCnic,
+    this.presentAddress,
+    this.permanentAddress,
+    this.district,
+    this.whatsappNo,
+    this.previousEducation,
+    this.previousInstitution,
+    this.previousDuration,
+    this.desiredClass,
+    this.familyNo,
+    this.admissionFee,
+    this.monthlyFee,
   });
 
   final String name;
@@ -121,6 +147,27 @@ class StudentDraft {
   final String? dateOfBirth;
   final String dateOfAdmit;
 
+  // Phase 14d admission fields (all optional).
+  final String? bFormNo;
+  final String? fatherCnic;
+  final String? motherName;
+  final String? motherCnic;
+  final String? fatherOccupation;
+  final String? guardianName;
+  final String? guardianRelation;
+  final String? guardianCnic;
+  final String? presentAddress;
+  final String? permanentAddress;
+  final String? district;
+  final String? whatsappNo;
+  final String? previousEducation;
+  final String? previousInstitution;
+  final String? previousDuration;
+  final String? desiredClass;
+  final String? familyNo;
+  final double? admissionFee;
+  final double? monthlyFee;
+
   Student toStudent({required String tenantId, required String darjaId}) {
     return Student(
       id: const Uuid().v4(),
@@ -136,9 +183,28 @@ class StudentDraft {
       className: darjaName,
       section: section,
       phone: phone,
-      address: address,
+      address: presentAddress ?? address,
       dateOfBirth: dateOfBirth,
       dateOfAdmit: dateOfAdmit,
+      bFormNo: bFormNo,
+      fatherCnic: fatherCnic,
+      motherName: motherName,
+      motherCnic: motherCnic,
+      fatherOccupation: fatherOccupation,
+      guardianName: guardianName,
+      guardianRelation: guardianRelation,
+      guardianCnic: guardianCnic,
+      presentAddress: presentAddress ?? address,
+      permanentAddress: permanentAddress,
+      district: district,
+      whatsappNo: whatsappNo,
+      previousEducation: previousEducation,
+      previousInstitution: previousInstitution,
+      previousDuration: previousDuration,
+      desiredClass: desiredClass,
+      familyNo: familyNo,
+      admissionFee: admissionFee,
+      monthlyFee: monthlyFee,
     );
   }
 }
@@ -292,8 +358,39 @@ List<PreparedRow<StudentDraft>> prepareStudentRows({
     seenIdentities.add(identity);
     if (roll.isNotEmpty) seenRolls.add(roll);
 
-    final phone = _cell(row, mapping, 'phone');
-    final address = _cell(row, mapping, 'address');
+    String? opt(String key) {
+      final v = _cell(row, mapping, key);
+      return v.isEmpty ? null : v;
+    }
+
+    // Fee rates: a typed-but-unreadable amount is a row error the
+    // user must see, never silently dropped (phase 14d).
+    double? feeOpt(String key, String labelUr) {
+      final raw = _cell(row, mapping, key);
+      if (raw.isEmpty) return null;
+      final v = parseImportMoney(raw);
+      if (v == null || v < 0) {
+        throw _FeeParseError('$labelUr درست نہیں: $raw');
+      }
+      return v;
+    }
+
+    final double? admissionFee;
+    final double? monthlyFee;
+    try {
+      admissionFee = feeOpt('admission_fee', 'داخلہ فیس');
+      monthlyFee = feeOpt('monthly_fee', 'ماہانہ فیس');
+    } on _FeeParseError catch (e) {
+      out.add(fail(e.message, name));
+      continue;
+    }
+
+    final whatsapp = opt('whatsapp_no');
+    // A sheet with only a WhatsApp column still yields a contact
+    // number (pre-14d sheets mapped WhatsApp onto phone).
+    final phone = opt('phone') ?? whatsapp;
+    final address = opt('address');
+    final presentAddress = opt('present_address') ?? address;
     out.add(PreparedRow.ok(
       rowNumber,
       StudentDraft(
@@ -306,10 +403,32 @@ List<PreparedRow<StudentDraft>> prepareStudentRows({
         rollNo: roll,
         // Kept exactly as written; WhatsApp normalisation handles
         // formats later (phase 13b).
-        phone: phone.isEmpty ? null : phone,
-        address: address.isEmpty ? null : address,
+        phone: phone,
+        address: presentAddress,
         dateOfBirth: dob,
         dateOfAdmit: admit,
+        // CNIC/B-form: 13-digit values format 5-7-1, legacy shapes
+        // pass through untouched — import never rejects them.
+        bFormNo: formatCnic(opt('b_form_no')),
+        fatherCnic: formatCnic(opt('father_cnic')),
+        motherName: opt('mother_name'),
+        motherCnic: formatCnic(opt('mother_cnic')),
+        fatherOccupation: opt('father_occupation'),
+        guardianName: opt('guardian_name'),
+        guardianRelation: opt('guardian_relation'),
+        guardianCnic: formatCnic(opt('guardian_cnic')),
+        presentAddress: presentAddress,
+        permanentAddress: opt('permanent_address'),
+        district: opt('district'),
+        whatsappNo: whatsapp,
+        previousEducation: opt('previous_education'),
+        previousInstitution: opt('previous_institution'),
+        previousDuration: opt('previous_duration'),
+        desiredClass:
+            opt('desired_class') ?? (className.isEmpty ? null : className),
+        familyNo: opt('family_no'),
+        admissionFee: admissionFee,
+        monthlyFee: monthlyFee,
       ),
     ));
   }
@@ -511,6 +630,25 @@ List<List<String>> importTemplateRows(ImportKind kind) {
             '2015-03-12',
             '',
             'محلہ اسلام آباد، لاہور',
+            '35202-1234567-1',
+            '35202-7654321-2',
+            'فاطمہ بی بی',
+            '',
+            'مزدور',
+            '',
+            '',
+            '',
+            'محلہ اسلام آباد، لاہور',
+            'گاؤں چک نمبر 12، قصور',
+            'لاہور',
+            '03001234567',
+            'ناظرہ قرآن',
+            'جامعہ اسلامیہ لاہور',
+            'دو سال',
+            'درجہ سوم',
+            '',
+            '2000',
+            '1500',
           ],
           [
             'بلال احمد',
@@ -546,7 +684,15 @@ List<List<String>> importTemplateRows(ImportKind kind) {
             '',
           ],
         ];
-  return [headers, ...examples];
+  // Pad short examples so every row aligns with the header count
+  // even as optional fields are added.
+  return [
+    headers,
+    for (final row in examples)
+      [
+        for (var i = 0; i < headers.length; i++) i < row.length ? row[i] : '',
+      ],
+  ];
 }
 
 /// Template as .xlsx bytes (shared like report exports).

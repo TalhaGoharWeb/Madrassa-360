@@ -83,9 +83,10 @@ void main() {
         }),
         const CertificatesScreen(),
       );
-      // Issue form renders directly: type picker + student search.
-      expect(find.text('کردار سرٹیفکیٹ'), findsOneWidget);
-      expect(find.text('منتقلی سرٹیفکیٹ'), findsOneWidget);
+      // Issue form renders directly: document type picker first
+      // (admission documents lead since phase 14d).
+      expect(find.text('داخلہ فارم'), findsWidgets);
+      expect(find.text('خالی داخلہ فارم'), findsOneWidget);
       // No history tab exists any more — the throwing history calls
       // were removed, not left behind an unavailable state.
       expect(find.text('سند جاری کریں'), findsNothing);

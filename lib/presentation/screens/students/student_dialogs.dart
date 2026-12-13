@@ -21,6 +21,7 @@ import '../../../data/repositories/student_repository.dart';
 import '../../../providers/dashboard_data_provider.dart';
 import '../../../providers/fee_provider.dart';
 import '../../../providers/student_provider.dart';
+import 'admission_fields_section.dart';
 
 /// Mutable holder for the darja picker's resolved selection (real row id +
 /// Urdu display name). Mutated idempotently during build; the surrounding
@@ -145,7 +146,7 @@ class StudentDialogs {
     final nameController = TextEditingController();
     final fatherNameController = TextEditingController();
     final phoneController = TextEditingController();
-    final addressController = TextEditingController();
+    var admissionValues = AdmissionFormValues.fromStudent(null);
 
     final darjaSelection = DarjaSelection();
     String selectedSection = sectionOptions.first;
@@ -225,12 +226,9 @@ class StudentDialogs {
                     onChanged: (value) => setState(
                         () => selectedSection = value ?? sectionOptions.first),
                   ),
-                  const SizedBox(height: 16),
-                  M360TextField(
-                    controller: addressController,
-                    label: 'پتہ (اختیاری)',
-                    prefixIcon: Icons.location_on,
-                    maxLines: 2,
+                  AdmissionFieldsSection(
+                    initial: null,
+                    onChanged: (v) => admissionValues = v,
                   ),
                 ],
               ),
@@ -260,7 +258,7 @@ class StudentDialogs {
                         nameController: nameController,
                         fatherNameController: fatherNameController,
                         phoneController: phoneController,
-                        addressController: addressController,
+                        admissionValues: admissionValues,
                         darjaId: darjaSelection.id ?? '',
                         darjaName: darjaSelection.name,
                         section: selectedSection,
@@ -283,7 +281,7 @@ class StudentDialogs {
     required TextEditingController nameController,
     required TextEditingController fatherNameController,
     required TextEditingController phoneController,
-    required TextEditingController addressController,
+    required AdmissionFormValues admissionValues,
     required String darjaId,
     required String darjaName,
     required String section,
@@ -303,7 +301,7 @@ class StudentDialogs {
       // classId carries the darja UUID here; the repository resolves it to
       // a real class row (creating a default section class if needed) and
       // auto-assigns the tenant-scoped roll number.
-      final student = Student(
+      final base = Student(
         id: const Uuid().v4(),
         tenantId: tenantId,
         rollNo: '',
@@ -317,11 +315,12 @@ class StudentDialogs {
         phone: phoneController.text.trim().isEmpty
             ? null
             : phoneController.text.trim(),
-        address: addressController.text.trim().isEmpty
-            ? null
-            : addressController.text.trim(),
-        dateOfAdmit: DateTime.now().toIso8601String().substring(0, 10),
       );
+      // Admission fields (14d); desired class defaults to the
+      // allotted darja when the office left it blank.
+      final student = admissionValues.applyTo(base).copyWith(
+            desiredClass: admissionValues.desiredClass ?? darjaName,
+          );
       final saved =
           await ref.read(studentNotifierProvider.notifier).save(student);
       final photoToUpload = pickedPhoto;
@@ -364,6 +363,7 @@ class StudentDialogs {
     final fatherNameController =
         TextEditingController(text: student.fatherName);
     final phoneController = TextEditingController(text: student.phone ?? '');
+    var admissionValues = AdmissionFormValues.fromStudent(student);
 
     // Preselect the student's darja row id (darjaId stays the darja UUID;
     // classId is the resolved class row). A legacy display-string id won't
@@ -453,6 +453,10 @@ class StudentDialogs {
                     onChanged: (value) => setState(() => selectedSection =
                         value ?? StudentDialogs.sectionOptions.first),
                   ),
+                  AdmissionFieldsSection(
+                    initial: student,
+                    onChanged: (v) => admissionValues = v,
+                  ),
                 ],
               ),
             ),
@@ -476,19 +480,22 @@ class StudentDialogs {
                           throw StateError('No active tenant');
                         }
                         // copyWith preserves every field the dialog does not
-                        // edit (dateOfBirth, dateOfAdmit, parentUserId, …) —
-                        // the old code rebuilt Student(...) and nulled them.
-                        final updated = student.copyWith(
-                          name: nameController.text.trim(),
-                          fatherName: fatherNameController.text.trim(),
-                          darjaId: darjaSelection.id ?? '',
-                          darjaName: darjaSelection.name,
-                          classId: darjaSelection.id ?? '',
-                          className: darjaSelection.name,
-                          section: selectedSection,
-                          phone: phoneController.text.trim().isEmpty
-                              ? null
-                              : phoneController.text.trim(),
+                        // edit (parentUserId, status, …); admissionValues
+                        // writes the 14d admission fields, including
+                        // clearing ones the user emptied.
+                        final updated = admissionValues.applyTo(
+                          student.copyWith(
+                            name: nameController.text.trim(),
+                            fatherName: fatherNameController.text.trim(),
+                            darjaId: darjaSelection.id ?? '',
+                            darjaName: darjaSelection.name,
+                            classId: darjaSelection.id ?? '',
+                            className: darjaSelection.name,
+                            section: selectedSection,
+                            phone: phoneController.text.trim().isEmpty
+                                ? null
+                                : phoneController.text.trim(),
+                          ),
                         );
                         final saved = await ref
                             .read(studentNotifierProvider.notifier)
