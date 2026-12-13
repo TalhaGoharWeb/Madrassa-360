@@ -18,6 +18,8 @@ import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/meta_join.dart';
 import '../../../core/utils/whatsapp.dart';
 import '../../../data/models/hostel.dart';
+import '../../../data/repositories/hostel_repository.dart'
+    show hostelDomainMessages;
 import '../../../providers/auth_provider.dart';
 import '../../../providers/hostel_provider.dart';
 import '../../../providers/student_provider.dart';
@@ -222,12 +224,7 @@ void _snack(BuildContext context, String msg, {bool isError = false}) {
 String _hostelError(Object e, String tag) => sharedModuleErrorUrdu(
       e,
       tag: tag,
-      domainMessages: const {
-        'hostel room is full': 'یہ کمرہ بھرا ہوا ہے — گنجائش پوری ہو چکی ہے',
-        'ux_hostel_alloc_active_student':
-            'اس طالب علم کو پہلے سے کمرہ ملا ہوا ہے',
-        'ux_hostel_alloc_active_bed': 'یہ بستر پہلے سے کسی اور کو ملا ہوا ہے',
-      },
+      domainMessages: hostelDomainMessages,
     );
 
 class _ErrorRetry extends StatelessWidget {

@@ -1,6 +1,8 @@
 /// فیس ماڈل (Supabase)
 /// Fee model — maps to the public.fees table
 
+import '../../core/utils/json_parse.dart';
+
 /// حاضری کی حالت — Fee payment status (mirrors DB CHECK constraint)
 enum FeeStatus { paid, partial, pending, pastDue }
 
@@ -60,7 +62,12 @@ class Fee {
   final double amountPaid;
   final String dueDate; // ISO date 'YYYY-MM-DD'
   final String? paidDate;
-  final FeeStatus status; // GENERATED ALWAYS in DB; read-only
+
+  /// Derived client-side (live public.fees has NO status column —
+  /// 082 lesson): remaining <= 0 paid; else past due_date pastDue;
+  /// else part-paid partial; else pending. A server 'status' key,
+  /// when present, is honoured.
+  final FeeStatus status;
 
   const Fee({
     required this.id,
@@ -79,24 +86,50 @@ class Fee {
   double get remaining => amountDue - amountPaid;
 
   factory Fee.fromJson(Map<String, dynamic> json) {
-    final student = json['students'] as Map<String, dynamic>?;
-    final studentClass =
-        (student?['classes'] as Map<String, dynamic>?)?['name'] as String? ??
-            '';
-
+    final student = json['students'];
+    final classes = student is Map ? student['classes'] : null;
+    final amountDue = jsonDouble(json['amount_due']);
+    final amountPaid = jsonDouble(json['amount_paid']);
+    final dueDate = jsonString(json['due_date']);
+    final serverStatus = jsonStringOrNull(json['status']);
     return Fee(
-      id: json['id'] as String,
-      tenantId: (json['tenant_id'] ?? json['madrasa_id'] ?? '') as String,
-      studentId: json['student_id'] as String,
-      studentName: student?['name'] as String? ?? '',
-      studentClass: studentClass,
-      month: json['month'] as String,
-      amountDue: (json['amount_due'] as num).toDouble(),
-      amountPaid: (json['amount_paid'] as num).toDouble(),
-      dueDate: json['due_date'] as String,
-      paidDate: json['paid_date'] as String?,
-      status: FeeStatusX.fromString(json['status'] as String?),
+      id: jsonString(json['id']),
+      tenantId: jsonString(json['tenant_id'] ?? json['madrasa_id']),
+      studentId: jsonString(json['student_id']),
+      studentName: student is Map ? jsonString(student['name']) : '',
+      studentClass: classes is Map ? jsonString(classes['name']) : '',
+      month: jsonString(json['month']),
+      amountDue: amountDue,
+      amountPaid: amountPaid,
+      dueDate: dueDate,
+      paidDate: jsonStringOrNull(json['paid_date']),
+      status: serverStatus != null
+          ? FeeStatusX.fromString(serverStatus)
+          : deriveStatus(
+              amountDue: amountDue,
+              amountPaid: amountPaid,
+              dueDate: dueDate,
+            ),
     );
+  }
+
+  /// 082 SQL semantics, client twin.
+  static FeeStatus deriveStatus({
+    required double amountDue,
+    required double amountPaid,
+    required String dueDate,
+    DateTime? today,
+  }) {
+    if (amountPaid >= amountDue) return FeeStatus.paid;
+    final due = DateTime.tryParse(dueDate);
+    final now = today ?? DateTime.now();
+    if (due != null &&
+        DateTime(due.year, due.month, due.day)
+            .isBefore(DateTime(now.year, now.month, now.day))) {
+      return FeeStatus.pastDue;
+    }
+    if (amountPaid > 0) return FeeStatus.partial;
+    return FeeStatus.pending;
   }
 
   /// For INSERT/UPDATE — only writable columns.

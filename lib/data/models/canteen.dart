@@ -2,14 +2,20 @@
 /// Canteen models (Phase 15d, migration 078). Sales are recorded
 /// rows; posting into finance income is deferred (no canteen fund
 /// type in income.source_type — same posture as library fines).
+///
+/// Money is integer paisa (Wave D, CODE Low: no double money);
+/// rupee getters exist for display formatting only. Parsing is
+/// defensive (json_parse) — one malformed row never kills a list.
 library;
+
+import '../../core/utils/json_parse.dart';
 
 /// چیز — a canteen item with stock.
 class CanteenItem {
   final String id;
   final String tenantId;
   final String name;
-  final double price;
+  final int pricePaisa;
   final int stock;
   final bool isActive;
 
@@ -17,27 +23,28 @@ class CanteenItem {
     required this.id,
     required this.tenantId,
     required this.name,
-    this.price = 0,
+    this.pricePaisa = 0,
     this.stock = 0,
     this.isActive = true,
   });
 
+  double get price => pricePaisa / 100;
   bool get inStock => stock > 0;
 
   factory CanteenItem.fromJson(Map<String, dynamic> j) => CanteenItem(
-        id: j['id'] as String,
-        tenantId: j['tenant_id'] as String? ?? '',
-        name: j['name'] as String? ?? '',
-        price: (j['price'] as num?)?.toDouble() ?? 0,
-        stock: (j['stock'] as num?)?.toInt() ?? 0,
-        isActive: j['is_active'] as bool? ?? true,
+        id: jsonString(j['id']),
+        tenantId: jsonString(j['tenant_id']),
+        name: jsonString(j['name']),
+        pricePaisa: jsonPaisa(j['price']),
+        stock: jsonInt(j['stock']),
+        isActive: jsonBool(j['is_active'], true),
       );
 
   Map<String, dynamic> toInsertJson() => {
         if (id.isNotEmpty) 'id': id,
         'tenant_id': tenantId,
         'name': name,
-        'price': price,
+        'price': pricePaisa / 100,
         'stock': stock,
         'is_active': isActive,
       };
@@ -52,8 +59,8 @@ class CanteenSale {
   final String? studentId;
   final String? studentName;
   final int qty;
-  final double unitPrice;
-  final double amount;
+  final int unitPricePaisa;
+  final int amountPaisa;
   final DateTime soldOn;
 
   const CanteenSale({
@@ -64,45 +71,49 @@ class CanteenSale {
     this.studentId,
     this.studentName,
     required this.qty,
-    required this.unitPrice,
-    required this.amount,
+    required this.unitPricePaisa,
+    required this.amountPaisa,
     required this.soldOn,
   });
+
+  double get unitPrice => unitPricePaisa / 100;
+  double get amount => amountPaisa / 100;
 
   factory CanteenSale.fromJson(Map<String, dynamic> j) {
     final item = j['canteen_items'];
     final student = j['students'];
     return CanteenSale(
-      id: j['id'] as String,
-      tenantId: j['tenant_id'] as String? ?? '',
-      itemId: j['item_id'] as String? ?? '',
-      itemName: item is Map ? item['name'] as String? : null,
-      studentId: j['student_id'] as String?,
-      studentName: student is Map ? student['name'] as String? : null,
-      qty: (j['qty'] as num?)?.toInt() ?? 0,
-      unitPrice: (j['unit_price'] as num?)?.toDouble() ?? 0,
-      amount: (j['amount'] as num?)?.toDouble() ?? 0,
-      soldOn:
-          DateTime.tryParse(j['sold_on'] as String? ?? '') ?? DateTime.now(),
+      id: jsonString(j['id']),
+      tenantId: jsonString(j['tenant_id']),
+      itemId: jsonString(j['item_id']),
+      itemName: item is Map ? jsonStringOrNull(item['name']) : null,
+      studentId: jsonStringOrNull(j['student_id']),
+      studentName: student is Map ? jsonStringOrNull(student['name']) : null,
+      qty: jsonInt(j['qty']),
+      unitPricePaisa: jsonPaisa(j['unit_price']),
+      amountPaisa: jsonPaisa(j['amount']),
+      soldOn: jsonDate(j['sold_on']) ?? DateTime.now(),
     );
   }
 }
 
-/// Sales summary math (pure, unit-tested).
+/// Sales summary math (pure, unit-tested). Paisa-exact.
 class CanteenDaySummary {
   final int saleCount;
   final int itemCount;
-  final double totalAmount;
+  final int totalPaisa;
   const CanteenDaySummary({
     required this.saleCount,
     required this.itemCount,
-    required this.totalAmount,
+    required this.totalPaisa,
   });
+
+  double get totalAmount => totalPaisa / 100;
 
   static CanteenDaySummary of(List<CanteenSale> sales) => CanteenDaySummary(
         saleCount: sales.length,
         itemCount: sales.fold(0, (s, x) => s + x.qty),
-        totalAmount: sales.fold(0.0, (s, x) => s + x.amount),
+        totalPaisa: sales.fold(0, (s, x) => s + x.amountPaisa),
       );
 }
 

@@ -33,6 +33,7 @@ import '../../../core/reports/report_params.dart';
 import '../../../core/reports/reports_service.dart';
 import '../../../core/services/supabase_service.dart';
 import '../../../core/services/tenant_context.dart';
+import '../../../core/utils/input_bounds.dart';
 import '../../../core/utils/network_timeout.dart';
 import '../../../core/utils/urdu_number_words.dart';
 import '../../../data/local/database_provider.dart';
@@ -420,6 +421,14 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
     final tenantId = ref.read(currentTenantIdProvider);
     final student = _student;
     if (tenantId == null || student == null || _busy) return;
+    final dateError = certIssueDateError(_issueDate);
+    if (dateError != null) {
+      setState(() {
+        _notice = dateError;
+        _noticeIsError = true;
+      });
+      return;
+    }
     setState(() {
       _busy = true;
       _notice = null;

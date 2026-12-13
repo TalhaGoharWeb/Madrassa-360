@@ -66,7 +66,7 @@ async function audit(
   result: Record<string, unknown>,
 ): Promise<void> {
   try {
-    await supabase.from("audit_logs").insert({
+    const { error } = await supabase.from("audit_logs").insert({
       tenant_id: tenantId,
       user_id: callerId,
       action: `manage-demo-data.${action}`,
@@ -74,6 +74,12 @@ async function audit(
       entity_id: tenantId,
       new_data: { counts: result },
     });
+    if (error) {
+      console.error(
+        `[manage-demo-data] AUDIT WRITE FAILED action=${action}: ` +
+          error.message,
+      );
+    }
   } catch (e) {
     console.error(
       "[manage-demo-data] audit insert failed (operation already completed):",

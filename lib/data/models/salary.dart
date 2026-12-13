@@ -7,6 +7,9 @@
 /// net = gross − deductions with a CHECK.
 library;
 
+import '../../core/utils/input_bounds.dart';
+import '../../core/utils/json_parse.dart';
+
 import 'finance.dart';
 import 'staff.dart';
 
@@ -60,26 +63,25 @@ class SalaryPayment {
 
   bool get isPosted => status == DocStatus.posted;
 
-  static int _paisa(Object? v) => (((v as num?) ?? 0) * 100).round();
+  static int _paisa(Object? v) => jsonPaisa(v);
 
   factory SalaryPayment.fromJson(Map<String, dynamic> j) => SalaryPayment(
-        id: j['id'] as String,
-        tenantId: (j['tenant_id'] as String?) ?? '',
-        staffId: (j['staff_id'] as String?) ?? '',
-        expenseId: j['expense_id'] as String?,
-        salaryMonth: (j['salary_month'] as String?) ?? '',
+        id: jsonString(j['id']),
+        tenantId: jsonString(j['tenant_id']),
+        staffId: jsonString(j['staff_id']),
+        expenseId: jsonStringOrNull(j['expense_id']),
+        salaryMonth: jsonString(j['salary_month']),
         grossPaisa: _paisa(j['gross_amount']),
         advanceDeductionPaisa: _paisa(j['advance_deduction']),
         absenceDeductionPaisa: _paisa(j['absence_deduction']),
         otherDeductionPaisa: _paisa(j['other_deduction']),
-        deductionNote: j['deduction_note'] as String?,
+        deductionNote: jsonStringOrNull(j['deduction_note']),
         netPaisa: _paisa(j['net_amount']),
-        method: PaymentMethod.fromDb(j['method'] as String?),
-        paidOn:
-            DateTime.tryParse(j['paid_on'] as String? ?? '') ?? DateTime.now(),
-        status: DocStatus.fromDb(j['status'] as String?),
-        payslipNumber: j['payslip_number'] as String?,
-        notes: j['notes'] as String?,
+        method: PaymentMethod.fromDb(jsonStringOrNull(j['method'])),
+        paidOn: DateTime.tryParse(jsonString(j['paid_on'])) ?? DateTime.now(),
+        status: DocStatus.fromDb(jsonStringOrNull(j['status'])),
+        payslipNumber: jsonStringOrNull(j['payslip_number']),
+        notes: jsonStringOrNull(j['notes']),
       );
 }
 
@@ -100,9 +102,9 @@ class PaidSalary {
   });
 
   factory PaidSalary.fromJson(Map<String, dynamic> j) => PaidSalary(
-        id: j['id'] as String,
-        payslipNumber: j['payslip_number'] as String?,
-        expenseId: j['expense_id'] as String?,
+        id: jsonString(j['id']),
+        payslipNumber: jsonStringOrNull(j['payslip_number']),
+        expenseId: jsonStringOrNull(j['expense_id']),
         alreadyExisted: j['already_existed'] == true,
       );
 }
@@ -128,6 +130,9 @@ abstract class SalaryMath {
     int otherPaisa = 0,
   }) {
     if (grossPaisa <= 0) return 'تنخواہ کی رقم درست درج کریں';
+    if (grossPaisa > kMaxAmountRupees * 100) {
+      return 'رقم بہت بڑی ہے — ہندسے دوبارہ چیک کریں';
+    }
     if (advancePaisa < 0 || absencePaisa < 0 || otherPaisa < 0) {
       return 'کٹوتی منفی نہیں ہو سکتی';
     }

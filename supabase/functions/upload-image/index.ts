@@ -386,9 +386,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 
-  // Best-effort audit row — never fails the upload.
+  // Best-effort audit row — never fails the upload, but a failed
+  // write is logged loudly (Wave D: supabase-js returns { error },
+  // it does not throw — the old catch never fired).
   try {
-    await supabase.from("audit_logs").insert({
+    const { error } = await supabase.from("audit_logs").insert({
       tenant_id: tenantId,
       user_id: callerId,
       action: "upload-image",
@@ -396,8 +398,17 @@ Deno.serve(async (req: Request): Promise<Response> => {
       entity_id: targetId,
       new_data: { kind, path, bytes: bytes.length, width: dims.w, height: dims.h },
     });
-  } catch {
-    /* ignored */
+    if (error) {
+      console.error(
+        `[upload-image] AUDIT WRITE FAILED entity=${cfg.table} ` +
+          `entity_id=${targetId}: ${error.message}`,
+      );
+    }
+  } catch (e) {
+    console.error(
+      "[upload-image] AUDIT WRITE FAILED:",
+      e instanceof Error ? e.message : String(e),
+    );
   }
 
   // Delete the orphaned previous file when the extension changed

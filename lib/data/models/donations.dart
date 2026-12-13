@@ -7,6 +7,8 @@
 /// (REG-P2-022); the DB stores NUMERIC(14,2) rupees.
 library;
 
+import '../../core/utils/json_parse.dart';
+
 import 'finance.dart';
 
 /// Donation fund — maps 1:1 to `income.source_type` values.
@@ -70,12 +72,12 @@ class Donor {
   });
 
   factory Donor.fromJson(Map<String, dynamic> j) => Donor(
-        id: j['id'] as String,
-        tenantId: (j['tenant_id'] as String?) ?? '',
-        name: (j['name'] as String?) ?? '',
-        phone: j['phone'] as String?,
-        address: j['address'] as String?,
-        notes: j['notes'] as String?,
+        id: jsonString(j['id']),
+        tenantId: jsonString(j['tenant_id']),
+        name: jsonString(j['name']),
+        phone: jsonStringOrNull(j['phone']),
+        address: jsonStringOrNull(j['address']),
+        notes: jsonStringOrNull(j['notes']),
       );
 }
 
@@ -119,19 +121,19 @@ class Donation {
       (donorName == null || donorName!.trim().isEmpty) ? 'گمنام' : donorName!;
 
   factory Donation.fromJson(Map<String, dynamic> j) => Donation(
-        id: j['id'] as String,
-        tenantId: (j['tenant_id'] as String?) ?? '',
-        fund: DonationFund.fromDb(j['source_type'] as String?) ??
+        id: jsonString(j['id']),
+        tenantId: jsonString(j['tenant_id']),
+        fund: DonationFund.fromDb(jsonStringOrNull(j['source_type'])) ??
             DonationFund.other,
-        donorId: j['donor_id'] as String?,
-        donorName: j['donor_name'] as String?,
-        amountPaisa: (((j['amount'] as num?) ?? 0) * 100).round(),
-        method: PaymentMethod.fromDb(j['method'] as String?),
-        receivedOn: DateTime.tryParse(j['received_date'] as String? ?? '') ??
-            DateTime.now(),
-        receiptNumber: j['receipt_number'] as String?,
-        notes: j['description'] as String?,
-        status: DocStatus.fromDb(j['status'] as String?),
+        donorId: jsonStringOrNull(j['donor_id']),
+        donorName: jsonStringOrNull(j['donor_name']),
+        amountPaisa: jsonPaisa(j['amount']),
+        method: PaymentMethod.fromDb(jsonStringOrNull(j['method'])),
+        receivedOn:
+            DateTime.tryParse(jsonString(j['received_date'])) ?? DateTime.now(),
+        receiptNumber: jsonStringOrNull(j['receipt_number']),
+        notes: jsonStringOrNull(j['description']),
+        status: DocStatus.fromDb(jsonStringOrNull(j['status'])),
       );
 }
 
@@ -152,9 +154,9 @@ class RecordedDonation {
   });
 
   factory RecordedDonation.fromJson(Map<String, dynamic> j) => RecordedDonation(
-        id: j['id'] as String,
-        receiptNumber: j['receipt_number'] as String?,
-        donorId: j['donor_id'] as String?,
+        id: jsonString(j['id']),
+        receiptNumber: jsonStringOrNull(j['receipt_number']),
+        donorId: jsonStringOrNull(j['donor_id']),
         alreadyExisted: j['already_existed'] == true,
       );
 }

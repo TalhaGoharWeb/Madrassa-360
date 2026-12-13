@@ -29,6 +29,7 @@ import '../../../core/utils/money_format.dart';
 import '../../../core/utils/whatsapp.dart';
 import '../../../data/local/database_provider.dart';
 import '../../../data/models/donations.dart';
+import '../../../core/utils/input_bounds.dart';
 import '../../../data/models/finance.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/donations_provider.dart';
@@ -538,6 +539,11 @@ class _RecordDonationFormState extends ConsumerState<_RecordDonationForm>
         double.tryParse(_amountController.text.trim().replaceAll(',', ''));
     if (amountRupees == null || amountRupees <= 0) {
       showM360SnackBar(context, 'درست رقم درج کریں', isError: true);
+      return;
+    }
+    final boundError = amountBoundError(amountRupees) ?? futureDateError(_date);
+    if (boundError != null) {
+      showM360SnackBar(context, boundError, isError: true);
       return;
     }
     if (_mode == _DonorMode.newDonor && _nameController.text.trim().isEmpty) {

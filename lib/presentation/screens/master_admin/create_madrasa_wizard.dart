@@ -826,7 +826,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
                   const Divider(),
                   _successRow('منتظم کا ای میل', _provisionedEmail ?? '—'),
                   const Divider(),
-                  _successRow('Status', 'trial'),
+                  _successRow('حالت', 'آزمائشی'),
                 ],
               ),
             ),

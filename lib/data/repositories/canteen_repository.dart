@@ -13,6 +13,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
+import '../../core/utils/json_parse.dart';
 import '../../core/utils/paged_query.dart';
 import '../models/canteen.dart';
 import '../models/masjid.dart' show masjidDateStr;
@@ -22,8 +23,8 @@ abstract class ICanteenRepository {
   Future<CanteenItem> saveItem(CanteenItem item);
   Future<void> deleteItem({required String tenantId, required String itemId});
 
-  /// Record a sale via RPC; returns the charged amount (rupees).
-  Future<double> recordSale({
+  /// Record a sale via RPC; returns the charged amount (paisa).
+  Future<int> recordSale({
     required String tenantId,
     required String itemId,
     required int qty,
@@ -92,7 +93,7 @@ class CanteenRepository implements ICanteenRepository {
   }
 
   @override
-  Future<double> recordSale({
+  Future<int> recordSale({
     required String tenantId,
     required String itemId,
     required int qty,
@@ -115,8 +116,8 @@ class CanteenRepository implements ICanteenRepository {
     } on TimeoutException {
       res = await call();
     }
-    final map = Map<String, dynamic>.from(res as Map);
-    return (map['amount'] as num?)?.toDouble() ?? 0;
+    if (res is! Map) return 0;
+    return jsonPaisa(res['amount']);
   }
 
   @override
@@ -138,17 +139,10 @@ class CanteenRepository implements ICanteenRepository {
   }
 }
 
-/// Map structural server errors to clear Urdu (pure, unit-tested).
-String canteenErrorUrdu(Object error) {
-  final s = error.toString();
-  if (s.contains('stock insufficient') || s.contains('item unavailable')) {
-    return 'اسٹاک کافی نہیں ہے — پہلے اسٹاک بڑھائیں';
-  }
-  if (s.contains('missing canteen.manage')) {
-    return 'کینٹین کے انتظام کی اجازت نہیں ہے';
-  }
-  if (s.contains('23503') || s.contains('foreign key')) {
-    return 'یہ ریکارڈ کسی اور جگہ استعمال ہو رہا ہے، حذف نہیں ہو سکتا';
-  }
-  return 'محفوظ نہیں ہو سکا — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں';
-}
+/// Domain messages for the shared error mapper (Wave D: the old
+/// copy-pasted canteenErrorUrdu is gone; screens pass this map to
+/// sharedModuleErrorUrdu, which also logs).
+const canteenDomainMessages = <String, String>{
+  'stock insufficient': 'اسٹاک کافی نہیں ہے — پہلے اسٹاک بڑھائیں',
+  'item unavailable': 'اسٹاک کافی نہیں ہے — پہلے اسٹاک بڑھائیں',
+};

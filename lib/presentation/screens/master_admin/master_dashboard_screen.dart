@@ -144,27 +144,27 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
     // 1. Database: a trivial select through the platform-admin RLS path.
     try {
       await _client.from('tenants').select('id').limit(1);
-      _health['Database'] =
-          const _HealthResult(MaHealth.ok, 'PostgREST reachable');
+      _health['ڈیٹابیس'] =
+          const _HealthResult(MaHealth.ok, 'ڈیٹابیس تک رسائی ہے');
     } catch (e, st) {
-      _health['Database'] = _HealthResult(MaHealth.down,
+      _health['ڈیٹابیس'] = _HealthResult(MaHealth.down,
           ErrorBoundary.handleErrorSimple(e, st, tag: 'master/health/db'));
     }
 
     // 2. Auth: a live session must exist (we are behind the guard).
     final session = _client.auth.currentSession;
-    _health['Auth'] = session != null
+    _health['نشست'] = session != null
         ? const _HealthResult(MaHealth.ok, 'سیشن درست ہے')
         : const _HealthResult(
-            MaHealth.down, 'No active session — re-login required');
+            MaHealth.down, 'فعال نشست نہیں — دوبارہ داخل ہوں');
 
     // 3. Storage: list buckets (platform-level check).
     try {
       final buckets = await _client.storage.listBuckets();
-      _health['Storage'] =
-          _HealthResult(MaHealth.ok, '${buckets.length} bucket(s) reachable');
+      _health['ذخیرہ'] =
+          _HealthResult(MaHealth.ok, '${buckets.length} bucket تک رسائی ہے');
     } catch (e, st) {
-      _health['Storage'] = _HealthResult(MaHealth.down,
+      _health['ذخیرہ'] = _HealthResult(MaHealth.down,
           ErrorBoundary.handleErrorSimple(e, st, tag: 'master/health/storage'));
     }
 
@@ -177,7 +177,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
       final res = await _client.functions
           .invoke('provision-tenant', body: const {'__health_probe': true});
       final mapped = mapProvisionTenantProbe(httpStatus: res.status);
-      _health['Functions'] = _HealthResult(mapped.status, mapped.detail!);
+      _health['فنکشنز'] = _HealthResult(mapped.status, mapped.detail!);
     } on FunctionException catch (e, st) {
       // A relay failure proves nothing about the function itself — treat
       // it like no response at all. A fetch failure carries status 0 and
@@ -185,20 +185,20 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
       final mapped = mapProvisionTenantProbe(
         httpStatus: e is FunctionsRelayException ? null : e.status,
       );
-      _health['Functions'] = mapped.detail == null
+      _health['فنکشنز'] = mapped.detail == null
           ? _HealthResult(MaHealth.unknown,
               ErrorBoundary.handleErrorSimple(e, st, tag: 'master/health/fn'))
           : _HealthResult(mapped.status, mapped.detail!);
     } catch (e, st) {
-      _health['Functions'] = _HealthResult(MaHealth.unknown,
+      _health['فنکشنز'] = _HealthResult(MaHealth.unknown,
           ErrorBoundary.handleErrorSimple(e, st, tag: 'master/health/fn'));
     }
 
     // 5. API (PostgREST) — already proven by the database check above, but
     //    reported separately for the panel.
-    _health['API'] = _health['Database']?.status == MaHealth.ok
-        ? const _HealthResult(MaHealth.ok, 'PostgREST responding')
-        : const _HealthResult(MaHealth.down, 'See database check');
+    _health['API'] = _health['ڈیٹابیس']?.status == MaHealth.ok
+        ? const _HealthResult(MaHealth.ok, 'API جواب دے رہا ہے')
+        : const _HealthResult(MaHealth.down, 'ڈیٹابیس جانچ دیکھیں');
   }
 
   String _stat(String? v) => v ?? '—';
@@ -333,8 +333,8 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
             MaSectionCard(
               title: 'سبسکرپشنز',
               subtitle: _activeSubs == null
-                  ? 'tenant_subscriptions table not provisioned yet'
-                  : 'Active vs expiring within 30 days',
+                  ? 'سبسکرپشن جدول ابھی موجود نہیں'
+                  : 'فعال بمقابلہ 30 دن میں ختم ہونے والی',
               child: _statCardWrap([
                 MaStatCard(
                   label: 'فعال سبسکرپشنز',
@@ -358,7 +358,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
               actions: [
                 M360IconButton(
                   icon: Icons.refresh,
-                  tooltip: 'Re-run checks',
+                  tooltip: 'جانچ دوبارہ چلائیں',
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                   onPressed: () async {
                     await _runHealthChecks();
@@ -382,9 +382,8 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
             // devices is a future Edge Function, not implemented yet.
             MaSectionCard(
               title: 'کلائنٹ ہیلتھ (یہ ڈیوائس)',
-              subtitle:
-                  'On-device counters — crash_free_sessions counts sessions whose '
-                  'previous run exited cleanly; failures are rolling 24h windows',
+              subtitle: 'اسی ڈیوائس کے اعداد — کریش فری نشستیں وہ ہیں '
+                  'جن کا پچھلا استعمال صاف بند ہوا؛ خرابیاں آخری 24 گھنٹے کی ہیں',
               child: _statCardWrap([
                 MaStatCard(
                   label: 'کریش فری سیشنز',

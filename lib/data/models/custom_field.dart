@@ -13,6 +13,8 @@
 /// are never rendered.
 library;
 
+import '../../core/utils/json_parse.dart';
+
 import '../../core/utils/urdu_number_words.dart' show parseIsoDate;
 
 /// Which record a definition belongs to.
@@ -82,14 +84,15 @@ class CustomFieldDefinition {
   factory CustomFieldDefinition.fromJson(Map<String, dynamic> json) {
     final rawOptions = json['options'];
     return CustomFieldDefinition(
-      id: json['id'] as String? ?? '',
-      tenantId: json['tenant_id'] as String? ?? '',
-      entity: CustomFieldEntity.fromKey(json['entity'] as String?),
-      labelUrdu: (json['label_urdu'] as String? ?? '').trim(),
-      labelEnglish: (json['label_english'] as String?)?.trim().isEmpty ?? true
-          ? null
-          : (json['label_english'] as String).trim(),
-      type: CustomFieldType.fromKey(json['field_type'] as String?),
+      id: jsonString(json['id']),
+      tenantId: jsonString(json['tenant_id']),
+      entity: CustomFieldEntity.fromKey(jsonStringOrNull(json['entity'])),
+      labelUrdu: (jsonString(json['label_urdu'])).trim(),
+      labelEnglish:
+          (jsonStringOrNull(json['label_english']))?.trim().isEmpty ?? true
+              ? null
+              : (jsonString(json['label_english'])).trim(),
+      type: CustomFieldType.fromKey(jsonStringOrNull(json['field_type'])),
       options: rawOptions is List
           ? [
               for (final o in rawOptions)
@@ -97,7 +100,7 @@ class CustomFieldDefinition {
             ]
           : const [],
       isRequired: json['is_required'] == true,
-      sortOrder: (json['sort_order'] as num?)?.toInt() ?? 0,
+      sortOrder: jsonInt(json['sort_order'], 0),
       isActive: json['is_active'] != false,
     );
   }
@@ -249,11 +252,23 @@ String _numberText(Object? value) {
 
 /// Decode a record's `custom_values` jsonb (tolerates the string
 /// form older caches may hold; anything else = empty).
+/// Caps mirror migration 085's jsonb guard (object, <=16KB,
+/// <=50 keys): a bloated/hostile custom_values blob is truncated
+/// to sane entries instead of riding every sync payload forever.
+const int kCustomValuesMaxKeys = 50;
+const int kCustomValueMaxChars = 2000;
+
 Map<String, dynamic> decodeCustomValues(Object? raw) {
   if (raw is Map) {
-    return {
-      for (final e in raw.entries) e.key.toString(): e.value,
-    };
+    final out = <String, dynamic>{};
+    for (final e in raw.entries) {
+      if (out.length >= kCustomValuesMaxKeys) break;
+      final v = e.value;
+      out[e.key.toString()] = v is String && v.length > kCustomValueMaxChars
+          ? v.substring(0, kCustomValueMaxChars)
+          : v;
+    }
+    return out;
   }
   return const {};
 }

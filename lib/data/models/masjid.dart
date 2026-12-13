@@ -4,6 +4,8 @@
 /// seeded or invented; unset prayers render honestly empty.
 library;
 
+import '../../core/utils/json_parse.dart';
+
 /// The five daily prayers + Jumuah, in display order.
 enum Prayer { fajr, dhuhr, asr, maghrib, isha, jumuah }
 
@@ -40,11 +42,11 @@ class PrayerTime {
   });
 
   factory PrayerTime.fromJson(Map<String, dynamic> j) => PrayerTime(
-        tenantId: j['tenant_id'] as String? ?? '',
-        prayer: PrayerX.fromDb(j['prayer'] as String?) ?? Prayer.fajr,
-        adhanTime: _hhmm(j['adhan_time'] as String?),
-        jamaatTime: _hhmm(j['jamaat_time'] as String?),
-        note: j['note'] as String?,
+        tenantId: jsonString(j['tenant_id']),
+        prayer: PrayerX.fromDb(jsonStringOrNull(j['prayer'])) ?? Prayer.fajr,
+        adhanTime: _hhmm(jsonStringOrNull(j['adhan_time'])),
+        jamaatTime: _hhmm(jsonStringOrNull(j['jamaat_time'])),
+        note: jsonStringOrNull(j['note']),
       );
 
   Map<String, dynamic> toUpsertJson() => {
@@ -135,14 +137,14 @@ class MasjidDuty {
   });
 
   factory MasjidDuty.fromJson(Map<String, dynamic> j) => MasjidDuty(
-        id: j['id'] as String,
-        tenantId: j['tenant_id'] as String? ?? '',
-        dutyDate: DateTime.tryParse(j['duty_date'] as String? ?? '') ??
-            DateTime.now(),
-        role: DutyRoleX.fromDb(j['role'] as String?),
-        personName: j['person_name'] as String? ?? '',
-        prayer: PrayerX.fromDb(j['prayer'] as String?),
-        notes: j['notes'] as String?,
+        id: jsonString(j['id']),
+        tenantId: jsonString(j['tenant_id']),
+        dutyDate:
+            DateTime.tryParse(jsonString(j['duty_date'])) ?? DateTime.now(),
+        role: DutyRoleX.fromDb(jsonStringOrNull(j['role'])),
+        personName: jsonString(j['person_name']),
+        prayer: PrayerX.fromDb(jsonStringOrNull(j['prayer'])),
+        notes: jsonStringOrNull(j['notes']),
       );
 
   Map<String, dynamic> toInsertJson() => {
@@ -174,12 +176,12 @@ class KhutbahEntry {
   });
 
   factory KhutbahEntry.fromJson(Map<String, dynamic> j) => KhutbahEntry(
-        id: j['id'] as String,
-        tenantId: j['tenant_id'] as String? ?? '',
-        date: DateTime.tryParse(j['khutbah_date'] as String? ?? '') ??
-            DateTime.now(),
-        khateeb: j['khateeb'] as String? ?? '',
-        topic: j['topic'] as String?,
+        id: jsonString(j['id']),
+        tenantId: jsonString(j['tenant_id']),
+        date:
+            DateTime.tryParse(jsonString(j['khutbah_date'])) ?? DateTime.now(),
+        khateeb: jsonString(j['khateeb']),
+        topic: jsonStringOrNull(j['topic']),
       );
 
   Map<String, dynamic> toInsertJson() => {

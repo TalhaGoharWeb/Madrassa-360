@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:madrasa_360/core/security/secure_auth_storage.dart';
 import 'package:madrasa_360/core/teacher_pin/teacher_pin.dart';
 import 'package:madrasa_360/data/models/installments.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -99,12 +100,14 @@ void main() {
     late SharedPreferences prefs;
     late DateTime now;
     late TeacherPinStore store;
+    late MemorySecureValueStore secure;
 
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
       prefs = await SharedPreferences.getInstance();
       now = DateTime(2026, 12, 13, 10);
-      store = TeacherPinStore(prefs: prefs, now: () => now);
+      secure = MemorySecureValueStore();
+      store = TeacherPinStore(prefs: prefs, secure: secure, now: () => now);
     });
 
     test('set + verify ok; wrong rejected; stored value is not the PIN',
@@ -112,7 +115,10 @@ void main() {
       await store.setPin('t1', 'staff1', '1234');
       expect(await store.verify('t1', 'staff1', '1234'), PinVerifyResult.ok);
       expect(await store.verify('t1', 'staff1', '9999'), PinVerifyResult.wrong);
-      final raw = prefs.getString('teacher_pin:t1:staff1')!;
+      // Wave D: the hash lives in secure storage, never plaintext
+      // SharedPreferences, and never contains the PIN itself.
+      expect(prefs.getString('teacher_pin:t1:staff1'), isNull);
+      final raw = secure.values['teacher_pin:t1:staff1']!;
       expect(raw.contains('1234'), isFalse);
     });
 

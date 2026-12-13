@@ -132,13 +132,17 @@ class FakeCanteenRepo implements ICanteenRepository {
   Future<List<CanteenItem>> listItems({required String tenantId}) async =>
       const [
         CanteenItem(
-            id: 'i1', tenantId: 't1', name: 'چائے', price: 50, stock: 10),
+            id: 'i1',
+            tenantId: 't1',
+            name: 'چائے',
+            pricePaisa: 5000,
+            stock: 10),
         CanteenItem(
-            id: 'i2', tenantId: 't1', name: 'بسکٹ', price: 30, stock: 2),
+            id: 'i2', tenantId: 't1', name: 'بسکٹ', pricePaisa: 3000, stock: 2),
       ];
 
   @override
-  Future<double> recordSale({
+  Future<int> recordSale({
     required String tenantId,
     required String itemId,
     required int qty,
@@ -146,7 +150,7 @@ class FakeCanteenRepo implements ICanteenRepository {
     String? idempotencyKey,
   }) async {
     sales.add((itemId: itemId, qty: qty));
-    return 50.0 * qty;
+    return 5000 * qty;
   }
 
   @override
@@ -161,8 +165,8 @@ class FakeCanteenRepo implements ICanteenRepository {
           itemId: 'i1',
           itemName: 'چائے',
           qty: 2,
-          unitPrice: 50,
-          amount: 100,
+          unitPricePaisa: 5000,
+          amountPaisa: 10000,
           soldOn: date,
         ),
       ];

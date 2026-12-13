@@ -25,6 +25,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
+
+import '../../../core/utils/input_bounds.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
@@ -148,6 +150,8 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
     if (value == null || value.isEmpty) return 'رقم درج کریں';
     final amount = double.tryParse(value);
     if (amount == null || amount <= 0) return 'درست رقم درج کریں';
+    final bound = amountBoundError(amount);
+    if (bound != null) return bound;
     if (amount > widget.fee.remaining) {
       return 'رقم باقی رقم سے زیادہ نہیں ہو سکتی';
     }

@@ -7,13 +7,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madrasa_360/core/constants/app_permissions.dart';
+import 'package:madrasa_360/core/errors/module_error_mapper.dart';
 import 'package:madrasa_360/data/models/canteen.dart';
 import 'package:madrasa_360/data/models/masjid.dart';
 import 'package:madrasa_360/data/models/meetings.dart';
 import 'package:madrasa_360/data/models/transport.dart';
 import 'package:madrasa_360/data/repositories/canteen_repository.dart';
-import 'package:madrasa_360/data/repositories/masjid_repository.dart';
-import 'package:madrasa_360/data/repositories/meetings_repository.dart';
 
 TransportStudent _rider(String id, String route, {bool active = true}) =>
     TransportStudent(
@@ -122,8 +121,8 @@ void main() {
           tenantId: 't1',
           itemId: 'i1',
           qty: qty,
-          unitPrice: amount / qty,
-          amount: amount,
+          unitPricePaisa: (amount * 100 / qty).round(),
+          amountPaisa: (amount * 100).round(),
           soldOn: DateTime(2026, 12, 13),
         );
 
@@ -145,14 +144,16 @@ void main() {
       expect(lowStockItems(items).map((i) => i.id), ['a']);
     });
 
-    test('error mapping: stock + permission', () {
+    test('error mapping: stock + permission (shared mapper)', () {
+      String map(Object e) => sharedModuleErrorUrdu(e,
+          tag: 'test/canteen',
+          domainMessages: canteenDomainMessages,
+          permissionMessage: 'کینٹین کے انتظام کی اجازت نہیں ہے');
       expect(
-          canteenErrorUrdu(Exception(
+          map(Exception(
               'canteen_sale: item unavailable or stock insufficient')),
           contains('اسٹاک کافی نہیں'));
-      expect(
-          canteenErrorUrdu(
-              Exception('canteen_sale: missing canteen.manage permission')),
+      expect(map(Exception('canteen_sale: missing canteen.manage permission')),
           contains('اجازت نہیں'));
     });
   });
@@ -195,9 +196,16 @@ void main() {
       expect(back.decisions, 'حاضری سخت ہوگی');
     });
 
-    test('error mapping honest', () {
-      expect(masjidErrorUrdu(Exception('42501')), contains('اجازت نہیں'));
-      expect(meetingsErrorUrdu(Exception('network')), contains('انٹرنیٹ'));
+    test('error mapping honest (shared mapper)', () {
+      expect(
+          sharedModuleErrorUrdu(Exception('42501'),
+              tag: 'test/masjid',
+              permissionMessage: 'مسجد کے انتظام کی اجازت نہیں ہے'),
+          contains('اجازت نہیں'));
+      expect(
+          sharedModuleErrorUrdu(Exception('SocketException: network'),
+              tag: 'test/meetings'),
+          contains('انٹرنیٹ'));
     });
   });
 

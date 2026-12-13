@@ -53,7 +53,7 @@ class DataExport {
   static const excludedTables = {
     'sync_queue',
     'sync_conflicts',
-    'sync_states',
+    'sync_state',
     'pending_uploads',
     'tenant_settings_cache',
     'academic_calendar_cache',

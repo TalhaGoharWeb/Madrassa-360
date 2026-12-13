@@ -1,6 +1,8 @@
 /// کتب خانہ ماڈل
 /// LibraryBook and BookIssue
 
+import '../../core/utils/json_parse.dart';
+
 enum BookStatus { available, issued, lost }
 
 class LibraryBook {
@@ -33,22 +35,20 @@ class LibraryBook {
   });
 
   factory LibraryBook.fromJson(Map<String, dynamic> j) => LibraryBook(
-        id: j['id'] as String?,
-        tenantId: (j['tenant_id'] ?? j['madrasa_id'] ?? '') as String,
-        madrasaId: j['madrasa_id'] as String?,
-        title: j['title'] as String? ?? '',
-        author: j['author'] as String?,
-        subject: j['subject'] as String?,
-        isbn: j['isbn'] as String?,
-        shelf: j['shelf'] as String?,
-        totalCopies: j['total_copies'] as int? ?? 1,
-        availableCopies: j['available_copies'] as int? ?? 1,
+        id: jsonStringOrNull(j['id']),
+        tenantId: jsonString(j['tenant_id'] ?? j['madrasa_id']),
+        madrasaId: jsonStringOrNull(j['madrasa_id']),
+        title: jsonString(j['title']),
+        author: jsonStringOrNull(j['author']),
+        subject: jsonStringOrNull(j['subject']),
+        isbn: jsonStringOrNull(j['isbn']),
+        shelf: jsonStringOrNull(j['shelf']),
+        totalCopies: jsonInt(j['total_copies'], 1),
+        availableCopies: jsonInt(j['available_copies'], 1),
         status: BookStatus.values.firstWhere(
-            (s) => s.name == (j['status'] as String? ?? 'available'),
+            (s) => s.name == jsonString(j['status'], 'available'),
             orElse: () => BookStatus.available),
-        addedAt: j['added_at'] != null
-            ? DateTime.tryParse(j['added_at'] as String)
-            : null,
+        addedAt: jsonDate(j['added_at']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -77,7 +77,7 @@ class BookIssue {
   final DateTime issuedAt;
   final DateTime dueAt;
   final DateTime? returnedAt;
-  final double? fine;
+  final int? finePaisa;
   final bool isReturned;
 
   const BookIssue({
@@ -92,26 +92,26 @@ class BookIssue {
     required this.issuedAt,
     required this.dueAt,
     this.returnedAt,
-    this.fine,
+    this.finePaisa,
     this.isReturned = false,
   });
 
+  double? get fine => finePaisa == null ? null : finePaisa! / 100;
+
   factory BookIssue.fromJson(Map<String, dynamic> j) => BookIssue(
-        id: j['id'] as String?,
-        tenantId: (j['tenant_id'] ?? j['madrasa_id'] ?? '') as String,
-        madrasaId: j['madrasa_id'] as String?,
-        bookId: j['book_id'] as String,
-        bookTitle: j['book_title'] as String? ?? '',
-        borrowerId: j['borrower_id'] as String,
-        borrowerName: j['borrower_name'] as String? ?? '',
-        borrowerType: j['borrower_type'] as String? ?? 'student',
-        issuedAt: DateTime.parse(j['issued_at'] as String),
-        dueAt: DateTime.parse(j['due_at'] as String),
-        returnedAt: j['returned_at'] != null
-            ? DateTime.tryParse(j['returned_at'] as String)
-            : null,
-        fine: (j['fine'] as num?)?.toDouble(),
-        isReturned: j['is_returned'] as bool? ?? false,
+        id: jsonStringOrNull(j['id']),
+        tenantId: jsonString(j['tenant_id'] ?? j['madrasa_id']),
+        madrasaId: jsonStringOrNull(j['madrasa_id']),
+        bookId: jsonString(j['book_id']),
+        bookTitle: jsonString(j['book_title']),
+        borrowerId: jsonString(j['borrower_id']),
+        borrowerName: jsonString(j['borrower_name']),
+        borrowerType: jsonString(j['borrower_type'], 'student'),
+        issuedAt: jsonDate(j['issued_at']) ?? DateTime.now(),
+        dueAt: jsonDate(j['due_at']) ?? DateTime.now(),
+        returnedAt: jsonDate(j['returned_at']),
+        finePaisa: j['fine'] == null ? null : jsonPaisa(j['fine']),
+        isReturned: jsonBool(j['is_returned']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -151,7 +151,13 @@ int availableCopiesFor(LibraryBook book, List<BookIssue> issues) {
   return left < 0 ? 0 : left;
 }
 
-/// Suggested fine: [perDayRupees] × overdue days (pure).
+/// Suggested fine in paisa: [perDayPaisa] × overdue days (pure).
+int suggestedFinePaisa(BookIssue issue, DateTime now,
+        {int perDayPaisa = 1000}) =>
+    issue.overdueDays(now) * perDayPaisa;
+
+/// Suggested fine in rupees (display only).
 double suggestedFine(BookIssue issue, DateTime now,
         {double perDayRupees = 10}) =>
-    issue.overdueDays(now) * perDayRupees;
+    suggestedFinePaisa(issue, now, perDayPaisa: (perDayRupees * 100).round()) /
+    100;

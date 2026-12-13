@@ -23,14 +23,14 @@ void main() {
       final mapped = mapProvisionTenantProbe(httpStatus: 200);
       expect(mapped.status, MaHealth.warning);
       expect(mapped.detail, contains('HTTP 200'));
-      expect(mapped.detail, contains('reachable, unverified'));
+      expect(mapped.detail, contains('تصدیق شدہ نہیں'));
     });
 
     test('400 validation rejection proves the function is deployed', () {
       final mapped = mapProvisionTenantProbe(httpStatus: 400);
       expect(mapped.status, MaHealth.warning);
       expect(mapped.detail, contains('HTTP 400'));
-      expect(mapped.detail, contains('reachable, unverified'));
+      expect(mapped.detail, contains('تصدیق شدہ نہیں'));
     });
 
     test('401/403/422 rejections are reachable too', () {
@@ -52,7 +52,7 @@ void main() {
     test('404 means not deployed (unknown)', () {
       final mapped = mapProvisionTenantProbe(httpStatus: 404);
       expect(mapped.status, MaHealth.unknown);
-      expect(mapped.detail, 'provision-tenant not deployed (404)');
+      expect(mapped.detail, 'provision-tenant نصب نہیں ہے (404)');
     });
 
     test('no response (null) is unknown with no detail for the caller', () {

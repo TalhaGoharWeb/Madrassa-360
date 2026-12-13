@@ -17,7 +17,10 @@ import '../../../core/errors/module_error_mapper.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/meta_join.dart';
 import '../../../core/utils/money_format.dart';
+import '../../../core/utils/input_bounds.dart';
 import '../../../data/models/canteen.dart';
+import '../../../data/repositories/canteen_repository.dart'
+    show canteenDomainMessages;
 import '../../../providers/auth_provider.dart';
 import '../../../providers/canteen_provider.dart';
 import '../../../providers/student_provider.dart';
@@ -257,12 +260,18 @@ class CanteenScreen extends ConsumerWidget {
       _snack(context, 'چیز کا نام لکھیں', isError: true);
       return;
     }
+    final priceRupees = double.tryParse(priceText) ?? 0;
+    final priceError = amountBoundError(priceRupees, allowZero: true);
+    if (priceError != null) {
+      _snack(context, priceError, isError: true);
+      return;
+    }
     try {
       await ref.read(canteenRepositoryProvider).saveItem(CanteenItem(
             id: existing?.id ?? '',
             tenantId: tenantId,
             name: nameText,
-            price: double.tryParse(priceText) ?? 0,
+            pricePaisa: (priceRupees * 100).round(),
             stock: int.tryParse(stockText) ?? 0,
           ));
       ref.invalidate(canteenItemsProvider);
@@ -353,7 +362,7 @@ class CanteenScreen extends ConsumerWidget {
       ref.invalidate(canteenItemsProvider);
       ref.invalidate(canteenTodaySalesProvider);
       if (context.mounted) {
-        _snack(context, 'فروخت درج ہو گئی — ${formatPK(amount)}');
+        _snack(context, 'فروخت درج ہو گئی — ${formatPK(amount / 100)}');
       }
     } catch (e) {
       if (context.mounted) {
@@ -405,10 +414,7 @@ void _snack(BuildContext context, String msg, {bool isError = false}) {
 String _canteenError(Object e, String tag) => sharedModuleErrorUrdu(
       e,
       tag: tag,
-      domainMessages: const {
-        'stock insufficient': 'اسٹاک کافی نہیں ہے — پہلے اسٹاک بڑھائیں',
-        'item unavailable': 'اسٹاک کافی نہیں ہے — پہلے اسٹاک بڑھائیں',
-      },
+      domainMessages: canteenDomainMessages,
       permissionMessage: 'کینٹین کے انتظام کی اجازت نہیں ہے',
     );
 
