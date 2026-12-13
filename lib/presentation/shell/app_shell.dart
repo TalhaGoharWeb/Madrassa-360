@@ -507,7 +507,7 @@ class _SearchTrigger extends StatelessWidget {
                         'Ctrl+K',
                         style: TextStyle(
                           color: AppColors.surface,
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.bold,
                         ),
                         textDirection: TextDirection.ltr,

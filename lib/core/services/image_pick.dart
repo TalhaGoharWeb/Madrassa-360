@@ -25,7 +25,11 @@ import '../observability/app_logger.dart';
 Future<XFile?> pickGalleryImage(
   BuildContext context, {
   int imageQuality = 70,
-  double? maxWidth,
+  // Deep audit PERF-Low: 4 of 5 call sites passed no maxWidth, so a
+  // full-resolution phone photo was decoded/uploaded for an avatar.
+  // 1600px is ample for every use here (logo overrides to 1024);
+  // callers may still pass a smaller bound.
+  double maxWidth = 1600,
   ImagePicker? picker,
 }) async {
   try {
@@ -33,6 +37,7 @@ Future<XFile?> pickGalleryImage(
       source: ImageSource.gallery,
       imageQuality: imageQuality,
       maxWidth: maxWidth,
+      maxHeight: maxWidth,
     );
   } catch (e) {
     AppLogger().warning('pickGalleryImage failed', error: e);

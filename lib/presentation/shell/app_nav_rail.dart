@@ -477,7 +477,7 @@ class _NavItemState extends ConsumerState<_NavItem> {
                       '$badgeCount',
                       style: const TextStyle(
                         color: AppColors.surface,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.bold,
                       ),
                     ),

@@ -295,6 +295,10 @@ class AppTheme {
       // seed-scheme defaults): primary tint + primary checkmark
       // (5.10:1 on the tint) + visible side, mirroring dark.
       chipTheme: ChipThemeData(
+        // Deep audit UI-Low: default chips were ~32dp tall, below the
+        // 44dp tap floor. Vertical padding lifts every chip in the app
+        // (139 sites) to ~45dp without per-screen edits.
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
         labelStyle:
             AppTypography.labelCentered.copyWith(color: AppColors.textPrimary),
         backgroundColor: AppColors.surface,
@@ -343,6 +347,8 @@ class AppTheme {
 
       // ListTile Theme
       listTileTheme: ListTileThemeData(
+        // Dense tiles must still clear the 44dp tap floor (UI-Low).
+        minTileHeight: 48,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         titleTextStyle:
             AppTypography.titleMedium.copyWith(color: AppColors.textPrimary),
@@ -528,6 +534,7 @@ class AppTheme {
       ),
 
       chipTheme: ChipThemeData(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
         labelStyle: AppTypography.labelCentered
             .copyWith(color: AppColors.darkTextPrimary),
         // Phase 10: selected chips were a 12–15% primary tint
@@ -575,6 +582,8 @@ class AppTheme {
       ),
 
       listTileTheme: ListTileThemeData(
+        // Dense tiles must still clear the 44dp tap floor (UI-Low).
+        minTileHeight: 48,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         titleTextStyle: AppTypography.titleMedium
             .copyWith(color: AppColors.darkTextPrimary),

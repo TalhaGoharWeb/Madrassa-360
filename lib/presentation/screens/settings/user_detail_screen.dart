@@ -105,7 +105,7 @@ class _UserDetailScreenState extends ConsumerState<UserDetailScreen> {
                 Text(_user.name, style: AppTypography.titleMedium),
                 if (_user.email.isNotEmpty) ...[
                   const SizedBox(height: 2),
-                  Text(_user.email,
+                  M360Email(_user.email,
                       style: AppTypography.bodySmall.copyWith(
                           color:
                               Theme.of(context).colorScheme.onSurfaceVariant)),

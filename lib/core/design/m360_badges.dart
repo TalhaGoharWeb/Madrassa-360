@@ -161,47 +161,51 @@ class M360Badge extends StatelessWidget {
     final foreground = isDark ? base : _accessibleForeground(base);
     return Semantics(
       label: _resolvedLabel,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: M360Spacing.sm,
-          vertical: M360Spacing.xxs,
-        ),
-        decoration: BoxDecoration(
-          color: base.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(M360Radius.pill),
-          border: Border.all(color: base.withValues(alpha: 0.35), width: 1),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: base,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: M360Spacing.xxs),
-            if (icon != null) ...[
-              Icon(icon, size: 14, color: foreground),
-              const SizedBox(width: M360Spacing.xxs),
-            ],
-            Flexible(
-              child: Text(
-                _resolvedLabel,
-                textDirection: TextDirection.rtl,
-                // Flexible + ellipsis: long labels (e.g. expiry dates) must
-                // truncate inside narrow parents instead of overflowing the
-                // badge Row on 360px phones.
-                overflow: TextOverflow.ellipsis,
-                maxLines: 1,
-                style: AppTypography.labelCenteredSmall.copyWith(
-                  color: foreground,
+      // Inner Text repeats the label; exclude it so the badge is
+      // announced once (deep audit UI-Low).
+      child: ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: M360Spacing.sm,
+            vertical: M360Spacing.xxs,
+          ),
+          decoration: BoxDecoration(
+            color: base.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(M360Radius.pill),
+            border: Border.all(color: base.withValues(alpha: 0.35), width: 1),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: base,
+                  shape: BoxShape.circle,
                 ),
               ),
-            ),
-          ],
+              const SizedBox(width: M360Spacing.xxs),
+              if (icon != null) ...[
+                Icon(icon, size: 14, color: foreground),
+                const SizedBox(width: M360Spacing.xxs),
+              ],
+              Flexible(
+                child: Text(
+                  _resolvedLabel,
+                  textDirection: TextDirection.rtl,
+                  // Flexible + ellipsis: long labels (e.g. expiry dates) must
+                  // truncate inside narrow parents instead of overflowing the
+                  // badge Row on 360px phones.
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  style: AppTypography.labelCenteredSmall.copyWith(
+                    color: foreground,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

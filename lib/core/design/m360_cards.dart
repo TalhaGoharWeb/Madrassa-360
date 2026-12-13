@@ -117,11 +117,22 @@ class M360TappableCard extends StatelessWidget {
         child: Padding(padding: padding, child: child),
       ),
     );
+    // With a custom label, exclude the inner content semantics so the
+    // card is announced once (deep audit UI-Low); without one, the
+    // content self-describes and only the button role is added.
+    if (semanticLabel == null) {
+      return Semantics(
+        button: onTap != null,
+        enabled: onTap != null,
+        child: card,
+      );
+    }
     return Semantics(
       button: onTap != null,
       enabled: onTap != null,
       label: semanticLabel,
-      child: card,
+      onTap: onTap,
+      child: ExcludeSemantics(child: card),
     );
   }
 }
@@ -219,29 +230,36 @@ class M360StatCard extends StatelessWidget {
         // glyphs collide below ~1.9x line height — the old 1.4 was
         // sized for Naskh. The grid floor (M360StatGrid) is measured
         // with this height; keep the two in sync.
-        final valueText = FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: AlignmentDirectional.centerStart,
-          child: Text(
-            value,
-            softWrap: false,
-            textDirection: TextDirection.rtl,
-            style: AppTypography.bodyLarge.copyWith(
-              fontSize: 28,
-              fontWeight: FontWeight.w700,
-              color: valueColor == null
-                  ? Theme.of(context).colorScheme.onSurface
-                  : context.fg(valueColor!),
-              height: 2.0,
+        // Value/label are covered by the card's semanticLabel
+        // (label: value); exclude them so TalkBack does not announce
+        // the metric twice. Trend/action keep their own semantics.
+        final valueText = ExcludeSemantics(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              value,
+              softWrap: false,
+              textDirection: TextDirection.rtl,
+              style: AppTypography.bodyLarge.copyWith(
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                color: valueColor == null
+                    ? Theme.of(context).colorScheme.onSurface
+                    : context.fg(valueColor!),
+                height: 2.0,
+              ),
             ),
           ),
         );
-        final labelText = Text(
-          label,
-          textDirection: TextDirection.rtl,
-          style: AppTypography.labelNastaliq,
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
+        final labelText = ExcludeSemantics(
+          child: Text(
+            label,
+            textDirection: TextDirection.rtl,
+            style: AppTypography.labelNastaliq,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
         );
         return M360Card(
           semanticLabel: semanticLabel ?? '$label: $value',

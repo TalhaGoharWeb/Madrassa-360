@@ -17,6 +17,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:madrasa_360/core/design/m360_feedback.dart';
 import 'package:madrasa_360/core/errors/app_exceptions.dart';
 import 'package:madrasa_360/core/observability/app_logger.dart';
 import 'package:madrasa_360/core/observability/health_metrics.dart';
@@ -95,13 +96,9 @@ class ErrorBoundary {
         : handleErrorSimple(error, stackTrace ?? StackTrace.current,
             localeCode: localeCode);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.red,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    // Canonical snackbar: reading-time duration + live-region
+    // announcement (deep audit UI-Low), not a raw 4s red bar.
+    showM360SnackBar(context, message, isError: true);
   }
 
   /// Show the user-safe message for [error] in a dialog. Classifies and

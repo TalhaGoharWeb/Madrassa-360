@@ -657,24 +657,31 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     );
     return M360Card(
       padding: const EdgeInsets.all(M360Spacing.sm),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: DataTable(
-          headingTextStyle: headerStyle,
-          dataTextStyle: textStyle,
-          columns: [
-            for (var c = 0; c < table.columnCount; c++)
-              DataColumn(
-                label: Text(table.headers[c].isEmpty
-                    ? 'کالم ${c + 1}'
-                    : table.headers[c]),
-              ),
-          ],
-          rows: [
-            for (final row in previewRows)
-              DataRow(cells: [for (final cell in row) DataCell(Text(cell))]),
-          ],
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const M360HScrollHint(),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              headingTextStyle: headerStyle,
+              dataTextStyle: textStyle,
+              columns: [
+                for (var c = 0; c < table.columnCount; c++)
+                  DataColumn(
+                    label: Text(table.headers[c].isEmpty
+                        ? 'کالم ${c + 1}'
+                        : table.headers[c]),
+                  ),
+              ],
+              rows: [
+                for (final row in previewRows)
+                  DataRow(
+                      cells: [for (final cell in row) DataCell(Text(cell))]),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

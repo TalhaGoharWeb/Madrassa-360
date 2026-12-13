@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -34,6 +35,33 @@ import '../finance/installments_section.dart';
 /// child opens [ParentChildScreen] with attendance / fees / results /
 /// hifz-namaz sections. Announcements live here, not inside a child,
 /// because they are tenant-wide, not child-specific.
+/// Inline error + retry for one portal section (deep audit UI-Low:
+/// errors told parents to retry but gave them no way to).
+class _SectionError extends StatelessWidget {
+  const _SectionError({required this.onRetry, this.message});
+
+  final VoidCallback onRetry;
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline, color: context.fg(AppColors.error)),
+          const SizedBox(width: 8),
+          Expanded(child: Text(message ?? 'معلومات لوڈ نہیں ہو سکیں۔')),
+          TextButton(
+            onPressed: onRetry,
+            child: const Text('دوبارہ کوشش کریں'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class ParentPortalScreen extends ConsumerWidget {
   const ParentPortalScreen({super.key});
 
@@ -81,10 +109,13 @@ class ParentPortalScreen extends ConsumerWidget {
                 padding: EdgeInsets.all(32),
                 child: Center(child: CircularProgressIndicator()),
               ),
-              error: (_, __) => const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('بچوں کی معلومات لوڈ نہیں ہو سکیں۔ '
-                    'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔'),
+              error: (_, __) => _SectionError(
+                message: 'بچوں کی معلومات لوڈ نہیں ہو سکیں۔ '
+                    'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+                onRetry: () {
+                  ref.invalidate(parentChildIdsProvider);
+                  ref.invalidate(parentChildrenProvider);
+                },
               ),
               data: (children) {
                 if (children.isEmpty) {
@@ -112,9 +143,9 @@ class ParentPortalScreen extends ConsumerWidget {
                 padding: EdgeInsets.all(24),
                 child: Center(child: CircularProgressIndicator()),
               ),
-              error: (_, __) => const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('اعلانات لوڈ نہیں ہو سکے۔'),
+              error: (_, __) => _SectionError(
+                message: 'اعلانات لوڈ نہیں ہو سکے۔',
+                onRetry: () => ref.invalidate(parentAnnouncementsProvider),
               ),
               data: (announcements) {
                 if (announcements.isEmpty) {
@@ -199,7 +230,9 @@ class _ChildAvatar extends StatelessWidget {
     return CircleAvatar(
       radius: radius,
       backgroundColor: context.fg(AppColors.primary).withValues(alpha: 0.12),
-      backgroundImage: hasPhoto ? NetworkImage(photo) : null,
+      // Cached like every other avatar (PERF-Low: raw NetworkImage
+      // re-downloaded the photo on every portal visit).
+      backgroundImage: hasPhoto ? CachedNetworkImageProvider(photo) : null,
       onBackgroundImageError: hasPhoto ? (_, __) {} : null,
       child: hasPhoto
           ? null
@@ -276,10 +309,15 @@ class ParentChildScreen extends ConsumerWidget {
     return ShellPageBody(
       child: childIdsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) => const EmptyState(
+        error: (_, __) => EmptyState(
           icon: Icons.error_outline,
           title: 'معلومات لوڈ نہیں ہو سکیں',
           subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+          buttonText: 'دوبارہ کوشش کریں',
+          onButtonPressed: () {
+            ref.invalidate(parentChildIdsProvider);
+            ref.invalidate(parentChildrenProvider);
+          },
         ),
         data: (childIds) {
           if (!isLinkedChild(childIds, childId)) {
@@ -411,10 +449,14 @@ class _AttendanceTab extends ConsumerWidget {
 
     return attendanceAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, __) => const EmptyState(
+      error: (_, __) => EmptyState(
         icon: Icons.error_outline,
         title: 'حاضری لوڈ نہیں ہو سکی',
         subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+        buttonText: 'دوبارہ کوشش کریں',
+        onButtonPressed: () => ref.invalidate(parentAttendanceProvider(
+          ParentAttendanceArgs(studentId: childId, days: 60),
+        )),
       ),
       data: (records) {
         if (records.isEmpty) {
@@ -606,12 +648,26 @@ class _FeesTab extends ConsumerWidget {
     final feesAsync = ref.watch(parentFeesProvider);
     final paymentsAsync = ref.watch(parentPaymentsProvider);
 
+    if (paymentsAsync.hasError && !feesAsync.hasError) {
+      return EmptyState(
+        icon: Icons.error_outline,
+        title: 'ادائیگیاں لوڈ نہیں ہو سکیں',
+        subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+        buttonText: 'دوبارہ کوشش کریں',
+        onButtonPressed: () => ref.invalidate(parentPaymentsProvider),
+      );
+    }
     return feesAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, __) => const EmptyState(
+      error: (_, __) => EmptyState(
         icon: Icons.error_outline,
         title: 'فیس لوڈ نہیں ہو سکی',
         subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+        buttonText: 'دوبارہ کوشش کریں',
+        onButtonPressed: () {
+          ref.invalidate(parentFeesProvider);
+          ref.invalidate(parentPaymentsProvider);
+        },
       ),
       data: (allFees) {
         final fees =
@@ -819,10 +875,15 @@ class _ResultsTab extends ConsumerWidget {
       return const Center(child: CircularProgressIndicator());
     }
     if (resultsAsync.hasError || examsAsync.hasError) {
-      return const EmptyState(
+      return EmptyState(
         icon: Icons.error_outline,
         title: 'نتیجہ لوڈ نہیں ہو سکا',
         subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+        buttonText: 'دوبارہ کوشش کریں',
+        onButtonPressed: () {
+          ref.invalidate(parentResultsProvider);
+          ref.invalidate(parentPublishedExamsProvider);
+        },
       );
     }
     final results = scopeToLinkedChild<SubjectResult>(
@@ -925,25 +986,44 @@ class _DailyRecordsTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final childIds =
         ref.watch(parentChildIdsProvider).valueOrNull ?? const <String>[];
-    final progress =
-        ref.watch(parentHifzProgressProvider).valueOrNull ?? const {};
+    // A failed load must not masquerade as no-record (valueOrNull
+    // fake-empty, UI medium remainder).
+    final progressAsync = ref.watch(parentHifzProgressProvider);
+    final hifzAsync = ref.watch(parentHifzRecentProvider);
+    final namazAsync = ref.watch(parentNamazRecentProvider);
+    final tarbiyatAsync = ref.watch(parentTarbiyatRecentProvider);
+    if (progressAsync.hasError &&
+        hifzAsync.hasError &&
+        namazAsync.hasError &&
+        tarbiyatAsync.hasError) {
+      return EmptyState(
+        icon: Icons.error_outline,
+        title: 'حفظ و نماز لوڈ نہیں ہو سکے',
+        subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+        buttonText: 'دوبارہ کوشش کریں',
+        onButtonPressed: () {
+          ref.invalidate(parentHifzProgressProvider);
+          ref.invalidate(parentHifzRecentProvider);
+          ref.invalidate(parentNamazRecentProvider);
+          ref.invalidate(parentTarbiyatRecentProvider);
+        },
+      );
+    }
+    final progress = progressAsync.valueOrNull ?? const {};
     final hifz = scopeToLinkedChild<HifzDailyRecord>(
-      ref.watch(parentHifzRecentProvider).valueOrNull ??
-          const <HifzDailyRecord>[],
+      hifzAsync.valueOrNull ?? const <HifzDailyRecord>[],
       childIds,
       childId,
       (r) => r.studentId,
     );
     final namaz = scopeToLinkedChild<NamazDailyRecord>(
-      ref.watch(parentNamazRecentProvider).valueOrNull ??
-          const <NamazDailyRecord>[],
+      namazAsync.valueOrNull ?? const <NamazDailyRecord>[],
       childIds,
       childId,
       (r) => r.studentId,
     );
     final tarbiyat = scopeToLinkedChild<TarbiyatDailyRecord>(
-      ref.watch(parentTarbiyatRecentProvider).valueOrNull ??
-          const <TarbiyatDailyRecord>[],
+      tarbiyatAsync.valueOrNull ?? const <TarbiyatDailyRecord>[],
       childIds,
       childId,
       (r) => r.studentId,
@@ -1181,10 +1261,14 @@ class _HomeworkTab extends ConsumerWidget {
     );
     return async.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, __) => const EmptyState(
+      error: (_, __) => EmptyState(
         icon: Icons.error_outline,
         title: 'معلومات لوڈ نہیں ہو سکیں',
         subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+        buttonText: 'دوبارہ کوشش کریں',
+        onButtonPressed: () => ref.invalidate(parentHomeworkProvider(
+          ParentHomeworkArgs(studentId: childId, classId: classId),
+        )),
       ),
       data: (items) {
         if (items.isEmpty) {
@@ -1301,10 +1385,15 @@ class _TimetableTabState extends ConsumerState<_TimetableTab> {
     );
     return async.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, __) => const EmptyState(
+      error: (_, __) => EmptyState(
         icon: Icons.error_outline,
         title: 'معلومات لوڈ نہیں ہو سکیں',
         subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+        buttonText: 'دوبارہ کوشش کریں',
+        onButtonPressed: () => ref.invalidate(parentTimetableProvider(
+          ParentHomeworkArgs(
+              studentId: widget.childId, classId: widget.classId),
+        )),
       ),
       data: (tt) {
         if (tt.periods.isEmpty) {
@@ -1435,7 +1524,9 @@ class _HostelBooksTab extends ConsumerWidget {
         const SizedBox(height: 8),
         hostel.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, __) => const Text('معلومات لوڈ نہیں ہو سکیں'),
+          error: (_, __) => _SectionError(
+            onRetry: () => ref.invalidate(parentHostelProvider(childId)),
+          ),
           data: (h) => h == null
               ? const Text('بچہ دارالاقامہ میں رہائش پذیر نہیں ہے')
               : Card(
@@ -1455,7 +1546,9 @@ class _HostelBooksTab extends ConsumerWidget {
         const SizedBox(height: 8),
         books.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, __) => const Text('معلومات لوڈ نہیں ہو سکیں'),
+          error: (_, __) => _SectionError(
+            onRetry: () => ref.invalidate(parentBooksProvider(childId)),
+          ),
           data: (issues) {
             final active = issues.where((i) => !i.isReturned).toList();
             if (active.isEmpty) {
@@ -1484,7 +1577,9 @@ class _HostelBooksTab extends ConsumerWidget {
         const SizedBox(height: 8),
         transport.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, __) => const Text('معلومات لوڈ نہیں ہو سکیں'),
+          error: (_, __) => _SectionError(
+            onRetry: () => ref.invalidate(parentTransportProvider(childId)),
+          ),
           data: (t) => t == null
               ? const Text('بچہ مدرسے کی گاڑی میں سوار نہیں ہے')
               : Card(
@@ -1507,7 +1602,9 @@ class _HostelBooksTab extends ConsumerWidget {
         const SizedBox(height: 8),
         prayerTimes.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, __) => const Text('معلومات لوڈ نہیں ہو سکیں'),
+          error: (_, __) => _SectionError(
+            onRetry: () => ref.invalidate(prayerTimesProvider),
+          ),
           data: (times) {
             final set = times.where((t) => t.isSet).toList();
             if (set.isEmpty) {

@@ -144,6 +144,23 @@ class _M360ResponsiveTableState<T> extends State<M360ResponsiveTable<T>> {
   bool _sortAscending = true;
   int _pageIndex = 0;
   late int _effectivePageSize;
+  final ScrollController _hScroll = ScrollController();
+  bool _hScrollable = false;
+
+  @override
+  void dispose() {
+    _hScroll.dispose();
+    super.dispose();
+  }
+
+  void _checkHScrollable() {
+    if (!_hScroll.hasClients) return;
+    final scrollable = _hScroll.position.maxScrollExtent > 0;
+    if (scrollable != _hScrollable && mounted) {
+      setState(() => _hScrollable = scrollable);
+    }
+  }
+
   Set<Object> _internalSelection = {};
 
   @override
@@ -284,86 +301,100 @@ class _M360ResponsiveTableState<T> extends State<M360ResponsiveTable<T>> {
     // subtract it so sorting maps back onto [widget.columns].
     final sortOffset = widget.selectable ? 1 : 0;
 
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkHScrollable());
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: DataTable(
-          sortColumnIndex: _sortColumnIndex != null
-              ? _sortColumnIndex! + (widget.selectable ? 1 : 0)
-              : null,
-          sortAscending: _sortAscending,
-          headingTextStyle: AppTypography.labelNastaliq,
-          dataTextStyle: AppTypography.bodyMedium,
-          headingRowColor:
-              WidgetStateProperty.all(Theme.of(context).colorScheme.surface),
-          dataRowMinHeight: 56,
-          dataRowMaxHeight: 72,
-          headingRowHeight: 56,
-          columnSpacing: M360Spacing.lg,
-          horizontalMargin: M360Spacing.md,
-          dividerThickness: 1,
-          columns: [
-            if (widget.selectable)
-              DataColumn(
-                label: Checkbox(
-                  tristate: true,
-                  value: allSelected
-                      ? true
-                      : someSelected
-                          ? null
-                          : false,
-                  onChanged: _toggleAll,
-                ),
-              ),
-            for (int i = 0; i < widget.columns.length; i++)
-              DataColumn(
-                label: Text(
-                  widget.columns[i].title,
-                  textDirection: TextDirection.rtl,
-                ),
-                onSort: widget.columns[i].sortable
-                    ? (index, ascending) => _onSort(
-                          index - sortOffset,
-                          ascending,
-                        )
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_hScrollable) const M360HScrollHint(),
+          Scrollbar(
+            controller: _hScroll,
+            thumbVisibility: _hScrollable,
+            child: SingleChildScrollView(
+              controller: _hScroll,
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                sortColumnIndex: _sortColumnIndex != null
+                    ? _sortColumnIndex! + (widget.selectable ? 1 : 0)
                     : null,
-              ),
-            if (hasActions)
-              const DataColumn(
-                label: Text(
-                  'کارروائی',
-                  textDirection: TextDirection.rtl,
-                ),
-              ),
-          ],
-          rows: [
-            for (final row in _pagedRows)
-              DataRow(
-                selected: widget.selectable && selection.contains(_idOf(row)),
-                onSelectChanged: widget.selectable
-                    ? (selected) => _toggleRow(_idOf(row), selected)
-                    : null,
-                cells: [
-                  for (final column in widget.columns)
-                    DataCell(
-                      column.cell != null
-                          ? column.cell!(row)
-                          : Text(
-                              column.value(row),
-                              textDirection: TextDirection.rtl,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                sortAscending: _sortAscending,
+                headingTextStyle: AppTypography.labelNastaliq,
+                dataTextStyle: AppTypography.bodyMedium,
+                headingRowColor: WidgetStateProperty.all(
+                    Theme.of(context).colorScheme.surface),
+                dataRowMinHeight: 56,
+                dataRowMaxHeight: 72,
+                headingRowHeight: 56,
+                columnSpacing: M360Spacing.lg,
+                horizontalMargin: M360Spacing.md,
+                dividerThickness: 1,
+                columns: [
+                  if (widget.selectable)
+                    DataColumn(
+                      label: Checkbox(
+                        tristate: true,
+                        value: allSelected
+                            ? true
+                            : someSelected
+                                ? null
+                                : false,
+                        onChanged: _toggleAll,
+                      ),
+                    ),
+                  for (int i = 0; i < widget.columns.length; i++)
+                    DataColumn(
+                      label: Text(
+                        widget.columns[i].title,
+                        textDirection: TextDirection.rtl,
+                      ),
+                      onSort: widget.columns[i].sortable
+                          ? (index, ascending) => _onSort(
+                                index - sortOffset,
+                                ascending,
+                              )
+                          : null,
                     ),
                   if (hasActions)
-                    DataCell(_ActionsMenu<T>(
-                      row: row,
-                      actions: widget.rowActions,
-                    )),
+                    const DataColumn(
+                      label: Text(
+                        'کارروائی',
+                        textDirection: TextDirection.rtl,
+                      ),
+                    ),
+                ],
+                rows: [
+                  for (final row in _pagedRows)
+                    DataRow(
+                      selected:
+                          widget.selectable && selection.contains(_idOf(row)),
+                      onSelectChanged: widget.selectable
+                          ? (selected) => _toggleRow(_idOf(row), selected)
+                          : null,
+                      cells: [
+                        for (final column in widget.columns)
+                          DataCell(
+                            column.cell != null
+                                ? column.cell!(row)
+                                : Text(
+                                    column.value(row),
+                                    textDirection: TextDirection.rtl,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                          ),
+                        if (hasActions)
+                          DataCell(_ActionsMenu<T>(
+                            row: row,
+                            actions: widget.rowActions,
+                          )),
+                      ],
+                    ),
                 ],
               ),
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -577,6 +608,36 @@ class _ActionsMenu<T> extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Scroll hint for horizontally scrolling tables/grids (deep audit
+/// UI-Low: off-screen columns were undiscoverable, no scrollbar, no
+/// hint). Pair with a visible [Scrollbar] on the scroll view itself.
+class M360HScrollHint extends StatelessWidget {
+  /// Creates the scroll hint.
+  const M360HScrollHint({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: M360Spacing.xs),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.swap_horiz,
+              size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          const SizedBox(width: M360Spacing.xxs),
+          Flexible(
+            child: Text(
+              'مزید کالم دیکھنے کے لیے دائیں بائیں کھسکائیں',
+              style: AppTypography.labelSmall.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
