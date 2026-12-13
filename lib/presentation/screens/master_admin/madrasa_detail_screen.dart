@@ -406,7 +406,7 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
     return MaSectionCard(
       title: 'سبسکرپشن',
       subtitle: sub == null
-          ? 'No subscription record (table may not be provisioned yet)'
+          ? 'سبسکرپشن ریکارڈ نہیں ہے (جدول ابھی موجود نہ ہو)'
           : null,
       child: sub == null
           ? Text(
@@ -417,12 +417,10 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
             )
           : Column(
               children: [
-                _kv('Status', sub['status']),
-                _kv('Started',
-                    (sub['started_at'] as String?)?.substring(0, 10)),
-                _kv('Expires',
-                    (sub['expires_at'] as String?)?.substring(0, 10)),
-                _kv('Plan ID', sub['plan_id']),
+                _kv('حالت', sub['status']),
+                _kv('آغاز', (sub['started_at'] as String?)?.substring(0, 10)),
+                _kv('اختتام', (sub['expires_at'] as String?)?.substring(0, 10)),
+                _kv('پلان شناخت', sub['plan_id']),
               ],
             ),
     );
@@ -431,10 +429,11 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
   Widget _modulesCard() {
     return MaSectionCard(
       title: 'ماڈیولز / Modules',
-      subtitle: _modulesSaving ? 'Saving…' : 'Toggle per-tenant modules',
+      subtitle:
+          _modulesSaving ? 'محفوظ ہو رہا ہے…' : 'ہر مدرسے کے ماڈیول آن/آف کریں',
       child: _catalog.isEmpty
           ? Text(
-              'Module catalog unavailable.',
+              'ماڈیول فہرست دستیاب نہیں ہے۔',
               style: AppTypography.bodySmall.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),

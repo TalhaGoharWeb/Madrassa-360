@@ -2,6 +2,8 @@
 /// Hostel models (Phase 15b, migration 076).
 library;
 
+import '../../core/utils/json_parse.dart';
+
 /// کمرہ — a hostel room.
 class HostelRoom {
   final String id;
@@ -23,13 +25,13 @@ class HostelRoom {
   });
 
   factory HostelRoom.fromJson(Map<String, dynamic> j) => HostelRoom(
-        id: j['id'] as String,
-        tenantId: j['tenant_id'] as String? ?? '',
-        name: j['name'] as String? ?? '',
-        block: j['block'] as String?,
-        floor: j['floor'] as String?,
-        capacity: (j['capacity'] as num?)?.toInt() ?? 0,
-        notes: j['notes'] as String?,
+        id: jsonString(j['id']),
+        tenantId: jsonString(j['tenant_id']),
+        name: jsonString(j['name']),
+        block: jsonStringOrNull(j['block']),
+        floor: jsonStringOrNull(j['floor']),
+        capacity: jsonInt(j['capacity'], 0),
+        notes: jsonStringOrNull(j['notes']),
       );
 
   Map<String, dynamic> toInsertJson() => {
@@ -76,18 +78,18 @@ class HostelAllocation {
   factory HostelAllocation.fromJson(Map<String, dynamic> j) {
     final student = j['students'];
     return HostelAllocation(
-      id: j['id'] as String,
-      tenantId: j['tenant_id'] as String? ?? '',
-      roomId: j['room_id'] as String? ?? '',
-      studentId: j['student_id'] as String? ?? '',
+      id: jsonString(j['id']),
+      tenantId: jsonString(j['tenant_id']),
+      roomId: jsonString(j['room_id']),
+      studentId: jsonString(j['student_id']),
       studentName: student is Map
-          ? student['name'] as String?
-          : j['student_name'] as String?,
-      bedNo: j['bed_no'] as String?,
-      allocatedOn: DateTime.tryParse(j['allocated_on'] as String? ?? '') ??
-          DateTime.now(),
+          ? jsonStringOrNull(student['name'])
+          : jsonStringOrNull(j['student_name']),
+      bedNo: jsonStringOrNull(j['bed_no']),
+      allocatedOn:
+          DateTime.tryParse(jsonString(j['allocated_on'])) ?? DateTime.now(),
       vacatedOn: j['vacated_on'] != null
-          ? DateTime.tryParse(j['vacated_on'] as String)
+          ? DateTime.tryParse(jsonString(j['vacated_on']))
           : null,
     );
   }
@@ -141,13 +143,13 @@ class HostelRollCall {
   });
 
   factory HostelRollCall.fromJson(Map<String, dynamic> j) => HostelRollCall(
-        tenantId: j['tenant_id'] as String? ?? '',
-        roomId: j['room_id'] as String? ?? '',
-        studentId: j['student_id'] as String? ?? '',
-        rollDate: DateTime.tryParse(j['roll_date'] as String? ?? '') ??
-            DateTime.now(),
-        status: RollCallStatusX.fromDb(j['status'] as String?),
-        markedBy: j['marked_by'] as String?,
+        tenantId: jsonString(j['tenant_id']),
+        roomId: jsonString(j['room_id']),
+        studentId: jsonString(j['student_id']),
+        rollDate:
+            DateTime.tryParse(jsonString(j['roll_date'])) ?? DateTime.now(),
+        status: RollCallStatusX.fromDb(jsonStringOrNull(j['status'])),
+        markedBy: jsonStringOrNull(j['marked_by']),
       );
 
   Map<String, dynamic> toUpsertJson() => {

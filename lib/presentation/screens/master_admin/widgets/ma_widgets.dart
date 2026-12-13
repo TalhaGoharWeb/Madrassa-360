@@ -116,22 +116,22 @@ class MaHealthTile extends StatelessWidget {
       case MaHealth.ok:
         color = AppColors.success;
         icon = Icons.check_circle;
-        statusLabel = 'Operational';
+        statusLabel = 'چل رہا ہے';
         break;
       case MaHealth.warning:
         color = AppColors.warning;
         icon = Icons.warning_amber;
-        statusLabel = 'Degraded';
+        statusLabel = 'جزوی خرابی';
         break;
       case MaHealth.down:
         color = AppColors.error;
         icon = Icons.cancel;
-        statusLabel = 'Down';
+        statusLabel = 'بند ہے';
         break;
       case MaHealth.unknown:
         color = Theme.of(context).colorScheme.onSurfaceVariant;
         icon = Icons.help_outline;
-        statusLabel = 'Unknown';
+        statusLabel = 'نامعلوم';
         break;
     }
     return Padding(

@@ -28,6 +28,20 @@ abstract class SecureValueStore {
   Future<void> remove(String key);
 }
 
+/// In-memory [SecureValueStore] for tests (no platform channel).
+class MemorySecureValueStore implements SecureValueStore {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+
+  @override
+  Future<void> remove(String key) async => values.remove(key);
+}
+
 /// Production [SecureValueStore] backed by flutter_secure_storage
 /// (Keychain on iOS, EncryptedSharedPreferences on Android, Credential
 /// Vault on Windows).

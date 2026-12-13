@@ -108,12 +108,3 @@ class MeetingsRepository implements IMeetingsRepository {
         .withNetworkTimeout();
   }
 }
-
-/// Map server errors to clear Urdu (pure, unit-tested).
-String meetingsErrorUrdu(Object error) {
-  final s = error.toString();
-  if (s.contains('permission') || s.contains('42501')) {
-    return 'اس کی اجازت نہیں ہے';
-  }
-  return 'محفوظ نہیں ہو سکا — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں';
-}

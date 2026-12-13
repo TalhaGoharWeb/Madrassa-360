@@ -162,23 +162,12 @@ class TransportRepository implements ITransportRepository {
   }
 }
 
-/// Map structural server errors to clear Urdu (pure, unit-tested).
-String transportErrorUrdu(Object error) {
-  final s = error.toString();
-  if (s.contains('transport route is full')) {
-    return 'یہ گاڑی بھری ہوئی ہے — گنجائش پوری ہو چکی ہے';
-  }
-  if (s.contains('ux_transport_student_active')) {
-    return 'اس طالب علم کو پہلے سے راستہ ملا ہوا ہے';
-  }
-  if (s.contains('missing fees.create')) {
-    return 'نقل فیس شامل کرنے کے لیے فیس مقرر کرنے کی اجازت بھی چاہیے';
-  }
-  if (s.contains('missing transport.manage')) {
-    return 'ٹرانسپورٹ کے انتظام کی اجازت نہیں ہے';
-  }
-  if (s.contains('23503') || s.contains('foreign key')) {
-    return 'یہ ریکارڈ کسی اور جگہ استعمال ہو رہا ہے، حذف نہیں ہو سکتا';
-  }
-  return 'محفوظ نہیں ہو سکا — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں';
-}
+/// Domain messages for the shared error mapper (Wave D: the old
+/// copy-pasted transportErrorUrdu is gone; screens pass this map
+/// to sharedModuleErrorUrdu, which also logs).
+const transportDomainMessages = <String, String>{
+  'transport route is full': 'یہ گاڑی بھری ہوئی ہے — گنجائش پوری ہو چکی ہے',
+  'ux_transport_student_active': 'اس طالب علم کو پہلے سے راستہ ملا ہوا ہے',
+  'missing fees.create':
+      'نقل فیس شامل کرنے کے لیے فیس مقرر کرنے کی اجازت بھی چاہیے',
+};

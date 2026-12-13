@@ -49,13 +49,21 @@ import 'presentation/screens/master_admin/master_admin_shell.dart';
 /// [FlutterError.onError] logs framework errors to the rotating file log;
 /// uncaught async errors are persisted as crash reports under
 /// the app-support Madrassa360/logs/crashes/ folder (Windows:
-/// %APPDATA%\Madrassa 360\Madrassa 360\Madrassa360\logs\crashes\)
-/// and surface a bilingual
-/// [CrashScreen] with a soft-restart action.
+/// %APPDATA%\Madrassa 360\Madrassa 360\Madrassa360\logs\crashes\).
+/// Containment (deep audit 2026-12-13, CODE Low): an uncaught async
+/// error AFTER the app is running is logged and contained — it must
+/// not nuke the whole app (and any unsaved register/fee entry on
+/// screen) to a crash screen. [CrashScreen] is only for bootstrap
+/// failure, when there is no usable app to preserve.
 
 // Keep in sync with version.json + pubspec.yaml (single source of truth
 // lives in version.json; mirrored here for the session-start log marker).
 const String kAppVersion = '1.0.0+1';
+
+/// True once the real app widget tree is on screen. Zone/platform
+/// errors before that are bootstrap failures (crash screen); after
+/// that they are contained + logged, never app-nuking.
+bool _appRunning = false;
 
 void main() {
   runZonedGuarded(() async {
@@ -80,6 +88,13 @@ void main() {
 
     // Framework errors → file log (redacted). The framework renders
     // ErrorWidget for the broken subtree; the app keeps running.
+    // Platform-channel / engine errors: same containment rule.
+    WidgetsBinding.instance.platformDispatcher.onError =
+        (Object error, StackTrace stack) {
+      unawaited(AppLogger().logCrash('platform', error, stack));
+      return _appRunning; // handled once running; fatal in bootstrap
+    };
+
     FlutterError.onError = (FlutterErrorDetails details) {
       AppLogger().error(
         'Flutter framework error: ${details.exceptionAsString()}',
@@ -104,6 +119,18 @@ void main() {
     // (SyncEngine's fire-and-forget calls catch+log their own errors, so
     // reaching here means something genuinely unexpected.)
     unawaited(AppLogger().logCrash('uncaught-async', error, stack));
+    if (_appRunning) {
+      // Contained: the app, its navigation and any half-typed form
+      // survive; the crash report is on disk for diagnosis. The
+      // broken subtree (if any) already renders the honest Urdu
+      // error card via ErrorWidget.builder.
+      AppLogger().error(
+        'uncaught async error contained (app kept running)',
+        error: error,
+        stackTrace: stack,
+      );
+      return;
+    }
     runApp(CrashScreen(
       onRestart: restartApp,
       details: _shortError(error),
@@ -173,6 +200,7 @@ Future<void> restartApp() async {
 }
 
 void _runMainApp() {
+  _appRunning = true;
   runApp(
     // Wrap with ProviderScope for Riverpod. The local DB instance is
     // injected here so every repository / the sync engine shares it.

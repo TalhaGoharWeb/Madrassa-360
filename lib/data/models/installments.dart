@@ -11,6 +11,8 @@
 /// reads drives the plan, so a payment can never count twice.
 library;
 
+import '../../core/utils/json_parse.dart';
+
 /// One scheduled installment (schedule only — paid state derived).
 class FeeInstallment {
   final String? id;
@@ -26,10 +28,10 @@ class FeeInstallment {
   });
 
   factory FeeInstallment.fromJson(Map<String, dynamic> j) => FeeInstallment(
-        id: j['id'] as String?,
-        seq: (j['seq'] as num).toInt(),
-        amountPaisa: (j['amount_paisa'] as num).toInt(),
-        dueOn: DateTime.parse(j['due_on'] as String),
+        id: jsonStringOrNull(j['id']),
+        seq: jsonInt(j['seq']),
+        amountPaisa: jsonInt(j['amount_paisa']),
+        dueOn: jsonDate(j['due_on']) ?? DateTime.now(),
       );
 }
 
@@ -76,20 +78,21 @@ class FeeInstallmentPlan {
   bool get isActive => status == 'active';
 
   factory FeeInstallmentPlan.fromJson(Map<String, dynamic> j) {
-    final rows = (j['fee_installments'] as List?) ?? const [];
-    final installments = rows
-        .map((r) => FeeInstallment.fromJson(r as Map<String, dynamic>))
+    final rows = j['fee_installments'];
+    final installments = (rows is List ? rows : const [])
+        .whereType<Map>()
+        .map((r) => FeeInstallment.fromJson(Map<String, dynamic>.from(r)))
         .toList()
       ..sort((a, b) => a.seq.compareTo(b.seq));
     return FeeInstallmentPlan(
-      id: j['id'] as String,
-      tenantId: j['tenant_id'] as String,
-      studentId: j['student_id'] as String,
-      totalPaisa: (j['total_paisa'] as num).toInt(),
-      baselinePaidPaisa: (j['baseline_paid_paisa'] as num?)?.toInt() ?? 0,
-      installmentCount: (j['installment_count'] as num).toInt(),
-      status: j['status'] as String? ?? 'active',
-      note: j['note'] as String?,
+      id: jsonString(j['id']),
+      tenantId: jsonString(j['tenant_id']),
+      studentId: jsonString(j['student_id']),
+      totalPaisa: jsonInt(j['total_paisa']),
+      baselinePaidPaisa: jsonInt(j['baseline_paid_paisa']),
+      installmentCount: jsonInt(j['installment_count']),
+      status: jsonString(j['status'], 'active'),
+      note: jsonStringOrNull(j['note']),
       installments: installments,
     );
   }

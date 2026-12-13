@@ -6,6 +6,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:madrasa_360/core/security/secure_auth_storage.dart';
 import 'package:madrasa_360/core/services/tenant_context.dart';
 import 'package:madrasa_360/core/teacher_pin/teacher_pin.dart';
 import 'package:madrasa_360/core/theme/app_theme.dart';
@@ -116,7 +117,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    pinStore = TeacherPinStore(prefs: prefs);
+    pinStore = TeacherPinStore(prefs: prefs, secure: MemorySecureValueStore());
     fakeRepo = FakeInstallmentsRepository();
   });
 

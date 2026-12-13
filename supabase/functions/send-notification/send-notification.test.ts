@@ -270,3 +270,25 @@ fnTest(
     assertEq(r.status, 200, r.text);
   },
 );
+
+fnTest(
+  "notification_id collision with another tenant returns 409, no fan-out",
+  "send-notification",
+  ownerStub({
+    tableRows: {
+      notifications: [{
+        id: NOTIFICATION_ID,
+        tenant_id: "55555555-5555-4555-8555-555555555555",
+        user_id: null,
+      }],
+    },
+  }),
+  async ({ base, requests }) => {
+    const r = await postJson(base, BASE_BODY, OWNER_TOKEN);
+    assertError(r, 409, "notification_id_conflict");
+    assert(
+      !requests.some((q) => q.includes("notification_device_tokens")),
+      `collision must not fan out, stub saw: ${requests.join(" | ")}`,
+    );
+  },
+);

@@ -6,6 +6,8 @@
 /// display order starts Saturday (madrasa week).
 library;
 
+import '../../core/utils/json_parse.dart';
+
 /// Urdu weekday names keyed by ISO weekday.
 const Map<int, String> timetableWeekdayUrdu = {
   1: 'پیر',
@@ -93,13 +95,13 @@ class TimetablePeriod {
   });
 
   factory TimetablePeriod.fromJson(Map<String, dynamic> j) => TimetablePeriod(
-        id: j['id'] as String,
-        tenantId: (j['tenant_id'] ?? '') as String,
-        name: (j['name'] ?? '') as String,
-        startMinutes: timetableMinutes(j['start_time'] as String?) ?? 0,
-        endMinutes: timetableMinutes(j['end_time'] as String?) ?? 0,
-        sortOrder: (j['sort_order'] as num?)?.toInt() ?? 0,
-        isBreak: j['is_break'] as bool? ?? false,
+        id: jsonString(j['id']),
+        tenantId: jsonString(j['tenant_id']),
+        name: jsonString(j['name']),
+        startMinutes: timetableMinutes(jsonStringOrNull(j['start_time'])) ?? 0,
+        endMinutes: timetableMinutes(jsonStringOrNull(j['end_time'])) ?? 0,
+        sortOrder: jsonInt(j['sort_order'], 0),
+        isBreak: jsonBool(j['is_break'], false),
       );
 
   Map<String, dynamic> toJson() => {
@@ -163,15 +165,15 @@ class TimetableEntry {
   factory TimetableEntry.fromJson(Map<String, dynamic> j) {
     final staff = j['staff'];
     return TimetableEntry(
-      id: j['id'] as String,
-      tenantId: (j['tenant_id'] ?? '') as String,
-      classId: (j['class_id'] ?? '') as String,
-      periodId: (j['period_id'] ?? '') as String,
-      weekday: (j['weekday'] as num?)?.toInt() ?? 1,
-      subject: (j['subject'] ?? '') as String,
-      teacherId: j['teacher_id'] as String?,
-      teacherName: staff is Map ? staff['name'] as String? : null,
-      room: j['room'] as String?,
+      id: jsonString(j['id']),
+      tenantId: jsonString(j['tenant_id']),
+      classId: jsonString(j['class_id']),
+      periodId: jsonString(j['period_id']),
+      weekday: jsonInt(j['weekday'], 1),
+      subject: jsonString(j['subject']),
+      teacherId: jsonStringOrNull(j['teacher_id']),
+      teacherName: staff is Map ? jsonStringOrNull(staff['name']) : null,
+      room: jsonStringOrNull(j['room']),
     );
   }
 
@@ -221,9 +223,9 @@ class TimetableTeacher {
   });
 
   factory TimetableTeacher.fromJson(Map<String, dynamic> j) => TimetableTeacher(
-        id: j['id'] as String,
-        name: (j['name'] ?? '') as String,
-        designation: j['designation'] as String?,
+        id: jsonString(j['id']),
+        name: jsonString(j['name']),
+        designation: jsonStringOrNull(j['designation']),
       );
 }
 

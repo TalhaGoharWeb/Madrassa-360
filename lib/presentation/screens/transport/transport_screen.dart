@@ -18,6 +18,8 @@ import '../../../core/utils/meta_join.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../core/utils/whatsapp.dart';
 import '../../../data/models/transport.dart';
+import '../../../data/repositories/transport_repository.dart'
+    show transportDomainMessages;
 import '../../../providers/auth_provider.dart';
 import '../../../providers/student_provider.dart';
 import '../../../providers/transport_provider.dart';
@@ -289,14 +291,7 @@ void _snack(BuildContext context, String msg, {bool isError = false}) {
 String _transportError(Object e, String tag) => sharedModuleErrorUrdu(
       e,
       tag: tag,
-      domainMessages: const {
-        'transport route is full':
-            'یہ گاڑی بھری ہوئی ہے — گنجائش پوری ہو چکی ہے',
-        'ux_transport_student_active':
-            'اس طالب علم کو پہلے سے راستہ ملا ہوا ہے',
-        'missing fees.create':
-            'نقل فیس شامل کرنے کے لیے فیس مقرر کرنے کی اجازت بھی چاہیے',
-      },
+      domainMessages: transportDomainMessages,
       permissionMessage: 'ٹرانسپورٹ کے انتظام کی اجازت نہیں ہے',
     );
 

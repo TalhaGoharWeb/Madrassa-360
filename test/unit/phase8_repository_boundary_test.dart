@@ -19,6 +19,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madrasa_360/core/errors/app_exceptions.dart';
+import 'package:madrasa_360/core/errors/module_error_mapper.dart';
 import 'package:madrasa_360/data/repositories/certificate_repository.dart';
 import 'package:madrasa_360/data/repositories/hostel_repository.dart';
 import 'package:madrasa_360/data/repositories/transport_repository.dart';
@@ -41,19 +42,28 @@ void main() {
 
   // Phase 15b: hostel backend landed (migration 076) — the
   // unavailable contract is gone; structural errors map to Urdu.
-  group('hostelErrorUrdu (15b)', () {
+  // Wave D: dead copy-pasted mappers removed; the shared mapper +
+  // per-module domain maps carry the same wording (and log).
+  String hostelError(Object e) => sharedModuleErrorUrdu(e,
+      tag: 'test/hostel', domainMessages: hostelDomainMessages);
+  String transportError(Object e) => sharedModuleErrorUrdu(e,
+      tag: 'test/transport',
+      domainMessages: transportDomainMessages,
+      permissionMessage: 'ٹرانسپورٹ کے انتظام کی اجازت نہیں ہے');
+
+  group('hostel error mapping (15b, shared mapper)', () {
     test('capacity trigger maps to room-full message', () {
-      expect(hostelErrorUrdu(Exception('hostel room is full (capacity 4)')),
+      expect(hostelError(Exception('hostel room is full (capacity 4)')),
           contains('بھرا ہوا'));
     });
     test('active-student unique maps clearly', () {
       expect(
-          hostelErrorUrdu(
+          hostelError(
               Exception('duplicate key ux_hostel_alloc_active_student')),
           contains('پہلے سے کمرہ'));
     });
     test('unknown error is honest, never coming-soon', () {
-      final m = hostelErrorUrdu(Exception('network'));
+      final m = hostelError(Exception('SocketException: network'));
       expect(m, contains('انٹرنیٹ'));
       expect(m, isNot(contains('جلد')));
     });
@@ -61,27 +71,25 @@ void main() {
 
   // Phase 15d: transport backend landed (migration 078) — the
   // unavailable contract is gone; structural errors map to Urdu.
-  group('transportErrorUrdu (15d)', () {
+  group('transport error mapping (15d, shared mapper)', () {
     test('capacity trigger maps to vehicle-full message', () {
-      expect(
-          transportErrorUrdu(
-              Exception('transport route is full (capacity 20)')),
+      expect(transportError(Exception('transport route is full (capacity 20)')),
           contains('بھری ہوئی'));
     });
     test('active-rider unique maps clearly', () {
       expect(
-          transportErrorUrdu(
+          transportError(
               Exception('duplicate key ux_transport_student_active')),
           contains('پہلے سے راستہ'));
     });
     test('missing fees.create names the needed permission', () {
       expect(
-          transportErrorUrdu(
+          transportError(
               Exception('transport_charge: missing fees.create permission')),
           contains('فیس مقرر'));
     });
     test('unknown error is honest, never coming-soon', () {
-      final m = transportErrorUrdu(Exception('network'));
+      final m = transportError(Exception('SocketException: network'));
       expect(m, contains('انٹرنیٹ'));
       expect(m, isNot(contains('جلد')));
     });

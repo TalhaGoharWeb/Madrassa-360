@@ -36,12 +36,12 @@ import 'widgets/ma_widgets.dart';
   if (httpStatus == 404) {
     return (
       status: MaHealth.unknown,
-      detail: 'provision-tenant not deployed (404)',
+      detail: 'provision-tenant نصب نہیں ہے (404)',
     );
   }
   return (
     status: MaHealth.warning,
-    detail: 'provision-tenant responded (HTTP $httpStatus); probe payload '
-        'rejected or accepted upstream — treat as "reachable, unverified".',
+    detail: 'provision-tenant نے جواب دیا (HTTP $httpStatus) — '
+        'رسائی موجود ہے مگر تصدیق شدہ نہیں۔',
   );
 }

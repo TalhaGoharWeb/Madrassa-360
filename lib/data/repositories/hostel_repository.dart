@@ -201,20 +201,11 @@ class HostelRepository implements IHostelRepository {
   }
 }
 
-/// Map structural server errors to clear Urdu (pure, unit-tested).
-String hostelErrorUrdu(Object error) {
-  final s = error.toString();
-  if (s.contains('hostel room is full')) {
-    return 'یہ کمرہ بھرا ہوا ہے — گنجائش پوری ہو چکی ہے';
-  }
-  if (s.contains('ux_hostel_alloc_active_student')) {
-    return 'اس طالب علم کو پہلے سے کمرہ ملا ہوا ہے';
-  }
-  if (s.contains('ux_hostel_alloc_active_bed')) {
-    return 'یہ بستر پہلے سے کسی اور کو ملا ہوا ہے';
-  }
-  if (s.contains('23503') || s.contains('foreign key')) {
-    return 'یہ ریکارڈ کسی اور جگہ استعمال ہو رہا ہے، حذف نہیں ہو سکتا';
-  }
-  return 'محفوظ نہیں ہو سکا — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں';
-}
+/// Domain messages for the shared error mapper (Wave D: the old
+/// copy-pasted hostelErrorUrdu is gone; screens pass this map to
+/// sharedModuleErrorUrdu, which also logs).
+const hostelDomainMessages = <String, String>{
+  'hostel room is full': 'یہ کمرہ بھرا ہوا ہے — گنجائش پوری ہو چکی ہے',
+  'ux_hostel_alloc_active_student': 'اس طالب علم کو پہلے سے کمرہ ملا ہوا ہے',
+  'ux_hostel_alloc_active_bed': 'یہ بستر پہلے سے کسی اور کو ملا ہوا ہے',
+};

@@ -351,8 +351,19 @@ export async function startFunction(
       if (req.method === "POST") {
         const body = await req.json().catch(() => ({})) as Row | Row[];
         const rows = Array.isArray(body) ? body : [body];
-        tables[table] = [...(tables[table] ?? source), ...rows];
-        return jsonResponse(rows, 201);
+        // Faithful upsert emulation: resolution=ignore-duplicates
+        // keeps the EXISTING row on a PK (id) conflict instead of
+        // appending a second row with the same id.
+        const prefer = req.headers.get("prefer") ?? "";
+        const existing = tables[table] ?? source;
+        const kept = prefer.includes("ignore-duplicates")
+          ? rows.filter((r) =>
+            r.id === undefined ||
+            !existing.some((e) => e.id === r.id)
+          )
+          : rows;
+        tables[table] = [...existing, ...kept];
+        return jsonResponse(kept, 201);
       }
       if (req.method === "PATCH") {
         const body = await req.json().catch(() => ({})) as Row;

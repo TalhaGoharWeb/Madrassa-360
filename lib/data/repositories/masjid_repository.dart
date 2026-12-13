@@ -159,12 +159,3 @@ class MasjidRepository implements IMasjidRepository {
         .withNetworkTimeout();
   }
 }
-
-/// Map server errors to clear Urdu (pure, unit-tested).
-String masjidErrorUrdu(Object error) {
-  final s = error.toString();
-  if (s.contains('permission') || s.contains('42501')) {
-    return 'مسجد کے انتظام کی اجازت نہیں ہے';
-  }
-  return 'محفوظ نہیں ہو سکا — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں';
-}

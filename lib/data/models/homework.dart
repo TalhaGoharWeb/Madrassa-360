@@ -6,6 +6,8 @@
 /// stored state.
 library;
 
+import '../../core/utils/json_parse.dart';
+
 /// تکمیل کی حالت — whether one student did the assignment.
 enum HomeworkStatus {
   done('done', 'کر لیا'),
@@ -55,15 +57,15 @@ class Homework {
   });
 
   factory Homework.fromJson(Map<String, dynamic> j) => Homework(
-        id: j['id'] as String,
-        tenantId: (j['tenant_id'] ?? '') as String,
-        classId: (j['class_id'] ?? '') as String,
-        subject: (j['subject'] ?? '') as String,
-        title: (j['title'] ?? '') as String,
-        description: j['description'] as String?,
-        assignedOn: (j['assigned_on'] ?? '') as String,
-        dueOn: (j['due_on'] ?? '') as String,
-        createdBy: j['created_by'] as String?,
+        id: jsonString(j['id']),
+        tenantId: jsonString(j['tenant_id']),
+        classId: jsonString(j['class_id']),
+        subject: jsonString(j['subject']),
+        title: jsonString(j['title']),
+        description: jsonStringOrNull(j['description']),
+        assignedOn: jsonString(j['assigned_on']),
+        dueOn: jsonString(j['due_on']),
+        createdBy: jsonStringOrNull(j['created_by']),
       );
 
   /// Insert payload (id/created_by stamped by the repository).
@@ -104,12 +106,12 @@ class HomeworkCompletion {
 
   factory HomeworkCompletion.fromJson(Map<String, dynamic> j) =>
       HomeworkCompletion(
-        tenantId: (j['tenant_id'] ?? '') as String,
-        homeworkId: (j['homework_id'] ?? '') as String,
-        studentId: (j['student_id'] ?? '') as String,
-        status: HomeworkStatus.fromDb(j['status'] as String?) ??
+        tenantId: jsonString(j['tenant_id']),
+        homeworkId: jsonString(j['homework_id']),
+        studentId: jsonString(j['student_id']),
+        status: HomeworkStatus.fromDb(jsonStringOrNull(j['status'])) ??
             HomeworkStatus.notDone,
-        markedBy: j['marked_by'] as String?,
+        markedBy: jsonStringOrNull(j['marked_by']),
       );
 
   Map<String, dynamic> toUpsertJson() => {

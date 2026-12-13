@@ -69,7 +69,14 @@ interface ChannelResult {
   delivered?: number;
   total?: number;
   detail?: string;
+  /** True when a recipient cap cut the fan-out (never silent). */
+  truncated?: boolean;
 }
+
+/** Fan-out caps (Wave D): exceeding one is reported, not hidden. */
+const MAX_BROADCAST_RECIPIENTS = 2000;
+const MAX_EMAIL_RECIPIENTS = 200;
+const MAX_PUSH_TOKENS = 2000;
 
 interface ServiceAccount {
   project_id: string;
@@ -161,7 +168,7 @@ async function audit(
   isBroadcast: boolean,
   targetUserId: string | null,
   results: Record<string, ChannelResult>,
-): Promise<void> {
+): Promise<boolean> {
   try {
     const channels: Record<string, unknown> = {};
     for (const [name, r] of Object.entries(results)) {
@@ -172,7 +179,10 @@ async function audit(
         total: r.total ?? 0,
       };
     }
-    await supabase.from("audit_logs").insert({
+    // Wave D: supabase-js returns { error } — it does not throw,
+    // so the old catch never fired and audit failures were
+    // invisible. Check the error, log loudly, report to caller.
+    const { error } = await supabase.from("audit_logs").insert({
       tenant_id: tenantId,
       user_id: callerId,
       action: "send-notification.send",
@@ -185,11 +195,20 @@ async function audit(
         channels,
       },
     });
+    if (error) {
+      console.error(
+        `[send-notification] AUDIT WRITE FAILED notification=${notificationId}: ` +
+          error.message,
+      );
+      return false;
+    }
+    return true;
   } catch (e) {
     console.error(
-      "[send-notification] audit insert failed (send already completed):",
+      "[send-notification] AUDIT WRITE FAILED (send already completed):",
       e instanceof Error ? e.message : String(e),
     );
+    return false;
   }
 }
 
@@ -396,8 +415,44 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 
+  // Wave D collision guard: notification_id is client-chosen and
+  // the upsert ignores duplicates — without this check, reusing
+  // ANOTHER tenant's (or another recipient's) notification id
+  // would fan out attacker content under that id while the stored
+  // row stays the victim's. Verify the stored row is ours before
+  // any fan-out. Same tenant+recipient replays (push then email
+  // channel calls share the id) pass unchanged.
+  {
+    const { data: stored, error: readErr } = await supabase
+      .from("notifications")
+      .select("tenant_id, user_id")
+      .eq("id", notificationId)
+      .maybeSingle();
+    if (readErr || !stored) {
+      const cid = newCorrelationId();
+      logServerError("send-notification", cid, "verify_notification", readErr);
+      return json(
+        { error: "db_error", message: "Could not record notification.", ref: cid },
+        500,
+      );
+    }
+    if (
+      stored.tenant_id !== tenantId ||
+      (stored.user_id ?? null) !== targetUserId
+    ) {
+      return json(
+        {
+          error: "notification_id_conflict",
+          message: "notification_id already belongs to another notification.",
+        },
+        409,
+      );
+    }
+  }
+
   // ── resolve recipients (target user or all active tenant members) ──
   let recipientIds: string[];
+  let recipientsTruncated = false;
   if (targetUserId !== null) {
     recipientIds = [targetUserId as string];
   } else {
@@ -406,11 +461,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
       .select("user_id")
       .eq("tenant_id", tenantId)
       .eq("is_active", true)
-      .limit(2000);
+      .limit(MAX_BROADCAST_RECIPIENTS + 1);
     if (memErr) {
       return json({ error: "db_error", message: "Could not list members." }, 500);
     }
-    recipientIds = (members ?? []).map((m) => m.user_id as string);
+    const allMembers = (members ?? []).map((m) => m.user_id as string);
+    recipientsTruncated = allMembers.length > MAX_BROADCAST_RECIPIENTS;
+    recipientIds = allMembers.slice(0, MAX_BROADCAST_RECIPIENTS);
   }
 
   /** Recipient ids minus users who opted out of [channel]. */
@@ -442,8 +499,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
         .select("token")
         .eq("tenant_id", tenantId)
         .in("user_id", pushUsers);
-      const tokenList = [...new Set((tokens ?? []).map((t) => t.token as string))]
+      const allTokens = [...new Set((tokens ?? []).map((t) => t.token as string))]
         .filter((t) => t.length > 0);
+      const tokenList = allTokens.slice(0, MAX_PUSH_TOKENS);
+      const tokensTruncated = allTokens.length > MAX_PUSH_TOKENS;
       if (tokenList.length === 0) {
         results["push"] = { sent: false, status: "no_recipients" };
       } else {
@@ -491,8 +550,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
               if (resp.ok) delivered++;
             }
             results["push"] = delivered > 0
-              ? { sent: true, status: "sent", delivered, total: tokenList.length }
-              : { sent: false, status: "fcm_send_failed", total: tokenList.length };
+              ? {
+                  sent: true,
+                  status: "sent",
+                  delivered,
+                  total: tokenList.length,
+                  ...(tokensTruncated ? { truncated: true } : {}),
+                }
+              : {
+                  sent: false,
+                  status: "fcm_send_failed",
+                  total: tokenList.length,
+                  ...(tokensTruncated ? { truncated: true } : {}),
+                };
           } catch (e) {
             const cid = newCorrelationId();
             logServerError("send-notification", cid, "fcm", e);
@@ -510,8 +580,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // ── email (Resend) ───────────────────────────────────────────
   if (wanted.includes("email")) {
     const emailUsers = await optedIn("email");
+    const emailTruncated = emailUsers.length > MAX_EMAIL_RECIPIENTS;
     const addresses: string[] = [];
-    for (const uid of emailUsers.slice(0, 200)) {
+    for (const uid of emailUsers.slice(0, MAX_EMAIL_RECIPIENTS)) {
       try {
         const { data: u } = await supabase.auth.admin.getUserById(uid);
         const email = u?.user?.email;
@@ -573,7 +644,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // REG-P3-032: every completed send writes an audit row (best-effort —
   // the send already happened; a failed audit insert must not turn a
   // successful send into an error for the caller).
-  await audit(
+  const auditRecorded = await audit(
     supabase,
     tenantId,
     callerId,
@@ -584,5 +655,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
     results,
   );
 
-  return json({ notification_id: notificationId, channels: results });
+  return json({
+    notification_id: notificationId,
+    channels: results,
+    audit_recorded: auditRecorded,
+    ...(recipientsTruncated ? { recipients_truncated: true } : {}),
+  });
 });

@@ -546,9 +546,12 @@ async function audit(
   entityId: string,
   newData: Record<string, unknown>,
 ): Promise<void> {
-  // Best-effort: audit must never break the user operation.
+  // Best-effort: audit must never break the user operation — but
+  // a failed audit write must be VISIBLE (Wave D). supabase-js
+  // returns { error } instead of throwing, so the old try/catch
+  // swallowed every insert failure silently.
   try {
-    await supabase.from("audit_logs").insert({
+    const { error } = await supabase.from("audit_logs").insert({
       tenant_id: tenantId,
       user_id: scope.callerId,
       action: `manage-users.${action}`,
@@ -556,8 +559,17 @@ async function audit(
       entity_id: entityId,
       new_data: newData,
     });
-  } catch {
-    /* ignored */
+    if (error) {
+      console.error(
+        `[manage-users] AUDIT WRITE FAILED action=${action} ` +
+          `entity=${entity} entity_id=${entityId}: ${error.message}`,
+      );
+    }
+  } catch (e) {
+    console.error(
+      `[manage-users] AUDIT WRITE FAILED action=${action}:`,
+      e instanceof Error ? e.message : String(e),
+    );
   }
 }
 

@@ -37,6 +37,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/observability/app_logger.dart';
+import '../../core/utils/input_bounds.dart';
+import '../../core/utils/json_parse.dart';
 import '../../core/utils/network_timeout.dart';
 import '../../core/utils/paged_query.dart';
 import '../../data/local/app_database.dart' hide SyncQueue;
@@ -233,15 +235,17 @@ abstract class IFeeRepository {
   /// (082) — one bounded response, no fee history download.
   Future<FeeAggregates> getFeeAggregates({required String tenantId});
 
-  /// Only rows that still owe money (pending / past-due / partial),
-  /// paged — the dues list never needs paid history.
+  /// Only rows that still owe money (amount_paid < amount_due).
+  /// Live fees has no status column (082 lesson): ids come from
+  /// the `outstanding_fee_ids` RPC (085), rows fetched by id.
   Future<List<Fee>> getOutstandingFees({required String tenantId});
 
   /// Newest [limit] fee rows (command-palette search window).
   Future<List<Fee>> getRecentFees({required String tenantId, int limit = 200});
 
   /// Total fees.amount_paid per student for [studentIds] only
-  /// (installment progress baseline), paged.
+  /// (installment progress baseline) — server aggregate RPC
+  /// `fee_paid_totals_by_student` (085), one row per student.
   Future<Map<String, double>> getPaidTotalsByStudent(
     List<String> studentIds, {
     required String tenantId,
@@ -359,17 +363,59 @@ class LocalFeeRepository implements IFeeRepository {
     return FeeAggregates.fromJson(Map<String, dynamic>.from(res as Map));
   }
 
+  /// True when [e] means the 085 RPC is not deployed yet
+  /// (PostgREST PGRST202 / PG 42883) — the pre-085 fallback path
+  /// is then correct-but-slower, never wrong.
+  static bool _rpcMissing(Object e) {
+    final s = '$e';
+    return s.contains('PGRST202') ||
+        s.contains('42883') ||
+        s.contains('Could not find the function');
+  }
+
   @override
   Future<List<Fee>> getOutstandingFees({required String tenantId}) async {
-    return _fetchAllFees((from, to) => _client
+    try {
+      final res = await _client.rpc('outstanding_fee_ids', params: {
+        'p_tenant_id': tenantId,
+      }).withNetworkTimeout();
+      final ids = <String>[
+        for (final row in (res is List ? res : const []))
+          if (row is Map && row['fee_id'] != null) '${row['fee_id']}',
+      ];
+      final fees = <Fee>[];
+      for (var i = 0; i < ids.length; i += 200) {
+        final chunk =
+            ids.sublist(i, i + 200 > ids.length ? ids.length : i + 200);
+        fees.addAll(await _fetchAllFees((from, to) => _client
+            .from('fees')
+            .select(_select)
+            .eq('tenant_id', tenantId)
+            .isFilter('deleted_at', null)
+            .inFilter('id', chunk)
+            .order('due_date')
+            .order('id')
+            .range(from, to)));
+      }
+      fees.sort((a, b) => a.dueDate.compareTo(b.dueDate));
+      return fees;
+    } catch (e) {
+      if (!_rpcMissing(e)) rethrow;
+      AppLogger().warning('outstanding_fee_ids RPC missing (085 not applied) — '
+          'falling back to paged scan + client filter');
+    }
+    // Pre-085 fallback: NO status filter (live fees has no such
+    // column — the old inFilter('status', …) 400'd live). Page all
+    // live rows, keep only those still owing.
+    final all = await _fetchAllFees((from, to) => _client
         .from('fees')
         .select(_select)
         .eq('tenant_id', tenantId)
         .isFilter('deleted_at', null)
-        .inFilter('status', ['pending', 'past_due', 'partial'])
         .order('due_date')
         .order('id')
         .range(from, to));
+    return all.where((f) => f.amountPaid < f.amountDue).toList();
   }
 
   @override
@@ -394,6 +440,24 @@ class LocalFeeRepository implements IFeeRepository {
     required String tenantId,
   }) async {
     if (studentIds.isEmpty) return const {};
+    try {
+      // 085 server aggregate: one row per student instead of
+      // downloading every fee row for these students.
+      final res = await _client.rpc('fee_paid_totals_by_student', params: {
+        'p_tenant_id': tenantId,
+        'p_student_ids': studentIds,
+      }).withNetworkTimeout();
+      return {
+        for (final row in (res is List ? res : const []))
+          if (row is Map && row['student_id'] != null)
+            '${row['student_id']}': jsonDouble(row['total_paid']),
+      };
+    } catch (e) {
+      if (!_rpcMissing(e)) rethrow;
+      AppLogger()
+          .warning('fee_paid_totals_by_student RPC missing (085 not applied) — '
+              'falling back to paged client fold');
+    }
     final rows = await fetchAllPages<Map<String, dynamic>>(
       (from, to) => _client
           .from('fees')
@@ -407,10 +471,9 @@ class LocalFeeRepository implements IFeeRepository {
     );
     final totals = <String, double>{};
     for (final row in rows) {
-      final id = row['student_id'] as String?;
+      final id = jsonStringOrNull(row['student_id']);
       if (id == null) continue;
-      totals[id] =
-          (totals[id] ?? 0) + ((row['amount_paid'] as num?)?.toDouble() ?? 0);
+      totals[id] = (totals[id] ?? 0) + jsonDouble(row['amount_paid']);
     }
     return totals;
   }
@@ -422,9 +485,10 @@ class LocalFeeRepository implements IFeeRepository {
       'p_tenant_id': tenantId,
     }).withNetworkTimeout();
     return {
-      for (final row in (res as List))
-        (row as Map)['student_id'] as String:
-            FeeStatusX.fromString(row['status'] as String?),
+      for (final row in (res is List ? res : const []))
+        if (row is Map && row['student_id'] != null)
+          '${row['student_id']}':
+              FeeStatusX.fromString(jsonStringOrNull(row['status'])),
     };
   }
 
@@ -445,6 +509,12 @@ class LocalFeeRepository implements IFeeRepository {
   @override
   Future<List<Fee>> getFeesByMonth(String month,
       {required String tenantId}) async {
+    if (!isValidMonthKey(month)) {
+      // '2026-13' is a caller bug, not an empty month — say so in
+      // the log instead of querying a month that cannot exist.
+      AppLogger().warning('getFeesByMonth: invalid month key "$month"');
+      return const [];
+    }
     return _fetchAllFees((from, to) => _client
         .from('fees')
         .select(_select)

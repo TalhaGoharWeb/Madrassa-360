@@ -28,7 +28,10 @@
 ///   4. branding/report/upload caches under `Madrassa360/` — but NEVER
 ///      `Madrassa360/backups` or `Madrassa360/logs` (WIN-H3: a sign-out
 ///      must not delete the madrasa's local backups or its logs),
-///   5. SharedPreferences except an allowlist of non-sensitive keys.
+///   5. SharedPreferences except an allowlist of non-sensitive keys,
+///   6. teacher-PIN hashes in secure storage (`teacher_pin:*`) —
+///      they moved out of SharedPreferences in Wave D, so the wipe
+///      must follow them or the next device user inherits them.
 ///
 /// The Supabase session itself is revoked separately by `auth.signOut()`
 /// (which clears the secure-storage session via [SecureAuthStorage]).
@@ -40,6 +43,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/local/app_database.dart';
@@ -268,6 +272,18 @@ class SecureWipe {
       }
     } catch (e) {
       AppLogger().warning('[Wipe] preferences clear failed', error: e);
+    }
+
+    // 6. Teacher-PIN hashes (secure storage, Wave D). Only the
+    // teacher_pin: prefix — the auth session key is signOut's job.
+    try {
+      const secure = FlutterSecureStorage();
+      final all = await secure.readAll();
+      for (final key in all.keys.where((k) => k.startsWith('teacher_pin:'))) {
+        await secure.delete(key: key);
+      }
+    } catch (e) {
+      AppLogger().warning('[Wipe] teacher PIN clear failed', error: e);
     }
 
     AppLogger().info(
