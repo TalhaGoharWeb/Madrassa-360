@@ -14,6 +14,28 @@ import 'design_tokens.dart';
 /// * [M360DangerButton] — filled red, destructive actions.
 /// * [M360TertiaryButton] — text button, low-emphasis actions.
 /// * [M360IconButton] — 48×48 icon-only button.
+/// Button semantics without double-announce (deep audit UI-Low): when
+/// no custom [semanticLabel] is given, the visible label Text inside
+/// the Material button already announces itself, so the wrapper must
+/// not repeat it as a second node. A custom label replaces the inner
+/// semantics (excluded) and carries the tap action itself.
+Widget _m360ButtonSemantics({
+  required String label,
+  required String? semanticLabel,
+  required bool disabled,
+  required VoidCallback? onPressed,
+  required Widget child,
+}) {
+  if (semanticLabel == null || semanticLabel == label) return child;
+  return Semantics(
+    button: true,
+    enabled: !disabled,
+    label: semanticLabel,
+    onTap: disabled ? null : onPressed,
+    child: ExcludeSemantics(child: child),
+  );
+}
+
 class M360PrimaryButton extends StatelessWidget {
   /// Creates a primary (filled orange) button.
   ///
@@ -87,10 +109,11 @@ class M360PrimaryButton extends StatelessWidget {
         spinnerColor: AppColors.surface,
       ),
     );
-    return Semantics(
-      button: true,
-      enabled: !_disabled,
-      label: semanticLabel ?? label,
+    return _m360ButtonSemantics(
+      label: label,
+      semanticLabel: semanticLabel,
+      disabled: _disabled,
+      onPressed: onPressed,
       child:
           fullWidth ? SizedBox(width: double.infinity, child: button) : button,
     );
@@ -161,10 +184,11 @@ class M360SecondaryButton extends StatelessWidget {
         spinnerColor: context.fg(AppColors.primary),
       ),
     );
-    return Semantics(
-      button: true,
-      enabled: !_disabled,
-      label: semanticLabel ?? label,
+    return _m360ButtonSemantics(
+      label: label,
+      semanticLabel: semanticLabel,
+      disabled: _disabled,
+      onPressed: onPressed,
       child:
           fullWidth ? SizedBox(width: double.infinity, child: button) : button,
     );
@@ -231,10 +255,11 @@ class M360DangerButton extends StatelessWidget {
         spinnerColor: AppColors.surface,
       ),
     );
-    return Semantics(
-      button: true,
-      enabled: !_disabled,
-      label: semanticLabel ?? label,
+    return _m360ButtonSemantics(
+      label: label,
+      semanticLabel: semanticLabel,
+      disabled: _disabled,
+      onPressed: onPressed,
       child:
           fullWidth ? SizedBox(width: double.infinity, child: button) : button,
     );
@@ -297,10 +322,11 @@ class M360TertiaryButton extends StatelessWidget {
         spinnerColor: context.fg(AppColors.primary),
       ),
     );
-    return Semantics(
-      button: true,
-      enabled: !_disabled,
-      label: semanticLabel ?? label,
+    return _m360ButtonSemantics(
+      label: label,
+      semanticLabel: semanticLabel,
+      disabled: _disabled,
+      onPressed: onPressed,
       child: button,
     );
   }
@@ -342,25 +368,30 @@ class M360IconButton extends StatelessWidget {
       button: true,
       enabled: onPressed != null,
       label: tooltip,
-      child: Tooltip(
-        message: tooltip,
-        child: Material(
-          color: backgroundColor ?? Colors.transparent,
-          shape: const CircleBorder(),
-          child: InkWell(
-            onTap: onPressed,
-            customBorder: const CircleBorder(),
-            child: SizedBox(
-              width: M360TouchTarget.minWidth,
-              height: M360TouchTarget.minHeight,
-              child: Icon(
-                icon,
-                color: onPressed == null
-                    ? (Theme.of(context).brightness == Brightness.dark
-                        ? AppColors.darkTextSecondary.withValues(alpha: 0.45)
-                        : Theme.of(context).dividerColor)
-                    : context.fg(color),
-                size: 24,
+      onTap: onPressed,
+      // Tooltip adds its own semantics label; exclude it so TalkBack
+      // announces the action once, not twice (deep audit UI-Low).
+      child: ExcludeSemantics(
+        child: Tooltip(
+          message: tooltip,
+          child: Material(
+            color: backgroundColor ?? Colors.transparent,
+            shape: const CircleBorder(),
+            child: InkWell(
+              onTap: onPressed,
+              customBorder: const CircleBorder(),
+              child: SizedBox(
+                width: M360TouchTarget.minWidth,
+                height: M360TouchTarget.minHeight,
+                child: Icon(
+                  icon,
+                  color: onPressed == null
+                      ? (Theme.of(context).brightness == Brightness.dark
+                          ? AppColors.darkTextSecondary.withValues(alpha: 0.45)
+                          : Theme.of(context).dividerColor)
+                      : context.fg(color),
+                  size: 24,
+                ),
               ),
             ),
           ),

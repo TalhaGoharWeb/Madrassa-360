@@ -105,11 +105,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           Padding(
             padding: const EdgeInsets.fromLTRB(
                 M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.sm),
-            child: TextField(
-              decoration: const InputDecoration(
-                hintText: 'کتاب، مصنف، مضمون یا الماری تلاش کریں',
-                prefixIcon: Icon(Icons.search),
-              ),
+            // Canonical search field (deep audit UI-Low: this was the
+            // last raw TextField search, no clear button, different
+            // chrome from every other list screen).
+            child: M360SearchField(
+              hint: 'کتاب، مصنف، مضمون یا الماری تلاش کریں',
               onChanged: (v) => setState(() => _query = v),
             ),
           ),
@@ -117,6 +117,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       ),
       sticky: TabBar(
         controller: _tabs,
+        // Scrollable so Nastaleeq labels never truncate at 360px
+        // (deep audit UI-Low).
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
         labelColor: context.fg(AppColors.primaryDark),
         unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
         tabs: const [

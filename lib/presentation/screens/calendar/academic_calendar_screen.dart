@@ -47,6 +47,49 @@ class _AcademicCalendarScreenState
   DateTime? _sessionEnd;
   bool _sessionSeeded = false;
 
+  // Dirty baselines for the shell destination-switch guard (UI-H4
+  // remainder, Wave D): the inline holiday/session forms live on a
+  // shell destination, so switching destination disposed them and
+  // silently threw typed edits away. Baselines move on seed and on
+  // every successful save, so a saved form never prompts.
+  DateTime _holidayDateBase = DateTime.now();
+  HolidayKind _holidayKindBase = HolidayKind.holiday;
+  String _sessionNameBase = '';
+  DateTime? _sessionStartBase;
+  DateTime? _sessionEndBase;
+
+  bool _sameDay(DateTime? a, DateTime? b) =>
+      a == b ||
+      (a != null &&
+          b != null &&
+          a.year == b.year &&
+          a.month == b.month &&
+          a.day == b.day);
+
+  bool _isDirty() {
+    if (_holidayTitle.text.trim().isNotEmpty) return true;
+    if (!_sameDay(_holidayDate, _holidayDateBase)) return true;
+    if (_holidayKind != _holidayKindBase) return true;
+    if (_sessionSeeded &&
+        (_sessionName.text != _sessionNameBase ||
+            !_sameDay(_sessionStart, _sessionStartBase) ||
+            !_sameDay(_sessionEnd, _sessionEndBase))) {
+      return true;
+    }
+    return false;
+  }
+
+  void _discardEdits() {
+    setState(() {
+      _holidayTitle.clear();
+      _holidayDate = _holidayDateBase;
+      _holidayKind = _holidayKindBase;
+      _sessionName.text = _sessionNameBase;
+      _sessionStart = _sessionStartBase;
+      _sessionEnd = _sessionEndBase;
+    });
+  }
+
   @override
   void dispose() {
     _holidayTitle.dispose();
@@ -122,7 +165,17 @@ class _AcademicCalendarScreenState
               ),
             )
           else
-            Expanded(child: _body()),
+            Expanded(
+              child: M360DirtyGuard(
+                registryId: 'calendar',
+                popOnDiscard: false,
+                isDirty: _isDirty,
+                dirtyListenable:
+                    Listenable.merge([_holidayTitle, _sessionName]),
+                onDiscard: _discardEdits,
+                child: _body(),
+              ),
+            ),
         ],
       ),
     );
@@ -142,6 +195,9 @@ class _AcademicCalendarScreenState
           _sessionName.text = calendar.settings.sessionName ?? '';
           _sessionStart = calendar.settings.sessionStart;
           _sessionEnd = calendar.settings.sessionEnd;
+          _sessionNameBase = _sessionName.text;
+          _sessionStartBase = _sessionStart;
+          _sessionEndBase = _sessionEnd;
         }
         return ListView(
           padding: const EdgeInsets.only(
@@ -632,7 +688,11 @@ class _AcademicCalendarScreenState
                     );
                     // Only clear on success — a failed save must not
                     // throw the typed title away.
-                    if (saved) _holidayTitle.clear();
+                    if (saved) {
+                      _holidayTitle.clear();
+                      _holidayDateBase = _holidayDate;
+                      _holidayKindBase = _holidayKind;
+                    }
                   },
           ),
         ],
@@ -752,14 +812,14 @@ class _AcademicCalendarScreenState
             isLoading: _busy,
             onPressed: _busy
                 ? null
-                : () {
+                : () async {
                     if (_sessionStart != null &&
                         _sessionEnd != null &&
                         _sessionEnd!.isBefore(_sessionStart!)) {
                       _snack('اختتام آغاز سے پہلے نہیں ہو سکتا', isError: true);
                       return;
                     }
-                    _write(
+                    final saved = await _write(
                       () => ref
                           .read(academicCalendarRepositoryProvider)
                           .saveSettings(calendar.settings.copyWith(
@@ -774,6 +834,13 @@ class _AcademicCalendarScreenState
                           )),
                       success: 'تعلیمی سال محفوظ ہو گیا',
                     );
+                    if (saved && mounted) {
+                      setState(() {
+                        _sessionNameBase = _sessionName.text;
+                        _sessionStartBase = _sessionStart;
+                        _sessionEndBase = _sessionEnd;
+                      });
+                    }
                   },
           ),
         ],

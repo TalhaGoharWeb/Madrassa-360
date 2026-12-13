@@ -68,7 +68,7 @@ class HonestErrorCard extends StatelessWidget {
               style: TextStyle(
                 fontFamily: AppTypography.nastaliqFamily,
                 fontFamilyFallback: const [AppTypography.naskhFamily],
-                fontSize: 13,
+                fontSize: 15,
                 height: 1.7,
                 color: textColor,
               ),

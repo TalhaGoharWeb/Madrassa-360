@@ -495,7 +495,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
             const SizedBox(height: 8),
             Text(widget.user!.name, style: AppTypography.titleMedium),
             if (widget.user!.email.isNotEmpty)
-              Text(widget.user!.email,
+              M360Email(widget.user!.email,
                   style: AppTypography.bodySmall.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant)),
             const SizedBox(height: 8),
@@ -902,7 +902,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(_name.text.trim(), style: AppTypography.titleMedium),
-                Text(_email.text.trim(),
+                M360Email(_email.text.trim(),
                     style: AppTypography.bodySmall.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 const SizedBox(height: 4),

@@ -172,29 +172,31 @@ class M360StatusChip extends StatelessWidget {
     final foreground = isDark ? base : _darken(spec.color);
     return Semantics(
       label: 'حالت: ${spec.label}',
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 28),
-        padding: const EdgeInsets.symmetric(
-          horizontal: M360Spacing.sm,
-          vertical: M360Spacing.xxs,
-        ),
-        decoration: BoxDecoration(
-          color: base.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(M360Radius.pill),
-        ),
-        // widthFactor/heightFactor 1: size to the label. A bare
-        // Container(alignment: center) expands to the max constraint,
-        // so inside a Wrap the chip stretched full-width (phase 11
-        // probe); in a Row it happened to shrink-wrap.
-        child: Center(
-          widthFactor: 1,
-          heightFactor: 1,
-          child: Text(
-            spec.label,
-            textDirection: TextDirection.rtl,
-            style: AppTypography.labelCenteredSmall.copyWith(
-              color: foreground,
-              fontWeight: FontWeight.w600,
+      child: ExcludeSemantics(
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 28),
+          padding: const EdgeInsets.symmetric(
+            horizontal: M360Spacing.sm,
+            vertical: M360Spacing.xxs,
+          ),
+          decoration: BoxDecoration(
+            color: base.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(M360Radius.pill),
+          ),
+          // widthFactor/heightFactor 1: size to the label. A bare
+          // Container(alignment: center) expands to the max constraint,
+          // so inside a Wrap the chip stretched full-width (phase 11
+          // probe); in a Row it happened to shrink-wrap.
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              spec.label,
+              textDirection: TextDirection.rtl,
+              style: AppTypography.labelCenteredSmall.copyWith(
+                color: foreground,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ),

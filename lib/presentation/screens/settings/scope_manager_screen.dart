@@ -491,7 +491,7 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
                 children: [
                   Text(u.name, style: AppTypography.titleMedium),
                   if (u.email.isNotEmpty)
-                    Text(u.email,
+                    M360Email(u.email,
                         style: AppTypography.bodyMedium.copyWith(
                             color: Theme.of(context)
                                 .colorScheme
@@ -553,7 +553,7 @@ class _ScopeEditorScreenState extends ConsumerState<ScopeEditorScreen> {
                         title: Text(u.name, style: AppTypography.bodyMedium),
                         subtitle: u.email.isEmpty
                             ? null
-                            : Text(u.email,
+                            : M360Email(u.email,
                                 style: AppTypography.bodyMedium.copyWith(
                                     color: Theme.of(context)
                                         .colorScheme
