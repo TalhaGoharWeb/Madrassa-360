@@ -117,7 +117,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'v${AppConfig.appVersion}',
+                  '\u2066v${AppConfig.appVersion}\u2069',
                   style: AppTypography.bodySmall.copyWith(
                       color: AppColors.surface.withValues(alpha: 0.7)),
                 ),
@@ -263,7 +263,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                       ),
                       _InfoRow(
                         label: _isUrdu ? 'ورژن' : 'Version',
-                        value: AppConfig.appVersion,
+                        value: '\u2066${AppConfig.appVersion}\u2069',
                         isLast: true,
                       ),
                     ],

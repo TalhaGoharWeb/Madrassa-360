@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/theme/app_theme.dart';
 import 'core/constants/app_colors.dart';
 import 'core/constants/app_strings.dart';
+import 'core/errors/honest_error_widget.dart';
 import 'core/observability/app_logger.dart';
 import 'core/observability/health_metrics.dart';
 import 'core/platform/exit_confirmation.dart';
@@ -59,6 +60,11 @@ const String kAppVersion = '1.0.0+1';
 void main() {
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+
+    // A broken subtree must never render as Flutter's flat grey
+    // release-mode error box (owner-filmed on the dashboard,
+    // 13 Dec 2026). Show a bounded Urdu error card instead.
+    installHonestErrorWidget();
 
     // File logging FIRST — everything below can log. Log dir:
     // app-support Madrassa360/logs (Windows: under %APPDATA%), never Program Files.

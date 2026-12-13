@@ -28,14 +28,19 @@ class SectionTile {
 
 /// Collapsible titled group of [SectionTile]s.
 ///
-/// Deliberately NOT an [ExpansionTile]: inside the dashboard's scrolling
-/// list, ExpansionTile children paint as a flat grey block while the
-/// expansion animation runs (and in scroll-capture screenshots the whole
-/// section reads as an empty grey rectangle — owner report 13 Dec 2026,
-/// «مدرسے کے شعبے» greyed out). A plain header row + [AnimatedSize] with
-/// the tiles built directly renders immediately and can never leave a
-/// grey placeholder behind: collapsed shows the header only, expanded
-/// shows the tiles.
+/// Painting is deliberately plain — a [Card] exactly like every other
+/// dashboard card, tiles built directly, collapse is a plain conditional
+/// child. Owner reports 13 Dec 2026 (twice): «مدرسے کے شعبے» rendered as
+/// a large flat grey block on device. The first fix removed
+/// [ExpansionTile]; the grey block returned. The remaining exotic
+/// painting in this widget was a hand-rolled shadow [Container] +
+/// anti-aliased clipped [Material] + [AnimatedSize] + [Ink] tiles —
+/// a layer/clip/animation stack no other dashboard card uses, and the
+/// kind of surface that fails to raster on low-end GPUs (whole card
+/// paints flat grey, header included, exactly as filmed). So: no
+/// AnimatedSize, no custom shadow, no clip, no Ink. Collapsed shows
+/// the header only, expanded shows the tiles immediately, and there is
+/// no placeholder state that can paint grey.
 class DashboardSection extends StatefulWidget {
   final String title;
   final IconData? icon;
@@ -61,78 +66,58 @@ class _DashboardSectionState extends State<DashboardSection> {
   Widget build(BuildContext context) {
     if (widget.tiles.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
-    return Container(
+    return Card(
       margin: const EdgeInsets.only(top: 16),
-      decoration: BoxDecoration(
+      elevation: 1,
+      color: scheme.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
-      child: Material(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            InkWell(
-              onTap: () => setState(() => _expanded = !_expanded),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(
-                  children: [
-                    if (widget.icon != null) ...[
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: context
-                              .fg(AppColors.primary.withValues(alpha: 0.1)),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(widget.icon,
-                            color: context.fg(AppColors.primary), size: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _expanded = !_expanded),
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  if (widget.icon != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: context
+                            .fg(AppColors.primary.withValues(alpha: 0.1)),
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      const SizedBox(width: 12),
-                    ],
-                    Expanded(
-                      child: Text(
-                        widget.title,
-                        style: AppTypography.titleMedium.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      child: Icon(widget.icon,
+                          color: context.fg(AppColors.primary), size: 22),
                     ),
-                    AnimatedRotation(
-                      turns: _expanded ? 0.5 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: Icon(
-                        Icons.expand_more,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
+                    const SizedBox(width: 12),
                   ],
-                ),
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      style: AppTypography.titleMedium.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    _expanded ? Icons.expand_less : Icons.expand_more,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ],
               ),
             ),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 200),
-              alignment: Alignment.topCenter,
-              child: _expanded
-                  ? Padding(
-                      padding:
-                          const EdgeInsets.only(left: 8, right: 8, bottom: 12),
-                      child: _TilesGrid(tiles: widget.tiles),
-                    )
-                  : const SizedBox(width: double.infinity),
+          ),
+          if (_expanded)
+            Padding(
+              padding: const EdgeInsets.only(left: 8, right: 8, bottom: 12),
+              child: _TilesGrid(tiles: widget.tiles),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -167,16 +152,12 @@ class _TilesGrid extends StatelessWidget {
               SizedBox(
                 width: tileWidth,
                 height: tileHeight,
-                child: InkWell(
-                  onTap: tile.onTap,
+                child: Material(
+                  color: Theme.of(context).scaffoldBackgroundColor,
                   borderRadius: BorderRadius.circular(10),
-                  // Ink (not Container): the tile background paints onto the
-                  // Material above, so the ink splash renders above it.
-                  child: Ink(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).scaffoldBackgroundColor,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+                  child: InkWell(
+                    onTap: tile.onTap,
+                    borderRadius: BorderRadius.circular(10),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [

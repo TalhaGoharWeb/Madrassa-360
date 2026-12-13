@@ -152,9 +152,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   _SettingsTile(
                     icon: Icons.system_update_outlined,
                     label: 'اپ ڈیٹ چیک کریں',
+                    // Bidi-isolate the version (LRI…PDI): bare "1.0.0"
+                    // inside an RTL Urdu line renders its dots as
+                    // dashes («1-0-0», owner screenshot 13 Dec 2026).
                     subtitle: _checkingUpdate
                         ? 'چیک ہو رہا ہے…'
-                        : 'موجودہ ورژن: $_appVersion',
+                        : 'موجودہ ورژن: \u2066$_appVersion\u2069',
                     onTap: _checkForUpdates,
                   ),
                   _SettingsTile(
@@ -892,7 +895,7 @@ class _SettingsTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           child: Padding(
             padding: const EdgeInsets.symmetric(
-                horizontal: M360Spacing.md, vertical: 14),
+                horizontal: M360Spacing.md, vertical: 8),
             child: Row(
               children: [
                 Container(
@@ -909,9 +912,18 @@ class _SettingsTile extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Single-line tile labels use the centred 1.7
+                      // styles: labelNastaliq's height 2.0 made every
+                      // tile ~92dp tall with large empty bands, and
+                      // its even leading jammed word spacing
+                      // («پاس ورڈتبدیل کریں», owner screenshot
+                      // 13 Dec 2026). labelCentered is probe-verified
+                      // not to clip Nastaleeq glyphs (phase 11).
                       Text(
                         label,
-                        style: AppTypography.labelNastaliq.copyWith(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.labelCentered.copyWith(
                           fontSize: 17,
                           fontWeight: FontWeight.normal,
                           color: textColour,
@@ -920,8 +932,9 @@ class _SettingsTile extends StatelessWidget {
                       if (subtitle != null)
                         Text(
                           subtitle!,
-                          style: AppTypography.labelNastaliq.copyWith(
-                            fontSize: 15,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.labelCenteredSmall.copyWith(
                             color:
                                 Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
