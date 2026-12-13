@@ -43,6 +43,7 @@
 import {
   badBodyResponse,
   callerMustChangePassword,
+  type FieldRule,
   hasEffectivePermission,
   invalidBodyResponse,
   json,
@@ -57,7 +58,6 @@ import {
   resolveJwtUser,
   serviceClient,
   validateBody,
-  type FieldRule,
 } from "../_shared/guard.ts";
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.44.4";
 
@@ -71,6 +71,8 @@ interface ChannelResult {
   detail?: string;
   /** True when a recipient cap cut the fan-out (never silent). */
   truncated?: boolean;
+  /** Full opted-in recipient count before any cap. */
+  total_recipients?: number;
 }
 
 /** Fan-out caps (Wave D): exceeding one is reported, not hidden. */
@@ -99,8 +101,7 @@ function pemToPkcs8(pem: string): Uint8Array {
 /** Mint a Google OAuth2 access token for FCM HTTP v1 (service account). */
 async function fcmAccessToken(sa: ServiceAccount): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  const unsigned =
-    `${b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.` +
+  const unsigned = `${b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.` +
     b64url(
       JSON.stringify({
         iss: sa.client_email,
@@ -271,7 +272,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   if (!channels.every((c) => ALLOWED_CHANNELS.has(c))) {
     return json(
-      { error: "bad_request", message: "channels must be a subset of ['push','email']." },
+      {
+        error: "bad_request",
+        message: "channels must be a subset of ['push','email'].",
+      },
       400,
     );
   }
@@ -281,7 +285,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
     !dataKeys.every((k) => /^[a-zA-Z0-9_.-]{1,64}$/.test(k))
   ) {
     return json(
-      { error: "bad_request", message: "data: too many keys or invalid key format." },
+      {
+        error: "bad_request",
+        message: "data: too many keys or invalid key format.",
+      },
       400,
     );
   }
@@ -334,15 +341,21 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const isBroadcast = targetUserId === null;
   const isSelfTarget = targetUserId !== null && targetUserId === callerId;
   if (!adminRow && (isBroadcast || !isSelfTarget)) {
-    const isLegacyManager =
-      callerRole === "tenant_owner" || callerRole === "tenant_admin";
+    const isLegacyManager = callerRole === "tenant_owner" ||
+      callerRole === "tenant_admin";
     const maySend = isLegacyManager ||
-      await hasEffectivePermission(supabase, tenantId, callerId, "notifications.send");
+      await hasEffectivePermission(
+        supabase,
+        tenantId,
+        callerId,
+        "notifications.send",
+      );
     if (!maySend) {
       return json(
         {
           error: "forbidden",
-          message: "Broadcasting notifications requires the notifications.send permission.",
+          message:
+            "Broadcasting notifications requires the notifications.send permission.",
         },
         403,
       );
@@ -384,7 +397,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
       .maybeSingle();
     if (tErr || !target) {
       return json(
-        { error: "bad_request", message: "user_id is not a member of the tenant." },
+        {
+          error: "bad_request",
+          message: "user_id is not a member of the tenant.",
+        },
         400,
       );
     }
@@ -410,7 +426,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const cid = newCorrelationId();
     logServerError("send-notification", cid, "record_notification", insErr);
     return json(
-      { error: "db_error", message: "Could not record notification.", ref: cid },
+      {
+        error: "db_error",
+        message: "Could not record notification.",
+        ref: cid,
+      },
       500,
     );
   }
@@ -432,7 +452,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const cid = newCorrelationId();
       logServerError("send-notification", cid, "verify_notification", readErr);
       return json(
-        { error: "db_error", message: "Could not record notification.", ref: cid },
+        {
+          error: "db_error",
+          message: "Could not record notification.",
+          ref: cid,
+        },
         500,
       );
     }
@@ -463,7 +487,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
       .eq("is_active", true)
       .limit(MAX_BROADCAST_RECIPIENTS + 1);
     if (memErr) {
-      return json({ error: "db_error", message: "Could not list members." }, 500);
+      return json(
+        { error: "db_error", message: "Could not list members." },
+        500,
+      );
     }
     const allMembers = (members ?? []).map((m) => m.user_id as string);
     recipientsTruncated = allMembers.length > MAX_BROADCAST_RECIPIENTS;
@@ -499,7 +526,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
         .select("token")
         .eq("tenant_id", tenantId)
         .in("user_id", pushUsers);
-      const allTokens = [...new Set((tokens ?? []).map((t) => t.token as string))]
+      const allTokens = [
+        ...new Set((tokens ?? []).map((t) => t.token as string)),
+      ]
         .filter((t) => t.length > 0);
       const tokenList = allTokens.slice(0, MAX_PUSH_TOKENS);
       const tokensTruncated = allTokens.length > MAX_PUSH_TOKENS;
@@ -551,18 +580,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
             }
             results["push"] = delivered > 0
               ? {
-                  sent: true,
-                  status: "sent",
-                  delivered,
-                  total: tokenList.length,
-                  ...(tokensTruncated ? { truncated: true } : {}),
-                }
+                sent: true,
+                status: "sent",
+                delivered,
+                total: tokenList.length,
+                ...(tokensTruncated ? { truncated: true } : {}),
+              }
               : {
-                  sent: false,
-                  status: "fcm_send_failed",
-                  total: tokenList.length,
-                  ...(tokensTruncated ? { truncated: true } : {}),
-                };
+                sent: false,
+                status: "fcm_send_failed",
+                total: tokenList.length,
+                ...(tokensTruncated ? { truncated: true } : {}),
+              };
           } catch (e) {
             const cid = newCorrelationId();
             logServerError("send-notification", cid, "fcm", e);
@@ -592,19 +621,31 @@ Deno.serve(async (req: Request): Promise<Response> => {
       }
     }
     if (addresses.length === 0) {
-      results["email"] = { sent: false, status: "no_recipients" };
+      results["email"] = {
+        sent: false,
+        status: "no_recipients",
+        truncated: emailTruncated,
+        total_recipients: emailUsers.length,
+      };
     } else {
       const resendKey = Deno.env.get("RESEND_API_KEY");
       const from = Deno.env.get("RESEND_FROM_EMAIL") ?? "onboarding@resend.dev";
       if (!resendKey) {
-        results["email"] = { sent: false, status: "email_unconfigured" };
+        results["email"] = {
+          sent: false,
+          status: "email_unconfigured",
+          truncated: emailTruncated,
+          total_recipients: emailUsers.length,
+        };
       } else {
         const subject = (titleUrdu ?? title) as string;
         const textBody = (bodyUrdu ?? notifBody ?? "") as string;
         const html =
           `<div dir="rtl" lang="ur" style="font-family:sans-serif">` +
           `<h2>${escHtml(subject)}</h2><p>${escHtml(textBody)}</p></div>` +
-          `<hr><p style="color:#888;font-size:12px">${escHtml(title as string)}` +
+          `<hr><p style="color:#888;font-size:12px">${
+            escHtml(title as string)
+          }` +
           (notifBody ? ` — ${escHtml(notifBody as string)}` : "") + `</p>`;
         try {
           const resp = await fetch("https://api.resend.com/emails", {
@@ -626,8 +667,21 @@ Deno.serve(async (req: Request): Promise<Response> => {
             }),
           });
           results["email"] = resp.ok
-            ? { sent: true, status: "sent", delivered: addresses.length, total: addresses.length }
-            : { sent: false, status: "email_send_failed", detail: `resend_${resp.status}` };
+            ? {
+              sent: true,
+              status: "sent",
+              delivered: addresses.length,
+              total: addresses.length,
+              truncated: emailTruncated,
+              total_recipients: emailUsers.length,
+            }
+            : {
+              sent: false,
+              status: "email_send_failed",
+              detail: `resend_${resp.status}`,
+              truncated: emailTruncated,
+              total_recipients: emailUsers.length,
+            };
         } catch (e) {
           const cid = newCorrelationId();
           logServerError("send-notification", cid, "email", e);
