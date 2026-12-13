@@ -21,6 +21,33 @@ class ReportParams {
   final DateTime? from; // inclusive, date part only
   final DateTime? to; // inclusive, date part only
 
+  // ── Document options (phase 14c certificates/cards) ──
+  /// Conduct grade printed on certificates (ممتاز/اچھا/تسلی بخش).
+  final String? conductGrade;
+
+  /// Leaving reason (منتقلی/والدین کی درخواست/… free text allowed).
+  final String? leavingReason;
+
+  /// Certificate issue date; defaults to today in builders.
+  final DateTime? issueDate;
+
+  /// Leaving date for the transfer certificate; defaults to today.
+  final DateTime? leavingDate;
+
+  /// Certificate serial printed on the document. No issuance registry
+  /// exists yet (REG-P2-026) — the form prefills an editable value.
+  final String? serialNo;
+
+  /// Session label for ID cards, e.g. «2026-27».
+  final String? sessionYear;
+
+  /// ID card: print guardian phone when recorded.
+  final bool showGuardianPhone;
+
+  /// ID/admit cards: generate for the whole class instead of one
+  /// student (classId must be set).
+  final bool wholeClass;
+
   const ReportParams({
     required this.tenantId,
     this.studentId,
@@ -29,6 +56,14 @@ class ReportParams {
     this.examId,
     this.from,
     this.to,
+    this.conductGrade,
+    this.leavingReason,
+    this.issueDate,
+    this.leavingDate,
+    this.serialNo,
+    this.sessionYear,
+    this.showGuardianPhone = false,
+    this.wholeClass = false,
   });
 
   /// `YYYY-MM-DD` or null.

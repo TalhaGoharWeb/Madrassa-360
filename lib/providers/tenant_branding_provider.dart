@@ -40,6 +40,10 @@ class TenantBranding {
   final String? website;
   final String? address;
   final String? city;
+
+  /// Madrasa registration number (`tenants.registration_number`,
+  /// edited in master admin) — printed on certificates when set.
+  final String? registrationNumber;
   final Color primaryColor;
   final Color secondaryColor;
   final Color accentColor;
@@ -66,6 +70,7 @@ class TenantBranding {
     this.website,
     this.address,
     this.city,
+    this.registrationNumber,
     required this.primaryColor,
     required this.secondaryColor,
     required this.accentColor,
@@ -131,6 +136,7 @@ class TenantBranding {
       website: tenant['website'] as String?,
       address: tenant['address'] as String?,
       city: tenant['city'] as String?,
+      registrationNumber: tenant['registration_number'] as String?,
       primaryColor:
           _parseColor(s['primary_color'] as String?, AppColors.primary),
       secondaryColor:
@@ -190,7 +196,7 @@ final tenantBrandingProvider = FutureProvider<TenantBranding>((ref) async {
     client
         .from('tenants')
         .select('name, name_urdu, logo_url, use_logo_on_reports, phone, '
-            'email, website, address, city')
+            'email, website, address, city, registration_number')
         .eq('id', tenantId)
         .maybeSingle(),
     client

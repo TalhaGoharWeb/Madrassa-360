@@ -11,6 +11,7 @@ import 'package:flutter/material.dart' show Color;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../utils/urdu_number_words.dart';
 import '../data/report_models.dart';
 import '../pdf_kit.dart';
 import '../report_context.dart';
@@ -86,7 +87,66 @@ class StudentDocuments {
 
   // ── شناختی کارڈ / ID card ─────────────────────────────────────
 
+  /// Single CR80 card, or (wholeClass + classId) an A4 sheet of
+  /// cards, 8 per page (2 × 4), for cutting.
   static Future<Uint8List> idCard(ReportContext ctx) async {
+    final p = ctx.params;
+    if (p.wholeClass && p.classId != null) {
+      final roster = await ctx.data.students(p.tenantId, classId: p.classId);
+      return PdfKit.build(
+        branding: ctx.branding,
+        urdu: ctx.urdu,
+        titleUr: 'شناختی کارڈ',
+        titleEn: 'ID Cards',
+        subtitleUr: roster.isEmpty ? null : roster.first.className,
+        body: (s) async {
+          if (roster.isEmpty) {
+            return [
+              await s.emptyNotice(
+                'اس جماعت میں کوئی طالب علم نہیں ملا۔',
+                'No students found in this class.',
+              ),
+            ];
+          }
+          final w = <pw.Widget>[];
+          for (var i = 0; i < roster.length; i += 2) {
+            final row = <pw.Widget>[
+              pw.Expanded(child: await _idCardWidget(s, ctx, roster[i])),
+              pw.SizedBox(width: 12),
+              pw.Expanded(
+                child: i + 1 < roster.length
+                    ? await _idCardWidget(s, ctx, roster[i + 1])
+                    : pw.SizedBox(),
+              ),
+            ];
+            w.add(pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: row));
+            w.add(pw.SizedBox(height: 12));
+          }
+          // Backs sheet (same order) so cards print double-sided.
+          w.add(pw.NewPage());
+          w.add(await s.u('کارڈ کی پشت', size: 12, bold: true));
+          w.add(pw.SizedBox(height: 8));
+          for (var i = 0; i < roster.length; i += 2) {
+            final row = <pw.Widget>[
+              pw.Expanded(child: await _idCardBackWidget(s, ctx, roster[i])),
+              pw.SizedBox(width: 12),
+              pw.Expanded(
+                child: i + 1 < roster.length
+                    ? await _idCardBackWidget(s, ctx, roster[i + 1])
+                    : pw.SizedBox(),
+              ),
+            ];
+            w.add(pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: row));
+            w.add(pw.SizedBox(height: 12));
+          }
+          return w;
+        },
+      );
+    }
     final student = await ctx.data
         .studentById(ctx.params.tenantId, ctx.params.studentId ?? '');
     if (student == null) {
@@ -102,22 +162,152 @@ class StudentDocuments {
       pageFormat: card,
       margin: const pw.EdgeInsets.all(8),
       bare: true,
-      body: (s) async {
-        const white = Color(0xFFFFFFFF);
-        return [
-          // Brand band.
+      body: (s) async => [
+        await _idCardWidget(s, ctx, student),
+        pw.NewPage(),
+        await _idCardBackWidget(s, ctx, student),
+      ],
+    );
+  }
+
+  /// Card back (owner screenshot 13 Dec: the old back was a blank
+  /// half-card): madrasa identity + contact, found-card line,
+  /// session/validity, signature + seal space.
+  static Future<pw.Widget> _idCardBackWidget(
+    PdfBuildScope s,
+    ReportContext ctx,
+    ReportStudent student,
+  ) async {
+    const white = Color(0xFFFFFFFF);
+    final b = ctx.branding;
+    final session = ctx.params.sessionYear?.trim();
+    return pw.Container(
+      decoration: pw.BoxDecoration(
+        border: pw.Border.all(color: PdfBuildScope.line),
+        borderRadius: pw.BorderRadius.circular(6),
+      ),
+      child: pw.Column(
+        mainAxisSize: pw.MainAxisSize.min,
+        children: [
           pw.Container(
-            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: pw.BoxDecoration(color: s.primary),
             child: pw.Row(
               children: [
-                s.logoOrEmblem(size: 26),
+                s.logoOrEmblem(size: 20),
+                pw.SizedBox(width: 6),
+                pw.Expanded(
+                  child: await _fitUrdu(
+                    s,
+                    b.nameUrdu ?? b.name,
+                    size: 11,
+                    maxWidth: 90,
+                    bold: true,
+                    color: white,
+                    align: ui.TextAlign.left,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                if (b.addressLine != null) await s.u(b.addressLine!, size: 8),
+                if (b.contactLine != null)
+                  await s.auto(b.contactLine!.replaceAll('فون: ', 'Ph: '),
+                      size: 8),
+                if (b.registrationNumber != null &&
+                    b.registrationNumber!.trim().isNotEmpty)
+                  await s.auto('Reg. No: ${b.registrationNumber!.trim()}',
+                      size: 8),
+                pw.SizedBox(height: 3),
+                await s.u(
+                  'اگر یہ کارڈ ملے تو براہ کرم مدرسے کو اطلاع دیں۔',
+                  size: 8,
+                  bold: true,
+                ),
+                if (session != null && session.isNotEmpty)
+                  await _idLine(s, 'سیشن / میعاد', session),
+                pw.SizedBox(height: 4),
+                pw.Row(
+                  children: [
+                    pw.Expanded(
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Container(
+                            height: 16,
+                            decoration: pw.BoxDecoration(
+                              border: pw.Border(
+                                bottom:
+                                    pw.BorderSide(color: PdfBuildScope.line),
+                              ),
+                            ),
+                          ),
+                          await s.u('دستخط مہتمم', size: 7),
+                        ],
+                      ),
+                    ),
+                    pw.SizedBox(width: 10),
+                    pw.Container(
+                      width: 52,
+                      height: 34,
+                      decoration: pw.BoxDecoration(
+                        border: pw.Border.all(color: PdfBuildScope.line),
+                        borderRadius: pw.BorderRadius.circular(4),
+                      ),
+                      child: pw.Center(
+                        child: await s.u('مہر مدرسہ', size: 7),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static Future<pw.Widget> _idCardWidget(
+    PdfBuildScope s,
+    ReportContext ctx,
+    ReportStudent student,
+  ) async {
+    const white = Color(0xFFFFFFFF);
+    final p = ctx.params;
+    final cls = classLabel(
+      darjaName: student.darjaName,
+      className: student.className,
+      section: student.section,
+    );
+    final initial = student.name.trim().isEmpty
+        ? '؟'
+        : String.fromCharCode(student.name.trim().runes.first);
+    return pw.Container(
+      decoration: pw.BoxDecoration(
+        border: pw.Border.all(color: PdfBuildScope.line),
+        borderRadius: pw.BorderRadius.circular(6),
+      ),
+      child: pw.Column(
+        mainAxisSize: pw.MainAxisSize.min,
+        children: [
+          pw.Container(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: pw.BoxDecoration(color: s.primary),
+            child: pw.Row(
+              children: [
+                s.logoOrEmblem(size: 22),
                 pw.SizedBox(width: 6),
                 pw.Expanded(
                   child: await _fitUrdu(
                     s,
                     ctx.branding.nameUrdu ?? ctx.branding.name,
-                    size: 12,
+                    size: 11,
                     maxWidth: 65,
                     bold: true,
                     color: white,
@@ -128,39 +318,45 @@ class StudentDocuments {
               ],
             ),
           ),
-          pw.SizedBox(height: 8),
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Container(
-                width: 56,
-                height: 66,
-                decoration: pw.BoxDecoration(
-                    border: pw.Border.all(color: PdfBuildScope.line)),
-                child: pw.Center(
-                  child: await s.u('تصویر',
-                      size: 9, color: const Color(0xFF9E9E9E)),
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Container(
+                  width: 50,
+                  height: 46,
+                  decoration: pw.BoxDecoration(
+                      border: pw.Border.all(color: PdfBuildScope.line)),
+                  child: pw.Center(
+                    child: await s.u(initial,
+                        size: 22, bold: true, color: ctx.branding.primary),
+                  ),
                 ),
-              ),
-              pw.SizedBox(width: 10),
-              pw.Expanded(
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    await _idLine(s, 'نام', student.name),
-                    await _idLine(s, 'ولدیت', student.fatherName ?? '—'),
-                    await _idLine(s, 'رول نمبر', student.rollNo ?? '—'),
-                    await _idLine(s, 'جماعت', student.className ?? '—'),
-                  ],
+                pw.SizedBox(width: 10),
+                pw.Expanded(
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      await _idLine(s, 'نام', student.name),
+                      await _idLine(s, 'ولدیت', student.fatherName ?? '—'),
+                      await _idLine(s, 'رول نمبر', student.rollNo ?? '—'),
+                      await _idLine(s, 'جماعت', cls ?? '—'),
+                      if (student.dateOfBirth != null &&
+                          student.dateOfBirth!.trim().isNotEmpty)
+                        await _idLine(
+                            s, 'تاریخ پیدائش', student.dateOfBirth!.trim()),
+                      if (p.sessionYear != null &&
+                          p.sessionYear!.trim().isNotEmpty)
+                        await _idLine(s, 'سیشن', p.sessionYear!.trim()),
+                      if (p.showGuardianPhone && student.phone != null)
+                        await _idLine(s, 'والد کا فون', student.phone!),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          // Fixed gap, not a Spacer: Spacer is a Flex-only widget and a
-          // no-op as a direct MultiPage child. (The card content already
-          // fills the CR80 page, so there is no free space to absorb —
-          // a Column+Spacer restructure would overflow and throw.)
-          pw.SizedBox(height: 8),
           pw.Container(
             padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 4),
             decoration: pw.BoxDecoration(color: s.primary),
@@ -172,12 +368,10 @@ class StudentDocuments {
                     child: await s.u(
                       ctx.branding.addressLine!,
                       size: 6,
-                      color: const Color(0xFFFFFFFF),
+                      color: white,
                     ),
                   ),
                 pw.Center(
-                  // Route through auto(): Urdu-digit phone numbers must
-                  // be rasterised, not set in Latin-only Helvetica.
                   child: await s.auto(
                     ctx.branding.contactLine?.replaceAll('فون: ', 'Ph: ') ?? '',
                     size: 7,
@@ -187,8 +381,8 @@ class StudentDocuments {
               ],
             ),
           ),
-        ];
-      },
+        ],
+      ),
     );
   }
 
@@ -200,50 +394,110 @@ class StudentDocuments {
     if (student == null) {
       return _missingStudent(ctx, 'کردار سرٹیفکیٹ', 'Character Certificate');
     }
+    final p = ctx.params;
+    final issueIso = p.issueDate == null ? todayIso() : isoOf(p.issueDate!);
+    final conduct = (p.conductGrade?.trim().isNotEmpty ?? false)
+        ? p.conductGrade!.trim()
+        : 'تسلی بخش';
+    // Real attendance testimony from local records (collapsed per day
+    // across timings); omitted entirely when nothing is recorded.
+    final summaries = await ctx.data.attendanceSummary(ctx.params.tenantId);
+    AttendanceSummary? att;
+    for (final a in summaries) {
+      if (a.studentId == student.id) att = a;
+    }
+    final cls = classLabel(
+      darjaName: student.darjaName,
+      className: student.className,
+      section: student.section,
+    );
     return PdfKit.build(
       branding: ctx.branding,
       urdu: ctx.urdu,
       titleUr: 'کردار سرٹیفکیٹ',
       titleEn: 'Character Certificate',
       body: (s) async {
-        final body = 'تصدیق کی جاتی ہے کہ ${student.name}'
-            '${student.fatherName == null ? '' : ' ولد ${student.fatherName}'}'
-            '${student.className == null ? '' : ' جماعت ${student.className} میں'}'
-            ' اس ادارے کے طالب علم رہے ہیں۔';
-        return [
-          pw.SizedBox(height: 12),
+        final w = <pw.Widget>[
+          pw.SizedBox(height: 10),
           pw.Center(
             child: await s.u('کردار سرٹیفکیٹ',
-                size: 20, bold: true, color: ctx.branding.primary),
+                size: 22, bold: true, color: ctx.branding.primary),
           ),
           pw.SizedBox(height: 4),
           pw.Center(
               child: s.e('CHARACTER CERTIFICATE',
                   size: 10, color: PdfBuildScope.muted)),
-          pw.SizedBox(height: 20),
-          await s.u(body, size: 13, maxWidth: 470),
           pw.SizedBox(height: 14),
-          await fieldRow(s, 'برتاؤ و اخلاق', null), // principal fills by hand
-          pw.SizedBox(height: 8),
-          pw.Row(
-            children: [
-              pw.Expanded(
-                  child: await fieldRow(s, 'داخلہ نمبر', student.rollNo)),
-              pw.SizedBox(width: 16),
-              pw.Expanded(child: await fieldRow(s, 'تاریخ اجراء', todayIso())),
-            ],
-          ),
-          pw.SizedBox(height: 30),
-          await s.signatureRow(['دستخط پرنسپل', 'مہر']),
-          pw.SizedBox(height: 12),
+          await _serialRow(s, p.serialNo, issueIso),
+          pw.SizedBox(height: 10),
           await s.u(
-            'نوٹ: برتاؤ سے متعلق حتمی توثیق پرنسپل کے دستخط و مہر سے ہوگی۔',
-            size: 9,
-            color: const Color(0xFF9E9E9E),
+            'تصدیق کی جاتی ہے کہ مذکورہ طالب علم اس مدرسے کے طالب علم '
+            'رہے ہیں۔ ان کے کوائف درج ذیل ہیں:',
+            size: 13,
+            maxWidth: 470,
+          ),
+          pw.SizedBox(height: 12),
+          await fieldRow(s, 'نام طالب علم', student.name),
+          await fieldRow(s, 'ولدیت', student.fatherName),
+          await fieldRow(s, 'داخلہ / رول نمبر', student.rollNo),
+          await fieldRow(s, 'درجہ / جماعت', cls),
+          await fieldRow(s, 'تاریخ داخلہ', urduDateShort(student.dateOfAdmit)),
+          await fieldRow(s, 'زیرِ تعلیم عرصہ',
+              _studyPeriod(student.dateOfAdmit, issueIso)),
+          pw.SizedBox(height: 8),
+          await s.u(
+            'ان کا اخلاق و کردار اور چال چلن $conduct رہا ہے اور '
+            'اساتذہ کے ساتھ ان کا رویہ اچھا رہا ہے۔',
+            size: 13,
             maxWidth: 470,
           ),
         ];
+        if (att != null && att.marked > 0) {
+          final pct = att.percentage;
+          w.add(pw.SizedBox(height: 8));
+          w.add(await s.u(
+            'حاضری: کل ${att.marked} دنوں میں سے ${att.present + att.late} '
+            'دن حاضر رہے'
+            '${pct == null ? '' : ' (فیصد حاضری: ${pct.toStringAsFixed(1)}٪)'}'
+            ' — حاضری تسلی بخش رہی ہے۔',
+            size: 13,
+            maxWidth: 470,
+          ));
+        }
+        w.addAll([
+          pw.SizedBox(height: 10),
+          await s.u(
+            'ہم ان کے روشن مستقبل کے لیے دعا گو ہیں اور جہاں بھی '
+            'جائیں کامیابی ان کا مقدر ہو۔',
+            size: 13,
+            maxWidth: 470,
+          ),
+          pw.SizedBox(height: 26),
+          await signatureSealRow(s, ['دستخط ناظم تعلیمات', 'دستخط مہتمم']),
+        ]);
+        return w;
       },
+    );
+  }
+
+  /// «13 اپریل 2026 تا 13 دسمبر 2026» study period; null (blank line)
+  /// when the admission date is not recorded.
+  static String? _studyPeriod(String? admitIso, String endIso) {
+    final admit = parseIsoDate(admitIso);
+    if (admit == null) return null;
+    return '${urduDateShort(admitIso)} تا ${urduDateShort(endIso)}';
+  }
+
+  /// Serial + issue-date row shared by both certificates.
+  static Future<pw.Widget> _serialRow(
+      PdfBuildScope s, String? serialNo, String issueIso) async {
+    return pw.Row(
+      children: [
+        pw.Expanded(
+            child: await fieldRow(s, 'تاریخ اجراء', urduDateShort(issueIso))),
+        pw.SizedBox(width: 16),
+        pw.Expanded(child: await fieldRow(s, 'سند نمبر', serialNo)),
+      ],
     );
   }
 
@@ -255,21 +509,22 @@ class StudentDocuments {
     if (student == null) {
       return _missingStudent(ctx, 'منتقلی سرٹیفکیٹ', 'Transfer Certificate');
     }
-    final dues = await ctx.data
-        .invoices(ctx.params.tenantId, studentId: student.id)
-        .then((invoices) async {
-      final payments =
-          await ctx.data.payments(ctx.params.tenantId, studentId: student.id);
-      var billed = 0.0, paid = 0.0;
-      for (final i in invoices) {
-        billed += i.total;
-        paid += i.amountPaid + i.discountTotal;
-      }
-      for (final p in payments) {
-        paid += p.amount;
-      }
-      return billed - paid;
-    });
+    final p = ctx.params;
+    final issueIso = p.issueDate == null ? todayIso() : isoOf(p.issueDate!);
+    final leavingIso = p.leavingDate == null ? issueIso : isoOf(p.leavingDate!);
+    // Truthful dues from invoice balances only (see
+    // outstandingBalance) — the clearance sentence prints ONLY when
+    // the local record is actually clear.
+    final invoices = await ctx.data.invoices(p.tenantId, studentId: student.id);
+    final dues = outstandingBalance(invoices);
+    final cls = classLabel(
+      darjaName: student.darjaName,
+      className: student.className,
+      section: student.section,
+    );
+    final conduct = (p.conductGrade?.trim().isNotEmpty ?? false)
+        ? p.conductGrade!.trim()
+        : 'تسلی بخش';
     return PdfKit.build(
       branding: ctx.branding,
       urdu: ctx.urdu,
@@ -277,32 +532,48 @@ class StudentDocuments {
       titleEn: 'Transfer / School Leaving Certificate',
       body: (s) async {
         return [
-          pw.SizedBox(height: 8),
+          pw.SizedBox(height: 10),
           pw.Center(
-            child: await s.u('منتقلی سرٹیفکیٹ',
-                size: 20, bold: true, color: ctx.branding.primary),
+            child: await s.u('مدرسہ چھوڑنے کا سرٹیفکیٹ',
+                size: 22, bold: true, color: ctx.branding.primary),
           ),
           pw.SizedBox(height: 4),
           pw.Center(
               child: s.e('SCHOOL LEAVING CERTIFICATE',
                   size: 10, color: PdfBuildScope.muted)),
-          pw.SizedBox(height: 16),
-          await fieldRow(s, 'نام', student.name),
-          await fieldRow(s, 'ولدیت', student.fatherName),
-          await fieldRow(s, 'داخلہ نمبر / رول نمبر', student.rollNo),
-          await fieldRow(s, 'آخری جماعت', student.className),
-          await fieldRow(s, 'تاریخ داخلہ', student.dateOfAdmit),
-          await fieldRow(s, 'تاریخ رخصت', todayIso()),
-          await fieldRow(s, 'رخصت کی وجہ', null), // handwritten
+          pw.SizedBox(height: 14),
           await fieldRow(
-            s,
-            'واجبات (بمطابق مقامی ریکارڈ)',
-            dues > 0.5
-                ? 'روپے ${fmtMoney(dues)} واجب الادا'
-                : 'کوئی واجب الادا نہیں',
+              s, 'نام مدرسہ', ctx.branding.nameUrdu ?? ctx.branding.name),
+          await fieldRow(s, 'پتہ', ctx.branding.addressLine),
+          await fieldRow(s, 'رجسٹریشن نمبر', ctx.branding.registrationNumber),
+          await _serialRow(s, p.serialNo, issueIso),
+          pw.SizedBox(height: 8),
+          await s.u('تصدیق کی جاتی ہے کہ:', size: 13, maxWidth: 470),
+          pw.SizedBox(height: 10),
+          await fieldRow(s, 'نام طالب/طالبہ', student.name),
+          await fieldRow(s, 'ولدیت', student.fatherName),
+          await fieldRow(s, 'داخلہ / رول نمبر', student.rollNo),
+          await fieldRow(s, 'تاریخ پیدائش (ہندسوں میں)',
+              urduDateShort(student.dateOfBirth)),
+          await fieldRow(
+              s, 'تاریخ پیدائش (حروف میں)', urduDateWords(student.dateOfBirth)),
+          await fieldRow(
+              s, 'داخلہ کی تاریخ', urduDateShort(student.dateOfAdmit)),
+          await fieldRow(
+              s, 'اخراج / چھوڑنے کی تاریخ', urduDateShort(leavingIso)),
+          await fieldRow(s, 'آخری جماعت / درجہ', cls),
+          await fieldRow(s, 'اخلاق و کردار', conduct),
+          await fieldRow(s, 'وجہ اخراج / منتقلی', p.leavingReason),
+          pw.SizedBox(height: 10),
+          await s.u(duesLineUrdu(dues), size: 13, maxWidth: 470),
+          pw.SizedBox(height: 8),
+          await s.u(
+            'ہم ان کے روشن مستقبل کے لیے دعا گو ہیں۔',
+            size: 13,
+            maxWidth: 470,
           ),
-          pw.SizedBox(height: 28),
-          await s.signatureRow(['دستخط کلاس انچارج', 'دستخط پرنسپل مع مہر']),
+          pw.SizedBox(height: 26),
+          await signatureSealRow(s, ['دستخط ناظم', 'دستخط مہتمم']),
         ];
       },
     );
@@ -362,17 +633,17 @@ class StudentDocuments {
   static Future<pw.Widget> _idLine(
       PdfBuildScope s, String labelUr, String value) async {
     return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 3),
+      padding: const pw.EdgeInsets.only(bottom: 2),
       child: pw.Row(
         children: [
           pw.SizedBox(
             width: 62,
             child: await s.u('$labelUr :',
-                size: 9, bold: true, color: const Color(0xFF616161)),
+                size: 8, bold: true, color: const Color(0xFF616161)),
           ),
           pw.Expanded(
             child: UrduPdf.isUrdu(value)
-                ? await _fitUrdu(s, value, size: 10, maxWidth: 95)
+                ? await _fitUrdu(s, value, size: 9, maxWidth: 95)
                 : await s.auto(value, size: 9),
           ),
         ],

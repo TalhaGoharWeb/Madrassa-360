@@ -91,6 +91,9 @@ class ReportData {
       dateOfAdmit: _s(d['date_of_admit']),
       phone: _s(d['phone']),
       address: _s(d['address']),
+      section: _s(d['section']),
+      status: _s(d['status']),
+      photoUrl: _s(d['photo_url']),
     );
   }
 
@@ -420,6 +423,27 @@ class ReportData {
         examDate: _s(d['exam_date']) ?? _s(d['date']),
       );
     }).toList();
+  }
+
+  Future<ReportExam?> examById(String tenantId, String examId) async {
+    final all = await exams(tenantId);
+    for (final e in all) {
+      if (e.id == examId) return e;
+    }
+    return null;
+  }
+
+  /// Distinct subject names recorded for an exam (admit-card schedule).
+  /// No per-subject paper dates exist in the schema — names only,
+  /// never invented dates.
+  Future<List<String>> examSubjects(String tenantId, String examId) async {
+    final res = await results(tenantId, examId: examId);
+    final seen = <String>{};
+    final out = <String>[];
+    for (final r in res) {
+      if (r.subject != '—' && seen.add(r.subject)) out.add(r.subject);
+    }
+    return out;
   }
 
   Future<List<ReportResult>> results(

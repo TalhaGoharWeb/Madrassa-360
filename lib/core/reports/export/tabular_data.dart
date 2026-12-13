@@ -391,39 +391,38 @@ class TabularData {
 
   // ── shared dues computation ────────────────────────────────────
 
-  /// Per-student dues: invoices minus payments (invoice-linked first,
-  /// then unallocated student payments). Only balances > 0.5 returned.
+  /// Per-student dues from invoice balances only. `total` is already
+  /// net of discount and posting a payment already raises
+  /// `amount_paid` (014/048) — adding discounts/payment rows again
+  /// double-subtracted and understated dues (phase 14c fix; same
+  /// computation the leaving certificate prints).
   static Future<List<_Due>> _dues(ReportContext ctx) async {
     final p = ctx.params;
     final invoices = await ctx.data.invoices(p.tenantId);
-    final payments = await ctx.data.payments(p.tenantId);
     final roster = await ctx.data
         .students(p.tenantId, classId: p.classId, darjaId: p.darjaId);
     final inClass = {for (final s in roster) s.id};
 
-    final billed = <String, double>{};
-    final paid = <String, double>{};
+    final byStudent = <String, List<ReportInvoice>>{};
     for (final i in invoices) {
       if (!inClass.contains(i.studentId)) continue;
-      billed[i.studentId] = (billed[i.studentId] ?? 0) + i.total;
-      paid[i.studentId] =
-          (paid[i.studentId] ?? 0) + i.amountPaid + i.discountTotal;
-    }
-    for (final pay in payments) {
-      final sid = pay.studentId;
-      if (sid == null || !inClass.contains(sid)) continue;
-      paid[sid] = (paid[sid] ?? 0) + pay.amount;
+      byStudent.putIfAbsent(i.studentId, () => []).add(i);
     }
     final names = {for (final s in roster) s.id: s};
     final out = <_Due>[];
-    for (final sid in inClass) {
-      final b = (billed[sid] ?? 0) - (paid[sid] ?? 0);
-      if (b > 0.5) {
+    for (final entry in byStudent.entries) {
+      final balance = outstandingBalance(entry.value);
+      if (balance > 0.5) {
+        var billed = 0.0, paid = 0.0;
+        for (final i in entry.value) {
+          billed += i.total;
+          paid += i.amountPaid;
+        }
         out.add(_Due(
-          student: names[sid]!,
-          billed: billed[sid] ?? 0,
-          paid: paid[sid] ?? 0,
-          balance: b,
+          student: names[entry.key]!,
+          billed: billed,
+          paid: paid,
+          balance: balance,
         ));
       }
     }

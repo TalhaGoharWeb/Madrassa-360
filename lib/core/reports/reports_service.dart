@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import '../../data/local/app_database.dart';
 import 'data/report_data.dart';
 import 'documents/admin_reports.dart';
+import 'documents/card_documents.dart';
 import 'documents/student_documents.dart';
 import 'documents/student_reports.dart';
 import 'export/csv_export.dart';
@@ -55,6 +56,10 @@ class ReportsService {
         return StudentDocuments.characterCertificate(ctx);
       case 'transfer_certificate':
         return StudentDocuments.transferCertificate(ctx);
+      case 'admit_card':
+        return CardDocuments.admitCard(ctx);
+      case 'merit_list':
+        return CardDocuments.meritList(ctx);
       // ── student reports ──
       case 'result_card':
         return StudentReports.resultCard(ctx);

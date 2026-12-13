@@ -13,6 +13,60 @@ String todayIso() {
       '${n.day.toString().padLeft(2, '0')}';
 }
 
+/// ISO date for [d] (YYYY-MM-DD).
+String isoOf(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-'
+    '${d.day.toString().padLeft(2, '0')}';
+
+/// «درجہ سوم — جماعت الف (ب)» style class label from report fields;
+/// null when nothing is recorded (never fabricated).
+String? classLabel({
+  String? darjaName,
+  String? className,
+  String? section,
+}) {
+  final parts = <String>[
+    if (darjaName != null && darjaName.trim().isNotEmpty) darjaName.trim(),
+    if (className != null && className.trim().isNotEmpty) className.trim(),
+  ];
+  if (parts.isEmpty) return null;
+  var label = parts.join(' — ');
+  if (section != null && section.trim().isNotEmpty) {
+    label = '$label (${section.trim()})';
+  }
+  return label;
+}
+
+/// Dashed seal placeholder box «مہر مدرسہ» for certificates/cards.
+Future<pw.Widget> sealBox(PdfBuildScope s, {double size = 92}) async {
+  return pw.Container(
+    width: size,
+    height: size,
+    decoration: pw.BoxDecoration(
+      border: pw.Border.all(color: PdfBuildScope.line, width: 1),
+      borderRadius: pw.BorderRadius.circular(8),
+    ),
+    child: pw.Center(
+      child: await s.u('مہر مدرسہ', size: 10, color: const Color(0xFF9E9E9E)),
+    ),
+  );
+}
+
+/// Signature lines + seal box row (certificates): signatures on the
+/// left/centre, seal box at the right (start in RTL reading order).
+Future<pw.Widget> signatureSealRow(
+  PdfBuildScope s,
+  List<String> labelsUr,
+) async {
+  return pw.Row(
+    crossAxisAlignment: pw.CrossAxisAlignment.end,
+    children: [
+      pw.Expanded(child: await s.signatureRow(labelsUr)),
+      pw.SizedBox(width: 20),
+      await sealBox(s),
+    ],
+  );
+}
+
 /// Labeled form row: value field (left, underlined) + Urdu label (right).
 ///
 /// A null [value] leaves the field blank for handwriting.

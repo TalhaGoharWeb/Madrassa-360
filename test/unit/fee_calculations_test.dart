@@ -94,7 +94,7 @@ void main() {
   });
 
   group('ReportInvoice.balanceDue (outstanding balance)', () {
-    test('total minus paid minus discount', () {
+    test('total minus paid (discount already inside total)', () {
       const inv = ReportInvoice(
         id: 'i1',
         studentId: 's1',
@@ -103,7 +103,10 @@ void main() {
         amountPaid: 2000,
         discountTotal: 500,
       );
-      expect(inv.balanceDue, 2500);
+      // Server `total` is GENERATED as subtotal - discount + tax
+      // (014), so subtracting the 500 discount again would understate
+      // dues and could print a false clearance (phase 14c).
+      expect(inv.balanceDue, 3000);
     });
 
     test('fully paid invoice has zero balance', () {

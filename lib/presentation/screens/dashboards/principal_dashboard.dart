@@ -209,7 +209,11 @@ class _KeyMetrics extends ConsumerWidget {
         DashboardStatCard(
           icon: Icons.people_outline,
           label: 'کل طلبہ',
-          value: statsLoading ? '…' : '${stats.totalStudents}',
+          value: statsLoading
+              ? '…'
+              : stats.countsUnavailable
+                  ? '—'
+                  : '${stats.totalStudents}',
           color: AppColors.primary,
           onTap: () => go(const StudentListScreen()),
         ),
@@ -244,7 +248,11 @@ class _KeyMetrics extends ConsumerWidget {
         DashboardStatCard(
           icon: Icons.school_outlined,
           label: 'فعال کلاسز',
-          value: statsLoading ? '…' : '${stats.totalClasses}',
+          value: statsLoading
+              ? '…'
+              : stats.countsUnavailable
+                  ? '—'
+                  : '${stats.totalClasses}',
           color: AppColors.info,
           onTap: () => go(const DarjaScreen()),
         ),
@@ -574,6 +582,12 @@ class _AttendanceSummarySection extends ConsumerWidget {
         data: (stats) {
           final marked =
               stats.todayPresent + stats.todayAbsent + stats.todayLeave;
+          if (stats.countsUnavailable || stats.attendanceUnavailable) {
+            return M360ErrorState(
+              message: 'حاضری کا ڈیٹا لوڈ نہیں ہو سکا',
+              onRetry: () => ref.refresh(dashboardStatsProvider.future),
+            );
+          }
           if (stats.totalStudents == 0) {
             return const M360EmptyState(
               icon: Icons.people_outline,

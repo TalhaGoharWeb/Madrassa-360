@@ -46,6 +46,10 @@ class ReportBranding {
   final String? addressLine;
   final String? phone;
   final String? email;
+
+  /// Madrasa registration number for certificates; null when unset
+  /// (builders leave a blank line — never invent one).
+  final String? registrationNumber;
   final Uint8List? logoBytes;
   final Color primary;
   final Color secondary;
@@ -57,6 +61,7 @@ class ReportBranding {
     this.addressLine,
     this.phone,
     this.email,
+    this.registrationNumber,
     this.logoBytes,
     required this.primary,
     required this.secondary,
@@ -73,6 +78,7 @@ class ReportBranding {
       addressLine: b.locationLine.isEmpty ? null : b.locationLine,
       phone: b.phone,
       email: b.email,
+      registrationNumber: b.registrationNumber,
       logoBytes: logoBytes,
       primary: b.primaryColor,
       secondary: b.secondaryColor,
@@ -191,6 +197,7 @@ Future<void> cacheReportBranding(
         'email': branding.email,
         'address': branding.address,
         'city': branding.city,
+        'registration_number': branding.registrationNumber,
       },
       'settings': {
         'primary_color': hexOf(branding.primaryColor),

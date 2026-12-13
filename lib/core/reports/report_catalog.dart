@@ -38,10 +38,33 @@ class ReportCatalog {
       titleEn: 'Character Certificate',
       titleUr: 'کردار سرٹیفکیٹ',
       descriptionEn:
-          'Character certificate. Conduct is left blank for the principal to fill by hand — the system never invents it.',
-      descriptionUr: 'کردار سرٹیفکیٹ۔ برتاؤ کا خانہ خالی رکھا جاتا ہے۔',
+          'Full character certificate: particulars, study period, conduct and real attendance testimony, signatures and seal.',
+      descriptionUr:
+          'مکمل کردار سرٹیفکیٹ: کوائف، عرصہ تعلیم، اخلاق و حاضری کی گواہی، دستخط و مہر۔',
       category: ReportCategory.student,
       needsStudent: true,
+    ),
+    ReportDefinition(
+      id: 'admit_card',
+      titleEn: 'Admit Card',
+      titleUr: 'داخلہ کارڈ',
+      descriptionEn:
+          'Exam admit card for one student or the whole class, with subject list.',
+      descriptionUr: 'امتحانی داخلہ کارڈ — ایک طالب علم یا پوری جماعت کے لیے۔',
+      category: ReportCategory.student,
+      needsStudent: true,
+      needsExam: true,
+    ),
+    ReportDefinition(
+      id: 'merit_list',
+      titleEn: 'Merit List',
+      titleUr: 'میرٹ لسٹ',
+      descriptionEn:
+          'Ranked merit list for one exam (ties share a position, top three highlighted).',
+      descriptionUr: 'امتحان کی میرٹ لسٹ — برابر نمبر، برابر پوزیشن۔',
+      category: ReportCategory.admin,
+      needsExam: true,
+      needsClass: true,
     ),
     ReportDefinition(
       id: 'transfer_certificate',

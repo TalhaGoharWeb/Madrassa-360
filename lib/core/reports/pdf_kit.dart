@@ -317,6 +317,13 @@ class PdfBuildScope {
 
   // ── Text helpers ───────────────────────────────────────────────
 
+  /// Glyphs the bundled fonts lack (em/en dash render as tofu boxes
+  /// in both Helvetica and the Nastaleeq raster — owner receipt,
+  /// phase 14c). Normalised at this single rendering boundary so no
+  /// document can print a missing-glyph box.
+  static String sanitize(String text) =>
+      text.replaceAll('—', '-').replaceAll('–', '-');
+
   /// Latin text via the pdf engine (searchable).
   pw.Widget e(
     String text, {
@@ -326,7 +333,7 @@ class PdfBuildScope {
     pw.TextAlign align = pw.TextAlign.left,
   }) =>
       pw.Text(
-        text,
+        sanitize(text),
         textAlign: align,
         style: pw.TextStyle(
           fontSize: size,
@@ -345,7 +352,7 @@ class PdfBuildScope {
     ui.TextAlign align = ui.TextAlign.right,
   }) =>
       urdu.text(
-        text,
+        sanitize(text),
         fontSize: size,
         color: _ui(color ?? const Color(0xFF212121)),
         maxWidthPt: maxWidth,
@@ -432,6 +439,9 @@ class PdfBuildScope {
     double cellSize = 9,
     double? maxCellWidth,
     List<double>? columnWidths,
+
+    /// Body-row indexes to highlight (e.g. merit-list top three).
+    Set<int> highlightRows = const {},
   }) async {
     final isRtl = rtl ?? headers.every(UrduPdf.isUrdu);
     final h = isRtl ? headers.reversed.toList() : headers;
@@ -457,13 +467,18 @@ class PdfBuildScope {
     }
     final bodyRows = <pw.TableRow>[];
     var zebraOn = false;
-    for (final row in b) {
+    for (var i = 0; i < b.length; i++) {
+      final row = b[i];
       final cells = <pw.Widget>[];
       for (final c in row) {
         cells.add(await cell(c, header: false));
       }
       bodyRows.add(pw.TableRow(
-        decoration: zebraOn ? pw.BoxDecoration(color: zebra) : null,
+        decoration: highlightRows.contains(i)
+            ? pw.BoxDecoration(color: PdfColor.fromInt(0xFFFFF3E0))
+            : zebraOn
+                ? pw.BoxDecoration(color: zebra)
+                : null,
         children: cells,
       ));
       zebraOn = !zebraOn;

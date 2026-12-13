@@ -31,6 +31,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/observability/app_logger.dart';
+import '../../../core/reports/data/report_data.dart';
 import '../../../core/reports/documents/fee_receipt.dart';
 import '../../../core/reports/report_branding.dart';
 import '../../../core/reports/urdu_pdf.dart';
@@ -38,6 +39,7 @@ import '../../../core/services/tenant_context.dart';
 import '../../../data/local/database_provider.dart';
 import '../../../core/utils/date_utils.dart' as app_date;
 import '../../../core/utils/money_format.dart';
+import '../../../core/utils/urdu_number_words.dart';
 import '../../../data/models/fee.dart';
 import '../../../data/models/finance.dart';
 import '../../../data/repositories/fee_repository.dart';
@@ -81,6 +83,10 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
   /// True when the payment was queued offline (receipt minted on sync).
   bool _pendingSync = false;
 
+  /// Father name / roll for the receipt (local record; null = omit).
+  String? _fatherName;
+  String? _rollNo;
+
   /// Idempotency key for THIS collection attempt (REG-P1-005): minted
   /// once when the flow opens and reused on every retry of the confirm
   /// step (tap-again after a timeout or error). A fresh key per tap
@@ -96,7 +102,36 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
     _amountController = TextEditingController(
       text: widget.fee.remaining.toString(),
     );
+    _loadStudentParticulars();
   }
+
+  Future<void> _loadStudentParticulars() async {
+    try {
+      final tenantId = ref.read(currentTenantIdProvider);
+      if (tenantId == null) return;
+      final student = await ReportData(ref.read(appDatabaseProvider))
+          .studentById(tenantId, widget.fee.studentId);
+      if (!mounted || student == null) return;
+      setState(() {
+        _fatherName = student.fatherName;
+        _rollNo = student.rollNo;
+      });
+    } catch (e) {
+      AppLogger().warning('_loadStudentParticulars failed', error: e);
+    }
+  }
+
+  /// One status label for app AND PDF (phase 14c): pending sync is
+  /// «زیر التواء» everywhere; otherwise derived from the balance.
+  String _statusLabel(Fee record) {
+    if (_pendingSync) return FeeStatus.pending.urduLabel;
+    if (record.remaining <= 0) return FeeStatus.paid.urduLabel;
+    if (record.amountPaid > 0) return FeeStatus.partial.urduLabel;
+    return record.status.urduLabel;
+  }
+
+  bool get _provisional =>
+      _pendingSync || _receiptNo == null || _receiptNo!.isEmpty;
 
   @override
   void dispose() {
@@ -170,6 +205,11 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
         paidDate: result.pending
             ? widget.fee.paidDate
             : DateTime.now().toIso8601String().substring(0, 10),
+        status: result.pending
+            ? FeeStatus.pending
+            : (result.newAmountPaid / 100 >= widget.fee.amountDue
+                ? FeeStatus.paid
+                : FeeStatus.partial),
       );
       setState(() {
         _saving = false;
@@ -215,7 +255,7 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
 
   /// Real receipt printing — identical path to the pre-redesign
   /// implementation: branded Urdu PDF from the fee record's real data.
-  Future<void> _printReceipt(Fee record, String receiptNo) async {
+  Future<void> _printReceipt(Fee record) async {
     try {
       final tenantId = ref.read(currentTenantIdProvider);
       final db = ref.read(appDatabaseProvider);
@@ -224,7 +264,13 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
         branding: branding,
         urdu: UrduPdf(),
         record: record,
-        receiptNo: receiptNo,
+        receiptNo: _provisional ? null : _receiptNo,
+        provisional: _provisional,
+        statusLabel: _statusLabel(record),
+        fatherName: _fatherName,
+        rollNo: _rollNo,
+        paidAmount: _paidAmount,
+        methodLabel: _method.urduLabel,
         monthLabel: monthLabelUrdu(record.month),
       );
       await Printing.layoutPdf(onLayout: (_) async => bytes);
@@ -598,14 +644,8 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
     // fee viewed without a new payment, or a payment still queued offline,
     // there is no receipt number to show — display an honest placeholder,
     // never a fabricated one.
-    final receiptNo = (_receiptNo == null || _receiptNo!.isEmpty)
-        ? (_pendingSync ? 'زیر التواء' : '—')
-        : _receiptNo!;
+    final receiptNo = _provisional ? 'سنک کے بعد جاری ہوگا' : _receiptNo!;
     final paidAt = DateTime.tryParse(record.paidDate ?? '');
-    // Display status after this payment (presentation mapping only).
-    final afterKind = record.remaining <= 0
-        ? FinancialChipKind.paid
-        : FinancialChipKind.partial;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -643,7 +683,7 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'فیس کی رسید',
+                _provisional ? 'عارضی رسید' : 'فیس کی رسید',
                 style: Theme.of(context)
                     .textTheme
                     .titleMedium
@@ -651,19 +691,36 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
                 textAlign: TextAlign.center,
               ),
               const Divider(height: 24),
+              if (_provisional) ...[
+                Text(
+                  'ادائیگی آف لائن محفوظ ہے — رسید نمبر سنک ہونے کے '
+                  'بعد جاری ہوگا۔',
+                  textDirection: TextDirection.rtl,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: context.fg(AppColors.warning),
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+                const SizedBox(height: 8),
+              ],
               _receiptRow('رسید نمبر', receiptNo),
               _receiptRow('طالب علم کا نام', record.studentName),
+              if (_fatherName != null) _receiptRow('ولدیت', _fatherName!),
+              if (_rollNo != null) _receiptRow('رول نمبر', _rollNo!),
               _receiptRow('کلاس', record.studentClass),
               _receiptRow('مہینہ', monthLabelUrdu(record.month)),
               _receiptRow('فیس کی قسم', 'ماہانہ فیس'),
               _receiptRow('طریقہ', _method.urduLabel),
               _receiptRow('وصول شدہ رقم', formatPK(_paidAmount)),
+              if (urduNumberWords(_paidAmount.round()) != null)
+                _receiptRow('رقم حروف میں',
+                    '${urduNumberWords(_paidAmount.round())} روپے'),
               _receiptRow('بقایا', formatPK(record.remaining)),
-              _receiptRow('حیثیت', afterKind.urduLabel),
+              _receiptRow('حیثیت', _statusLabel(record)),
               _receiptRow(
                   'تاریخ',
                   paidAt == null
-                      ? '—'
+                      ? 'درج نہیں'
                       : app_date.DateUtils.formatDateUrdu(paidAt)),
             ],
           ),
@@ -683,7 +740,7 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
               child: M360PrimaryButton(
                 label: 'پرنٹ کریں',
                 icon: Icons.print,
-                onPressed: () => _printReceipt(record, receiptNo),
+                onPressed: () => _printReceipt(record),
               ),
             ),
           ],

@@ -134,7 +134,8 @@ class _AcademicStats extends ConsumerWidget {
               DashboardStatCard(
                 icon: Icons.person_outline,
                 label: 'اساتذہ',
-                value: '${overview.teachers}',
+                value:
+                    overview.countsUnavailable ? '—' : '${overview.teachers}',
                 color: AppColors.info,
                 onTap: () => go(const StaffListScreen()),
               ),
@@ -142,7 +143,8 @@ class _AcademicStats extends ConsumerWidget {
               DashboardStatCard(
                 icon: Icons.people_outline,
                 label: 'طلبہ',
-                value: '${overview.students}',
+                value:
+                    overview.countsUnavailable ? '—' : '${overview.students}',
                 color: AppColors.primary,
                 onTap: () => go(const StudentListScreen()),
               ),

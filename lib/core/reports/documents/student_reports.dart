@@ -278,17 +278,15 @@ class StudentReports {
       );
     }
     final invoices = await ctx.data.invoices(p.tenantId, studentId: student.id);
-    final payments = await ctx.data.payments(p.tenantId, studentId: student.id);
     var billed = 0.0, paid = 0.0, discount = 0.0;
     for (final i in invoices) {
       billed += i.total;
+      // Posting a payment already raises amount_paid (014/048);
+      // adding payment rows again double-counted (phase 14c fix).
       paid += i.amountPaid;
       discount += i.discountTotal;
     }
-    for (final pay in payments) {
-      paid += pay.amount;
-    }
-    final balance = billed - paid - discount;
+    final balance = outstandingBalance(invoices);
     return PdfKit.build(
       branding: ctx.branding,
       urdu: ctx.urdu,

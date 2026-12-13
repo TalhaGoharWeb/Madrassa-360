@@ -110,7 +110,7 @@ class Fee {
         'paid_date': paidDate,
       };
 
-  Fee copyWith({double? amountPaid, String? paidDate}) {
+  Fee copyWith({double? amountPaid, String? paidDate, FeeStatus? status}) {
     return Fee(
       id: id,
       tenantId: tenantId,
@@ -122,7 +122,7 @@ class Fee {
       amountPaid: amountPaid ?? this.amountPaid,
       dueDate: dueDate,
       paidDate: paidDate ?? this.paidDate,
-      status: status, // recalculated by DB; irrelevant for local copy
+      status: status ?? this.status,
     );
   }
 }

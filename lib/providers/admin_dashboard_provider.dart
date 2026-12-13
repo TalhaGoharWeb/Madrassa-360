@@ -73,6 +73,15 @@ class DashboardStats {
   final String monthLabel;
   final List<DashboardActivity> recentActivities;
 
+  /// Per-section load failures (phase 14c): a failed/timed-out query
+  /// marks ONLY its section unavailable — the UI shows «—» instead of
+  /// a false 0, and other sections keep their real numbers. Before
+  /// this, one slow query on 3G zeroed the whole dashboard while the
+  /// separate fee providers loaded fine.
+  final bool countsUnavailable;
+  final bool attendanceUnavailable;
+  final bool feesUnavailable;
+
   const DashboardStats({
     required this.totalStudents,
     required this.totalTeachers,
@@ -86,6 +95,9 @@ class DashboardStats {
     required this.monthlyTarget,
     required this.monthLabel,
     required this.recentActivities,
+    this.countsUnavailable = false,
+    this.attendanceUnavailable = false,
+    this.feesUnavailable = false,
   });
 
   /// Honest empty state — shown logged-out or when queries fail.
@@ -102,7 +114,10 @@ class DashboardStats {
         collectedThisMonth = 0,
         monthlyTarget = 0,
         monthLabel = '',
-        recentActivities = const [];
+        recentActivities = const [],
+        countsUnavailable = true,
+        attendanceUnavailable = true,
+        feesUnavailable = true;
 
   double get monthProgress => monthlyTarget <= 0
       ? 0
@@ -256,6 +271,17 @@ final dashboardStatsProvider = FutureProvider<DashboardStats>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return const DashboardStats.zero();
 
+  // Each query is isolated: a failure/timeout nulls only its own
+  // section (see DashboardStats.*Unavailable), never the whole board.
+  Future<List?> safe(Future<dynamic> q) async {
+    try {
+      return await q.withNetworkTimeout() as List;
+    } catch (e) {
+      AppLogger().warning('dashboardStatsProvider query failed', error: e);
+      return null;
+    }
+  }
+
   try {
     final client =
         ref.watch(dashboardSupabaseClientProvider) ?? SupabaseService.client;
@@ -268,67 +294,71 @@ final dashboardStatsProvider = FutureProvider<DashboardStats>((ref) async {
     final nextMonthStart =
         '${nextMonth.year}-${nextMonth.month.toString().padLeft(2, '0')}-01';
 
-    final results = await Future.wait([
+    final results = await Future.wait<List?>([
       // 0 — active students
-      client
+      safe(client
           .from('students')
           .select('id')
           .eq('tenant_id', tenantId)
-          .eq('is_active', true),
+          .eq('is_active', true)),
       // 1 — active staff (id + department to derive teacher count)
-      client
+      safe(client
           .from('staff')
           .select('id, department')
           .eq('tenant_id', tenantId)
-          .eq('is_active', true),
+          .eq('is_active', true)),
       // 2 — darjas (classes)
-      client.from('darjas').select('id').eq('tenant_id', tenantId),
+      safe(client.from('darjas').select('id').eq('tenant_id', tenantId)),
       // 3 — today's attendance marks (student_id included so marks
       // collapse to one status per student across timings — 13c)
-      client
+      safe(client
           .from('attendance')
           .select('student_id, status')
           .eq('tenant_id', tenantId)
           .eq('date', todayStr)
-          .isFilter('deleted_at', null),
+          .isFilter('deleted_at', null)),
       // 4 — fees (for dues, monthly progress, recent collections).
       // Paged with .range() (REG-P2-041): the old range-less read
       // silently truncated past 1,000 rows. A stable order keeps
       // pages disjoint.
-      _fetchAllDashboardRows((from, to) => client
+      safe(_fetchAllDashboardRows((from, to) => client
           .from('fees')
           .select(
               'amount_due, amount_paid, status, month, paid_date, updated_at, students(name)')
           .eq('tenant_id', tenantId)
           .order('updated_at', ascending: false)
-          .range(from, to)),
+          .range(from, to))),
       // 5 — recent admissions
-      client
+      safe(client
           .from('students')
           .select('name, created_at')
           .eq('tenant_id', tenantId)
           .order('created_at', ascending: false)
-          .limit(3),
+          .limit(3)),
       // 6 — posted payments in the current month (REG-P3-039): the
       // sole source of "اس ماہ وصولی". Server-side month + status
       // filter, paged with .range() like the fees read above.
-      _fetchAllDashboardRows((from, to) => client
+      safe(_fetchAllDashboardRows((from, to) => client
           .from('payments')
           .select('amount, payment_date, status')
           .eq('tenant_id', tenantId)
           .eq('status', 'posted')
           .gte('payment_date', monthStart)
           .lt('payment_date', nextMonthStart)
-          .range(from, to)),
-    ]).withNetworkTimeout();
+          .range(from, to))),
+    ]);
 
-    final studentRows = results[0] as List;
-    final staffRows = results[1] as List;
-    final darjaRows = results[2] as List;
-    final attendanceRows = results[3] as List;
-    final feeRows = results[4] as List;
-    final admissionRows = results[5] as List;
-    final paymentRows = results[6] as List;
+    final studentRows = results[0] ?? const [];
+    final staffRows = results[1] ?? const [];
+    final darjaRows = results[2] ?? const [];
+    final attendanceRows = results[3] ?? const [];
+    final feeRows = results[4] ?? const [];
+    final admissionRows = results[5] ?? const [];
+    final paymentRows = results[6] ?? const [];
+    final countsUnavailable =
+        results[0] == null || results[1] == null || results[2] == null;
+    final attendanceUnavailable = results[3] == null;
+    final feesUnavailable = results[4] == null || results[6] == null;
 
     // ── Headcounts ──
     final totalStudents = studentRows.length;
@@ -406,6 +436,9 @@ final dashboardStatsProvider = FutureProvider<DashboardStats>((ref) async {
       monthlyTarget: monthTarget,
       monthLabel: '${app_date.DateUtils.formatMonthName(now)} ${now.year}',
       recentActivities: activities.take(5).toList(),
+      countsUnavailable: countsUnavailable,
+      attendanceUnavailable: attendanceUnavailable,
+      feesUnavailable: feesUnavailable,
     );
   } catch (e) {
     AppLogger().warning('dashboardStatsProvider failed', error: e);

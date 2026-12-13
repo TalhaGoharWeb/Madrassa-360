@@ -250,6 +250,86 @@ void main() {
         (0, 499),
       ]);
     });
+
+    test(
+        'one failing query marks only its section unavailable — '
+        'never a false zero board (phase 14c)', () async {
+      final fake = _FakeDashboardSupabaseClient();
+      fake.tables['students'] = [
+        for (var i = 0; i < 28; i++)
+          {
+            'id': 'stu-$i',
+            'tenant_id': _tenant,
+            'is_active': true,
+            'name': 'Student $i',
+            'created_at': '2026-01-01T00:00:00Z',
+          },
+      ];
+      fake.tables['staff'] = [
+        {
+          'id': 'st-1',
+          'tenant_id': _tenant,
+          'is_active': true,
+          'department': 'تعلیمی'
+        },
+      ];
+      fake.tables['darjas'] = [
+        {'id': 'd1', 'tenant_id': _tenant}
+      ];
+      fake.tables['attendance'] = [];
+      fake.tables['fees'] = [];
+      fake.tables['payments'] = [];
+      // The paged fees read dies (slow 3G / timeout in the field).
+      fake.failingTables.add('fees');
+
+      final container = ProviderContainer(overrides: [
+        currentTenantIdProvider.overrideWithValue(_tenant),
+        dashboardSupabaseClientProvider.overrideWithValue(fake),
+      ]);
+      addTearDown(container.dispose);
+
+      final stats = await container.read(dashboardStatsProvider.future);
+      // Counts stay truthful; only the fee section is unavailable.
+      expect(stats.totalStudents, 28);
+      expect(stats.totalTeachers, 1);
+      expect(stats.countsUnavailable, isFalse);
+      expect(stats.feesUnavailable, isTrue);
+    });
+
+    test('students query failure -> countsUnavailable, fees still real',
+        () async {
+      final now = DateTime.now();
+      final monthKey = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+      final fake = _FakeDashboardSupabaseClient();
+      fake.tables['staff'] = [];
+      fake.tables['darjas'] = [];
+      fake.tables['attendance'] = [];
+      fake.tables['fees'] = [
+        {
+          'amount_due': 4050.0,
+          'amount_paid': 0.0,
+          'status': 'pending',
+          'month': monthKey,
+          'paid_date': null,
+          'updated_at': '2026-01-01T00:00:00Z',
+          'tenant_id': _tenant,
+          'students': {'name': 'Ahmed'},
+        },
+      ];
+      fake.tables['payments'] = [];
+      fake.failingTables.add('students');
+
+      final container = ProviderContainer(overrides: [
+        currentTenantIdProvider.overrideWithValue(_tenant),
+        dashboardSupabaseClientProvider.overrideWithValue(fake),
+      ]);
+      addTearDown(container.dispose);
+
+      final stats = await container.read(dashboardStatsProvider.future);
+      expect(stats.countsUnavailable, isTrue);
+      expect(stats.feesUnavailable, isFalse);
+      expect(stats.pendingFees, 4050);
+    });
   });
 }
 
@@ -269,6 +349,9 @@ class _FakeDashboardSupabaseClient extends SupabaseClient {
 
   /// Every (from, to) range requested, per table, in call order.
   final Map<String, List<(int, int)>> rangesRequested = {};
+
+  /// Tables whose reads throw (phase 14c per-query isolation).
+  final Set<String> failingTables = {};
 
   @override
   SupabaseQueryBuilder from(String table) => _FakeDashboardQuery(this, table);
@@ -377,9 +460,12 @@ class _FakeDashboardFilter extends PostgrestFilterBuilder<PostgrestList> {
     FutureOr<U> Function(PostgrestList value) onValue, {
     Function? onError,
   }) =>
-      Future<PostgrestList>.value(_run()).then(onValue, onError: onError);
+      Future<PostgrestList>(() => _run()).then(onValue, onError: onError);
 
   PostgrestList _run() {
+    if (_client.failingTables.contains(_table)) {
+      throw Exception('simulated failure: $_table');
+    }
     var out =
         (_client.tables[_table] ?? const <Map<String, dynamic>>[]).where((row) {
       for (final filter in _filters.entries) {

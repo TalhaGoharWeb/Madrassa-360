@@ -235,12 +235,17 @@ class AcademicOverview {
   final double? attendancePct;
   final int pendingResults;
 
+  /// True when the underlying counts query failed — UI shows «—»,
+  /// never a false 0 (phase 14c).
+  final bool countsUnavailable;
+
   const AcademicOverview({
     required this.darjas,
     required this.teachers,
     required this.students,
     required this.attendancePct,
     required this.pendingResults,
+    this.countsUnavailable = false,
   });
 
   const AcademicOverview.zero()
@@ -248,7 +253,8 @@ class AcademicOverview {
         teachers = 0,
         students = 0,
         attendancePct = null,
-        pendingResults = 0;
+        pendingResults = 0,
+        countsUnavailable = true;
 }
 
 final academicOverviewProvider = FutureProvider<AcademicOverview>((ref) async {
@@ -265,6 +271,7 @@ final academicOverviewProvider = FutureProvider<AcademicOverview>((ref) async {
     students: stats.totalStudents,
     attendancePct: pct,
     pendingResults: pending.length,
+    countsUnavailable: stats.countsUnavailable,
   );
 });
 

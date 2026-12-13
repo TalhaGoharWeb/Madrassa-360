@@ -18,6 +18,16 @@ class ReportStudent {
   final String? phone;
   final String? address;
 
+  /// Class section (الف/ب/ج/د); null/empty when not assigned.
+  final String? section;
+
+  /// Lifecycle: active | left | transferred | graduated.
+  final String? status;
+
+  /// Remote photo URL when recorded. Reports are offline — builders
+  /// draw a placeholder/initial unless bytes are already local.
+  final String? photoUrl;
+
   const ReportStudent({
     required this.id,
     required this.name,
@@ -30,6 +40,9 @@ class ReportStudent {
     this.dateOfAdmit,
     this.phone,
     this.address,
+    this.section,
+    this.status,
+    this.photoUrl,
   });
 }
 
@@ -150,8 +163,40 @@ class ReportInvoice {
     this.discountTotal = 0,
   });
 
-  double get balanceDue => total - amountPaid - discountTotal;
+  /// Server `balance_due` is generated as total − amount_paid, and
+  /// `total` is ALREADY net of discount (014) — subtracting the
+  /// discount again here understated dues and could print a false
+  /// clearance on a leaving certificate (phase 14c fix).
+  double get balanceDue => total - amountPaid;
 }
+
+/// Truthful outstanding balance from invoices alone: only issued /
+/// partially-paid / overdue invoices count (draft, cancelled, void
+/// and paid never do), each floored at zero. Payments are NOT added
+/// again — posting a payment already raises `amount_paid` (014/048),
+/// so counting payment rows too double-subtracts and can falsely
+/// clear a student. Unallocated advance payments are ignored, which
+/// can only overstate dues, never understate them.
+double outstandingBalance(Iterable<ReportInvoice> invoices) {
+  var sum = 0.0;
+  for (final i in invoices) {
+    if (i.status == 'issued' ||
+        i.status == 'partially_paid' ||
+        i.status == 'overdue') {
+      final b = i.balanceDue;
+      if (b > 0) sum += b;
+    }
+  }
+  return sum;
+}
+
+/// The dues sentence printed on a leaving certificate. The owner's
+/// clearance wording is used ONLY when the balance is actually
+/// clear; otherwise the remaining amount is stated plainly.
+String duesLineUrdu(double balance) => balance > 0.5
+    ? 'مذکورہ طالب/طالبہ کے ذمہ مدرسہ کے واجبات میں سے '
+        '${fmtMoney(balance)} روپے بقایا ہیں۔'
+    : 'مذکورہ طالب/طالبہ کے ذمہ مدرسہ کے تمام واجبات ادا ہو چکے ہیں۔';
 
 class ReportPayment {
   final String id;
