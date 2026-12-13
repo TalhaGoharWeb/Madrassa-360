@@ -950,7 +950,8 @@ class _TypeCard extends StatelessWidget {
             ),
             child: Icon(
               type.icon,
-              color: selected ? AppColors.accent : AppColors.primary,
+              color:
+                  context.fg(selected ? AppColors.accent : AppColors.primary),
             ),
           ),
           const SizedBox(width: 12),

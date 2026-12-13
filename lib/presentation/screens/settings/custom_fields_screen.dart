@@ -300,8 +300,14 @@ class _CustomFieldFormDialog extends ConsumerStatefulWidget {
       _CustomFieldFormDialogState();
 }
 
-class _CustomFieldFormDialogState
-    extends ConsumerState<_CustomFieldFormDialog> {
+class _CustomFieldFormDialogState extends ConsumerState<_CustomFieldFormDialog>
+    with M360DirtyFormMixin {
+  @override
+  List<TextEditingController> get dirtyControllers =>
+      [_labelUrdu, _labelEnglish, _options];
+
+  @override
+  String get dirtySnapshotExtra => '$_type|$_required';
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _labelUrdu;
   late final TextEditingController _labelEnglish;
@@ -382,7 +388,7 @@ class _CustomFieldFormDialogState
   @override
   Widget build(BuildContext context) {
     final isNew = widget.existing == null;
-    return M360Dialog(
+    return guardForm(M360Dialog(
       title: isNew ? 'نیا خانہ' : 'خانے کی ترمیم',
       content: Form(
         key: _formKey,
@@ -412,6 +418,7 @@ class _CustomFieldFormDialogState
                 controller: _labelEnglish,
                 label: 'انگریزی نام (اختیاری)',
                 hint: 'Blood Group',
+                latinData: true,
                 prefixIcon: Icons.translate_outlined,
               ),
               const SizedBox(height: 12),
@@ -458,7 +465,8 @@ class _CustomFieldFormDialogState
       actions: [
         M360TertiaryButton(
           label: 'منسوخ کریں',
-          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+          onPressed:
+              _saving ? null : () => Navigator.of(context).maybePop(false),
         ),
         M360PrimaryButton(
           label: 'محفوظ کریں',
@@ -467,6 +475,6 @@ class _CustomFieldFormDialogState
           onPressed: _saving ? null : _save,
         ),
       ],
-    );
+    ));
   }
 }

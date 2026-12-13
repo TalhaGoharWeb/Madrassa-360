@@ -173,7 +173,9 @@ class _HomeworkScreenState extends ConsumerState<HomeworkScreen> {
                       context,
                       initialDate: _date,
                     );
-                    if (picked != null) setState(() => _date = picked);
+                    if (picked != null && mounted) {
+                      setState(() => _date = picked);
+                    }
                   },
                   child: Padding(
                     padding:

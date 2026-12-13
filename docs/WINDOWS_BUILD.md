@@ -219,3 +219,21 @@ follow-up for the CI workstream.
   failing on locked files, Windows 10+ required (`MinVersion=10.0`).
   Users without admin rights can use the `windows-portable` CI artifact
   (unzipped Release folder) instead.
+
+## Wave C notes (deep audit 2026-12-13)
+
+- **Unsigned installer / SmartScreen:** until the owner provides
+  `WINDOWS_CERT_BASE64` + `WINDOWS_CERT_PASSWORD` GitHub secrets (a paid
+  code-signing certificate), the installer is unsigned and Windows
+  SmartScreen will warn on first run ("More info" → "Run anyway"). The
+  build workflow signs automatically when those secrets exist; it never
+  fake-signs.
+- **Downgrade guard:** the app refuses to open a local database created
+  by a newer schema version (honest Urdu error, file untouched) and
+  takes a verified pre-migration backup before upgrading the schema.
+  Installing an older build over newer data is therefore safe-fail, not
+  silent corruption.
+- **CI:** every push compile-checks Windows (debug, dummy .env) and
+  verifies all version copies agree with `version.json`
+  (`tool/check_versions.py`). Web has no CI job because it cannot
+  compile today (WIN-C1) — that is an owner decision, not a green lie.

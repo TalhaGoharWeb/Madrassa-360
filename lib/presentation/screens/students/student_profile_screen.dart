@@ -445,9 +445,8 @@ class _OverviewTab extends ConsumerWidget {
                 ),
               );
               if (!ok && context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('WhatsApp نہیں کھل سکا')),
-                );
+                showM360SnackBar(context, 'WhatsApp نہیں کھل سکا',
+                    isError: true);
               }
             },
           ),
@@ -461,8 +460,8 @@ class _OverviewTab extends ConsumerWidget {
           fullWidth: true,
           onPressed: () => showDialog<void>(
             context: context,
-            builder: (dialogContext) => AlertDialog(
-              title: Text(student.name),
+            builder: (dialogContext) => M360Dialog(
+              title: student.name,
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -483,9 +482,9 @@ class _OverviewTab extends ConsumerWidget {
                 ],
               ),
               actions: [
-                TextButton(
+                M360TertiaryButton(
+                  label: 'بند کریں',
                   onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: const Text('بند کریں'),
                 ),
               ],
             ),

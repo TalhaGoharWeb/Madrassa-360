@@ -526,12 +526,12 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-              child:
-                  _payloadColumn('مقامی', c.localPayload, AppColors.primary)),
+              child: _payloadColumn(
+                  'مقامی', c.localPayload, context.fg(AppColors.primary))),
           const SizedBox(width: 8),
           Expanded(
-              child: _payloadColumn(
-                  'سرور', c.serverPayload ?? const {}, AppColors.info)),
+              child: _payloadColumn('سرور', c.serverPayload ?? const {},
+                  context.fg(AppColors.info))),
         ],
       ),
     );
@@ -715,7 +715,10 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
       case 'conflict':
         return 'سنک تنازع: سرور پر نئی ریویژن موجود — جائزے کے لیے روک دیا گیا';
       case 'server_newer':
+      case 'server_newer_or_time_untrusted':
         return 'سنک تنازع: سرور پر نئی ریویژن موجود — جائزے کے لیے روک دیا گیا';
+      case 'attendance_time_untrusted':
+        return 'حاضری کے دونوں نشانات مختلف ہیں اور وقت قابلِ اعتماد نہیں — دستی جائزہ درکار';
       case 'already_exists':
         return 'سرور پر یہ ریکارڈ پہلے سے موجود ہے';
       case 'deleted':

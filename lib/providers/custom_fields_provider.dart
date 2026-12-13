@@ -16,8 +16,8 @@ final customFieldsRepositoryProvider = Provider<ICustomFieldsRepository>(
 
 /// All definitions (active + deactivated) for one entity —
 /// settings screen source.
-final customFieldDefinitionsProvider =
-    FutureProvider.family<List<CustomFieldDefinition>, CustomFieldEntity>(
+final customFieldDefinitionsProvider = FutureProvider.autoDispose
+    .family<List<CustomFieldDefinition>, CustomFieldEntity>(
         (ref, entity) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return const [];

@@ -62,6 +62,34 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
     return _marksControllers.putIfAbsent(key, TextEditingController.new);
   }
 
+  /// Wave C leftover: the marks map only ever grew — controllers for
+  /// every class/subject ever opened stayed alive until screen
+  /// dispose, and typed marks silently carried across a class/exam
+  /// switch into a different exam's entry. Switching now asks before
+  /// discarding typed marks, then disposes every controller.
+  bool get _hasTypedMarks =>
+      _marksControllers.values.any((c) => c.text.trim().isNotEmpty);
+
+  void _disposeMarksControllers() {
+    for (final c in _marksControllers.values) {
+      c.dispose();
+    }
+    _marksControllers.clear();
+  }
+
+  Future<void> _switchEntry({String? classId, String? examType}) async {
+    if (_hasTypedMarks && !await showM360DiscardDialog(context)) {
+      if (mounted) setState(() {});
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _disposeMarksControllers();
+      if (classId != null) _entryClassId = classId;
+      _entryExamType = examType ?? _entryExamType;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -242,8 +270,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
                             M360DropdownItem(value: c.id, label: c.name),
                         ],
                         value: validEntryValue,
-                        onChanged: (v) =>
-                            setState(() => _entryClassId = v ?? ''),
+                        onChanged: (v) => _switchEntry(classId: v ?? ''),
                       ),
                       const SizedBox(height: 12),
                       M360Dropdown<String>(
@@ -257,7 +284,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
                               value: 'سالانہ امتحان', label: 'سالانہ امتحان'),
                         ],
                         value: _entryExamType,
-                        onChanged: (v) => setState(() => _entryExamType = v),
+                        onChanged: (v) => _switchEntry(examType: v),
                       ),
                     ],
                   ),

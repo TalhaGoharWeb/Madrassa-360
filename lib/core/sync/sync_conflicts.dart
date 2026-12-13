@@ -79,6 +79,12 @@ extension SyncEngineConflicts on SyncEngine {
     final serverUpdatedAt = _parseTime(effectiveServerRow['updated_at']);
     final localUpdatedAt = _parseTime(row.payload['updated_at']) ??
         DateTime.fromMillisecondsSinceEpoch(row.createdAtMs, isUtc: true);
+    // Wave C clock-skew: server_time (084) + device now sampled together
+    // give the device clock offset; decide* corrects the local edit time
+    // onto the server clock and parks when that is impossible (pre-084
+    // server, fabricated/future stamp) instead of LWW-overwriting.
+    final serverNow = _parseTime(rpc['server_time']);
+    final localNow = DateTime.now().toUtc();
 
     // REG-P2-055: attendance marks merge deterministically (a single enum
     // value — see [decideAttendanceMerge]) instead of parking for review.
@@ -90,6 +96,8 @@ extension SyncEngineConflicts on SyncEngine {
         serverStatus: '${effectiveServerRow['status'] ?? ''}',
         localUpdatedAt: localUpdatedAt,
         serverUpdatedAt: serverUpdatedAt,
+        serverNow: serverNow,
+        localNow: localNow,
       );
       // Phase 13c duplicate register: another device created this
       // student's (date, timing) row under a DIFFERENT id (migration
@@ -133,6 +141,16 @@ extension SyncEngineConflicts on SyncEngine {
             if (isDuplicateRegister) await _deleteLocalEnvelope(row);
             await _applyServerRow('attendance', effectiveServerRow);
             await _completeQueueRow(row.operationId);
+          });
+          return;
+        case AttendanceMergeDecision.parkForReview:
+          // Tied/unknown/untrusted timestamps: a skewed clock must not
+          // silently discard either mark — park for explicit review.
+          await _db.transaction(() async {
+            await _insertConflict(row, effectiveServerRow, serverRevision,
+                reason: 'attendance_time_untrusted', financial: false);
+            await _parkQueueRow(
+                row.operationId, 'attendance marks conflict — held for review');
           });
           return;
         case AttendanceMergeDecision.takeLocal:
@@ -195,13 +213,17 @@ extension SyncEngineConflicts on SyncEngine {
     }
 
     final decision = decideNormalConflict(
-        serverUpdatedAt: serverUpdatedAt, localUpdatedAt: localUpdatedAt);
+      serverUpdatedAt: serverUpdatedAt,
+      localUpdatedAt: localUpdatedAt,
+      serverNow: serverNow,
+      localNow: localNow,
+    );
     if (decision == NormalConflictDecision.takeServer) {
       // d1: server is newer — but the user's local edit is still real work.
       // Park for explicit review instead of silently overwriting.
       await _db.transaction(() async {
         await _insertConflict(row, effectiveServerRow, serverRevision,
-            reason: 'server_newer', financial: false);
+            reason: 'server_newer_or_time_untrusted', financial: false);
         await _parkQueueRow(
             row.operationId, 'server has a newer revision — held for review');
       });

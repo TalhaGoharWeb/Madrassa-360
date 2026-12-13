@@ -96,8 +96,11 @@ class _AcademicStats extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final overview = ref.watch(academicOverviewProvider).valueOrNull ??
-        const AcademicOverview.zero();
+    // UI medium (fake zeros): loading/error must not render as a real
+    // zero — '…' while loading, '—' on error, numbers only when loaded.
+    final overviewAsync = ref.watch(academicOverviewProvider);
+    final overview = overviewAsync.valueOrNull;
+    final placeholder = overviewAsync.hasError ? '—' : '…';
 
     final canSeeDarjas =
         can(AppPermissions.viewDarjas) && moduleOk('academics');
@@ -126,7 +129,7 @@ class _AcademicStats extends ConsumerWidget {
               DashboardStatCard(
                 icon: Icons.school_outlined,
                 label: 'درجات',
-                value: '${overview.darjas}',
+                value: overview == null ? placeholder : '${overview.darjas}',
                 color: AppColors.primary,
                 onTap: () => go(const DarjaScreen()),
               ),
@@ -134,8 +137,11 @@ class _AcademicStats extends ConsumerWidget {
               DashboardStatCard(
                 icon: Icons.person_outline,
                 label: 'اساتذہ',
-                value:
-                    overview.countsUnavailable ? '—' : '${overview.teachers}',
+                value: overview == null
+                    ? placeholder
+                    : overview.countsUnavailable
+                        ? '—'
+                        : '${overview.teachers}',
                 color: AppColors.info,
                 onTap: () => go(const StaffListScreen()),
               ),
@@ -143,8 +149,11 @@ class _AcademicStats extends ConsumerWidget {
               DashboardStatCard(
                 icon: Icons.people_outline,
                 label: 'طلبہ',
-                value:
-                    overview.countsUnavailable ? '—' : '${overview.students}',
+                value: overview == null
+                    ? placeholder
+                    : overview.countsUnavailable
+                        ? '—'
+                        : '${overview.students}',
                 color: AppColors.primary,
                 onTap: () => go(const StudentListScreen()),
               ),
@@ -152,14 +161,14 @@ class _AcademicStats extends ConsumerWidget {
               DashboardStatCard(
                 icon: Icons.fact_check_outlined,
                 label: 'آج حاضری',
-                value: overview.attendancePct == null
-                    ? '—'
-                    : '${overview.attendancePct!.round()}٪',
+                value: overview?.attendancePct == null
+                    ? (overview == null ? placeholder : '—')
+                    : '${overview!.attendancePct!.round()}٪',
                 color: AppColors.present,
-                subtitle: overview.attendancePct == null
+                subtitle: overview != null && overview.attendancePct == null
                     ? 'ابھی شروع نہیں ہوئی'
                     : null,
-                onTap: overview.attendancePct == null
+                onTap: overview?.attendancePct == null
                     ? () => go(const AttendanceScreen())
                     : null,
               ),
@@ -167,14 +176,18 @@ class _AcademicStats extends ConsumerWidget {
               DashboardStatCard(
                 icon: Icons.assessment_outlined,
                 label: 'زیرِ تکمیل نتائج',
-                value: '${overview.pendingResults}',
-                color: overview.pendingResults > 0
+                value: overview == null
+                    ? placeholder
+                    : '${overview.pendingResults}',
+                color: (overview?.pendingResults ?? 0) > 0
                     ? AppColors.warning
                     : AppColors.success,
-                subtitle: overview.pendingResults == 0
-                    ? 'سب نتائج درج ہیں'
-                    : 'امتحانات کے نتائج باقی',
-                onTap: overview.pendingResults > 0
+                subtitle: overview == null
+                    ? null
+                    : overview.pendingResults == 0
+                        ? 'سب نتائج درج ہیں'
+                        : 'امتحانات کے نتائج باقی',
+                onTap: (overview?.pendingResults ?? 0) > 0
                     ? () => go(const ResultsScreen())
                     : null,
               ),

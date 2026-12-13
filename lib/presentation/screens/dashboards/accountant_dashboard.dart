@@ -117,11 +117,13 @@ class _FinanceSummary extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final todayCollection =
-        ref.watch(todayCollectionProvider).valueOrNull ?? 0.0;
-    final overview = ref.watch(financeOverviewProvider).valueOrNull ??
-        const FinanceOverview.zero();
-    final feeSummary = ref.watch(feeSummaryProvider).valueOrNull;
+    final collectionAsync = ref.watch(todayCollectionProvider);
+    final todayCollection = collectionAsync.valueOrNull;
+    final overviewAsync = ref.watch(financeOverviewProvider);
+    final overview = overviewAsync.valueOrNull;
+    final feeSummaryAsync = ref.watch(feeSummaryProvider);
+    final feeSummary = feeSummaryAsync.valueOrNull;
+    String ph(AsyncValue<Object?> a) => a.hasError ? '—' : '…';
 
     final canSeeFees =
         (can(AppPermissions.viewFees) || can(AppPermissions.collectFees)) &&
@@ -144,7 +146,9 @@ class _FinanceSummary extends ConsumerWidget {
               DashboardStatCard(
                 icon: Icons.payments_outlined,
                 label: 'آج کی وصولی',
-                value: formatPK(todayCollection),
+                value: todayCollection == null
+                    ? ph(collectionAsync)
+                    : formatPK(todayCollection),
                 color: AppColors.success,
                 subtitle: todayCollection == 0 ? 'ابھی کوئی وصولی نہیں' : null,
                 onTap: () => go(const FeeManagementScreen()),
@@ -153,10 +157,13 @@ class _FinanceSummary extends ConsumerWidget {
               DashboardStatCard(
                 icon: Icons.shopping_cart_outlined,
                 label: 'آج کے اخراجات',
-                value: formatPK(overview.todayExpenses),
+                value: overview == null
+                    ? ph(overviewAsync)
+                    : formatPK(overview.todayExpenses),
                 color: AppColors.warning,
-                subtitle:
-                    overview.todayExpenses == 0 ? 'ابھی کوئی خرچ نہیں' : null,
+                subtitle: overview != null && overview.todayExpenses == 0
+                    ? 'ابھی کوئی خرچ نہیں'
+                    : null,
                 onTap: () =>
                     requestShellNav(ref, FinanceSection.expenses.destinationId),
               ),
@@ -164,11 +171,15 @@ class _FinanceSummary extends ConsumerWidget {
               DashboardStatCard(
                 icon: Icons.hourglass_empty_outlined,
                 label: 'بقایا فیس',
-                value: formatPK(feeSummary?.totalDue ?? 0),
+                value: feeSummary == null
+                    ? ph(feeSummaryAsync)
+                    : formatPK(feeSummary.totalDue),
                 color: AppColors.error,
-                subtitle: (feeSummary != null && feeSummary.pendingCount > 0)
-                    ? '${feeSummary.pendingCount} طلبہ کی باقی'
-                    : 'کوئی بقایا نہیں',
+                subtitle: feeSummary == null
+                    ? null
+                    : feeSummary.pendingCount > 0
+                        ? '${feeSummary.pendingCount} طلبہ کی باقی'
+                        : 'کوئی بقایا نہیں',
                 onTap: (feeSummary != null && feeSummary.pendingCount > 0)
                     ? () => go(const FeeManagementScreen())
                     : null,
@@ -177,7 +188,9 @@ class _FinanceSummary extends ConsumerWidget {
               DashboardStatCard(
                 icon: Icons.account_balance_wallet_outlined,
                 label: 'نقد رقم',
-                value: formatPK(overview.cashBalance),
+                value: overview == null
+                    ? ph(overviewAsync)
+                    : formatPK(overview.cashBalance),
                 color: AppColors.primary,
                 onTap: () =>
                     requestShellNav(ref, FinanceSection.ledger.destinationId),
@@ -320,8 +333,7 @@ class _FinanceTasks extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     void go(Widget screen) => pushM360Page(context, screen);
 
-    final todayCollection =
-        ref.watch(todayCollectionProvider).valueOrNull ?? 0.0;
+    final todayCollection = ref.watch(todayCollectionProvider).valueOrNull;
     final overview = ref.watch(financeOverviewProvider).valueOrNull;
     final feeSummary = ref.watch(feeSummaryProvider).valueOrNull;
 
@@ -331,9 +343,11 @@ class _FinanceTasks extends ConsumerWidget {
       entries.add((
         task: TodayTask(
           label: 'آج کی وصولی مکمل کریں',
-          subtitle: todayCollection > 0
-              ? '${formatPK(todayCollection)} وصول ہو چکے'
-              : 'ابھی کوئی وصولی نہیں',
+          subtitle: todayCollection == null
+              ? null
+              : todayCollection > 0
+                  ? '${formatPK(todayCollection)} وصول ہو چکے'
+                  : 'ابھی کوئی وصولی نہیں',
           done: false,
         ),
         action: () => go(const FeeManagementScreen()),
@@ -344,9 +358,11 @@ class _FinanceTasks extends ConsumerWidget {
       entries.add((
         task: TodayTask(
           label: 'آج کے اخراجات درج کریں',
-          subtitle: (overview != null && overview.todayExpenses > 0)
-              ? '${formatPK(overview.todayExpenses)} درج ہیں'
-              : 'ابھی کوئی خرچ درج نہیں',
+          subtitle: overview == null
+              ? null
+              : overview.todayExpenses > 0
+                  ? '${formatPK(overview.todayExpenses)} درج ہیں'
+                  : 'ابھی کوئی خرچ درج نہیں',
           done: false,
         ),
         action: () =>
@@ -374,7 +390,7 @@ class _FinanceTasks extends ConsumerWidget {
         for (final e in entries)
           e.task.copyWith(
             done: e.slot == 0
-                ? (todayCollection > 0 || done[e.slot])
+                ? ((todayCollection ?? 0) > 0 || done[e.slot])
                 : e.slot == 1
                     ? ((overview?.todayExpenses ?? 0) > 0 || done[e.slot])
                     : done[e.slot],

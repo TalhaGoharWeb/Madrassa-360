@@ -1,6 +1,7 @@
 // POST /functions/v1/provision-tenant
 //
-// Master-Admin only (platform_admins). Creates a complete tenant in one call:
+// Platform-OWNER only (SEC-M10: platform_support must not provision
+// tenants). Creates a complete tenant in one call:
 // tenants row → tenant_settings update → tenant_modules → tenant_subscriptions
 // + licenses → auth user (tenant_owner) → role templates (tenant_roles) →
 // tenant_membership → audit_logs.
@@ -40,7 +41,7 @@ import {
   rateLimit,
   rateLimitResponse,
   readJsonBody,
-  requirePlatformAdmin,
+  requirePlatformOwner,
 } from "../_shared/guard.ts";
 
 /** Default module set — mirrors trg_tenants_enable_default_modules() in 003. */
@@ -113,7 +114,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ error: "method_not_allowed", message: "Use POST." }, 405);
   }
 
-  const guard = await requirePlatformAdmin(req);
+  const guard = await requirePlatformOwner(req);
   if (!guard.ok) return guard.response;
   const { supabase, callerId } = guard;
 

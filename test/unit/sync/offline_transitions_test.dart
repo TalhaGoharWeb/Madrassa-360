@@ -177,58 +177,74 @@ class _FakeSyncTransport implements SyncTransport {
 }
 
 void main() {
-  group('decideNormalConflict — pure conflict rule', () {
-    test('server newer -> takeServer', () {
+  group('decideNormalConflict — pure conflict rule (Wave C)', () {
+    final now = DateTime.utc(2026, 10, 3, 13);
+    test('server newer -> takeServer (park)', () {
       expect(
         decideNormalConflict(
           serverUpdatedAt: DateTime.utc(2026, 10, 3, 12, 0, 1),
           localUpdatedAt: DateTime.utc(2026, 10, 3, 12, 0, 0),
+          serverNow: now,
+          localNow: now,
         ),
         NormalConflictDecision.takeServer,
       );
     });
 
-    test('local newer -> rebaseAndRetry', () {
+    test('local provably newer on server clock -> rebaseAndRetry', () {
+      expect(
+        decideNormalConflict(
+          serverUpdatedAt: DateTime.utc(2026, 10, 3, 12, 0, 0),
+          localUpdatedAt: DateTime.utc(2026, 10, 3, 12, 0, 1),
+          serverNow: now,
+          localNow: now,
+        ),
+        NormalConflictDecision.rebaseAndRetry,
+      );
+    });
+
+    test('tied timestamps -> takeServer (park, do not guess)', () {
+      final t = DateTime.utc(2026, 10, 3, 12, 0, 0);
+      expect(
+        decideNormalConflict(
+            serverUpdatedAt: t,
+            localUpdatedAt: t,
+            serverNow: now,
+            localNow: now),
+        NormalConflictDecision.takeServer,
+      );
+    });
+
+    test('local time unknown -> takeServer', () {
+      expect(
+        decideNormalConflict(
+          serverUpdatedAt: DateTime.utc(2026, 10, 3, 12, 0, 0),
+          localUpdatedAt: null,
+          serverNow: now,
+          localNow: now,
+        ),
+        NormalConflictDecision.takeServer,
+      );
+    });
+
+    test('server updated_at unknown -> takeServer (park)', () {
+      expect(
+        decideNormalConflict(
+          serverUpdatedAt: null,
+          localUpdatedAt: DateTime.utc(2026, 10, 3, 12, 0, 0),
+          serverNow: now,
+          localNow: now,
+        ),
+        NormalConflictDecision.takeServer,
+      );
+    });
+
+    test('no server_time (pre-084) -> park even if local looks newer', () {
       expect(
         decideNormalConflict(
           serverUpdatedAt: DateTime.utc(2026, 10, 3, 12, 0, 0),
           localUpdatedAt: DateTime.utc(2026, 10, 3, 12, 0, 1),
         ),
-        NormalConflictDecision.rebaseAndRetry,
-      );
-    });
-
-    test('tied timestamps -> rebaseAndRetry (local wins ties)', () {
-      final t = DateTime.utc(2026, 10, 3, 12, 0, 0);
-      expect(
-        decideNormalConflict(serverUpdatedAt: t, localUpdatedAt: t),
-        NormalConflictDecision.rebaseAndRetry,
-      );
-    });
-
-    test('local time unknown -> takeServer (fail toward server)', () {
-      expect(
-        decideNormalConflict(
-          serverUpdatedAt: DateTime.utc(2026, 10, 3, 12, 0, 0),
-          localUpdatedAt: null,
-        ),
-        NormalConflictDecision.takeServer,
-      );
-    });
-
-    test('server time unknown -> rebaseAndRetry', () {
-      expect(
-        decideNormalConflict(
-          serverUpdatedAt: null,
-          localUpdatedAt: DateTime.utc(2026, 10, 3, 12, 0, 0),
-        ),
-        NormalConflictDecision.rebaseAndRetry,
-      );
-    });
-
-    test('both unknown -> takeServer', () {
-      expect(
-        decideNormalConflict(serverUpdatedAt: null, localUpdatedAt: null),
         NormalConflictDecision.takeServer,
       );
     });
@@ -770,7 +786,7 @@ void main() {
       final lp = Map<String, dynamic>.from(
           jsonDecode(conflicts.first.data['local_payload_json'] as String)
               as Map);
-      expect(lp['_reason'], 'server_newer');
+      expect(lp['_reason'], 'server_newer_or_time_untrusted');
       // …queue parked as dead_letter (held, not done, not deleted).
       final q = await _queueRow(db, 's1');
       expect(q!['sync_status'], 'dead_letter');

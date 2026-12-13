@@ -11,12 +11,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_permissions.dart';
+import '../../../core/errors/module_error_mapper.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/meta_join.dart';
 import '../../../core/utils/whatsapp.dart';
 import '../../../data/models/meetings.dart';
 import '../../../data/models/student.dart';
-import '../../../data/repositories/meetings_repository.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/meetings_provider.dart';
 import '../../../providers/student_provider.dart';
@@ -41,93 +41,115 @@ class _AlumniScreenState extends ConsumerState<AlumniScreen> {
     final studentsAsync = ref.watch(allStudentsProvider);
     final profilesAsync = ref.watch(alumniProfilesProvider);
 
+    // PERF (virtualisation): header/search stay fixed; the alumni
+    // cards render through ListView.builder so only visible rows
+    // build — previously a Column inside a ListView built every
+    // card on every rebuild/keystroke.
+    final profiles = profilesAsync.valueOrNull ?? const {};
+    final alumni = studentsAsync.valueOrNull?.where((s) {
+      final p = profiles[s.id];
+      return alumniMatches(
+        name: s.name,
+        fatherName: s.fatherName,
+        rollNo: s.rollNo,
+        darjaCompleted: p?.darjaCompleted ?? s.darjaName,
+        occupation: p?.occupation,
+        graduationYear: p?.graduationYear,
+        query: _query,
+      );
+    }).toList();
+
     return ShellPageBody(
       child: !canSee
           ? const Center(child: Text('فارغ التحصیل دیکھنے کی اجازت نہیں ہے'))
-          : RefreshIndicator(
-              onRefresh: () async {
-                ref.invalidate(allStudentsProvider);
-                ref.invalidate(alumniProfilesProvider);
-              },
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Text('فارغ التحصیل طلبہ',
-                      style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 4),
-                  Text(
-                    'مدرسے سے فارغ ہونے والے طلبہ کا ریکارڈ۔ کوائف بدلنے کے لیے انٹرنیٹ ضروری ہے۔',
-                    style: Theme.of(context).textTheme.bodySmall,
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('فارغ التحصیل طلبہ',
+                          style: Theme.of(context).textTheme.titleLarge),
+                      const SizedBox(height: 4),
+                      Text(
+                        'مدرسے سے فارغ ہونے والے طلبہ کا ریکارڈ۔ کوائف بدلنے کے لیے انٹرنیٹ ضروری ہے۔',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 12),
+                      M360SearchField(
+                        hint: 'تلاش — نام، سال، درجہ یا پیشہ',
+                        onChanged: (v) => setState(() => _query = v),
+                      ),
+                      const SizedBox(height: 12),
+                      if (alumni != null && alumni.isNotEmpty) ...[
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            Chip(label: Text('فارغ التحصیل: ${alumni.length}')),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    decoration: const InputDecoration(
-                      labelText: 'تلاش — نام، سال، درجہ یا پیشہ',
-                      prefixIcon: Icon(Icons.search),
-                    ),
-                    onChanged: (v) => setState(() => _query = v),
-                  ),
-                  const SizedBox(height: 12),
-                  studentsAsync.when(
-                    loading: () => const Padding(
-                      padding: EdgeInsets.all(32),
-                      child: Center(child: CircularProgressIndicator()),
-                    ),
-                    error: (e, _) => _ErrorRetry(
-                      onRetry: () => ref.invalidate(allStudentsProvider),
-                    ),
-                    data: (students) {
-                      final profiles = profilesAsync.valueOrNull ?? const {};
-                      final alumni = students
-                          .where((s) => s.status == Student.statusGraduated)
-                          .where((s) {
-                        final p = profiles[s.id];
-                        return alumniMatches(
-                          name: s.name,
-                          fatherName: s.fatherName,
-                          rollNo: s.rollNo,
-                          darjaCompleted: p?.darjaCompleted ?? s.darjaName,
-                          occupation: p?.occupation,
-                          graduationYear: p?.graduationYear,
-                          query: _query,
-                        );
-                      }).toList();
-                      if (alumni.isEmpty) {
-                        return Padding(
-                          padding: const EdgeInsets.all(32),
-                          child: Center(
-                            child: Text(_query.trim().isEmpty
-                                ? 'ابھی کوئی فارغ التحصیل طالب علم درج نہیں — طالب علم کی حالت «فارغ التحصیل» کریں تو یہاں آئے گا'
-                                : 'اس تلاش سے کوئی نہیں ملا'),
+                ),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: () async {
+                      ref.invalidate(allStudentsProvider);
+                      ref.invalidate(alumniProfilesProvider);
+                    },
+                    child: studentsAsync.when(
+                      loading: () => ListView(
+                        children: const [
+                          Padding(
+                            padding: EdgeInsets.all(32),
+                            child: Center(child: CircularProgressIndicator()),
                           ),
-                        );
-                      }
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        ],
+                      ),
+                      error: (e, _) => ListView(
                         children: [
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              Chip(
-                                  label:
-                                      Text('فارغ التحصیل: ${alumni.length}')),
-                            ],
+                          _ErrorRetry(
+                            onRetry: () => ref.invalidate(allStudentsProvider),
                           ),
-                          const SizedBox(height: 12),
-                          for (final s in alumni)
-                            _AlumniCard(
+                        ],
+                      ),
+                      data: (_) {
+                        final list = alumni ?? const <Student>[];
+                        if (list.isEmpty) {
+                          return ListView(
+                            padding: const EdgeInsets.all(32),
+                            children: [
+                              Center(
+                                child: Text(_query.trim().isEmpty
+                                    ? 'ابھی کوئی فارغ التحصیل طالب علم درج نہیں — طالب علم کی حالت «فارغ التحصیل» کریں تو یہاں آئے گا'
+                                    : 'اس تلاش سے کوئی نہیں ملا'),
+                              ),
+                            ],
+                          );
+                        }
+                        return ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          itemCount: list.length,
+                          itemBuilder: (context, i) {
+                            final s = list[i];
+                            return _AlumniCard(
                               student: s,
                               profile: profiles[s.id],
                               canEdit: canEdit,
                               onEdit: () =>
                                   _profileForm(context, s, profiles[s.id]),
-                            ),
-                        ],
-                      );
-                    },
+                            );
+                          },
+                        );
+                      },
+                    ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
     );
   }
@@ -146,64 +168,71 @@ class _AlumniScreenState extends ConsumerState<AlumniScreen> {
     final notes = TextEditingController(text: existing?.notes ?? '');
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${s.name} — کوائف'),
-        content: SingleChildScrollView(
-          child: Column(
+      builder: (ctx) => M360GuardedForm(
+        controllers: [year, darja, occupation, phone, notes],
+        child: M360Dialog(
+          title: '${s.name} — کوائف',
+          content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
+              M360TextField(
+                label: 'فراغت کا سال',
                 controller: year,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'فراغت کا سال'),
               ),
-              TextField(
-                  controller: darja,
-                  decoration:
-                      const InputDecoration(labelText: 'مکمل کیا گیا درجہ')),
+              M360TextField(label: 'مکمل کیا گیا درجہ', controller: darja),
               TextField(
                   controller: occupation,
                   decoration: const InputDecoration(
                       labelText: 'موجودہ پیشہ / مصروفیت')),
-              TextField(
+              M360TextField(
+                label: 'رابطہ نمبر',
                 controller: phone,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'رابطہ نمبر'),
+                latinData: true,
+                autofillHints: const [AutofillHints.telephoneNumber],
               ),
-              TextField(
-                  controller: notes,
-                  maxLines: 2,
-                  decoration: const InputDecoration(labelText: 'نوٹ')),
+              M360TextField(label: 'نوٹ', controller: notes, maxLines: 2),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('منسوخ')),
-          FilledButton(
+          actions: [
+            M360TertiaryButton(
+              label: 'منسوخ',
+              onPressed: () => Navigator.of(ctx).maybePop(false),
+            ),
+            M360PrimaryButton(
+              label: 'محفوظ کریں',
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('محفوظ کریں')),
-        ],
+            ),
+          ],
+        ),
       ),
     );
+    final values = [year, darja, occupation, phone, notes]
+        .map((c) => c.text.trim())
+        .toList();
+    for (final c in [year, darja, occupation, phone, notes]) {
+      c.dispose();
+    }
     if (ok != true || !context.mounted) return;
     try {
       await ref.read(meetingsRepositoryProvider).saveAlumniProfile(
             AlumniProfile(
               tenantId: tenantId,
               studentId: s.id,
-              graduationYear: int.tryParse(year.text.trim()),
-              darjaCompleted: darja.text.trim(),
-              occupation: occupation.text.trim(),
-              contactPhone: phone.text.trim(),
-              notes: notes.text.trim(),
+              graduationYear: int.tryParse(values[0]),
+              darjaCompleted: values[1],
+              occupation: values[2],
+              contactPhone: values[3],
+              notes: values[4],
             ),
           );
       ref.invalidate(alumniProfilesProvider);
       if (context.mounted) _snack(context, 'کوائف محفوظ ہو گئے');
     } catch (e) {
-      if (context.mounted) _snack(context, meetingsErrorUrdu(e));
+      if (context.mounted) {
+        _snack(context, _alumniError(e), isError: true);
+      }
     }
   }
 }
@@ -240,20 +269,20 @@ class _AlumniCard extends ConsumerWidget {
           spacing: 4,
           children: [
             if (number != null)
-              IconButton(
-                icon: const Icon(Icons.chat_outlined),
+              M360IconButton(
+                icon: Icons.chat_outlined,
                 tooltip: 'WhatsApp',
                 onPressed: () async {
                   final launch = ref.read(whatsAppLauncherProvider);
                   final ok = await launch(Uri.parse('https://wa.me/$number'));
                   if (!ok && context.mounted) {
-                    _snack(context, 'WhatsApp نہیں کھل سکا');
+                    _snack(context, 'WhatsApp نہیں کھل سکا', isError: true);
                   }
                 },
               ),
             if (canEdit)
-              IconButton(
-                icon: const Icon(Icons.edit_outlined),
+              M360IconButton(
+                icon: Icons.edit_outlined,
                 tooltip: 'کوائف تبدیل کریں',
                 onPressed: onEdit,
               ),
@@ -264,9 +293,13 @@ class _AlumniCard extends ConsumerWidget {
   }
 }
 
-void _snack(BuildContext context, String msg) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+void _snack(BuildContext context, String msg, {bool isError = false}) {
+  showM360SnackBar(context, msg, isError: isError);
 }
+
+/// Shared mapper (CODE-M4).
+String _alumniError(Object e) =>
+    sharedModuleErrorUrdu(e, tag: 'alumni/saveProfile');
 
 class _ErrorRetry extends StatelessWidget {
   final VoidCallback onRetry;

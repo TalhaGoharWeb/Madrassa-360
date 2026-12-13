@@ -262,11 +262,11 @@ class _TimelineRow extends StatelessWidget {
               ),
             ),
             if (event.state == DayTimelineState.done)
-              const Padding(
-                padding: EdgeInsets.only(top: 2),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
                 child: Icon(
                   Icons.check_circle,
-                  color: AppColors.present,
+                  color: context.fg(AppColors.present),
                   size: 20,
                 ),
               ),

@@ -153,9 +153,8 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
       phones = await studentPhonesById(ref);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('والدین کے نمبر لوڈ نہیں ہو سکے')),
-        );
+        showM360SnackBar(context, 'والدین کے نمبر لوڈ نہیں ہو سکے',
+            isError: true);
       }
       return;
     }
@@ -219,9 +218,8 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
       phones = await studentPhonesById(ref);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('والدین کے نمبر لوڈ نہیں ہو سکے')),
-        );
+        showM360SnackBar(context, 'والدین کے نمبر لوڈ نہیں ہو سکے',
+            isError: true);
       }
       return;
     }

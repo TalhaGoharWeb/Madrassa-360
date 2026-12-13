@@ -398,9 +398,9 @@ class _IssuesList extends ConsumerWidget {
                   label: 'واپس کریں',
                   onPressed: () => _showReturnDialog(context, issue),
                 ),
-              TextButton(
+              M360TertiaryButton(
+                label: 'ریکارڈ',
                 onPressed: () => _borrowerHistory(context, issue),
-                child: const Text('ریکارڈ'),
               ),
             ],
           ),
@@ -416,8 +416,8 @@ class _IssuesList extends ConsumerWidget {
       ..sort((a, b) => b.issuedAt.compareTo(a.issuedAt));
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${issue.borrowerName} — کتابوں کا ریکارڈ'),
+      builder: (ctx) => M360Dialog(
+        title: '${issue.borrowerName} — کتابوں کا ریکارڈ',
         content: SizedBox(
           width: double.maxFinite,
           child: mine.isEmpty
@@ -441,9 +441,10 @@ class _IssuesList extends ConsumerWidget {
                 ),
         ),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('بند کریں')),
+          M360TertiaryButton(
+            label: 'بند کریں',
+            onPressed: () => Navigator.pop(ctx),
+          ),
         ],
       ),
     );

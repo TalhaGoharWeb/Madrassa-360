@@ -437,32 +437,37 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
       context,
       title: 'دن نقل کریں',
       content: StatefulBuilder(
-        builder: (context, setLocal) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              '${timetableWeekdayUrdu[_weekday]} کے ${source.length} اسباق منتخب دن پر نقل ہوں گے۔ اس دن کے موجودہ اسباق بدل جائیں گے۔',
-              textDirection: TextDirection.rtl,
-            ),
-            const SizedBox(height: M360Spacing.sm),
-            M360Dropdown<int>(
-              label: 'کس دن پر نقل کریں؟',
-              value: target,
-              items: [
-                for (final d in timetableWeekdayOrder)
-                  if (d != _weekday)
-                    M360DropdownItem(value: d, label: timetableWeekdayUrdu[d]!),
-              ],
-              onChanged: (v) => setLocal(() => target = v ?? target),
-            ),
-          ],
+        builder: (context, setLocal) => M360GuardedForm(
+          controllers: const [],
+          extraSnapshot: () => target.toString(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '${timetableWeekdayUrdu[_weekday]} کے ${source.length} اسباق منتخب دن پر نقل ہوں گے۔ اس دن کے موجودہ اسباق بدل جائیں گے۔',
+                textDirection: TextDirection.rtl,
+              ),
+              const SizedBox(height: M360Spacing.sm),
+              M360Dropdown<int>(
+                label: 'کس دن پر نقل کریں؟',
+                value: target,
+                items: [
+                  for (final d in timetableWeekdayOrder)
+                    if (d != _weekday)
+                      M360DropdownItem(
+                          value: d, label: timetableWeekdayUrdu[d]!),
+                ],
+                onChanged: (v) => setLocal(() => target = v ?? target),
+              ),
+            ],
+          ),
         ),
       ),
       actions: [
         M360SecondaryButton(
           label: 'نہیں',
-          onPressed: () => Navigator.of(context).pop(false),
+          onPressed: () => Navigator.of(context).maybePop(false),
         ),
         M360PrimaryButton(
           label: 'نقل کریں',
@@ -520,31 +525,35 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
       context,
       title: 'جماعت نقل کریں',
       content: StatefulBuilder(
-        builder: (context, setLocal) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'پورے ہفتے کے اسباق منتخب جماعت پر نقل ہوں گے۔ استاد اور کمرہ بھی ساتھ جائیں گے — ٹکراؤ ہوا تو نقل رک جائے گی اور وجہ بتائی جائے گی۔',
-              textDirection: TextDirection.rtl,
-            ),
-            const SizedBox(height: M360Spacing.sm),
-            M360Dropdown<String>(
-              label: 'کس جماعت پر نقل کریں؟',
-              value: target,
-              items: [
-                for (final c in others)
-                  M360DropdownItem(value: c.id, label: c.name),
-              ],
-              onChanged: (v) => setLocal(() => target = v ?? target),
-            ),
-          ],
+        builder: (context, setLocal) => M360GuardedForm(
+          controllers: const [],
+          extraSnapshot: () => target,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'پورے ہفتے کے اسباق منتخب جماعت پر نقل ہوں گے۔ استاد اور کمرہ بھی ساتھ جائیں گے — ٹکراؤ ہوا تو نقل رک جائے گی اور وجہ بتائی جائے گی۔',
+                textDirection: TextDirection.rtl,
+              ),
+              const SizedBox(height: M360Spacing.sm),
+              M360Dropdown<String>(
+                label: 'کس جماعت پر نقل کریں؟',
+                value: target,
+                items: [
+                  for (final c in others)
+                    M360DropdownItem(value: c.id, label: c.name),
+                ],
+                onChanged: (v) => setLocal(() => target = v ?? target),
+              ),
+            ],
+          ),
         ),
       ),
       actions: [
         M360SecondaryButton(
           label: 'نہیں',
-          onPressed: () => Navigator.of(context).pop(false),
+          onPressed: () => Navigator.of(context).maybePop(false),
         ),
         M360PrimaryButton(
           label: 'نقل کریں',

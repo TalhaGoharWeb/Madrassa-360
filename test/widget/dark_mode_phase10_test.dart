@@ -85,6 +85,115 @@ Future<void> _pump(
   expect(errors.where((e) => e.toString().contains('overflowed')), isEmpty);
 }
 
+/// Static foreground-colour guard (UI-H3, deep audit 2026-12-13).
+///
+/// The phase-10 guard only matched three single-line shapes
+/// (`copyWith(color: AppColors.x)`, `foregroundColor:`, `labelColor:`)
+/// with a token list that missed warning/pending/leave/accent/gold —
+/// so ~20 variable-passed foregrounds (`Icon(color: color)`,
+/// `copyWith(color: accent)`, multi-line `copyWith(\n color:
+/// AppColors.warning)`) sailed through, warning text at 2.16:1 among
+/// them. This scanner covers foreground CONTEXTS:
+///
+/// * `Icon(... color: <raw token | colour variable>)`, same-line and
+///   multi-line (colour line within 3 lines below `Icon(`),
+/// * text styles: `copyWith(color: ...)` / `TextStyle(color: ...)`,
+///   same-line and multi-line,
+/// * `foregroundColor:` / `labelColor:` / `unselectedLabelColor:` /
+///   `selectedItemColor:` / `checkmarkColor:` with a raw token or a
+///   colour variable,
+/// * raw hex `Color(0x...)` in any of those contexts.
+///
+/// A bare `color: AppColors.x,` parameter pass is NOT flagged: stat
+/// cards, badges, chips and M360IconButton resolve their colour
+/// parameter through `context.fg` internally (verified in
+/// m360_cards/m360_badges/m360_buttons/quick_actions). Variables
+/// already assigned from `context.fg(...)` in the same file, and the
+/// conventional resolved names `fg`/`foreground`, are not flagged.
+/// A line carrying `// fg-guard: ok <reason>` is exempt (e.g. an icon
+/// on a fixed white circle, where fg() would break dark mode).
+List<String> findRawForegroundViolations(String path, String source) {
+  const fail =
+      r'(primary|primaryDark|error|absent|pastDue|accentDark|textSecondary|textPrimary|success|present|paid|info|late|warning|pending|leave|accent|gold)';
+  const colourVars =
+      r'(color|colour|accent|background|selectedColor|statusColor|iconColor|valueColor|_color)';
+  final rawToken = RegExp('AppColors\\.$fail\\b');
+  final rawHex = RegExp(r'(?:const\s+)?Color\(0x[0-9A-Fa-f]+');
+  final varUse = RegExp('\\b$colourVars\\b');
+
+  // Variables resolved through context.fg in this file.
+  final resolved = <String>{'fg', 'foreground'};
+  for (final m in RegExp(r'(\w+)\s*=[^;]*?context\.fg\(', dotAll: true)
+      .allMatches(source)) {
+    resolved.add(m.group(1)!);
+  }
+
+  bool isRawValue(String value) {
+    final v = value.trim();
+    if (v.contains('.fg(') || v.contains('AppColors.foreground(')) {
+      return false;
+    }
+    if (rawToken.hasMatch(v) || rawHex.hasMatch(v)) return true;
+    final varMatch = varUse.firstMatch(v);
+    if (varMatch != null &&
+        v.startsWith(varMatch.group(0)!) &&
+        !resolved.contains(varMatch.group(0))) {
+      return true;
+    }
+    return false;
+  }
+
+  final violations = <String>[];
+  final lines = source.split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i];
+    if (line.contains('fg-guard: ok')) continue;
+    final trimmed = line.trim();
+    if (trimmed.startsWith('//')) continue;
+
+    void flag(String shape) =>
+        violations.add('$path:${i + 1} [$shape]: $trimmed');
+
+    // Named foreground parameters.
+    final named = RegExp(
+            r'(foregroundColor|labelColor|unselectedLabelColor|selectedItemColor|checkmarkColor):\s*([^,)]+)')
+        .firstMatch(line);
+    if (named != null && isRawValue(named.group(2)!)) {
+      flag(named.group(1)!);
+      continue;
+    }
+
+    // Same-line Icon / text-style colour.
+    final inline =
+        RegExp(r'(?:Icon\([^)]*?|copyWith\(|TextStyle\()color:\s*([^,)]+)')
+            .firstMatch(line);
+    if (inline != null && isRawValue(inline.group(1)!)) {
+      flag('inline-foreground');
+      continue;
+    }
+
+    // Multi-line: a lone `color: <value>,` whose enclosing widget
+    // (within the previous 3 lines) is an Icon or a text style.
+    final lone = RegExp(r'^\s*color:\s*([^,]+),?\s*$').firstMatch(line);
+    if (lone != null &&
+        isRawValue(lone.group(1)!) &&
+        // Ternary whose resolved branch lands on the next lines:
+        // `color: valueColor == null ? onSurface : context.fg(...)`.
+        !lines
+            .sublist(i + 1, i + 3 <= lines.length ? i + 3 : lines.length)
+            .join('\n')
+            .contains('.fg(')) {
+      final window = lines.sublist(i >= 3 ? i - 3 : 0, i).join('\n');
+      if (RegExp(r'(Icon\(|copyWith\(|TextStyle\()').hasMatch(window) &&
+          !window.contains('BoxDecoration(') &&
+          !window.contains('decoration:')) {
+        flag('multiline-foreground');
+      }
+    }
+  }
+  return violations;
+}
+
 void main() {
   setUpAll(_loadRealFonts);
 
@@ -372,39 +481,80 @@ void main() {
   });
 
   group('static guard — no raw failing foreground shapes in lib/', () {
-    test('copyWith/foregroundColor/icon colours resolve via context.fg', () {
-      const fail =
-          r'(primary|primaryDark|error|absent|pastDue|accentDark|textSecondary|textPrimary|success|present|paid|info|late)';
-      final shapes = [
-        RegExp('copyWith\\(color: AppColors\\.$fail[,)]'),
-        RegExp('foregroundColor: AppColors\\.$fail[,)]'),
-        RegExp('labelColor: AppColors\\.$fail[,)]'),
-      ];
-      // Allow-list: theme definitions (light theme is correct as-is),
-      // the splash fallback tile (white in both modes), and the login
-      // logo tile fill.
+    test('foreground contexts resolve via context.fg (UI-H3)', () {
+      // Allow-list: theme definitions (light theme is correct as-is)
+      // and the splash fallback tile (white in both modes).
       const allow = {
         'lib/core/theme/app_theme.dart',
         'lib/core/constants/app_colors.dart',
         'lib/presentation/screens/auth/splash_screen.dart',
+        // Typography helpers pass the caller's colour through; the
+        // call sites are scanned where they choose the colour.
+        'lib/core/constants/app_typography.dart',
+        // Print/PDF rendering has no theme brightness to resolve.
+        'lib/core/reports/pdf_kit.dart',
+        'lib/core/reports/urdu_pdf.dart',
+        // Sync-owned screen (Wave C boundary): its one raw accent
+        // title is reported to the sync worker, not edited here.
+        'lib/core/sync/conflict_review_screen.dart',
       };
       final violations = <String>[];
       for (final entity
           in Directory('lib').listSync(recursive: true).whereType<File>()) {
         final path = entity.path.replaceAll('\\', '/');
         if (!path.endsWith('.dart') || allow.contains(path)) continue;
-        final lines = entity.readAsLinesSync();
-        for (var i = 0; i < lines.length; i++) {
-          final line = lines[i];
-          if (line.contains('.fg(')) continue;
-          for (final shape in shapes) {
-            if (shape.hasMatch(line)) {
-              violations.add('$path:${i + 1}: ${line.trim()}');
-            }
-          }
-        }
+        violations.addAll(
+            findRawForegroundViolations(path, entity.readAsStringSync()));
       }
       expect(violations, isEmpty, reason: violations.join('\n'));
+    });
+
+    test('scanner catches planted violations of every shape', () {
+      const planted = '''
+        Widget build(BuildContext context) => Column(children: [
+          Icon(Icons.warning, color: AppColors.warning, size: 20),
+          Icon(Icons.group, color: color, size: 20),
+          Text('x', style: AppTypography.bodyMedium
+              .copyWith(color: accent)),
+          Text('y', style: AppTypography.labelNastaliq.copyWith(
+            color: AppColors.warning,
+          )),
+          Icon(
+            Icons.check_circle,
+            color: AppColors.present,
+            size: 20,
+          ),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: background),
+            onPressed: null,
+            child: Text('z'),
+          ),
+          Icon(Icons.error, color: Color(0xFFB7791F), size: 28),
+        ]);
+      ''';
+      final found = findRawForegroundViolations('planted.dart', planted);
+      expect(found, hasLength(7), reason: found.join('\n'));
+    });
+
+    test('scanner passes resolved and component-parameter colours', () {
+      const clean = '''
+        Widget build(BuildContext context) {
+          final color = context.fg(AppColors.warning);
+          return Column(children: [
+            Icon(Icons.warning, color: color, size: 20),
+            Icon(Icons.check, color: context.fg(AppColors.success)),
+            M360StatCard(
+              label: 'بقایا',
+              value: '0',
+              color: AppColors.warning,
+            ),
+            M360Badge.custom(label: 'زیر التواء', color: AppColors.pending),
+            Text('x', style: AppTypography.bodyMedium
+                .copyWith(color: fg)),
+          ]);
+        }
+      ''';
+      expect(findRawForegroundViolations('clean.dart', clean), isEmpty);
     });
   });
 }

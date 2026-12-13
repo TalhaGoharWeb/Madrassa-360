@@ -289,11 +289,17 @@ fnTest(
 fnTest(
   "SEC-H2: junior roles.assign holder can still remove a teacher",
   "manage-users",
-  memberStub(["roles.assign"], {
+  memberStub([], {
     memberships: [
       { tenant_id: TENANT_ID, user_id: MEMBER_ID, role: "teacher" },
       { tenant_id: TENANT_ID, user_id: TARGET_ID, role: "teacher" },
     ],
+    rpc: {
+      // SEC-M18: managerial probe is user-aware — only the CALLER
+      // holds roles.assign; the teacher target holds nothing.
+      user_effective_permission: (p) =>
+        p["p_user_id"] === MEMBER_ID && p["p_code"] === "roles.assign",
+    },
   }),
   async ({ base }) => {
     const r = await postJson(
@@ -328,5 +334,140 @@ fnTest(
       MEMBER_TOKEN,
     );
     assertError(r, 403, "forbidden");
+  },
+);
+
+// ── SEC-M18 (Wave C): template roles in the legacy rank table ────
+// Previously mohtamim etc. defaulted to rank 0, so a tenant_admin
+// could reset a mohtamim's password / assign managerial roles.
+
+fnTest(
+  "SEC-M18: tenant_admin cannot reset mohtamim password",
+  "manage-users",
+  {
+    users: { [MEMBER_TOKEN]: { id: MEMBER_ID, email: "admin@test.local" } },
+    memberships: [
+      { tenant_id: TENANT_ID, user_id: MEMBER_ID, role: "tenant_admin" },
+      { tenant_id: TENANT_ID, user_id: TARGET_ID, role: "mohtamim" },
+    ],
+    tenants: { [TENANT_ID]: { id: TENANT_ID, status: "active" } },
+  },
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      { action: "update_user", user_id: TARGET_ID, password: "secret123456" },
+      MEMBER_TOKEN,
+    );
+    assertError(r, 403, "forbidden");
+  },
+);
+
+fnTest(
+  "SEC-M18: tenant_admin cannot assign mohtamim role",
+  "manage-users",
+  {
+    users: { [MEMBER_TOKEN]: { id: MEMBER_ID, email: "admin@test.local" } },
+    memberships: [
+      { tenant_id: TENANT_ID, user_id: MEMBER_ID, role: "tenant_admin" },
+      { tenant_id: TENANT_ID, user_id: TARGET_ID, role: "teacher" },
+    ],
+    tenants: { [TENANT_ID]: { id: TENANT_ID, status: "active" } },
+    tableRows: {
+      tenant_roles: [
+        { id: "role-1", tenant_id: TENANT_ID, key: "mohtamim", is_active: true },
+      ],
+    },
+  },
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      {
+        action: "assign_membership",
+        user_id: TARGET_ID,
+        tenant_id: TENANT_ID,
+        role: "mohtamim",
+      },
+      MEMBER_TOKEN,
+    );
+    assertError(r, 403, "forbidden");
+  },
+);
+
+fnTest(
+  "SEC-M18: tenant_admin cannot remove naib_mohtamim",
+  "manage-users",
+  {
+    users: { [MEMBER_TOKEN]: { id: MEMBER_ID, email: "admin@test.local" } },
+    memberships: [
+      { tenant_id: TENANT_ID, user_id: MEMBER_ID, role: "tenant_admin" },
+      { tenant_id: TENANT_ID, user_id: TARGET_ID, role: "naib_mohtamim" },
+    ],
+    tenants: { [TENANT_ID]: { id: TENANT_ID, status: "active" } },
+  },
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      { action: "remove_membership", user_id: TARGET_ID, tenant_id: TENANT_ID },
+      MEMBER_TOKEN,
+    );
+    assertError(r, 403, "forbidden");
+  },
+);
+
+// ── SEC-M10 (Wave C): platform_support is read-only here ─────────
+
+fnTest(
+  "SEC-M10: platform_support cannot reset a user password",
+  "manage-users",
+  {
+    users: { [ADMIN_TOKEN]: { id: ADMIN_ID, email: "support@test.local" } },
+    platformAdmins: { [ADMIN_ID]: "platform_support" },
+  },
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      { action: "update_user", user_id: TARGET_ID, password: "secret123456" },
+      ADMIN_TOKEN,
+    );
+    assertError(r, 403, "forbidden");
+  },
+);
+
+fnTest(
+  "SEC-M10: platform_support can still list users (read visibility)",
+  "manage-users",
+  {
+    users: { [ADMIN_TOKEN]: { id: ADMIN_ID, email: "support@test.local" } },
+    platformAdmins: { [ADMIN_ID]: "platform_support" },
+    tenants: { [TENANT_ID]: { id: TENANT_ID, status: "active" } },
+  },
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      { action: "list_users", tenant_id: TENANT_ID },
+      ADMIN_TOKEN,
+    );
+    assertEq(r.status, 200, r.text);
+  },
+);
+
+fnTest(
+  "SEC-M10: last platform owner cannot be demoted to support",
+  "manage-users",
+  adminStub({
+    // One owner (the caller) + one support: counting support rows
+    // previously allowed this demotion down to zero owners.
+    platformAdmins: {
+      [ADMIN_ID]: "platform_owner",
+      [TARGET_ID]: "platform_support",
+    },
+  }),
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      { action: "set_platform_role", user_id: ADMIN_ID, role: "platform_support" },
+      ADMIN_TOKEN,
+    );
+    assertError(r, 409, "last_platform_owner");
   },
 );

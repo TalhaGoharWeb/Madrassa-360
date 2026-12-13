@@ -13,6 +13,7 @@ library;
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../observability/app_logger.dart';
 import '../services/supabase_service.dart';
 
 class MfaFactorInfo {
@@ -90,9 +91,21 @@ class SupabaseMfaService implements MfaService {
       final aal = _auth.mfa.getAuthenticatorAssuranceLevel();
       return aal.currentLevel == AuthenticatorAssuranceLevels.aal1 &&
           aal.nextLevel == AuthenticatorAssuranceLevels.aal2;
-    } catch (_) {
-      // Never strand the user on a gate we cannot evaluate.
-      return false;
+    } catch (e, st) {
+      // SEC-M1/CODE-M6 (Wave C): fail CLOSED, never silently open.
+      // The challenge screen resolves the honest state itself —
+      // listFactors() with no verified factor lets the user
+      // through, and sign-out is always available — while the
+      // server (migration 083) denies aal1 data access for
+      // factor holders either way. Log so field failures leave
+      // a trace instead of vanishing.
+      AppLogger().warning(
+        'MfaService.needsChallenge could not be evaluated; '
+        'showing the challenge screen (fail closed)',
+        error: e,
+        stackTrace: st,
+      );
+      return true;
     }
   }
 }

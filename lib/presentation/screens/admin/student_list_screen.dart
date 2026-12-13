@@ -171,10 +171,16 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
               ),
             ),
           ),
-          M360PrimaryButton(
-            label: 'نیا طالب علم',
-            icon: Icons.person_add,
-            onPressed: () => StudentDialogs.showNewAdmission(context, ref),
+          // CODE-M1: create gated like the staff list (was ungated —
+          // a view-only user got a working admission dialog and a
+          // server refusal at save time).
+          PermissionGuard(
+            permission: AppPermissions.createStudents,
+            child: M360PrimaryButton(
+              label: 'نیا طالب علم',
+              icon: Icons.person_add,
+              onPressed: () => StudentDialogs.showNewAdmission(context, ref),
+            ),
           ),
         ]),
       ),
@@ -230,6 +236,8 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
   }
 
   Widget _contentBody({required StudentRegisterView view}) {
+    final canCreate =
+        ref.watch(hasPermissionProvider(AppPermissions.createStudents));
     final filtered = view.students;
     if (filtered.isEmpty) {
       final searching = _searchController.text.trim().isNotEmpty ||
@@ -241,8 +249,8 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
         description: searching
             ? 'تلاش یا فلٹر تبدیل کر کے دوبارہ کوشش کریں۔'
             : 'پہلا طالب علم شامل کر کے شروع کریں۔',
-        actionLabel: searching ? null : 'نیا طالب علم',
-        onAction: searching
+        actionLabel: searching || !canCreate ? null : 'نیا طالب علم',
+        onAction: searching || !canCreate
             ? null
             : () => StudentDialogs.showNewAdmission(context, ref),
       );
@@ -378,16 +386,21 @@ class _StudentTable extends ConsumerWidget {
           icon: Icons.visibility,
           onTap: (s) => _openProfile(context, s),
         ),
-        M360TableAction<Student>(
-          label: 'ترمیم',
-          icon: Icons.edit,
-          onTap: (s) => StudentDialogs.showEditStudent(context, ref, s),
-        ),
-        M360TableAction<Student>(
-          label: 'فیس وصول کریں',
-          icon: Icons.receipt,
-          onTap: (s) => StudentDialogs.showFeeCollection(context, ref, s),
-        ),
+        // CODE-M1: edit/collect gated (mirror staff list); RLS stays
+        // the real enforcement, this only stops offering actions the
+        // server will refuse.
+        if (ref.watch(hasPermissionProvider(AppPermissions.editStudents)))
+          M360TableAction<Student>(
+            label: 'ترمیم',
+            icon: Icons.edit,
+            onTap: (s) => StudentDialogs.showEditStudent(context, ref, s),
+          ),
+        if (ref.watch(hasPermissionProvider(AppPermissions.collectFees)))
+          M360TableAction<Student>(
+            label: 'فیس وصول کریں',
+            icon: Icons.receipt,
+            onTap: (s) => StudentDialogs.showFeeCollection(context, ref, s),
+          ),
         if (ref.watch(hasPermissionProvider(AppPermissions.editStudents)))
           M360TableAction<Student>(
             label: 'فعال / غیر فعال',
@@ -519,11 +532,11 @@ class _ChipRow extends StatelessWidget {
                           selected: isSelected,
                           onSelected: (_) => onChanged(chip['id']!),
                           selectedColor: accent.withValues(alpha: 0.18),
-                          checkmarkColor: accent,
+                          checkmarkColor: context.fg(accent),
                           labelStyle: AppTypography.labelNastaliq.copyWith(
                             fontSize: 15,
                             color: isSelected
-                                ? accent
+                                ? context.fg(accent)
                                 : Theme.of(context)
                                     .colorScheme
                                     .onSurfaceVariant,

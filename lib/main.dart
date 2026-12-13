@@ -238,6 +238,15 @@ class _Madrasa360AppState extends ConsumerState<Madrasa360App>
   /// overlay style is only re-applied when the theme actually flips.
   bool? _chromeDark;
 
+  /// PERF (rebuild granularity): memoised tenant themes. The root
+  /// Consumer also rebuilds on sync-engine / theme-mode changes;
+  /// rebuilding ThemeData each time propagated a "new theme" through
+  /// the whole tree. Same branding instance → identical ThemeData
+  /// instances → MaterialApp diffs to a no-op below the root.
+  Object? _themedBranding;
+  ThemeData? _lightTheme;
+  ThemeData? _darkTheme;
+
   /// Root navigator, so the window-close confirmation (phase 12) can
   /// show its dialog above whichever shell/route is current.
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
@@ -337,12 +346,17 @@ class _Madrasa360AppState extends ConsumerState<Madrasa360App>
         // setting; both themes take the tenant branding (REG-P2-001's
         // "no dark theme" is retired — the dark theme is real now).
         final mode = ref.watch(themeModeProvider);
-        final lightTheme = branding == null
-            ? AppTheme.lightTheme
-            : AppTheme.lightTheme.withTenantBranding(branding);
-        final darkTheme = branding == null
-            ? AppTheme.darkTheme
-            : AppTheme.darkTheme.withTenantBranding(branding);
+        if (!identical(branding, _themedBranding) || _lightTheme == null) {
+          _themedBranding = branding;
+          _lightTheme = branding == null
+              ? AppTheme.lightTheme
+              : AppTheme.lightTheme.withTenantBranding(branding);
+          _darkTheme = branding == null
+              ? AppTheme.darkTheme
+              : AppTheme.darkTheme.withTenantBranding(branding);
+        }
+        final lightTheme = _lightTheme!;
+        final darkTheme = _darkTheme!;
         _applySystemChrome(mode);
         return MaterialApp(
           navigatorKey: _navigatorKey,

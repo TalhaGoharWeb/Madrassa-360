@@ -63,6 +63,61 @@ export function serviceClient(): SupabaseClient {
   });
 }
 
+
+// ── MFA aal gate (SEC-M1, Wave C) ────────────────────────────────────
+//
+// Edge Functions run as service_role and bypass RLS, so the DB-side
+// aal enforcement (migration 083 session_aal_satisfied) does not
+// cover them. Mirror it here: a caller WITH a verified MFA factor
+// whose session is only aal1 (stolen password, challenge not done)
+// is refused. Users without a verified factor are unaffected.
+
+/** Decode the `aal` claim from a JWT that auth.getUser() already
+ * verified. Returns null when undecodable (treated as aal1). */
+export function jwtAal(jwt: string): string | null {
+  try {
+    const payload = jwt.split(".")[1];
+    if (!payload) return null;
+    const b64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+    const claims = JSON.parse(atob(padded)) as Record<string, unknown>;
+    return typeof claims.aal === "string" ? claims.aal : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Pure aal decision (unit-tested): satisfied when aal2, or when
+ * the user has no verified factor. */
+export function aalSatisfied(
+  aal: string | null,
+  factors: Array<{ status?: string }> | undefined | null,
+): boolean {
+  if (aal === "aal2") return true;
+  return !(factors ?? []).some((f) => f.status === "verified");
+}
+
+/** 403 mfa_required response when the caller's session fails the
+ * aal gate, else null. `user` is the auth.getUser() result user. */
+export function mfaGateResponse(
+  req: Request,
+  user: { factors?: Array<{ status?: string }> },
+): Response | null {
+  const authz = req.headers.get("Authorization") ?? "";
+  const jwt = authz.toLowerCase().startsWith("bearer ")
+    ? authz.slice(7).trim()
+    : "";
+  if (aalSatisfied(jwtAal(jwt), user.factors)) return null;
+  return json(
+    {
+      error: "mfa_required",
+      message:
+        "Two-factor verification is required for this account. Complete the authenticator challenge and retry.",
+    },
+    403,
+  );
+}
+
 export type GuardResult =
   | { ok: true; supabase: SupabaseClient; callerId: string; callerRole: string }
   | { ok: false; response: Response };
@@ -127,6 +182,9 @@ export async function requirePlatformAdmin(
     };
   }
 
+  const mfaResp = mfaGateResponse(req, caller);
+  if (mfaResp) return { ok: false, response: mfaResp };
+
   const { data: admin, error: adminErr } = await supabase
     .from("platform_admins")
     .select("user_id, role")
@@ -157,6 +215,34 @@ export async function requirePlatformAdmin(
     };
   }
   return { ok: true, supabase, callerId: caller.id, callerRole: admin.role };
+}
+
+
+/**
+ * Platform-OWNER guard (SEC-M10, Wave C): requirePlatformAdmin plus
+ * role = 'platform_owner'. platform_support's seeded authority is
+ * read visibility (tenants.view / users.view / audit.view /
+ * reports.view, migration 005) — tenant-killing and tenant-creating
+ * actions (suspend/reactivate/archive, provision) are owner-only.
+ */
+export async function requirePlatformOwner(
+  req: Request,
+): Promise<GuardResult> {
+  const guard = await requirePlatformAdmin(req);
+  if (!guard.ok) return guard;
+  if (guard.callerRole !== "platform_owner") {
+    return {
+      ok: false,
+      response: json(
+        {
+          error: "forbidden",
+          message: "Only a platform owner may perform this action.",
+        },
+        403,
+      ),
+    };
+  }
+  return guard;
 }
 
 // ── input validation helpers ──────────────────────────────────────────────
@@ -459,6 +545,9 @@ export async function resolveJwtUser(
       ),
     };
   }
+  // SEC-M1: aal1 session + verified factor = stolen-password shape.
+  const mfaResp = mfaGateResponse(req, caller);
+  if (mfaResp) return { ok: false, response: mfaResp };
   return { ok: true, userId: caller.id };
 }
 
@@ -483,6 +572,42 @@ export async function hasEffectivePermission(
   });
   if (error) return false;
   return data === true;
+}
+
+
+/**
+ * SEC-M2 (Wave C): is the CALLER's membership in this tenant flagged
+ * must_change_password? Edge paths bypass the DB helpers that now
+ * enforce the flag (migration 083), so tenant-scoped functions check
+ * explicitly. Fail-closed: a check error counts as flagged (the
+ * caller can always change their password via the Auth API, so this
+ * cannot lock anyone out of recovery).
+ */
+export async function callerMustChangePassword(
+  supabase: SupabaseClient,
+  tenantId: string,
+  userId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("tenant_memberships")
+    .select("must_change_password")
+    .eq("tenant_id", tenantId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) return true;
+  return data?.must_change_password === true;
+}
+
+/** 403 response when the caller must change their password first. */
+export function mustChangePasswordResponse(): Response {
+  return json(
+    {
+      error: "must_change_password",
+      message:
+        "You must change your password before using the app. Sign in and set a new password first.",
+    },
+    403,
+  );
 }
 
 // ── tenant-active gate (REG-P1-008) ────────────────────────────────────

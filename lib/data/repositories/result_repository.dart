@@ -63,6 +63,14 @@ abstract class IResultRepository {
   /// Powers the "نتائج باقی" dashboard alert without one query per exam.
   Future<List<Exam>> getExamsWithoutResults({required String tenantId});
 
+  /// Every visible result across ALL exams — ONE query (PERF-H4).
+  /// Replaces the old per-exam fan-out (`getExams` + one
+  /// [getExamResults] per exam, each re-reading its exam header).
+  /// Same publish gate as [getExamResults]: draft (or status-less)
+  /// exams contribute nothing. Ordered newest exam first, then
+  /// student, matching the old fan-out's order.
+  Future<List<StudentResult>> getAllResults({required String tenantId});
+
   /// One student's subject results for an exam. Same publish rule as
   /// [getExamResults]: draft exams return `[]` unless
   /// [includeUnpublished] is true.
@@ -206,6 +214,72 @@ class LocalResultRepository implements IResultRepository {
         studentName: (first['student_name'] ?? '') as String,
         className: (first['class_name'] ?? '') as String,
         subjects: rows.map((r) => SubjectResult.fromJson(r)).toList(),
+      );
+    }).toList();
+  }
+
+  @override
+  Future<List<StudentResult>> getAllResults({required String tenantId}) async {
+    // PERF-H4: one join for every exam instead of 1 + N queries.
+    // The status predicate mirrors the getExamResults publish gate
+    // exactly: only published/locked exams are visible; a missing
+    // status parses as draft (ExamStatus.fromValue) and stays hidden.
+    final rows = await LocalRows.query(
+      _db,
+      'SELECT r.data AS data, r.exam_id AS exam_id, '
+      "json_extract(e.data, '\$.name') AS exam_name, "
+      "json_extract(e.data, '\$.exam_date') AS exam_date, "
+      's.name AS student_name, c.name AS class_name '
+      'FROM results r '
+      'JOIN exams e ON e.id = r.exam_id AND e.tenant_id = r.tenant_id '
+      'AND e.deleted_at IS NULL '
+      "AND json_extract(e.data, '\$.status') IN ('published', 'locked') "
+      'LEFT JOIN students s ON s.id = r.student_id '
+      'AND s.tenant_id = r.tenant_id AND s.deleted_at IS NULL '
+      'LEFT JOIN classes c ON c.id = s.class_id '
+      'AND c.tenant_id = s.tenant_id AND c.deleted_at IS NULL '
+      'WHERE r.tenant_id = ? AND r.deleted_at IS NULL '
+      "ORDER BY json_extract(e.data, '\$.exam_date') DESC, "
+      'r.exam_id, r.student_id',
+      [Variable.withString(tenantId)],
+    );
+
+    // Group by (exam, student), preserving query order — the same
+    // shape/order the old per-exam fan-out produced.
+    final grouped = <String, List<Map<String, dynamic>>>{};
+    final meta = <String, Map<String, dynamic>>{};
+    for (final row in rows) {
+      final payload = (row['_data'] as Map<String, dynamic>?) ?? const {};
+      final examId = (row['exam_id'] ?? '') as String;
+      final sid = (payload['student_id'] ?? '') as String;
+      final key = '$examId|$sid';
+      grouped.putIfAbsent(key, () => []).add({
+        ...payload,
+        'student_name': row['student_name'],
+        'class_name': row['class_name'],
+      });
+      meta.putIfAbsent(
+          key,
+          () => {
+                'exam_id': examId,
+                'exam_name': row['exam_name'],
+                'exam_date': row['exam_date'],
+                'student_id': sid,
+              });
+    }
+
+    return grouped.entries.map((entry) {
+      final subjectRows = entry.value;
+      final first = subjectRows.first;
+      final m = meta[entry.key]!;
+      return StudentResult(
+        examId: m['exam_id'] as String,
+        examName: (m['exam_name'] ?? '') as String,
+        examDate: (m['exam_date'] ?? '') as String,
+        studentId: m['student_id'] as String,
+        studentName: (first['student_name'] ?? '') as String,
+        className: (first['class_name'] ?? '') as String,
+        subjects: subjectRows.map((r) => SubjectResult.fromJson(r)).toList(),
       );
     }).toList();
   }

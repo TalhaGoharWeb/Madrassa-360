@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/utils/meta_join.dart';
 import '../../../data/models/timetable.dart';
@@ -245,7 +246,13 @@ class _PeriodForm extends ConsumerStatefulWidget {
   ConsumerState<_PeriodForm> createState() => _PeriodFormState();
 }
 
-class _PeriodFormState extends ConsumerState<_PeriodForm> {
+class _PeriodFormState extends ConsumerState<_PeriodForm>
+    with M360DirtyFormMixin {
+  @override
+  List<TextEditingController> get dirtyControllers => [_name];
+
+  @override
+  String get dirtySnapshotExtra => '$_start|$_end|$_isBreak';
   late final _name = TextEditingController(text: widget.existing?.name ?? '');
   late TimeOfDay _start = _toTime(widget.existing?.startMinutes ?? 8 * 60);
   late TimeOfDay _end = _toTime(widget.existing?.endMinutes ?? 8 * 60 + 45);
@@ -267,7 +274,7 @@ class _PeriodFormState extends ConsumerState<_PeriodForm> {
       context: context,
       initialTime: start ? _start : _end,
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         if (start) {
           _start = picked;
@@ -308,6 +315,7 @@ class _PeriodFormState extends ConsumerState<_PeriodForm> {
           );
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
+      AppLogger().warning('Timetable period save failed', error: e);
       if (mounted) {
         setState(() => _error =
             'پیریڈ محفوظ نہیں ہو سکا — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں');
@@ -319,7 +327,7 @@ class _PeriodFormState extends ConsumerState<_PeriodForm> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return guardForm(Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -370,7 +378,7 @@ class _PeriodFormState extends ConsumerState<_PeriodForm> {
           onPressed: _save,
         ),
       ],
-    );
+    ));
   }
 }
 
@@ -439,7 +447,12 @@ class _CellForm extends ConsumerStatefulWidget {
   ConsumerState<_CellForm> createState() => _CellFormState();
 }
 
-class _CellFormState extends ConsumerState<_CellForm> {
+class _CellFormState extends ConsumerState<_CellForm> with M360DirtyFormMixin {
+  @override
+  List<TextEditingController> get dirtyControllers => [_subject, _room];
+
+  @override
+  String get dirtySnapshotExtra => '$_teacherId';
   late final _subject =
       TextEditingController(text: widget.existing?.subject ?? '');
   late final _room = TextEditingController(text: widget.existing?.room ?? '');
@@ -495,6 +508,7 @@ class _CellFormState extends ConsumerState<_CellForm> {
       await ref.read(timetableRepositoryProvider).saveEntry(candidate);
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
+      AppLogger().warning('Timetable cell save failed', error: e);
       if (mounted) {
         setState(() => _error = timetableServerClashMessage(e) ??
             'سبق محفوظ نہیں ہو سکا — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں');
@@ -518,6 +532,7 @@ class _CellFormState extends ConsumerState<_CellForm> {
           );
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
+      AppLogger().warning('Timetable cell delete failed', error: e);
       if (mounted) {
         setState(() => _error =
             'سبق ختم نہیں ہو سکا — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں');
@@ -530,7 +545,7 @@ class _CellFormState extends ConsumerState<_CellForm> {
   @override
   Widget build(BuildContext context) {
     final teachersAsync = ref.watch(timetableTeachersProvider);
-    return Column(
+    return guardForm(Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -624,6 +639,6 @@ class _CellFormState extends ConsumerState<_CellForm> {
           ),
         ],
       ],
-    );
+    ));
   }
 }

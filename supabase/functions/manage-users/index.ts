@@ -43,6 +43,7 @@ import {
   badBodyResponse,
   filterActiveTenants,
   hasEffectivePermission,
+  mfaGateResponse,
   invalidBodyResponse,
   isEmail,
   isUuid,
@@ -61,10 +62,31 @@ import {
 /** Tenant roles this function may assign, with rank (higher = more power). */
 const TENANT_ROLE_RANK: Record<string, number> = {
   tenant_owner: 100,
+  // SEC-M18 (Wave C): Phase-6 template roles (019) were missing, so
+  // rank lookups defaulted them to 0 — a tenant_admin could reset a
+  // mohtamim's password or assign managerial template roles. Ranks
+  // mirror the 019 template authority: mohtamim/naib hold all tenant
+  // codes (below owner), nazim_* are department heads, daftar/store/
+  // mumtahin/warden are senior staff.
+  mohtamim: 95,
+  naib_mohtamim: 92,
   tenant_admin: 90,
+  nazim_aala: 85,
   principal: 80,
+  nazim_taleem: 75,
+  nazim_intizamia: 75,
+  nazim_maliyat: 75,
   accountant: 70,
+  nazim_hifz: 65,
+  nazim_darul_iqama: 65,
+  hr_incharge: 65,
+  daftar_dar: 55,
+  store_incharge: 55,
+  mumtahin: 55,
+  warden: 55,
   teacher: 50,
+  ustad: 50,
+  ustad_hifz: 50,
   librarian: 50,
   hostel_manager: 50,
   staff: 50,
@@ -149,6 +171,10 @@ async function resolveCaller(
   if (userErr || !caller) {
     return json({ error: "unauthorized", message: "Invalid or expired token." }, 401);
   }
+  // SEC-M1: aal1 session + verified factor = stolen-password shape;
+  // service-role paths must mirror the DB aal gate (083).
+  const mfaResp = mfaGateResponse(req, caller);
+  if (mfaResp) return mfaResp;
 
   const { data: adminRow } = await supabase
     .from("platform_admins")
@@ -167,7 +193,7 @@ async function resolveCaller(
   if (!adminRow) {
     const { data: memberships, error: memErr } = await supabase
       .from("tenant_memberships")
-      .select("tenant_id, role")
+      .select("tenant_id, role, must_change_password")
       .eq("user_id", caller.id)
       .eq("is_active", true);
     if (memErr) {
@@ -185,15 +211,26 @@ async function resolveCaller(
     if (activeTenants === null) {
       return json({ error: "auth_check_failed", message: "Could not verify tenant status." }, 500);
     }
+    // SEC-M2: a must_change_password membership confers no
+    // management rights until the password is changed (mirrors the
+    // DB helpers in 083). Password change itself is Auth-API only,
+    // so this cannot lock the user out of recovery.
     const liveMemberships = (memberships ?? []).filter((m) =>
-      activeTenants.has(m.tenant_id as string)
+      activeTenants.has(m.tenant_id as string) &&
+      m.must_change_password !== true
     );
     const hadOnlySuspendedMemberships =
       (memberships ?? []).length > 0 && liveMemberships.length === 0;
     for (const m of liveMemberships) {
       const role = m.role as string;
       const tenantId = m.tenant_id as string;
-      if (role === "tenant_owner" || role === "tenant_admin") {
+      if (
+        role === "tenant_owner" || role === "tenant_admin" ||
+        role === "mohtamim" || role === "naib_mohtamim"
+      ) {
+        // SEC-M18: mohtamim/naib hold all tenant codes (019), so
+        // they are rank-based managers like owner/admin — not
+        // junior permission callers capped at the ceiling.
         tenantRanks.set(tenantId, TENANT_ROLE_RANK[role] ?? 0);
         userTenants.add(tenantId);
         userCreateTenants.add(tenantId);
@@ -372,11 +409,13 @@ async function canMutateUser(
       // Permission-based caller: strict authority ceiling (SEC-H2).
       const ceiling = scope.permissionCeilings.get(tenantId) ?? 0;
       const targetRank = TENANT_ROLE_RANK[roleKey];
-      if (targetRank !== undefined) {
-        if (targetRank >= ceiling) {
-          return { ok: false, message: "Target holds a role at or above your authority ceiling." };
-        }
-      } else if (await targetIsManagerial(supabase, tenantId, targetUserId)) {
+      if (targetRank !== undefined && targetRank >= ceiling) {
+        return { ok: false, message: "Target holds a role at or above your authority ceiling." };
+      }
+      // SEC-M18: rank alone is not enough — a tenant may have edited
+      // a low-rank role to grant managerial codes. Check the codes
+      // too (fail-closed), whatever the role key.
+      if (await targetIsManagerial(supabase, tenantId, targetUserId)) {
         return { ok: false, message: "Target holds a managerial role and cannot be managed by a junior administrator." };
       }
     }
@@ -470,12 +509,11 @@ async function assignRoleGate(
   }
   const ceiling = scope.permissionCeilings.get(tenantId) ?? 0;
   const targetRank = TENANT_ROLE_RANK[role];
-  if (targetRank !== undefined) {
-    if (targetRank >= ceiling) {
-      return "You cannot assign a role at or above your authority ceiling. Managerial roles require a tenant owner or platform admin.";
-    }
-    return null;
+  if (targetRank !== undefined && targetRank >= ceiling) {
+    return "You cannot assign a role at or above your authority ceiling. Managerial roles require a tenant owner or platform admin.";
   }
+  // SEC-M18: edited low-rank roles can carry managerial codes —
+  // check the role's actual grants too (fail-closed).
   if (await roleIsManagerial(supabase, tenantId, role)) {
     return "You cannot assign a managerial role. Managerial roles require a tenant owner or platform admin.";
   }
@@ -730,6 +768,25 @@ async function handleUpdateUser(
     );
   }
 
+  // SEC-M2: an admin-set password must not persist — re-flag every
+  // membership so the user is forced to change it at next login
+  // (and, since 083, has no tenant access until they do). The stamp
+  // is set explicitly so clear_must_change_password cannot be
+  // satisfied by this reset itself. Best-effort with a server log:
+  // the password DID change, so failing the request would lie.
+  if (attrs.password) {
+    const { error: flagErr } = await supabase
+      .from("tenant_memberships")
+      .update({
+        must_change_password: true,
+        must_change_password_set_at: new Date().toISOString(),
+      })
+      .eq("user_id", userId);
+    if (flagErr) {
+      logServerError("manage-users", newCorrelationId(), "update_user/reflag", flagErr);
+    }
+  }
+
   const logged: Record<string, unknown> = {};
   if (email) logged.email = email;
   if (Object.keys(userMetadata).length > 0) logged.user_metadata = userMetadata;
@@ -814,11 +871,21 @@ async function handleDeleteUser(
     if (!scope.isPlatformOwner) {
       return json({ error: "forbidden", message: "Only a platform owner can delete a platform admin." }, 403);
     }
-    const { count } = await supabase
+    // SEC-M10: last-admin protection counts OWNERS only — counting
+    // support rows allowed deleting/demoting down to zero owners.
+    const { data: targetAdmin } = await supabase
       .from("platform_admins")
-      .select("user_id", { count: "exact", head: true });
-    if ((count ?? 0) <= 1) {
-      return json({ error: "last_platform_owner", message: "Refusing to delete the last platform admin." }, 409);
+      .select("role")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (targetAdmin?.role === "platform_owner") {
+      const { count } = await supabase
+        .from("platform_admins")
+        .select("user_id", { count: "exact", head: true })
+        .eq("role", "platform_owner");
+      if ((count ?? 0) <= 1) {
+        return json({ error: "last_platform_owner", message: "Refusing to delete the last platform owner." }, 409);
+      }
     }
     await supabase.from("platform_admins").delete().eq("user_id", userId);
   } else if (!scope.isPlatformAdmin) {
@@ -942,14 +1009,13 @@ async function handleRemoveMembership(
       }
     } else {
       const ceiling = scope.permissionCeilings.get(tenantId) ?? 0;
-      if (targetRank !== undefined) {
-        if (targetRank >= ceiling) {
-          return json(
-            { error: "forbidden", message: "Target holds a role at or above your authority ceiling." },
-            403,
-          );
-        }
-      } else if (await targetIsManagerial(supabase, tenantId, userId)) {
+      if (targetRank !== undefined && targetRank >= ceiling) {
+        return json(
+          { error: "forbidden", message: "Target holds a role at or above your authority ceiling." },
+          403,
+        );
+      }
+      if (await targetIsManagerial(supabase, tenantId, userId)) {
         return json(
           { error: "forbidden", message: "Target holds a managerial role and cannot be managed by a junior administrator." },
           403,
@@ -1152,14 +1218,25 @@ async function handleSetPlatformRole(
     return json({ error: "invalid_role", message: "role must be platform_owner, platform_support, or null." }, 400);
   }
 
-  if (role === null) {
-    // Revoking: never remove the last platform admin, never self-revoke the last owner blindly.
+  // SEC-M10: never leave zero platform OWNERS — revoking or
+  // demoting (owner → support) the last owner is refused. Support
+  // rows do not count toward the floor.
+  const { data: existingAdmin } = await supabase
+    .from("platform_admins")
+    .select("role")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (existingAdmin?.role === "platform_owner" && role !== "platform_owner") {
     const { count } = await supabase
       .from("platform_admins")
-      .select("user_id", { count: "exact", head: true });
+      .select("user_id", { count: "exact", head: true })
+      .eq("role", "platform_owner");
     if ((count ?? 0) <= 1) {
-      return json({ error: "last_platform_admin", message: "Refusing to remove the last platform admin." }, 409);
+      return json({ error: "last_platform_owner", message: "Refusing to remove or demote the last platform owner." }, 409);
     }
+  }
+
+  if (role === null) {
     const { error } = await supabase.from("platform_admins").delete().eq("user_id", userId);
     if (error) {
       const cid = newCorrelationId();
@@ -1264,6 +1341,23 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (action && ACTION_SCHEMAS[action]) {
     const v = validateBody(b, ACTION_SCHEMAS[action]);
     if (!v.ok) return invalidBodyResponse(v.problems);
+  }
+
+  // SEC-M10: platform_support's seeded authority is read visibility
+  // (005: tenants.view / users.view / audit.view / reports.view).
+  // Mutating user actions — password resets, deactivation, deletion,
+  // role assignment — are platform-owner (or tenant-manager) only.
+  if (
+    scope.isPlatformAdmin && !scope.isPlatformOwner &&
+    action !== "list_users" && action !== "safety_check"
+  ) {
+    return json(
+      {
+        error: "forbidden",
+        message: "Platform support accounts are read-only for user management. A platform owner must perform this action.",
+      },
+      403,
+    );
   }
 
   try {

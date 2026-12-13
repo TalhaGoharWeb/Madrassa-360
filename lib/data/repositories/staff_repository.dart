@@ -29,6 +29,7 @@ import '../../data/local/app_database.dart' hide SyncQueue;
 import '../../core/sync/sync_engine.dart';
 import '../models/staff.dart';
 import '../../core/services/supabase_service.dart';
+import '../../core/utils/network_timeout.dart';
 import '../../core/utils/paged_query.dart';
 
 // ─────────────────────────────────────────────
@@ -48,7 +49,10 @@ abstract class IStaffRepository {
 // ─────────────────────────────────────────────
 
 class LocalStaffRepository implements IStaffRepository {
-  LocalStaffRepository(this._db, this._engine);
+  LocalStaffRepository(this._db, this._engine, {SupabaseClient? client})
+      : _clientOverride = client;
+
+  final SupabaseClient? _clientOverride;
 
   final AppDatabase _db;
 
@@ -56,7 +60,7 @@ class LocalStaffRepository implements IStaffRepository {
   /// locally and sync later; the opportunistic trigger is skipped.
   final SyncEngine? _engine;
 
-  SupabaseClient get _client => SupabaseService.client;
+  SupabaseClient get _client => _clientOverride ?? SupabaseService.client;
 
   // ── Queries (remote — UNCHANGED) ─────────────────────────────
 
@@ -85,7 +89,8 @@ class LocalStaffRepository implements IStaffRepository {
         .select()
         .eq('tenant_id', tenantId)
         .eq('id', id)
-        .maybeSingle();
+        .maybeSingle()
+        .withNetworkTimeout();
     if (response == null) return null;
     return Staff.fromJson(response);
   }

@@ -86,8 +86,8 @@ final recentFeesProvider = FutureProvider<List<Fee>>((ref) async {
 /// Total amount_paid per student for the given students only
 /// (installment progress baseline). Key is the comma-joined,
 /// sorted student ids so equal sets share one fetch.
-final feePaidTotalsProvider =
-    FutureProvider.family<Map<String, double>, String>((ref, idsKey) async {
+final feePaidTotalsProvider = FutureProvider.autoDispose
+    .family<Map<String, double>, String>((ref, idsKey) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null || idsKey.isEmpty) return const {};
   final repo = ref.watch(feeRepositoryProvider);
@@ -108,8 +108,8 @@ final feeStatusMapProvider =
 // Fees by Student (family provider keyed by studentId)
 // ─────────────────────────────────────────────
 
-final feesByStudentProvider =
-    FutureProvider.family<List<Fee>, String>((ref, studentId) async {
+final feesByStudentProvider = FutureProvider.autoDispose
+    .family<List<Fee>, String>((ref, studentId) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return <Fee>[];
   final repo = ref.watch(feeRepositoryProvider);
@@ -120,8 +120,8 @@ final feesByStudentProvider =
 // Fees by Month (family provider keyed by YYYY-MM, e.g. "2026-01")
 // ─────────────────────────────────────────────
 
-final feesByMonthProvider =
-    FutureProvider.family<List<Fee>, String>((ref, yearMonth) async {
+final feesByMonthProvider = FutureProvider.autoDispose
+    .family<List<Fee>, String>((ref, yearMonth) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return <Fee>[];
   final repo = ref.watch(feeRepositoryProvider);

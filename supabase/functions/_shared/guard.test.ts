@@ -6,7 +6,9 @@
 // (from supabase/functions/, or pass the path from the repo root as above.)
 
 import {
+  aalSatisfied,
   filterActiveTenants,
+  jwtAal,
   isTenantActive,
   rateLimit,
   rateLimitResponse,
@@ -261,4 +263,32 @@ Deno.test("serviceUnavailable / tooManyRequests: status, body, Retry-After", () 
   const s429 = tooManyRequests(120);
   assertEquals(s429.status, 429);
   assertEquals(s429.headers.get("Retry-After"), "120");
+});
+
+// ── SEC-M1 (Wave C): MFA aal gate ────────────────────────────────
+
+Deno.test("SEC-M1 aalSatisfied: aal2 always passes", () => {
+  assertEquals(aalSatisfied("aal2", [{ status: "verified" }]), true);
+  assertEquals(aalSatisfied("aal2", []), true);
+});
+
+Deno.test("SEC-M1 aalSatisfied: aal1 + verified factor is refused", () => {
+  assertEquals(aalSatisfied("aal1", [{ status: "verified" }]), false);
+  assertEquals(aalSatisfied(null, [{ status: "verified" }]), false);
+});
+
+Deno.test("SEC-M1 aalSatisfied: no verified factor is unaffected", () => {
+  assertEquals(aalSatisfied("aal1", []), true);
+  assertEquals(aalSatisfied("aal1", undefined), true);
+  assertEquals(aalSatisfied("aal1", [{ status: "unverified" }]), true);
+});
+
+Deno.test("SEC-M1 jwtAal: decodes claim, garbage is null", () => {
+  const b64 = (o: unknown) =>
+    btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_")
+      .replace(/=+$/, "");
+  assertEquals(jwtAal(`h.${b64({ aal: "aal2" })}.s`), "aal2");
+  assertEquals(jwtAal(`h.${b64({ sub: "x" })}.s`), null);
+  assertEquals(jwtAal("not-a-jwt"), null);
+  assertEquals(jwtAal(""), null);
 });

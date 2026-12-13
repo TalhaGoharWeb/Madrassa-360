@@ -34,8 +34,8 @@ final allExamsProvider = FutureProvider<List<Exam>>((ref) async {
 // Results for a specific exam (keyed by examId)
 // ─────────────────────────────────────────────
 
-final examResultsProvider =
-    FutureProvider.family<List<StudentResult>, String>((ref, examId) async {
+final examResultsProvider = FutureProvider.autoDispose
+    .family<List<StudentResult>, String>((ref, examId) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return <StudentResult>[];
   final repo = ref.watch(resultRepositoryProvider);
@@ -44,20 +44,16 @@ final examResultsProvider =
 
 // ─────────────────────────────────────────────
 // All student results (flat list across all exams)
-// Loads each exam's results sequentially; suitable for small data sets.
+// PERF-H4: ONE batched repository query — previously one
+// getExamResults() per exam, sequentially (1 + N local queries,
+// each re-reading its exam header for the publish gate).
 // ─────────────────────────────────────────────
 
 final allResultsProvider = FutureProvider<List<StudentResult>>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return <StudentResult>[];
-  final exams = await ref.watch(allExamsProvider.future);
   final repo = ref.watch(resultRepositoryProvider);
-  final results = <StudentResult>[];
-  for (final exam in exams) {
-    final examResults = await repo.getExamResults(exam.id, tenantId: tenantId);
-    results.addAll(examResults);
-  }
-  return results;
+  return repo.getAllResults(tenantId: tenantId);
 });
 
 // ─────────────────────────────────────────────
@@ -79,9 +75,8 @@ class StudentExamKey {
   int get hashCode => Object.hash(studentId, examId);
 }
 
-final studentSubjectResultsProvider =
-    FutureProvider.family<List<SubjectResult>, StudentExamKey>(
-        (ref, key) async {
+final studentSubjectResultsProvider = FutureProvider.autoDispose
+    .family<List<SubjectResult>, StudentExamKey>((ref, key) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return <SubjectResult>[];
   final repo = ref.watch(resultRepositoryProvider);

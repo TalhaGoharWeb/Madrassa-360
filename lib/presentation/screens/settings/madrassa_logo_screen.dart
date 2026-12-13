@@ -56,8 +56,8 @@ class _MadrassaLogoScreenState extends ConsumerState<MadrassaLogoScreen> {
     if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('لوگو کی تصدیق', style: AppTypography.titleMedium),
+      builder: (ctx) => M360Dialog(
+        title: 'لوگو کی تصدیق',
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -92,13 +92,13 @@ class _MadrassaLogoScreenState extends ConsumerState<MadrassaLogoScreen> {
           ],
         ),
         actions: [
-          TextButton(
+          M360TertiaryButton(
+            label: 'منسوخ کریں',
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('منسوخ کریں'),
           ),
-          FilledButton(
+          M360PrimaryButton(
+            label: 'اپ لوڈ کریں',
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('اپ لوڈ کریں'),
           ),
         ],
       ),

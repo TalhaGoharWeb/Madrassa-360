@@ -33,10 +33,12 @@
 
 import {
   badBodyResponse,
+  callerMustChangePassword,
   hasEffectivePermission,
   invalidBodyResponse,
   json,
   logServerError,
+  mustChangePasswordResponse,
   newCorrelationId,
   preflight,
   rateLimit,
@@ -190,6 +192,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
     // itself return false for inactive tenants).
     const active = await requireTenantActive(supabase, tenantId);
     if (!active.ok) return active.response;
+    // SEC-M2: flagged membership confers no access until the
+    // password is changed (DB helpers enforce this for RLS paths;
+    // this service-role path checks explicitly).
+    if (await callerMustChangePassword(supabase, tenantId, callerId)) {
+      return mustChangePasswordResponse();
+    }
     const permitted = LEGACY_MANAGERS.has(role) ||
       await hasEffectivePermission(supabase, tenantId, callerId, cfg.permission);
     if (!permitted) {

@@ -39,7 +39,7 @@ final allStaffProvider = FutureProvider<List<Staff>>((ref) async {
 // ─────────────────────────────────────────────
 
 final staffByIdProvider =
-    FutureProvider.family<Staff?, String>((ref, staffId) async {
+    FutureProvider.autoDispose.family<Staff?, String>((ref, staffId) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return null;
   final repo = ref.watch(staffRepositoryProvider);

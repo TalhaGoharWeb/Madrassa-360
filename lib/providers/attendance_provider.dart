@@ -59,9 +59,8 @@ final attendanceRepositoryProvider = Provider<IAttendanceRepository>((ref) {
 });
 
 /// Fetch attendance records for a class on a given date
-final classAttendanceProvider =
-    FutureProvider.family<List<AttendanceRecord>, AttendanceParams>(
-        (ref, params) async {
+final classAttendanceProvider = FutureProvider.autoDispose
+    .family<List<AttendanceRecord>, AttendanceParams>((ref, params) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return <AttendanceRecord>[];
   final repo = ref.watch(attendanceRepositoryProvider);
@@ -73,9 +72,8 @@ final classAttendanceProvider =
 });
 
 /// Realtime stream of attendance records for a class+date
-final attendanceStreamProvider =
-    StreamProvider.family<List<AttendanceRecord>, AttendanceParams>(
-        (ref, params) {
+final attendanceStreamProvider = StreamProvider.autoDispose
+    .family<List<AttendanceRecord>, AttendanceParams>((ref, params) {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return Stream<List<AttendanceRecord>>.empty();
   final repo = ref.watch(attendanceRepositoryProvider);
@@ -134,9 +132,8 @@ final attendanceRecordNotifierProvider =
 
 /// Last-30-days collapsed daily statuses for one student (saved rows
 /// only, across timings) — student profile stat + tab.
-final studentAttendanceHistoryProvider =
-    FutureProvider.family<Map<String, AttendanceStatus>, String>(
-        (ref, studentId) async {
+final studentAttendanceHistoryProvider = FutureProvider.autoDispose
+    .family<Map<String, AttendanceStatus>, String>((ref, studentId) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return const {};
   final today = DateTime.now();

@@ -17,6 +17,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_permissions.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/errors/module_error_mapper.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/reports/documents/payslip.dart';
 import '../../../core/reports/report_branding.dart';
@@ -606,17 +607,20 @@ class _PaySalaryFormState extends ConsumerState<_PaySalaryForm>
         paid.payslipNumber,
       );
     } catch (e) {
-      AppLogger().warning('_PaySalaryFormState._save failed', error: e);
       if (!mounted) return;
       setState(() => _saving = false);
-      final msg = e.toString();
       showM360SnackBar(
         context,
-        msg.contains('already paid')
-            ? 'اس مہینے کی تنخواہ پہلے ادا ہو چکی ہے'
-            : msg.contains('permission')
-                ? 'آپ کو تنخواہ ادا کرنے کی اجازت نہیں'
-                : 'تنخواہ ادا نہیں ہو سکی — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں',
+        sharedModuleErrorUrdu(
+          e,
+          tag: 'finance/paySalary',
+          fallbackMessage:
+              'تنخواہ ادا نہیں ہو سکی — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں',
+          domainMessages: const {
+            'already paid': 'اس مہینے کی تنخواہ پہلے ادا ہو چکی ہے',
+          },
+          permissionMessage: 'آپ کو تنخواہ ادا کرنے کی اجازت نہیں',
+        ),
         isError: true,
       );
     }

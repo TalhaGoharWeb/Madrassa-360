@@ -9,6 +9,10 @@
 /// (user screenshots, 2026-12-12). [joinMeta] omits null, empty and
 /// dash-placeholder parts so the line always reads as whole facts
 /// separated by bullets, in RTL order.
+///
+/// Bidi (UI medium audit): a part containing Latin/digits (phone,
+/// email, roll number) is wrapped in LRI…PDI isolates so it cannot
+/// reorder neighbouring Urdu parts or the bullet separators.
 library;
 
 /// Joins the non-empty [parts] with [separator] (bullet by default).
@@ -21,5 +25,18 @@ String joinMeta(Iterable<String?> parts, {String separator = ' • '}) {
   return parts
       .map((p) => p?.trim() ?? '')
       .where((p) => p.isNotEmpty && p != '—')
+      .map(_isolateLatinPart)
       .join(separator);
+}
+
+String _isolateLatinPart(String value) {
+  final hasLatinOrDigit = value.codeUnits.any(
+    (c) => (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x7A),
+  );
+  // Only isolate parts that are predominantly Latin data (email,
+  // phone, code); an Urdu part with an embedded year/number keeps
+  // its natural RTL flow.
+  final hasUrdu = value.codeUnits.any((c) => c >= 0x0600 && c <= 0x06FF);
+  if (!hasLatinOrDigit || hasUrdu) return value;
+  return '\u2066$value\u2069';
 }

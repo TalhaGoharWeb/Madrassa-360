@@ -30,6 +30,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/errors/module_error_mapper.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/reports/data/report_data.dart';
 import '../../../core/reports/documents/fee_receipt.dart';
@@ -236,17 +237,17 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
       ref.invalidate(feeStatusMapProvider);
       ref.invalidate(feesByStudentProvider(widget.fee.studentId));
     } on PostgrestException catch (e) {
-      AppLogger()
-          .warning('_CollectFeeScreenState._confirmPayment failed', error: e);
       if (!mounted) return;
       setState(() => _saving = false);
-      // Server-side guards (overpayment, permission) surface here.
-      final msg = e.message.contains('overpayment')
-          ? 'رقم باقی رقم سے زیادہ ہے'
-          : e.message.contains('permission')
-              ? 'آپ کو فیس وصول کرنے کی اجازت نہیں'
-              : 'فیس وصول کرنے میں خطا';
-      _snack(msg);
+      // Server-side guards (overpayment, permission) surface here,
+      // via the shared mapper (CODE-M4) which also logs.
+      _snack(sharedModuleErrorUrdu(
+        e,
+        tag: 'finance/collectFee',
+        fallbackMessage: 'فیس وصول کرنے میں خطا',
+        domainMessages: const {'overpayment': 'رقم باقی رقم سے زیادہ ہے'},
+        permissionMessage: 'آپ کو فیس وصول کرنے کی اجازت نہیں',
+      ));
     } catch (e) {
       AppLogger()
           .warning('_CollectFeeScreenState._confirmPayment failed', error: e);

@@ -248,7 +248,7 @@ extension _ExamWizardSteps on _ExamWizardScreenState {
             'نوٹ: منظوری ابھی باقی ہے — پہلے پچھلے مرحلے پر جا کر '
             'نتائج منظور کریں',
             style: AppTypography.labelNastaliq.copyWith(
-              color: AppColors.warning,
+              color: context.fg(AppColors.warning),
             ),
           ),
         if (isDraft && _approved && !canPublish)
@@ -256,7 +256,7 @@ extension _ExamWizardSteps on _ExamWizardScreenState {
             'منظوری کا اختیار ناظم تعلیم کے پاس ہے — براہ کرم ان سے '
             'رابطہ کریں',
             style: AppTypography.labelNastaliq.copyWith(
-              color: AppColors.warning,
+              color: context.fg(AppColors.warning),
             ),
           ),
         if (isDraft && _approved && canPublish) ...[
@@ -298,7 +298,7 @@ extension _ExamWizardSteps on _ExamWizardScreenState {
             Text(
               'لاک کرنے کا اختیار ناظم تعلیم کے پاس ہے',
               style: AppTypography.labelNastaliq.copyWith(
-                color: AppColors.warning,
+                color: context.fg(AppColors.warning),
               ),
             ),
           ],

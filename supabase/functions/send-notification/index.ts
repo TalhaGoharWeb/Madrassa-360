@@ -42,10 +42,12 @@
 
 import {
   badBodyResponse,
+  callerMustChangePassword,
   hasEffectivePermission,
   invalidBodyResponse,
   json,
   logServerError,
+  mustChangePasswordResponse,
   newCorrelationId,
   preflight,
   rateLimit,
@@ -304,6 +306,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (!adminRow) {
     const active = await requireTenantActive(supabase, tenantId);
     if (!active.ok) return active.response;
+    // SEC-M2: flagged membership confers no access until changed.
+    if (await callerMustChangePassword(supabase, tenantId, callerId)) {
+      return mustChangePasswordResponse();
+    }
   }
 
   const isBroadcast = targetUserId === null;

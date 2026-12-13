@@ -180,9 +180,18 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
   List<_PaletteEntry> _dataEntries() {
     final q = _query.trim();
     if (q.isEmpty) return const [];
+    // CODE-M2: data hits respect the same permission filtering as
+    // pages/commands — a user who cannot open the student register
+    // must not find student names/father names through the palette
+    // just because a provider happened to cache them. RLS remains
+    // the real boundary; this stops the UI offering what the nav
+    // already hides.
+    final visibleIds = widget.visibleDestinations.map((d) => d.id).toSet();
     final entries = <_PaletteEntry>[];
 
-    final students = ref.watch(allStudentsProvider).valueOrNull ?? [];
+    final students = visibleIds.contains('student-list')
+        ? (ref.watch(allStudentsProvider).valueOrNull ?? [])
+        : const [];
     for (final s in students
         .where(
           (s) => _matches(q, [s.name, s.rollNo, s.fatherName, s.darjaName]),
@@ -199,7 +208,9 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
       ));
     }
 
-    final staff = ref.watch(allStaffProvider).valueOrNull ?? [];
+    final staff = visibleIds.contains('staff')
+        ? (ref.watch(allStaffProvider).valueOrNull ?? [])
+        : const [];
     for (final s in staff
         .where(
           (s) => _matches(q, [s.name, s.fatherName, s.designation]),
@@ -213,7 +224,9 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
       ));
     }
 
-    final darjas = ref.watch(safeDarjaListProvider).valueOrNull ?? [];
+    final darjas = visibleIds.contains('darjas')
+        ? (ref.watch(safeDarjaListProvider).valueOrNull ?? [])
+        : const [];
     for (final d in darjas
         .where(
           (d) => _matches(q, [d.nameUrdu, d.nameEnglish]),
@@ -231,7 +244,9 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
     }
 
     // PERF-C1: newest-200 search window, not the full fee history.
-    final fees = ref.watch(recentFeesProvider).valueOrNull ?? [];
+    final fees = visibleIds.contains('student_fees')
+        ? (ref.watch(recentFeesProvider).valueOrNull ?? [])
+        : const [];
     for (final f in fees
         .where(
           (f) => _matches(q, [f.studentName, f.month, f.studentClass]),

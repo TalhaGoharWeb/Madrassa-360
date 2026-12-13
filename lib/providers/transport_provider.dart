@@ -40,9 +40,9 @@ final transportRidersProvider =
 });
 
 /// Parent view: one child's route + stop (read-only).
-final parentTransportProvider = FutureProvider.family<
-    ({TransportStudent rider, TransportRoute? route})?,
-    String>((ref, studentId) async {
+final parentTransportProvider = FutureProvider.autoDispose
+    .family<({TransportStudent rider, TransportRoute? route})?, String>(
+        (ref, studentId) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return null;
   final repo = ref.watch(transportRepositoryProvider);

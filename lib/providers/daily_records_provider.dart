@@ -44,7 +44,7 @@ final recordClassesProvider = FutureProvider<List<RecordClass>>((ref) async {
 });
 
 /// Roster + that day's hifz records for a class.
-final hifzDayProvider = FutureProvider.family<
+final hifzDayProvider = FutureProvider.autoDispose.family<
     ({List<RecordStudent> students, Map<String, HifzDailyRecord> records}),
     DailyRecordParams>((ref, params) async {
   final tenantId = ref.watch(currentTenantIdProvider);
@@ -66,7 +66,7 @@ final hifzDayProvider = FutureProvider.family<
 });
 
 /// Roster + that day's namaz records for a class.
-final namazDayProvider = FutureProvider.family<
+final namazDayProvider = FutureProvider.autoDispose.family<
     ({List<RecordStudent> students, Map<String, NamazDailyRecord> records}),
     DailyRecordParams>((ref, params) async {
   final tenantId = ref.watch(currentTenantIdProvider);
@@ -88,7 +88,7 @@ final namazDayProvider = FutureProvider.family<
 });
 
 /// Roster + that day's tarbiyat records for a class.
-final tarbiyatDayProvider = FutureProvider.family<
+final tarbiyatDayProvider = FutureProvider.autoDispose.family<
     ({List<RecordStudent> students, Map<String, TarbiyatDailyRecord> records}),
     DailyRecordParams>((ref, params) async {
   final tenantId = ref.watch(currentTenantIdProvider);
@@ -110,7 +110,7 @@ final tarbiyatDayProvider = FutureProvider.family<
 });
 
 /// One student's tracker state + recent hifz history (detail view).
-final hifzStudentDetailProvider = FutureProvider.family<
+final hifzStudentDetailProvider = FutureProvider.autoDispose.family<
     ({StudentHifzProgress? progress, List<HifzDailyRecord> history}),
     String>((ref, studentId) async {
   final tenantId = ref.watch(currentTenantIdProvider);

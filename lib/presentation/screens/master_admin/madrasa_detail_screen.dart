@@ -306,7 +306,7 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
       title: (t['name_urdu'] as String?)?.isNotEmpty == true
           ? (t['name_urdu'] as String)
           : (t['name'] as String? ?? '—'),
-      subtitle: 'Tenant code: ${t['tenant_code'] ?? '—'}',
+      subtitle: 'ادارے کا کوڈ: ${t['tenant_code'] ?? '—'}',
       child: Column(
         children: [
           _kv('Slug', t['slug']),
@@ -343,7 +343,7 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
   Widget _infoCard() {
     return MaSectionCard(
       title: 'ادارے کی معلومات / Institution info',
-      subtitle: 'Direct update under platform-admin RLS',
+      subtitle: 'پلیٹ فارم منتظم کی رسائی سے براہِ راست تبدیلی',
       actions: [
         M360PrimaryButton(
           label: 'محفوظ کریں',
@@ -404,7 +404,7 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
   Widget _subscriptionCard() {
     final sub = _subscription;
     return MaSectionCard(
-      title: 'Subscription',
+      title: 'سبسکرپشن',
       subtitle: sub == null
           ? 'No subscription record (table may not be provisioned yet)'
           : null,
@@ -460,15 +460,15 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
 
   Widget _lifecycleCard(String status) {
     return MaSectionCard(
-      title: 'Lifecycle',
-      subtitle: 'Actions run server-side via the manage-tenant function',
+      title: 'زندگی کا دور',
+      subtitle: 'عمل سرور پر manage-tenant فنکشن سے ہوتا ہے',
       child: Wrap(
         spacing: 12,
         runSpacing: 12,
         children: [
           if (status == 'suspended')
             M360SecondaryButton(
-              label: 'Reactivate',
+              label: 'دوبارہ فعال کریں',
               icon: Icons.play_arrow,
               onPressed: _saving
                   ? null
@@ -476,14 +476,14 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
             )
           else
             M360SecondaryButton(
-              label: 'Suspend',
+              label: 'معطل کریں',
               icon: Icons.pause,
               onPressed: _saving
                   ? null
                   : () => _confirmAndRunLifecycle('suspend', 'معطل کریں'),
             ),
           M360DangerButton(
-            label: 'Archive',
+            label: 'محفوظ خانے میں ڈالیں',
             icon: Icons.archive_outlined,
             onPressed: _saving
                 ? null

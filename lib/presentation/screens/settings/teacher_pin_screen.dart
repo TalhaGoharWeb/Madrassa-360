@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/supabase_service.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/teacher_pin/teacher_pin.dart';
@@ -46,7 +47,8 @@ class _TeacherPinScreenState extends ConsumerState<TeacherPinScreen> {
         showM360SnackBar(context,
             enabled ? 'استاد PIN فعال ہو گیا' : 'استاد PIN بند ہو گیا');
       }
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('TeacherPin toggle failed', error: e);
       if (mounted) {
         showM360SnackBar(
           context,
@@ -66,30 +68,32 @@ class _TeacherPinScreenState extends ConsumerState<TeacherPinScreen> {
     final pin = await showM360Dialog<String>(
       context,
       title: '${staff.name} — PIN مقرر کریں',
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text(
-              'چار ہندسوں کا PIN لکھیں۔ یہ PIN صرف اسی فون پر محفوظ رہے گا۔'),
-          const SizedBox(height: 12),
-          TextField(
-            controller: controller,
-            keyboardType: TextInputType.number,
-            obscureText: true,
-            maxLength: 4,
-            textAlign: TextAlign.center,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: const InputDecoration(
-              labelText: 'PIN',
-              counterText: '',
+      content: M360GuardedForm(
+        controllers: [controller],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+                'چار ہندسوں کا PIN لکھیں۔ یہ PIN صرف اسی فون پر محفوظ رہے گا۔'),
+            const SizedBox(height: 12),
+            M360TextField(
+              label: 'PIN',
+              controller: controller,
+              keyboardType: TextInputType.number,
+              obscureText: true,
+              latinData: true,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(4),
+              ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
       actions: [
         M360TertiaryButton(
           label: 'منسوخ کریں',
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => Navigator.of(context).maybePop(),
         ),
         M360PrimaryButton(
           label: 'محفوظ کریں',
@@ -97,6 +101,7 @@ class _TeacherPinScreenState extends ConsumerState<TeacherPinScreen> {
         ),
       ],
     );
+    controller.dispose();
     if (pin == null || !mounted) return;
     if (!isValidPin(pin)) {
       showM360SnackBar(context, 'PIN چار ہندسوں کا ہونا چاہیے', isError: true);

@@ -115,9 +115,10 @@ class _ClerkStats extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final admissions = ref.watch(newAdmissionsProvider).valueOrNull ?? const [];
-    final todayCollection =
-        ref.watch(todayCollectionProvider).valueOrNull ?? 0.0;
+    final admissionsAsync = ref.watch(newAdmissionsProvider);
+    final admissions = admissionsAsync.valueOrNull;
+    final collectionAsync = ref.watch(todayCollectionProvider);
+    final todayCollection = collectionAsync.valueOrNull;
 
     final canSeeStudents = can(AppPermissions.viewStudents);
     final canSeeFees =
@@ -140,11 +141,15 @@ class _ClerkStats extends ConsumerWidget {
               DashboardStatCard(
                 icon: Icons.person_add_outlined,
                 label: 'نئے داخلے',
-                value: '${admissions.length}',
+                value: admissions == null
+                    ? (admissionsAsync.hasError ? '—' : '…')
+                    : '${admissions.length}',
                 color: AppColors.primary,
-                subtitle: admissions.isEmpty
-                    ? 'اس ہفتے کوئی نیا داخلہ نہیں'
-                    : 'اس ہفتے',
+                subtitle: admissions == null
+                    ? null
+                    : admissions.isEmpty
+                        ? 'اس ہفتے کوئی نیا داخلہ نہیں'
+                        : 'اس ہفتے',
                 onTap: () => go(const StudentListScreen()),
               ),
             DashboardStatCard(
@@ -158,7 +163,9 @@ class _ClerkStats extends ConsumerWidget {
               DashboardStatCard(
                 icon: Icons.payments_outlined,
                 label: 'آج کی فیس',
-                value: formatPK(todayCollection),
+                value: todayCollection == null
+                    ? (collectionAsync.hasError ? '—' : '…')
+                    : formatPK(todayCollection),
                 color: AppColors.success,
                 onTap: () => go(const FeeManagementScreen()),
               ),
@@ -285,7 +292,7 @@ class _ClerkTasks extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     void go(Widget screen) => pushM360Page(context, screen);
 
-    final admissions = ref.watch(newAdmissionsProvider).valueOrNull ?? const [];
+    final admissions = ref.watch(newAdmissionsProvider).valueOrNull;
 
     // (task, row action, slot in the caller's done-state list) — the slot
     // keeps toggle state aligned even when a permission hides a row.
@@ -295,9 +302,11 @@ class _ClerkTasks extends ConsumerWidget {
       entries.add((
         task: TodayTask(
           label: 'داخلے مکمل کریں',
-          subtitle: admissions.isEmpty
-              ? 'اس ہفتے کوئی نیا داخلہ نہیں'
-              : 'اس ہفتے ${admissions.length} نئے داخلے',
+          subtitle: admissions == null
+              ? null
+              : admissions.isEmpty
+                  ? 'اس ہفتے کوئی نیا داخلہ نہیں'
+                  : 'اس ہفتے ${admissions.length} نئے داخلے',
           done: done[0],
         ),
         action: () => go(const StudentListScreen()),

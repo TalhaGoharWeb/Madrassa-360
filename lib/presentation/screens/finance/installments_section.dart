@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/meta_join.dart';
 import '../../../core/utils/money_format.dart';
@@ -175,7 +176,8 @@ class InstallmentsSection extends ConsumerWidget {
       if (context.mounted) {
         showM360SnackBar(context, 'قسط منصوبہ ختم کر دیا گیا');
       }
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('Installments cancel failed', error: e);
       if (context.mounted) {
         showM360SnackBar(context, 'منصوبہ ختم نہیں ہو سکا — انٹرنیٹ چیک کریں',
             isError: true);
@@ -194,47 +196,54 @@ class InstallmentsSection extends ConsumerWidget {
       context,
       title: '$studentName — قسط منصوبہ',
       content: StatefulBuilder(
-        builder: (context, setState) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('بقایا رقم قسطوں میں تقسیم ہوگی۔ ادائیگی ہمیشہ پہلی '
-                'بقایا قسط میں شمار ہوگی۔ منصوبہ بنانے کے لیے انٹرنیٹ چاہیے۔'),
-            const SizedBox(height: 12),
-            TextField(
-              controller: totalController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'کل رقم (روپے)'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: countController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'قسطوں کی تعداد'),
-            ),
-            const SizedBox(height: 12),
-            M360SecondaryButton(
-              label: 'پہلی قسط کی تاریخ: '
-                  '${firstDue.day}/${firstDue.month}/${firstDue.year}',
-              onPressed: () async {
-                final picked = await showDatePicker(
-                  context: context,
-                  initialDate: firstDue,
-                  firstDate: DateTime.now().subtract(const Duration(days: 365)),
-                  lastDate: DateTime.now().add(const Duration(days: 365 * 3)),
-                );
-                if (picked != null) setState(() => firstDue = picked);
-              },
-            ),
-          ],
+        builder: (context, setState) => M360GuardedForm(
+          controllers: [totalController, countController],
+          extraSnapshot: () => '$firstDue',
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('بقایا رقم قسطوں میں تقسیم ہوگی۔ ادائیگی ہمیشہ پہلی '
+                  'بقایا قسط میں شمار ہوگی۔ منصوبہ بنانے کے لیے انٹرنیٹ چاہیے۔'),
+              const SizedBox(height: 12),
+              M360TextField(
+                label: 'کل رقم (روپے)',
+                controller: totalController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              ),
+              const SizedBox(height: 12),
+              M360TextField(
+                label: 'قسطوں کی تعداد',
+                controller: countController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              ),
+              const SizedBox(height: 12),
+              M360SecondaryButton(
+                label: 'پہلی قسط کی تاریخ: '
+                    '${firstDue.day}/${firstDue.month}/${firstDue.year}',
+                onPressed: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: firstDue,
+                    firstDate:
+                        DateTime.now().subtract(const Duration(days: 365)),
+                    lastDate: DateTime.now().add(const Duration(days: 365 * 3)),
+                  );
+                  if (picked != null && context.mounted) {
+                    setState(() => firstDue = picked);
+                  }
+                },
+              ),
+            ],
+          ),
         ),
       ),
       actions: [
         M360TertiaryButton(
           label: 'منسوخ کریں',
-          onPressed: () => Navigator.of(context).pop(false),
+          onPressed: () => Navigator.of(context).maybePop(false),
         ),
         M360PrimaryButton(
           label: 'منصوبہ بنائیں',
@@ -264,7 +273,8 @@ class InstallmentsSection extends ConsumerWidget {
                     schedule: schedule,
                   );
               if (context.mounted) Navigator.of(context).pop(true);
-            } catch (_) {
+            } catch (e) {
+              AppLogger().warning('Installments create failed', error: e);
               if (context.mounted) {
                 showM360SnackBar(
                   context,
@@ -278,6 +288,8 @@ class InstallmentsSection extends ConsumerWidget {
         ),
       ],
     );
+    totalController.dispose();
+    countController.dispose();
     if (created == true) {
       ref.invalidate(studentInstallmentPlanProvider(studentId));
       ref.invalidate(activeInstallmentPlansProvider);

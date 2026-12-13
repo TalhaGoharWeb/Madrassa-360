@@ -37,6 +37,8 @@ class M360TextField extends StatelessWidget {
     this.autofocus = false,
     this.inputFormatters,
     this.onTap,
+    this.latinData = false,
+    this.autofillHints,
   });
 
   /// Urdu field label (Nastaleeq), e.g. «طالب علم کا نام».
@@ -96,8 +98,23 @@ class M360TextField extends StatelessWidget {
   /// Tap handler (used with [readOnly] picker fields).
   final VoidCallback? onTap;
 
+  /// Latin-script data (email, phone, vehicle/roll number, URL):
+  /// the field edits LTR with left alignment instead of forcing RTL
+  /// cursor/bidi behaviour on Latin text (UI medium, audit
+  /// 2026-12-13). Inferred automatically for email/phone/url
+  /// keyboard types when not set explicitly.
+  final bool latinData;
+
+  /// Autofill hints (email, telephone, name…); inferred from
+  /// [keyboardType] for email/phone when not supplied.
+  final List<String>? autofillHints;
+
   @override
   Widget build(BuildContext context) {
+    final latin = latinData ||
+        keyboardType == TextInputType.emailAddress ||
+        keyboardType == TextInputType.phone ||
+        keyboardType == TextInputType.url;
     return TextFormField(
       controller: controller,
       validator: validator,
@@ -107,17 +124,29 @@ class M360TextField extends StatelessWidget {
       onTap: onTap,
       obscureText: obscureText,
       keyboardType: keyboardType,
-      textInputAction: textInputAction,
+      // Next flow by default on single-line fields so a form can be
+      // completed from the keyboard; callers override for the last
+      // field (done/search/send) where that matters.
+      textInputAction: textInputAction ??
+          (maxLines == 1 && !obscureText ? TextInputAction.next : null),
+      autofillHints: autofillHints ??
+          (keyboardType == TextInputType.emailAddress
+              ? const [AutofillHints.email]
+              : keyboardType == TextInputType.phone
+                  ? const [AutofillHints.telephoneNumber]
+                  : null),
       maxLines: maxLines,
       minLines: minLines,
       enabled: enabled,
       readOnly: readOnly,
       autofocus: autofocus,
       inputFormatters: inputFormatters,
-      // RTL-native: Urdu shaping, cursor and selection follow RTL rules
-      // regardless of the ambient directionality.
-      textDirection: TextDirection.rtl,
-      textAlign: TextAlign.right,
+      // RTL-native for Urdu: shaping, cursor and selection follow
+      // RTL rules regardless of the ambient directionality. Latin
+      // data (email/phone/numbers) edits LTR instead — forcing RTL
+      // on it reordered cursor movement and punctuation.
+      textDirection: latin ? TextDirection.ltr : TextDirection.rtl,
+      textAlign: latin ? TextAlign.left : TextAlign.right,
       style: AppTypography.bodyLarge,
       decoration: m360FieldDecoration(
         context,

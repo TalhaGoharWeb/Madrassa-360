@@ -2,6 +2,7 @@
     <!-- Network permissions required for Supabase and all API calls -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- In-app update: hand the downloaded update APK to the system
          package installer (phase 9). The user still grants the per-app
          "install unknown apps" permission and confirms in the system

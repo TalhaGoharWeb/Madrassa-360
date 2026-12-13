@@ -52,7 +52,7 @@ class HomeworkListItem {
 /// Roster + assignments given on the selected date, each with its
 /// tally. The roster rides along so the detail screen and the
 /// tallies share one denominator.
-final homeworkDayProvider = FutureProvider.family<
+final homeworkDayProvider = FutureProvider.autoDispose.family<
     ({
       List<RecordStudent> students,
       List<HomeworkListItem> items,
@@ -94,7 +94,7 @@ final homeworkDayProvider = FutureProvider.family<
 });
 
 /// Roster + markings for one assignment (detail screen).
-final homeworkDetailProvider = FutureProvider.family<
+final homeworkDetailProvider = FutureProvider.autoDispose.family<
     ({
       List<RecordStudent> students,
       Map<String, HomeworkCompletion> completions,

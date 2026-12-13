@@ -215,13 +215,13 @@ extension _ResultsView on _ResultsScreenState {
           Text(
             grade,
             style: AppTypography.headingSmall.copyWith(
-              color: color,
+              color: context.fg(color),
             ),
           ),
           Text(
             '٪${percentage.toInt()}',
             style: AppTypography.labelSmall.copyWith(
-              color: color,
+              color: context.fg(color),
             ),
           ),
         ],

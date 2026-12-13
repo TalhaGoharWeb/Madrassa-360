@@ -77,8 +77,13 @@ part 'daos_notifications.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
+  /// Single source for the schema version: database_provider.dart reads
+  /// it BEFORE opening the file (pre-migration backup + downgrade guard,
+  /// Wave C), so it must not drift from [schemaVersion].
+  static const int currentSchemaVersion = 4;
+
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => currentSchemaVersion;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -107,6 +112,21 @@ class AppDatabase extends _$AppDatabase {
           if (from < 4) {
             await m.addColumn(attendanceRecords, attendanceRecords.timingId);
             await m.createTable(academicCalendarCache);
+          }
+        },
+        // Wave C downgrade guard (second line of defence — the file-level
+        // check in database_provider.dart fires first): an older app
+        // opening a NEWER database must fail honestly instead of running
+        // onUpgrade backwards / misreading tables it does not know.
+        // Nothing is modified before this throws.
+        beforeOpen: (details) async {
+          if (details.versionBefore != null &&
+              details.versionBefore! > currentSchemaVersion) {
+            throw StateError(
+              'Local database schema v${details.versionBefore} is newer '
+              'than this app supports (v$currentSchemaVersion). '
+              'Update the app — your data has not been changed.',
+            );
           }
         },
       );

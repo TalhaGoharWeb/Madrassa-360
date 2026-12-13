@@ -1,6 +1,7 @@
 // POST /functions/v1/manage-tenant
 //
-// Master-Admin only (platform_admins). Lifecycle control for a tenant:
+// Platform-OWNER only (SEC-M10: platform_support is read-visibility
+// only and must not suspend/archive tenants). Lifecycle control:
 //   { tenant_id, action: "suspend" | "reactivate" | "archive", reason? }
 // Maps to tenants.status ∈ suspended / active / archived and writes an
 // audit_logs entry. Archive NEVER deletes data — it only flips status.
@@ -17,7 +18,7 @@ import {
   rateLimit,
   rateLimitResponse,
   readJsonBody,
-  requirePlatformAdmin,
+  requirePlatformOwner,
 } from "../_shared/guard.ts";
 
 const ACTIONS = {
@@ -35,7 +36,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ error: "method_not_allowed", message: "Use POST." }, 405);
   }
 
-  const guard = await requirePlatformAdmin(req);
+  const guard = await requirePlatformOwner(req);
   if (!guard.ok) return guard.response;
   const { supabase, callerId } = guard;
 

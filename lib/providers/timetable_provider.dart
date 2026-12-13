@@ -43,8 +43,8 @@ final timetablePeriodsProvider =
 });
 
 /// Whole-week entries for one class.
-final timetableClassEntriesProvider =
-    FutureProvider.family<List<TimetableEntry>, String>((ref, classId) async {
+final timetableClassEntriesProvider = FutureProvider.autoDispose
+    .family<List<TimetableEntry>, String>((ref, classId) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return const [];
   return ref

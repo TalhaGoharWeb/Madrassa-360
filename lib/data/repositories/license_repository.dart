@@ -15,6 +15,7 @@
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/observability/app_logger.dart';
+import '../../core/utils/network_timeout.dart';
 import '../../core/utils/paged_query.dart';
 
 /// The exact CHECK vocabulary from 011_licensing.sql — the ONLY statuses a
@@ -175,7 +176,9 @@ class LicenseRepository {
     try {
       await _client
           .from('licenses')
-          .update({'status': 'cancelled'}).eq('id', license.id);
+          .update({'status': 'cancelled'})
+          .eq('id', license.id)
+          .withNetworkTimeout();
     } catch (e) {
       AppLogger().warning('LicenseRepository.revokeLicense failed', error: e);
       throw LicenseOperationException(
@@ -214,8 +217,9 @@ class LicenseRepository {
     try {
       await _client
           .from('licenses')
-          .update({'expires_at': newExpiry.toUtc().toIso8601String()}).eq(
-              'id', license.id);
+          .update({'expires_at': newExpiry.toUtc().toIso8601String()})
+          .eq('id', license.id)
+          .withNetworkTimeout();
     } catch (e) {
       AppLogger().warning('LicenseRepository.extendLicense failed', error: e);
       throw LicenseOperationException(
@@ -248,7 +252,8 @@ class LicenseRepository {
         .from('licenses')
         .select('status')
         .eq('id', id)
-        .maybeSingle();
+        .maybeSingle()
+        .withNetworkTimeout();
     return row?['status'] as String?;
   }
 
@@ -257,7 +262,8 @@ class LicenseRepository {
         .from('licenses')
         .select('expires_at')
         .eq('id', id)
-        .maybeSingle();
+        .maybeSingle()
+        .withNetworkTimeout();
     final v = row?['expires_at'];
     if (v == null) return null;
     return v is DateTime ? v : DateTime.tryParse(v.toString());
@@ -283,7 +289,7 @@ class LicenseRepository {
         'p_old': oldData,
         'p_new': newData,
         'p_metadata': metadata,
-      });
+      }).withNetworkTimeout();
     } catch (e) {
       AppLogger().warning('LicenseRepository._logAudit failed', error: e);
       throw LicenseOperationException(

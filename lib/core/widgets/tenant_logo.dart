@@ -76,7 +76,7 @@ class _NeutralMark extends StatelessWidget {
       ),
       child: Icon(
         Icons.mosque,
-        color: color,
+        color: context.fg(color),
         size: size * 0.5,
       ),
     );

@@ -243,9 +243,13 @@ class AcademicOverview {
 final academicOverviewProvider = FutureProvider<AcademicOverview>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return const AcademicOverview.zero();
-  final darjas = await ref.watch(safeDarjaListProvider.future);
-  final stats = await ref.watch(dashboardStatsProvider.future);
-  final pending = await ref.watch(examsWithoutResultsProvider.future);
+  // PERF (dashboard medium): three independent sources — fetch in
+  // parallel instead of serially chaining their latencies.
+  final (darjas, stats, pending) = await (
+    ref.watch(safeDarjaListProvider.future),
+    ref.watch(dashboardStatsProvider.future),
+    ref.watch(examsWithoutResultsProvider.future),
+  ).wait;
   final marked = stats.todayPresent + stats.todayAbsent + stats.todayLeave;
   final pct = marked == 0 ? null : stats.todayPresent * 100 / marked;
   return AcademicOverview(
@@ -288,8 +292,10 @@ class ExamSummary {
 final examSummaryProvider = FutureProvider<ExamSummary>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return const ExamSummary.zero();
-  final exams = await ref.watch(allExamsProvider.future);
-  final pending = await ref.watch(examsWithoutResultsProvider.future);
+  final (exams, pending) = await (
+    ref.watch(allExamsProvider.future),
+    ref.watch(examsWithoutResultsProvider.future),
+  ).wait;
   final pendingIds = pending.map((e) => e.id).toSet();
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);

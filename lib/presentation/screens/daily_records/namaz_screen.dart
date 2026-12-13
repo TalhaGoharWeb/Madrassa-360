@@ -186,7 +186,7 @@ class _NamazScreenState extends ConsumerState<NamazScreen> {
                     if (v == _classId) return;
                     if (_edits.isNotEmpty &&
                         !await showM360DiscardDialog(context)) {
-                      setState(() {});
+                      if (mounted) setState(() {});
                       return;
                     }
                     if (mounted) {
@@ -200,7 +200,7 @@ class _NamazScreenState extends ConsumerState<NamazScreen> {
                     if (d == _date) return;
                     if (_edits.isNotEmpty &&
                         !await showM360DiscardDialog(context)) {
-                      setState(() {});
+                      if (mounted) setState(() {});
                       return;
                     }
                     if (mounted) {

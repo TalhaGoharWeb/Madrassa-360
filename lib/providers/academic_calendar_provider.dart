@@ -43,7 +43,7 @@ final calendarClassesProvider =
 /// come from the local attendance envelope (synced + pending rows),
 /// so a register marked on this device shows immediately and other
 /// devices' registers appear after sync pull.
-final whoDidntMarkProvider = FutureProvider.family<
+final whoDidntMarkProvider = FutureProvider.autoDispose.family<
     ({
       AcademicCalendar calendar,
       CalendarDayState dayState,

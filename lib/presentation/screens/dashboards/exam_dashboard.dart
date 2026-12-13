@@ -86,8 +86,9 @@ class _ExamStats extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    final summary =
-        ref.watch(examSummaryProvider).valueOrNull ?? const ExamSummary.zero();
+    final summaryAsync = ref.watch(examSummaryProvider);
+    final summary = summaryAsync.valueOrNull;
+    final placeholder = summaryAsync.hasError ? '—' : '…';
 
     void go(Widget screen) => pushM360Page(context, screen);
 
@@ -104,26 +105,28 @@ class _ExamStats extends ConsumerWidget {
             DashboardStatCard(
               icon: Icons.assignment_outlined,
               label: 'جاری امتحانات',
-              value: '${summary.ongoing}',
+              value: summary == null ? placeholder : '${summary.ongoing}',
               color: AppColors.primary,
             ),
             DashboardStatCard(
               icon: Icons.edit_note_outlined,
               label: 'نمبر درج ہونا باقی',
-              value: '${summary.pendingMarks}',
-              color: summary.pendingMarks > 0
+              value: summary == null ? placeholder : '${summary.pendingMarks}',
+              color: (summary?.pendingMarks ?? 0) > 0
                   ? AppColors.warning
                   : AppColors.success,
-              subtitle: summary.pendingMarks == 0 ? 'سب درج ہیں' : null,
-              onTap:
-                  (summary.pendingMarks > 0 && can(AppPermissions.enterResults))
-                      ? () => go(const ResultsScreen())
-                      : null,
+              subtitle: summary != null && summary.pendingMarks == 0
+                  ? 'سب درج ہیں'
+                  : null,
+              onTap: ((summary?.pendingMarks ?? 0) > 0 &&
+                      can(AppPermissions.enterResults))
+                  ? () => go(const ResultsScreen())
+                  : null,
             ),
             DashboardStatCard(
               icon: Icons.check_circle_outline,
               label: 'نتائج تیار',
-              value: '${summary.ready}',
+              value: summary == null ? placeholder : '${summary.ready}',
               color: AppColors.success,
               onTap: can(AppPermissions.viewResults)
                   ? () => go(const ResultsScreen())

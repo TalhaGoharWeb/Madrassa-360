@@ -140,91 +140,101 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
     await showDialog<void>(
       context: context,
       builder: (dCtx) => StatefulBuilder(
-        builder: (dCtx, setS) => M360Dialog(
-          title: 'نیا اعلان',
-          icon: Icons.campaign_outlined,
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              M360TextField(
-                label: 'عنوان',
-                hint: 'اعلان کا عنوان لکھیں',
-                controller: titleCtrl,
+        builder: (dCtx, setS) => M360GuardedForm(
+          controllers: [titleCtrl, bodyCtrl],
+          extraSnapshot: () => '$target|$pinned',
+          child: M360Dialog(
+            title: 'نیا اعلان',
+            icon: Icons.campaign_outlined,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                M360TextField(
+                  label: 'عنوان',
+                  hint: 'اعلان کا عنوان لکھیں',
+                  controller: titleCtrl,
+                ),
+                const SizedBox(height: 12),
+                M360TextField(
+                  label: 'تفصیل',
+                  hint: 'اعلان کی تفصیل لکھیں',
+                  controller: bodyCtrl,
+                  maxLines: 4,
+                  minLines: 3,
+                ),
+                const SizedBox(height: 12),
+                M360Dropdown<String>(
+                  label: 'ہدف',
+                  value: target,
+                  items: const [
+                    M360DropdownItem(value: 'all', label: 'سب'),
+                    M360DropdownItem(value: 'teachers', label: 'اساتذہ'),
+                    M360DropdownItem(value: 'parents', label: 'والدین'),
+                    M360DropdownItem(value: 'students', label: 'طلباء'),
+                  ],
+                  onChanged: (v) => setS(() => target = v ?? 'all'),
+                ),
+                const SizedBox(height: 4),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title:
+                      Text('اہم — پن کریں', style: AppTypography.labelNastaliq),
+                  value: pinned,
+                  activeThumbColor: context.fg(AppColors.primary),
+                  onChanged: (v) => setS(() => pinned = v),
+                ),
+              ],
+            ),
+            actions: [
+              M360TertiaryButton(
+                label: 'منسوخ کریں',
+                onPressed: () => Navigator.of(dCtx).maybePop(),
               ),
-              const SizedBox(height: 12),
-              M360TextField(
-                label: 'تفصیل',
-                hint: 'اعلان کی تفصیل لکھیں',
-                controller: bodyCtrl,
-                maxLines: 4,
-                minLines: 3,
-              ),
-              const SizedBox(height: 12),
-              M360Dropdown<String>(
-                label: 'ہدف',
-                value: target,
-                items: const [
-                  M360DropdownItem(value: 'all', label: 'سب'),
-                  M360DropdownItem(value: 'teachers', label: 'اساتذہ'),
-                  M360DropdownItem(value: 'parents', label: 'والدین'),
-                  M360DropdownItem(value: 'students', label: 'طلباء'),
-                ],
-                onChanged: (v) => setS(() => target = v ?? 'all'),
-              ),
-              const SizedBox(height: 4),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title:
-                    Text('اہم — پن کریں', style: AppTypography.labelNastaliq),
-                value: pinned,
-                activeThumbColor: AppColors.primary,
-                onChanged: (v) => setS(() => pinned = v),
+              M360PrimaryButton(
+                label: 'شائع کریں',
+                icon: Icons.send_outlined,
+                onPressed: () async {
+                  // Capture before pop: the outer future disposes both
+                  // controllers when showDialog completes, and reading
+                  // .text after disposal throws (use-after-dispose race).
+                  final titleText = titleCtrl.text;
+                  final bodyText = bodyCtrl.text;
+                  Navigator.of(dCtx).pop();
+                  // Poster attribution: the user's chosen display name first
+                  // (never an email address); the login email only as a last
+                  // resort so the record stays traceable.
+                  final displayName = ref.read(displayNameProvider(''));
+                  final posterName = displayName.isNotEmpty
+                      ? displayName
+                      : (user?.email ?? '');
+                  final error =
+                      await ref.read(announcementProvider.notifier).create(
+                            Announcement(
+                              title: titleText,
+                              body: bodyText,
+                              target: _targetFromString(target),
+                              postedByUserId: user?.id ?? '',
+                              postedByName:
+                                  (posterName != null && posterName.isNotEmpty)
+                                      ? posterName
+                                      : (user?.email as String? ?? ''),
+                              tenantId: ref.read(currentTenantIdProvider) ?? '',
+                              madrasaId: widget.madrasaId,
+                              isPinned: pinned,
+                            ),
+                          );
+                  if (!context.mounted) return;
+                  if (error != null) {
+                    showM360SnackBar(context, 'اعلان شائع نہیں ہو سکا',
+                        isError: true);
+                  } else {
+                    showM360SnackBar(context, 'اعلان شائع کر دیا گیا');
+                  }
+                },
               ),
             ],
           ),
-          actions: [
-            M360TertiaryButton(
-              label: 'منسوخ کریں',
-              onPressed: () => Navigator.of(dCtx).pop(),
-            ),
-            M360PrimaryButton(
-              label: 'شائع کریں',
-              icon: Icons.send_outlined,
-              onPressed: () async {
-                Navigator.of(dCtx).pop();
-                // Poster attribution: the user's chosen display name first
-                // (never an email address); the login email only as a last
-                // resort so the record stays traceable.
-                final displayName = ref.read(displayNameProvider(''));
-                final posterName =
-                    displayName.isNotEmpty ? displayName : (user?.email ?? '');
-                final error =
-                    await ref.read(announcementProvider.notifier).create(
-                          Announcement(
-                            title: titleCtrl.text,
-                            body: bodyCtrl.text,
-                            target: _targetFromString(target),
-                            postedByUserId: user?.id ?? '',
-                            postedByName:
-                                (posterName != null && posterName.isNotEmpty)
-                                    ? posterName
-                                    : (user?.email as String? ?? ''),
-                            tenantId: ref.read(currentTenantIdProvider) ?? '',
-                            madrasaId: widget.madrasaId,
-                            isPinned: pinned,
-                          ),
-                        );
-                if (!context.mounted) return;
-                if (error != null) {
-                  showM360SnackBar(context, 'اعلان شائع نہیں ہو سکا',
-                      isError: true);
-                } else {
-                  showM360SnackBar(context, 'اعلان شائع کر دیا گیا');
-                }
-              },
-            ),
-          ],
         ),
       ),
     );
@@ -357,9 +367,8 @@ class _AnnouncementCard extends StatelessWidget {
       students = await ref.read(allStudentsProvider.future);
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('طلبہ کی فہرست لوڈ نہیں ہو سکی')),
-        );
+        showM360SnackBar(context, 'طلبہ کی فہرست لوڈ نہیں ہو سکی',
+            isError: true);
       }
       return;
     }

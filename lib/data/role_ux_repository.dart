@@ -19,6 +19,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/constants/app_permissions.dart';
 import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
+import '../core/utils/network_timeout.dart';
 import '../core/utils/paged_query.dart';
 part 'role_ux_models.dart';
 
@@ -460,7 +461,8 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
           .delete()
           .eq('tenant_id', tenantId)
           .eq('user_id', userId)
-          .inFilter('permission_id', ids);
+          .inFilter('permission_id', ids)
+          .withNetworkTimeout();
       return;
     }
     final ref = selection.type == 'classes'
@@ -470,18 +472,21 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
         : {
             'student_ids': selection.studentIds.toList(),
           };
-    for (final pid in ids) {
-      await _client.from('permission_scopes').upsert(
-        {
-          'tenant_id': tenantId,
-          'user_id': userId,
-          'permission_id': pid,
-          'scope_type': selection.type,
-          'scope_ref': ref,
-        },
-        onConflict: 'tenant_id,user_id,permission_id',
-      );
-    }
+    // PERF-H4: ONE batch upsert for every permission — previously
+    // one awaited round-trip per permission id.
+    await _client.from('permission_scopes').upsert(
+      [
+        for (final pid in ids)
+          {
+            'tenant_id': tenantId,
+            'user_id': userId,
+            'permission_id': pid,
+            'scope_type': selection.type,
+            'scope_ref': ref,
+          },
+      ],
+      onConflict: 'tenant_id,user_id,permission_id',
+    ).withNetworkTimeout();
   }
 
   @override

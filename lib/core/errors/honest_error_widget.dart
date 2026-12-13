@@ -13,6 +13,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../constants/app_colors.dart';
 import '../constants/app_typography.dart';
 
 /// Installs the honest error card as [ErrorWidget.builder].
@@ -28,6 +29,12 @@ class HonestErrorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Theme-aware (UI-H3): the old fixed light-amber card glared in
+    // dark mode. Theme.of falls back to a default theme when no
+    // ancestor exists, so this still cannot throw above MaterialApp.
+    final theme = Theme.of(context);
+    final warning = AppColors.foreground(AppColors.warning, theme.brightness);
+    final textColor = theme.colorScheme.onSurface;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Container(
@@ -35,24 +42,24 @@ class HonestErrorCard extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         constraints: const BoxConstraints(maxHeight: 160),
         decoration: BoxDecoration(
-          color: const Color(0xFFFFF8E1),
+          color: warning.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFF0C36D)),
+          border: Border.all(color: warning.withValues(alpha: 0.45)),
         ),
-        child: const Column(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.error_outline, color: Color(0xFFB7791F), size: 28),
+            Icon(Icons.error_outline, color: warning, size: 28),
             SizedBox(height: 8),
             Text(
               'یہ حصہ لوڈ نہیں ہو سکا',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: AppTypography.nastaliqFamily,
-                fontFamilyFallback: [AppTypography.naskhFamily],
+                fontFamilyFallback: const [AppTypography.naskhFamily],
                 fontSize: 16,
                 height: 1.7,
-                color: Color(0xFF5D4037),
+                color: textColor,
               ),
             ),
             Text(
@@ -60,10 +67,10 @@ class HonestErrorCard extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: AppTypography.nastaliqFamily,
-                fontFamilyFallback: [AppTypography.naskhFamily],
+                fontFamilyFallback: const [AppTypography.naskhFamily],
                 fontSize: 13,
                 height: 1.7,
-                color: Color(0xFF5D4037),
+                color: textColor,
               ),
             ),
           ],

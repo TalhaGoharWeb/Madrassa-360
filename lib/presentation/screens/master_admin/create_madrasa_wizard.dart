@@ -245,18 +245,21 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
       // Never echo the password back — clear it immediately.
       _adminPassword.clear();
       _adminPasswordConfirm.clear();
+      if (!mounted) return;
       setState(() {
         _provisioning = false;
         _provisionedCode = code ?? '—';
         _provisionedEmail = _adminEmail.text.trim();
       });
     } on FunctionException catch (e, st) {
+      if (!mounted) return;
       setState(() {
         _provisioning = false;
         _provisionError =
             ErrorBoundary.handleErrorSimple(e, st, tag: 'master/provision');
       });
     } catch (e, st) {
+      if (!mounted) return;
       setState(() {
         _provisioning = false;
         _provisionError =
@@ -634,8 +637,8 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
       return const M360EmptyState(
         icon: Icons.extension_outlined,
         title: 'ماڈیول کیٹلاگ دستیاب نہیں',
-        description: 'modules_catalog could not be loaded. Continuing with '
-            'the platform defaults.',
+        description: 'ماڈیول کیٹلاگ لوڈ نہیں ہو سکا۔ پلیٹ فارم کی '
+            'طے شدہ ترتیبات کے ساتھ جاری ہے۔',
       );
     }
     return Column(
@@ -819,9 +822,9 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
             M360Card(
               child: Column(
                 children: [
-                  _successRow('Tenant code', _provisionedCode ?? '—'),
+                  _successRow('ادارے کا کوڈ', _provisionedCode ?? '—'),
                   const Divider(),
-                  _successRow('Admin email', _provisionedEmail ?? '—'),
+                  _successRow('منتظم کا ای میل', _provisionedEmail ?? '—'),
                   const Divider(),
                   _successRow('Status', 'trial'),
                 ],
@@ -889,7 +892,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: SelectableText(
-                _provisionError ?? 'Unknown error',
+                _provisionError ?? 'نامعلوم خطا',
                 style: AppTypography.bodySmall,
               ),
             ),

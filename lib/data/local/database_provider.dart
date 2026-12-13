@@ -14,8 +14,10 @@
 /// instance is picked up after `ref.invalidate(appDatabaseProvider)`.
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -40,6 +42,157 @@ Future<File> databaseFile() async {
   return File(p.join(dir.path, 'madrassa360.db'));
 }
 
+/// Wave C — Drift schema evolution guard.
+///
+/// Before this, [openDatabase] handed the file straight to Drift: an
+/// upgrade migration ran with NO pre-migration backup (a bad migration
+/// = unrecoverable local data, incl. the unsynced queue), and a
+/// downgrade (older app, newer DB — e.g. reinstalling an old APK) ran
+/// `onUpgrade` with from > to and misread/damaged the file.
+///
+/// Now, before opening:
+///   * read SQLite `user_version` from the file header (offset 60,
+///     big-endian — no DB open needed, nothing is modified);
+///   * version > supported → throw [DatabaseDowngradeException],
+///     file untouched (honest error, no data loss);
+///   * 0 < version < supported → copy the file (+ WAL/SHM/journal
+///     companions) into `Madrassa360/backups/` as
+///     `madrassa360-pre-migration-v<from>-to-v<to>-<stamp>.db`
+///     (the folder sign-out wipe never deletes), keep the newest 3,
+///     THEN open and let Drift migrate. If the copy fails, opening
+///     is refused — migrating without a backup is the failure mode
+///     being fixed;
+///   * version 0 / no file / unreadable header → fresh install path,
+///     unchanged (Drift onCreate / its own error surfaces).
+class DatabaseDowngradeException implements Exception {
+  DatabaseDowngradeException(this.fileVersion, this.supportedVersion);
+  final int fileVersion;
+  final int supportedVersion;
+  @override
+  String toString() =>
+      'یہ ایپ پرانا ورژن ہے اور مقامی ڈیٹا نئے ورژن (v$fileVersion) کا ہے — '
+      'ایپ اپ ڈیٹ کریں۔ آپ کا ڈیٹا تبدیل نہیں کیا گیا۔ '
+      '(Local database schema v$fileVersion is newer than this app '
+      'supports, v$supportedVersion. Update the app; no data was changed.)';
+}
+
+/// SQLite `user_version` from raw header bytes, or null when [bytes]
+/// is not a SQLite file header. Pure for testing.
+@visibleForTesting
+int? sqliteUserVersion(List<int> bytes) {
+  const magic = 'SQLite format 3';
+  if (bytes.length < 64) return null;
+  for (var i = 0; i < magic.length; i++) {
+    if (bytes[i] != magic.codeUnitAt(i)) return null;
+  }
+  final view = ByteData.sublistView(Uint8List.fromList(bytes));
+  return view.getUint32(60); // big-endian per SQLite file format
+}
+
+enum DatabaseOpenAction { open, backupThenOpen, refuseDowngrade }
+
+/// Pure open decision for a file at [fileVersion] (null = no file /
+/// fresh) against [supportedVersion].
+@visibleForTesting
+DatabaseOpenAction decideDatabaseOpen(int? fileVersion, int supportedVersion) {
+  if (fileVersion == null || fileVersion == 0) {
+    return DatabaseOpenAction.open;
+  }
+  if (fileVersion > supportedVersion) {
+    return DatabaseOpenAction.refuseDowngrade;
+  }
+  if (fileVersion < supportedVersion) {
+    return DatabaseOpenAction.backupThenOpen;
+  }
+  return DatabaseOpenAction.open;
+}
+
+Future<int?> _readFileUserVersion(File file) async {
+  try {
+    if (!await file.exists()) return null;
+    final raf = await file.open();
+    try {
+      return sqliteUserVersion(await raf.read(64));
+    } finally {
+      await raf.close();
+    }
+  } catch (e) {
+    AppLogger().warning('database version pre-read failed', error: e);
+    return null; // unreadable: let Drift surface its own error
+  }
+}
+
+/// Copy [file] (+ companions) into `backups/` before a schema upgrade.
+/// Throws on failure — the caller must not migrate without the copy.
+Future<File> _backupBeforeMigration(File file, int fromVersion) async {
+  final backupsDir = Directory(p.join(p.dirname(file.path), 'backups'));
+  await backupsDir.create(recursive: true);
+  final t = DateTime.now().toUtc();
+  String two(int n) => n.toString().padLeft(2, '0');
+  final stamp = '${t.year}${two(t.month)}${two(t.day)}-'
+      '${two(t.hour)}${two(t.minute)}${two(t.second)}';
+  final parked = File(p.join(
+    backupsDir.path,
+    'madrassa360-pre-migration-v$fromVersion-'
+    'to-v${AppDatabase.currentSchemaVersion}-$stamp.db',
+  ));
+  await file.copy(parked.path);
+  for (final suffix in const <String>['-wal', '-shm', '-journal']) {
+    final companion = File('${file.path}$suffix');
+    if (await companion.exists()) {
+      await companion.copy('${parked.path}$suffix');
+    }
+  }
+  // Verify the copy is whole before any migration touches the original.
+  if (await parked.length() != await file.length()) {
+    throw StateError('pre-migration backup copy is incomplete: '
+        '${parked.path}');
+  }
+  AppLogger().warning(
+    'Pre-migration database backup: ${parked.path} '
+    '(v$fromVersion → v${AppDatabase.currentSchemaVersion})',
+  );
+  // Keep the newest 3 pre-migration backups (bounded disk).
+  try {
+    final olds = await backupsDir
+        .list()
+        .where((e) =>
+            e is File &&
+            p.basename(e.path).startsWith('madrassa360-pre-migration-') &&
+            !e.path.endsWith('-wal') &&
+            !e.path.endsWith('-shm') &&
+            !e.path.endsWith('-journal'))
+        .cast<File>()
+        .toList();
+    olds.sort((a, b) => b.path.compareTo(a.path)); // stamp sorts newest first
+    for (final old in olds.skip(3)) {
+      await old.delete();
+      for (final suffix in const <String>['-wal', '-shm', '-journal']) {
+        final c = File('${old.path}$suffix');
+        if (await c.exists()) await c.delete();
+      }
+    }
+  } catch (e) {
+    AppLogger().warning('pre-migration backup prune failed', error: e);
+  }
+  return parked;
+}
+
+/// Run the Wave C guard for [file]; throws [DatabaseDowngradeException]
+/// or a backup-failure [StateError] instead of opening unsafely.
+Future<void> guardDatabaseOpen(File file) async {
+  final version = await _readFileUserVersion(file);
+  switch (decideDatabaseOpen(version, AppDatabase.currentSchemaVersion)) {
+    case DatabaseOpenAction.open:
+      return;
+    case DatabaseOpenAction.refuseDowngrade:
+      throw DatabaseDowngradeException(
+          version!, AppDatabase.currentSchemaVersion);
+    case DatabaseOpenAction.backupThenOpen:
+      await _backupBeforeMigration(file, version!);
+  }
+}
+
 /// Opens (and memoizes) the singleton [AppDatabase].
 ///
 /// Call once at startup; [appDatabaseProvider] serves the memoized instance.
@@ -47,6 +200,7 @@ Future<AppDatabase> openDatabase() async {
   final existing = _instance;
   if (existing != null) return existing;
   final file = await databaseFile();
+  await guardDatabaseOpen(file); // Wave C: backup / downgrade guard
   final db = AppDatabase(NativeDatabase.createInBackground(file));
   _instance = db;
   return db;

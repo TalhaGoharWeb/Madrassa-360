@@ -12,9 +12,10 @@
 ///   * CONFLICTS (mission §23 + 016_sync.sql):
 ///       - the RPC returns `{ok:false, reason, server_revision, server_row,
 ///         financial}`; the server's `financial` flag is authoritative.
-///       - normal entities: "latest valid revision wins" — if the server row
-///         is newer (`updated_at`), take the server row; otherwise rebase
-///         the local op onto the fresh `base_revision` and retry ONCE.
+///       - normal entities: revision decides a conflict exists; auto-rebase
+///         (full-row overwrite) only when the local edit provably postdates
+///         the server edit on the SERVER clock (084 `server_time` corrects
+///         device-clock skew — Wave C). Otherwise park for review.
 ///         If the retry still conflicts, park it in [sync_conflicts].
 ///       - FINANCIAL entities: on ANY conflict, write a [sync_conflicts]
 ///         row and NEVER overwrite server data. The local row is left
@@ -31,7 +32,7 @@
 /// Crash safety:
 ///   * A queue row is marked `done` only inside the SAME Drift transaction
 ///     as the local `server_revision` bookkeeping update.
-///   * Claiming sets `sync_status='in_progress'` with a 10-minute lease in
+///   * Claiming sets `sync_status='in_progress'` with a 2-minute lease in
 ///     `next_retry_at`; on [start], stale `in_progress` rows whose lease
 ///     expired are reclaimed to `pending` (survives process death mid-push).
 ///   * Pull never clobbers unpushed local work: rows with a non-`done`

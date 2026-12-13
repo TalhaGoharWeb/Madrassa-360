@@ -237,7 +237,7 @@ class _DarjaCard extends ConsumerWidget {
           child: Text(
             '${darja.orderIndex}',
             style: AppTypography.bodyLarge.copyWith(
-              color: color,
+              color: context.fg(color),
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -274,7 +274,8 @@ class _DarjaCard extends ConsumerWidget {
                   ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.group_outlined, color: color, size: 20),
+                    leading: Icon(Icons.group_outlined,
+                        color: context.fg(color), size: 20),
                     title: Text(sec.nameUrdu, style: AppTypography.titleSmall),
                     trailing: M360IconButton(
                       icon: Icons.remove_circle_outline,
@@ -359,7 +360,14 @@ class _DarjaForm extends ConsumerStatefulWidget {
   ConsumerState<_DarjaForm> createState() => _DarjaFormState();
 }
 
-class _DarjaFormState extends ConsumerState<_DarjaForm> {
+class _DarjaFormState extends ConsumerState<_DarjaForm>
+    with M360DirtyFormMixin {
+  @override
+  List<TextEditingController> get dirtyControllers =>
+      [_nameUCtrl, _nameECtrl, _capCtrl];
+
+  @override
+  String get dirtySnapshotExtra => _level;
   final _formKey = GlobalKey<FormState>();
   final _nameUCtrl = TextEditingController();
   final _nameECtrl = TextEditingController();
@@ -399,7 +407,7 @@ class _DarjaFormState extends ConsumerState<_DarjaForm> {
 
   @override
   Widget build(BuildContext context) {
-    return Form(
+    return guardForm(Form(
       key: _formKey,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -414,6 +422,7 @@ class _DarjaFormState extends ConsumerState<_DarjaForm> {
           M360TextField(
             label: 'نام (انگریزی)',
             controller: _nameECtrl,
+            latinData: true,
           ),
           const SizedBox(height: 12),
           M360Dropdown<String>(
@@ -446,7 +455,8 @@ class _DarjaFormState extends ConsumerState<_DarjaForm> {
               Expanded(
                 child: M360TertiaryButton(
                   label: 'منسوخ کریں',
-                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                  onPressed:
+                      _saving ? null : () => Navigator.of(context).maybePop(),
                 ),
               ),
               const SizedBox(width: 12),
@@ -462,7 +472,7 @@ class _DarjaFormState extends ConsumerState<_DarjaForm> {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -480,7 +490,10 @@ class _SectionForm extends ConsumerStatefulWidget {
   ConsumerState<_SectionForm> createState() => _SectionFormState();
 }
 
-class _SectionFormState extends ConsumerState<_SectionForm> {
+class _SectionFormState extends ConsumerState<_SectionForm>
+    with M360DirtyFormMixin {
+  @override
+  List<TextEditingController> get dirtyControllers => [_ctrl];
   final _formKey = GlobalKey<FormState>();
   final _ctrl = TextEditingController();
   bool _saving = false;
@@ -513,7 +526,7 @@ class _SectionFormState extends ConsumerState<_SectionForm> {
 
   @override
   Widget build(BuildContext context) {
-    return Form(
+    return guardForm(Form(
       key: _formKey,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -531,7 +544,8 @@ class _SectionFormState extends ConsumerState<_SectionForm> {
               Expanded(
                 child: M360TertiaryButton(
                   label: 'منسوخ کریں',
-                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                  onPressed:
+                      _saving ? null : () => Navigator.of(context).maybePop(),
                 ),
               ),
               const SizedBox(width: 12),
@@ -547,7 +561,7 @@ class _SectionFormState extends ConsumerState<_SectionForm> {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -571,7 +585,7 @@ class _LevelBadge extends StatelessWidget {
         label,
         textDirection: TextDirection.rtl,
         style: AppTypography.labelMedium
-            .copyWith(color: color, fontWeight: FontWeight.w600),
+            .copyWith(color: context.fg(color), fontWeight: FontWeight.w600),
       ),
     );
   }

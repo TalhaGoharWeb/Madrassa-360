@@ -17,6 +17,7 @@ import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
+import '../../../core/errors/module_error_mapper.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../data/models/academic_calendar.dart';
 import '../../../providers/academic_calendar_provider.dart';
@@ -64,19 +65,25 @@ class _AcademicCalendarScreenState
 
   /// Run a calendar write with busy state + honest feedback, then
   /// reload the calendar everywhere.
-  Future<void> _write(
+  Future<bool> _write(
     Future<void> Function() action, {
     String success = 'محفوظ ہو گیا',
   }) async {
-    if (_busy) return;
+    if (_busy) return false;
     setState(() => _busy = true);
     try {
       await action();
       ref.invalidate(academicCalendarProvider);
       _snack(success);
-    } catch (_) {
-      _snack('محفوظ نہیں ہو سکا — انٹرنیٹ اور اجازت چیک کریں', isError: true);
+      return true;
+    } catch (e) {
+      // Logged via the shared mapper (CODE-M4) — was a silent catch.
+      _snack(
+        sharedModuleErrorUrdu(e, tag: 'calendar/write'),
+        isError: true,
+      );
       ref.invalidate(academicCalendarProvider);
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -300,16 +307,16 @@ class _AcademicCalendarScreenState
               ],
             ),
           ),
-          IconButton(
+          M360IconButton(
             tooltip: 'اوپر',
-            icon: const Icon(Icons.arrow_upward, size: 20),
+            icon: Icons.arrow_upward,
             onPressed: (_busy || index == 0)
                 ? null
                 : () => _moveTiming(calendar, timings, index, -1),
           ),
-          IconButton(
+          M360IconButton(
             tooltip: 'نیچے',
-            icon: const Icon(Icons.arrow_downward, size: 20),
+            icon: Icons.arrow_downward,
             onPressed: (_busy || index == timings.length - 1)
                 ? null
                 : () => _moveTiming(calendar, timings, index, 1),
@@ -381,36 +388,47 @@ class _AcademicCalendarScreenState
     final en = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('نیا وقت', style: AppTypography.titleMedium),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            M360TextField(label: 'وقت کا نام (اردو)', controller: urdu),
-            const SizedBox(height: M360Spacing.sm),
-            M360TextField(label: 'انگریزی نام (اختیاری)', controller: en),
+      builder: (context) => M360GuardedForm(
+        controllers: [urdu, en],
+        child: M360Dialog(
+          title: 'نیا وقت',
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              M360TextField(label: 'وقت کا نام (اردو)', controller: urdu),
+              const SizedBox(height: M360Spacing.sm),
+              M360TextField(
+                label: 'انگریزی نام (اختیاری)',
+                controller: en,
+                latinData: true,
+              ),
+            ],
+          ),
+          actions: [
+            M360TertiaryButton(
+              label: 'منسوخ',
+              onPressed: () => Navigator.of(context).maybePop(false),
+            ),
+            M360PrimaryButton(
+              label: 'شامل کریں',
+              onPressed: () => Navigator.of(context).pop(true),
+            ),
           ],
         ),
-        actions: [
-          M360TertiaryButton(
-            label: 'منسوخ',
-            onPressed: () => Navigator.of(context).pop(false),
-          ),
-          M360PrimaryButton(
-            label: 'شامل کریں',
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
       ),
     );
-    if (ok != true || urdu.text.trim().isEmpty) return;
+    final urduText = urdu.text.trim();
+    final enText = en.text.trim();
+    urdu.dispose();
+    en.dispose();
+    if (ok != true || urduText.isEmpty) return;
     await _write(
       () async {
         await ref.read(academicCalendarRepositoryProvider).createTiming(
               AttendanceTiming(
                 tenantId: calendar.tenantId,
-                nameUrdu: urdu.text.trim(),
-                nameEn: en.text.trim().isEmpty ? null : en.text.trim(),
+                nameUrdu: urduText,
+                nameEn: enText.isEmpty ? null : enText,
                 sortOrder: calendar.timings.length,
               ),
             );
@@ -424,34 +442,45 @@ class _AcademicCalendarScreenState
     final en = TextEditingController(text: timing.nameEn ?? '');
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('نام بدلیں', style: AppTypography.titleMedium),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            M360TextField(label: 'وقت کا نام (اردو)', controller: urdu),
-            const SizedBox(height: M360Spacing.sm),
-            M360TextField(label: 'انگریزی نام (اختیاری)', controller: en),
+      builder: (context) => M360GuardedForm(
+        controllers: [urdu, en],
+        child: M360Dialog(
+          title: 'نام بدلیں',
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              M360TextField(label: 'وقت کا نام (اردو)', controller: urdu),
+              const SizedBox(height: M360Spacing.sm),
+              M360TextField(
+                label: 'انگریزی نام (اختیاری)',
+                controller: en,
+                latinData: true,
+              ),
+            ],
+          ),
+          actions: [
+            M360TertiaryButton(
+              label: 'منسوخ',
+              onPressed: () => Navigator.of(context).maybePop(false),
+            ),
+            M360PrimaryButton(
+              label: 'محفوظ کریں',
+              onPressed: () => Navigator.of(context).pop(true),
+            ),
           ],
         ),
-        actions: [
-          M360TertiaryButton(
-            label: 'منسوخ',
-            onPressed: () => Navigator.of(context).pop(false),
-          ),
-          M360PrimaryButton(
-            label: 'محفوظ کریں',
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
       ),
     );
-    if (ok != true || urdu.text.trim().isEmpty) return;
+    final urduText = urdu.text.trim();
+    final enText = en.text.trim();
+    urdu.dispose();
+    en.dispose();
+    if (ok != true || urduText.isEmpty) return;
     await _write(
       () => ref.read(academicCalendarRepositoryProvider).updateTiming(
             timing.copyWith(
-              nameUrdu: urdu.text.trim(),
-              nameEn: en.text.trim().isEmpty ? null : en.text.trim(),
+              nameUrdu: urduText,
+              nameEn: enText.isEmpty ? null : enText,
             ),
           ),
       success: 'نام محفوظ ہو گیا',
@@ -459,26 +488,14 @@ class _AcademicCalendarScreenState
   }
 
   Future<void> _confirmDeleteTiming(AttendanceTiming timing) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('وقت حذف کریں؟', style: AppTypography.titleMedium),
-        content: Text(
-          '«${timing.label}» حذف ہو جائے گا۔ اگر اس وقت کی حاضری درج ہو '
+    final ok = await showM360ConfirmDialog(
+      context,
+      title: 'وقت حذف کریں؟',
+      message: '«${timing.label}» حذف ہو جائے گا۔ اگر اس وقت کی حاضری درج ہو '
           'چکی ہے تو سرور حذف نہیں ہونے دے گا۔',
-          style: AppTypography.bodyMedium,
-        ),
-        actions: [
-          M360TertiaryButton(
-            label: 'منسوخ',
-            onPressed: () => Navigator.of(context).pop(false),
-          ),
-          M360DangerButton(
-            label: 'حذف کریں',
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
-      ),
+      confirmLabel: 'حذف کریں',
+      cancelLabel: 'منسوخ',
+      danger: true,
     );
     if (ok != true) return;
     await _write(
@@ -538,10 +555,10 @@ class _AcademicCalendarScreenState
                       ],
                     ),
                   ),
-                  IconButton(
+                  M360IconButton(
                     tooltip: 'حذف کریں',
-                    icon: Icon(Icons.delete_outline,
-                        color: context.fg(AppColors.error)),
+                    icon: Icons.delete_outline,
+                    color: AppColors.error,
                     onPressed: _busy
                         ? null
                         : () => _write(
@@ -600,7 +617,7 @@ class _AcademicCalendarScreenState
                       _snack('عنوان لکھیں', isError: true);
                       return;
                     }
-                    await _write(
+                    final saved = await _write(
                       () async {
                         await ref
                             .read(academicCalendarRepositoryProvider)
@@ -613,7 +630,9 @@ class _AcademicCalendarScreenState
                       },
                       success: 'شامل ہو گیا',
                     );
-                    _holidayTitle.clear();
+                    // Only clear on success — a failed save must not
+                    // throw the typed title away.
+                    if (saved) _holidayTitle.clear();
                   },
           ),
         ],

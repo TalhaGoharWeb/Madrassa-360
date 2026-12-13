@@ -84,28 +84,55 @@ void main() {
     });
   });
 
-  group('decideNormalConflict (latest valid timestamp wins)', () {
+  group('decideNormalConflict (Wave C: server-clock LWW, park if untrusted)',
+      () {
     final t1 = DateTime.utc(2026, 9, 1, 10);
     final t2 = DateTime.utc(2026, 9, 1, 12);
+    final now = DateTime.utc(2026, 9, 1, 13); // serverNow == localNow: no skew
 
     test('server newer -> take the server row', () {
-      expect(decideNormalConflict(serverUpdatedAt: t2, localUpdatedAt: t1),
+      expect(
+          decideNormalConflict(
+              serverUpdatedAt: t2,
+              localUpdatedAt: t1,
+              serverNow: now,
+              localNow: now),
           NormalConflictDecision.takeServer);
     });
 
     test('local newer -> rebase onto fresh base_revision and retry once', () {
+      expect(
+          decideNormalConflict(
+              serverUpdatedAt: t1,
+              localUpdatedAt: t2,
+              serverNow: now,
+              localNow: now),
+          NormalConflictDecision.rebaseAndRetry);
+    });
+
+    test('timestamps tied -> park (takeServer), never guess', () {
+      expect(
+          decideNormalConflict(
+              serverUpdatedAt: t1,
+              localUpdatedAt: t1,
+              serverNow: now,
+              localNow: now),
+          NormalConflictDecision.takeServer);
+    });
+
+    test('server updated_at unknown -> park, not rebase', () {
+      expect(
+          decideNormalConflict(
+              serverUpdatedAt: null,
+              localUpdatedAt: t1,
+              serverNow: now,
+              localNow: now),
+          NormalConflictDecision.takeServer);
+    });
+
+    test('no server_time (pre-084) -> park even when local looks newer', () {
       expect(decideNormalConflict(serverUpdatedAt: t1, localUpdatedAt: t2),
-          NormalConflictDecision.rebaseAndRetry);
-    });
-
-    test('timestamps tied -> rebase and retry (local wins ties)', () {
-      expect(decideNormalConflict(serverUpdatedAt: t1, localUpdatedAt: t1),
-          NormalConflictDecision.rebaseAndRetry);
-    });
-
-    test('server time unknown -> rebase and retry', () {
-      expect(decideNormalConflict(serverUpdatedAt: null, localUpdatedAt: t1),
-          NormalConflictDecision.rebaseAndRetry);
+          NormalConflictDecision.takeServer);
     });
 
     test('local time unknown -> take the server row (safe default)', () {

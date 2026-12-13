@@ -36,6 +36,7 @@ import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/design_tokens.dart';
 import '../../../core/design/m360_dirty_guard.dart';
+import '../../../core/design/m360_feedback.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../data/models/result.dart';
@@ -179,12 +180,9 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
       '${d.year}-${d.month.toString().padLeft(2, '0')}-'
       '${d.day.toString().padLeft(2, '0')}';
 
-  void _snack(String msg) {
+  void _snack(String msg, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(msg,
-            style: AppTypography.labelNastaliq
-                .copyWith(color: AppColors.surface))));
+    showM360SnackBar(context, msg, isError: isError);
   }
 
   // ── Navigation ────────────────────────────────────────────────
@@ -214,24 +212,25 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
         break;
       case 1:
         if (_validSubjects.isEmpty) {
-          _snack('کم از کم ایک مضمون (نام اور کل نمبر) درج کریں');
+          _snack('کم از کم ایک مضمون (نام اور کل نمبر) درج کریں',
+              isError: true);
           return;
         }
         setState(() => _step++);
         break;
       case 2:
         if (_selectedIds.isEmpty) {
-          _snack('کم از کم ایک طالب علم منتخب کریں');
+          _snack('کم از کم ایک طالب علم منتخب کریں', isError: true);
           return;
         }
         await _loadExistingMarks();
-        setState(() => _step++);
+        if (mounted) setState(() => _step++);
         break;
       case 6:
         // Step 7 shows the real publish state — refresh it from the
         // repository in case the exam changed elsewhere.
         await _refreshExamStatus();
-        setState(() => _step++);
+        if (mounted) setState(() => _step++);
         break;
       case 7:
         if (mounted) Navigator.of(context).pop();
@@ -245,11 +244,11 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
     final name = _nameCtrl.text.trim();
     final totalMarks = int.tryParse(_totalMarksCtrl.text.trim());
     if (name.isEmpty) {
-      _snack('امتحان کا نام لکھیں');
+      _snack('امتحان کا نام لکھیں', isError: true);
       return;
     }
     if (totalMarks == null || totalMarks <= 0) {
-      _snack('کل نمبر درست لکھیں');
+      _snack('کل نمبر درست لکھیں', isError: true);
       return;
     }
     setState(() => _busy = true);
@@ -268,7 +267,7 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
     } catch (e) {
       AppLogger()
           .warning('_ExamWizardScreenState._createExam failed', error: e);
-      _snack('امتحان بنانے میں خرابی ہوئی');
+      _snack('امتحان بنانے میں خرابی ہوئی', isError: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -313,11 +312,11 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
       setState(() => _examStatus = ExamStatus.published);
       _snack('نتائج شائع ہو گئے');
     } on StateError {
-      _snack('امتحان کی حالت شائع کرنے کے لیے درست نہیں');
+      _snack('امتحان کی حالت شائع کرنے کے لیے درست نہیں', isError: true);
     } catch (e) {
       AppLogger()
           .warning('_ExamWizardScreenState._publishExam failed', error: e);
-      _snack('شائع کرنے میں خرابی ہوئی');
+      _snack('شائع کرنے میں خرابی ہوئی', isError: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -882,7 +881,7 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
                 'منظوری کا اختیار ناظم تعلیم کے پاس ہے — براہ کرم ان سے '
                 'رابطہ کریں',
                 style: AppTypography.labelNastaliq.copyWith(
-                  color: AppColors.warning,
+                  color: context.fg(AppColors.warning),
                 ),
               ),
             if (canApprove) ...[

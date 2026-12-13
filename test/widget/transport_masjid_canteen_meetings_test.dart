@@ -143,6 +143,7 @@ class FakeCanteenRepo implements ICanteenRepository {
     required String itemId,
     required int qty,
     String? studentId,
+    String? idempotencyKey,
   }) async {
     sales.add((itemId: itemId, qty: qty));
     return 50.0 * qty;

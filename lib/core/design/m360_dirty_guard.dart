@@ -266,3 +266,64 @@ mixin M360DirtyFormMixin<T extends StatefulWidget> on State<T> {
     );
   }
 }
+
+/// Dirty guard for dialog forms whose controllers are created by the
+/// caller (the module-clone pattern: controllers in an async function,
+/// `showDialog` with a plain builder — no [State] to mix
+/// [M360DirtyFormMixin] into). Wrap the dialog widget:
+///
+/// ```dart
+/// builder: (ctx) => M360GuardedForm(
+///   controllers: [name, capacity],
+///   child: M360Dialog(...),
+/// )
+/// ```
+///
+/// The baseline is the controllers' text at first build (seeded edit
+/// values start clean). Barrier tap / system back / a `maybePop()`
+/// cancel ask before discarding; the save-success `Navigator.pop`
+/// stays unguarded, exactly like [M360DirtyGuard]. [extraSnapshot]
+/// folds non-controller selection state (dropdowns, chips) in — pass
+/// a closure reading the builder's local variables; it is re-read on
+/// every controller change and every rebuild of this widget's parent
+/// (StatefulBuilder dialogs rebuild the whole dialog, guard included).
+class M360GuardedForm extends StatefulWidget {
+  /// Creates a guarded dialog form wrapper.
+  const M360GuardedForm({
+    super.key,
+    required this.controllers,
+    required this.child,
+    this.extraSnapshot,
+  });
+
+  /// Text controllers whose contents define dirtiness.
+  final List<TextEditingController> controllers;
+
+  /// The dialog widget.
+  final Widget child;
+
+  /// Optional non-controller selection state, snapshotted as text.
+  final String Function()? extraSnapshot;
+
+  @override
+  State<M360GuardedForm> createState() => _M360GuardedFormState();
+}
+
+class _M360GuardedFormState extends State<M360GuardedForm> {
+  String? _baseline;
+
+  String get _snapshot => [
+        for (final c in widget.controllers) c.text,
+        widget.extraSnapshot?.call() ?? '',
+      ].join('|');
+
+  @override
+  Widget build(BuildContext context) {
+    _baseline ??= _snapshot;
+    return M360DirtyGuard(
+      isDirty: () => _snapshot != _baseline,
+      dirtyListenable: Listenable.merge(widget.controllers),
+      child: widget.child,
+    );
+  }
+}

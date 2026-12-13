@@ -318,10 +318,13 @@ extension TenantBrandedTheme on ThemeData {
         backgroundColor: branding.accentColor,
         foregroundColor: onAccent,
       ),
+      // Merge, never replace wholesale (UI medium audit): the old
+      // styleFrom dropped the base padding, 12dp shape, elevation and
+      // Nastaleeq button text style for every branded tenant.
       elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: branding.primaryColor,
-          foregroundColor: onPrimary,
+        style: (elevatedButtonTheme.style ?? const ButtonStyle()).copyWith(
+          backgroundColor: WidgetStatePropertyAll(branding.primaryColor),
+          foregroundColor: WidgetStatePropertyAll(onPrimary),
         ),
       ),
     );

@@ -1,0 +1,18 @@
+# Supabase CLI config — intentionally minimal (SEC-M3, Wave C).
+#
+# The only setting pinned here is verify-certificate's
+# verify_jwt = false: public certificate verification is called
+# by employers/boards holding a printed certificate, who have no
+# account. Without this pin, a redeploy with CLI defaults
+# silently flips the function to verify_jwt = true and public
+# verification breaks (or, worse, an operator "fixes" it by
+# loosening something else). The function is safe unauthenticated
+# only because of its controls: 10-hex random serial suffix
+# (migration 083), 30/hour/IP rate limit, minimal response fields.
+#
+# Every other function keeps the CLI default verify_jwt = true.
+# Do not add project-wide settings here without checking what
+# `supabase functions deploy` / `supabase start` would change.
+
+[functions.verify-certificate]
+verify_jwt = false

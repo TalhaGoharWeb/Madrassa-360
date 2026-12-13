@@ -82,8 +82,8 @@ class _PlansScreenState extends State<PlansScreen> {
     final confirm = await showM360ConfirmDialog(
       context,
       title: 'پلان حذف کریں؟',
-      message: 'Delete plan "$name"? This is blocked if any subscription or '
-          'license references it.',
+      message: '«$name» حذف ہو جائے گا۔ اگر کوئی سبسکرپشن یا لائسنس اس سے '
+          'منسلک ہے تو حذف نہیں ہوگا۔',
       confirmLabel: 'حذف کریں',
       cancelLabel: 'منسوخ',
       danger: true,
@@ -133,7 +133,7 @@ class _PlansScreenState extends State<PlansScreen> {
           ? M360EmptyState(
               icon: Icons.card_membership_outlined,
               title: 'کوئی پلان نہیں',
-              description: 'Create the first license plan.',
+              description: 'پہلا لائسنس پلان بنائیں۔',
               actionLabel: 'نیا پلان',
               onAction: () => _openEditor(),
             )
@@ -228,7 +228,21 @@ class _PlanEditorDialog extends StatefulWidget {
   State<_PlanEditorDialog> createState() => _PlanEditorDialogState();
 }
 
-class _PlanEditorDialogState extends State<_PlanEditorDialog> {
+class _PlanEditorDialogState extends State<_PlanEditorDialog>
+    with M360DirtyFormMixin {
+  @override
+  List<TextEditingController> get dirtyControllers => [
+        _name,
+        _description,
+        _maxStudents,
+        _maxTeachers,
+        _maxUsers,
+        _price,
+        _modules
+      ];
+
+  @override
+  String get dirtySnapshotExtra => '$_isActive';
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _description;
@@ -318,7 +332,7 @@ class _PlanEditorDialogState extends State<_PlanEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return M360Dialog(
+    return guardForm(M360Dialog(
       title: widget.plan == null ? 'نیا پلان' : 'پلان میں ترمیم',
       content: Form(
         key: _formKey,
@@ -327,14 +341,14 @@ class _PlanEditorDialogState extends State<_PlanEditorDialog> {
           children: [
             M360TextField(
               controller: _name,
-              label: 'نام / Name *',
+              label: 'پلان کا نام *',
               validator: (v) =>
                   (v == null || v.trim().isEmpty) ? 'یہ خانہ ضروری ہے' : null,
             ),
             const SizedBox(height: 10),
             M360TextField(
               controller: _description,
-              label: 'تفصیل / Description',
+              label: 'تفصیل',
               maxLines: 2,
             ),
             const SizedBox(height: 10),
@@ -343,7 +357,7 @@ class _PlanEditorDialogState extends State<_PlanEditorDialog> {
                 Expanded(
                   child: M360TextField(
                     controller: _maxStudents,
-                    label: 'Max students',
+                    label: 'زیادہ سے زیادہ طلبہ',
                     keyboardType: TextInputType.number,
                   ),
                 ),
@@ -351,7 +365,7 @@ class _PlanEditorDialogState extends State<_PlanEditorDialog> {
                 Expanded(
                   child: M360TextField(
                     controller: _maxTeachers,
-                    label: 'Max teachers',
+                    label: 'زیادہ سے زیادہ اساتذہ',
                     keyboardType: TextInputType.number,
                   ),
                 ),
@@ -359,7 +373,7 @@ class _PlanEditorDialogState extends State<_PlanEditorDialog> {
                 Expanded(
                   child: M360TextField(
                     controller: _maxUsers,
-                    label: 'Max users',
+                    label: 'زیادہ سے زیادہ صارفین',
                     keyboardType: TextInputType.number,
                   ),
                 ),
@@ -368,21 +382,21 @@ class _PlanEditorDialogState extends State<_PlanEditorDialog> {
             const SizedBox(height: 10),
             M360TextField(
               controller: _price,
-              label: 'قیمت/ماہ / Price monthly',
+              label: 'ماہانہ قیمت (روپے)',
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
             ),
             const SizedBox(height: 10),
             M360TextField(
               controller: _modules,
-              label: 'ماڈیولز / Enabled modules',
-              hint: 'students, teachers, fees, … (comma separated)',
+              label: 'فعال ماڈیولز',
+              hint: 'students, teachers, fees, … (کوما سے الگ کریں)',
             ),
             const SizedBox(height: 10),
             SwitchListTile(
               value: _isActive,
               onChanged: (v) => setState(() => _isActive = v),
-              title: Text('فعال / Active', style: AppTypography.titleSmall),
+              title: Text('فعال', style: AppTypography.titleSmall),
               dense: true,
             ),
           ],
@@ -391,7 +405,8 @@ class _PlanEditorDialogState extends State<_PlanEditorDialog> {
       actions: [
         M360TertiaryButton(
           label: 'منسوخ',
-          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+          onPressed:
+              _saving ? null : () => Navigator.of(context).maybePop(false),
         ),
         M360PrimaryButton(
           label: 'محفوظ کریں',
@@ -399,6 +414,6 @@ class _PlanEditorDialogState extends State<_PlanEditorDialog> {
           onPressed: _saving ? null : _save,
         ),
       ],
-    );
+    ));
   }
 }

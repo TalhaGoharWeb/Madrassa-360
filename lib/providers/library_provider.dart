@@ -336,8 +336,8 @@ final libraryProvider = StateNotifierProvider<LibraryNotifier, LibraryState>(
 
 /// Parent view: one child's issued books (read-only, RLS guardian
 /// clause migration 076). borrower_id holds the student id.
-final parentBooksProvider =
-    FutureProvider.family<List<BookIssue>, String>((ref, studentId) async {
+final parentBooksProvider = FutureProvider.autoDispose
+    .family<List<BookIssue>, String>((ref, studentId) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return const [];
   final rows = await SupabaseService.client

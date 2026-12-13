@@ -9,7 +9,8 @@
 // because of the controls below; do not copy this pattern elsewhere.
 //
 // Controls:
-//   * Serials carry a random 4-hex suffix (migration 079), so the
+//   * Serials carry a random 10-hex suffix (migration 083;
+//     legacy 4-hex serials still verify), so the
 //     lookup key is not enumerable by walking a sequence.
 //   * IP rate limit via the shared guard limiter (fail-closed 503
 //     on infra error, 429 on breach).
@@ -32,7 +33,7 @@ import {
   serviceClient,
 } from "../_shared/guard.ts";
 
-const SERIAL_RE = /^M360-\d{4}-\d{6}-[0-9A-F]{4}$/;
+const SERIAL_RE = /^M360-\d{4}-\d{6}-[0-9A-F]{4,10}$/;
 
 Deno.serve(async (req: Request) => {
   const pre = preflight(req);

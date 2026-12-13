@@ -19,8 +19,8 @@ final salaryRepositoryProvider = Provider<ISalaryRepository>(
 /// Staff rows + payments for one 'YYYY-MM' month, joined for the
 /// salary home. Inactive staff appear only when they were paid
 /// that month (final settlement stays visible).
-final salaryMonthProvider = FutureProvider.family<List<StaffSalaryRow>, String>(
-    (ref, salaryMonth) async {
+final salaryMonthProvider = FutureProvider.autoDispose
+    .family<List<StaffSalaryRow>, String>((ref, salaryMonth) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return const <StaffSalaryRow>[];
   final repo = ref.watch(salaryRepositoryProvider);
@@ -44,8 +44,8 @@ final salaryMonthProvider = FutureProvider.family<List<StaffSalaryRow>, String>(
 });
 
 /// Payment history of one staff member (staff detail dialog).
-final salaryHistoryProvider =
-    FutureProvider.family<List<SalaryPayment>, String>((ref, staffId) async {
+final salaryHistoryProvider = FutureProvider.autoDispose
+    .family<List<SalaryPayment>, String>((ref, staffId) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return const <SalaryPayment>[];
   return ref

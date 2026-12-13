@@ -36,6 +36,17 @@ final allStudentsProvider = FutureProvider<List<Student>>((ref) async {
   return repo.getAllStudents(tenantId: tenantId);
 });
 
+/// Graduated students only (alumni screen). PERF (expensive build):
+/// the status filter runs once per roster change here, not on every
+/// alumni-screen rebuild/keystroke; the screen only applies its
+/// search query over this already-small list.
+final graduatedStudentsProvider = Provider<AsyncValue<List<Student>>>((ref) {
+  return ref.watch(allStudentsProvider).whenData(
+        (students) =>
+            students.where((s) => s.status == Student.statusGraduated).toList(),
+      );
+});
+
 // ─────────────────────────────────────────────
 // Admin Register filtering (REG-P3-065, REG-P2-042)
 // ─────────────────────────────────────────────
@@ -113,9 +124,8 @@ class StudentRegisterView {
 /// never loaded whole. The screen only watches this provider; the
 /// search text the provider sees is the screen's debounced (committed)
 /// value, so typing never refilters per keystroke (REG-P3-065).
-final studentRegisterViewProvider =
-    FutureProvider.family<StudentRegisterView, StudentRegisterFilter>(
-        (ref, filter) async {
+final studentRegisterViewProvider = FutureProvider.autoDispose
+    .family<StudentRegisterView, StudentRegisterFilter>((ref, filter) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) {
     return const StudentRegisterView(
@@ -151,8 +161,8 @@ final studentRegisterViewProvider =
 // Students by Class (family provider keyed by classId)
 // ─────────────────────────────────────────────
 
-final studentsByClassProvider =
-    FutureProvider.family<List<Student>, String>((ref, classId) async {
+final studentsByClassProvider = FutureProvider.autoDispose
+    .family<List<Student>, String>((ref, classId) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return <Student>[];
   final repo = ref.watch(studentRepositoryProvider);
@@ -163,8 +173,8 @@ final studentsByClassProvider =
 // Students by Darja (family provider keyed by darjaId)
 // ─────────────────────────────────────────────
 
-final studentsByDarjaProvider =
-    FutureProvider.family<List<Student>, String>((ref, darjaId) async {
+final studentsByDarjaProvider = FutureProvider.autoDispose
+    .family<List<Student>, String>((ref, darjaId) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return <Student>[];
   final repo = ref.watch(studentRepositoryProvider);
@@ -176,7 +186,7 @@ final studentsByDarjaProvider =
 // ─────────────────────────────────────────────
 
 final studentByIdProvider =
-    FutureProvider.family<Student?, String>((ref, studentId) async {
+    FutureProvider.autoDispose.family<Student?, String>((ref, studentId) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return null;
   final repo = ref.watch(studentRepositoryProvider);

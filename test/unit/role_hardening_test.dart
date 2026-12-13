@@ -172,7 +172,7 @@ void main() {
       final fnAt = ts.indexOf('async function handleSetPlatformRole(');
       expect(fnAt, isNot(-1), reason: 'handleSetPlatformRole must exist');
       final body = ts.substring(fnAt);
-      expect(body, contains('last_platform_admin'),
+      expect(body, contains('last_platform_owner'),
           reason: 'revoking the last platform admin must be refused');
     });
   });

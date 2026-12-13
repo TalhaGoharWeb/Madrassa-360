@@ -12,10 +12,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_permissions.dart';
+import '../../../core/errors/module_error_mapper.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/meta_join.dart';
 import '../../../data/models/masjid.dart';
-import '../../../data/repositories/masjid_repository.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/masjid_provider.dart';
 import '../../shell/shell_page_body.dart';
@@ -116,8 +116,8 @@ class MasjidScreen extends ConsumerWidget {
                                   d.notes,
                                 ])),
                                 trailing: canManage
-                                    ? IconButton(
-                                        icon: const Icon(Icons.delete_outline),
+                                    ? M360IconButton(
+                                        icon: Icons.delete_outline,
                                         tooltip: 'حذف کریں',
                                         onPressed: () =>
                                             _deleteDuty(context, ref, d),
@@ -172,8 +172,8 @@ class MasjidScreen extends ConsumerWidget {
                                   if (k.topic != null) 'موضوع: ${k.topic}',
                                 ])),
                                 trailing: canManage
-                                    ? IconButton(
-                                        icon: const Icon(Icons.delete_outline),
+                                    ? M360IconButton(
+                                        icon: Icons.delete_outline,
                                         tooltip: 'حذف کریں',
                                         onPressed: () =>
                                             _deleteKhutbah(context, ref, k),
@@ -201,57 +201,64 @@ class MasjidScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: Text('${existing.prayer.labelUr} کا وقت'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: const Text('اذان'),
-                trailing: Text(prayerTimeLabel(adhan)),
-                onTap: () async {
-                  final picked = await showTimePicker(
-                    context: ctx,
-                    initialTime: _parseTime(adhan) ??
-                        const TimeOfDay(hour: 5, minute: 0),
-                  );
-                  if (picked != null) {
-                    setState(() => adhan = _formatTime(picked));
-                  }
-                },
+        builder: (ctx, setState) => M360GuardedForm(
+          controllers: [note],
+          extraSnapshot: () => '$adhan|$jamaat',
+          child: M360Dialog(
+            title: '${existing.prayer.labelUr} کا وقت',
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  title: const Text('اذان'),
+                  trailing: Text(prayerTimeLabel(adhan)),
+                  onTap: () async {
+                    final picked = await showTimePicker(
+                      context: ctx,
+                      initialTime: _parseTime(adhan) ??
+                          const TimeOfDay(hour: 5, minute: 0),
+                    );
+                    if (picked != null && ctx.mounted) {
+                      setState(() => adhan = _formatTime(picked));
+                    }
+                  },
+                ),
+                ListTile(
+                  title: const Text('جماعت'),
+                  trailing: Text(prayerTimeLabel(jamaat)),
+                  onTap: () async {
+                    final picked = await showTimePicker(
+                      context: ctx,
+                      initialTime: _parseTime(jamaat) ??
+                          const TimeOfDay(hour: 5, minute: 30),
+                    );
+                    if (picked != null && ctx.mounted) {
+                      setState(() => jamaat = _formatTime(picked));
+                    }
+                  },
+                ),
+                M360TextField(
+                  label: 'نوٹ (مثلاً: گرمیوں میں تبدیلی)',
+                  controller: note,
+                ),
+              ],
+            ),
+            actions: [
+              M360TertiaryButton(
+                label: 'منسوخ',
+                onPressed: () => Navigator.of(ctx).maybePop(false),
               ),
-              ListTile(
-                title: const Text('جماعت'),
-                trailing: Text(prayerTimeLabel(jamaat)),
-                onTap: () async {
-                  final picked = await showTimePicker(
-                    context: ctx,
-                    initialTime: _parseTime(jamaat) ??
-                        const TimeOfDay(hour: 5, minute: 30),
-                  );
-                  if (picked != null) {
-                    setState(() => jamaat = _formatTime(picked));
-                  }
-                },
-              ),
-              TextField(
-                controller: note,
-                decoration: const InputDecoration(
-                    labelText: 'نوٹ (مثلاً: گرمیوں میں تبدیلی)'),
+              M360PrimaryButton(
+                label: 'محفوظ کریں',
+                onPressed: () => Navigator.pop(ctx, true),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('منسوخ')),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('محفوظ کریں')),
-          ],
         ),
       ),
     );
+    final noteText = note.text.trim();
+    note.dispose();
     if (ok != true || !context.mounted) return;
     try {
       await ref.read(masjidRepositoryProvider).savePrayerTime(PrayerTime(
@@ -259,12 +266,15 @@ class MasjidScreen extends ConsumerWidget {
             prayer: existing.prayer,
             adhanTime: adhan,
             jamaatTime: jamaat,
-            note: note.text.trim(),
+            note: noteText,
           ));
       ref.invalidate(prayerTimesProvider);
       if (context.mounted) _snack(context, 'وقت محفوظ ہو گیا');
     } catch (e) {
-      if (context.mounted) _snack(context, masjidErrorUrdu(e));
+      if (context.mounted) {
+        _snack(context, _masjidError(e, 'masjid/savePrayerTime'),
+            isError: true);
+      }
     }
   }
 
@@ -278,17 +288,16 @@ class MasjidScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: const Text('ڈیوٹی شامل کریں'),
-          content: SingleChildScrollView(
-            child: Column(
+        builder: (ctx, setState) => M360GuardedForm(
+          controllers: [person],
+          extraSnapshot: () => '$role|$prayer|$date',
+          child: M360Dialog(
+            title: 'ڈیوٹی شامل کریں',
+            content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextField(
-                  controller: person,
-                  decoration: const InputDecoration(labelText: 'نام *'),
-                ),
+                M360TextField(label: 'نام *', controller: person),
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
@@ -328,26 +337,32 @@ class MasjidScreen extends ConsumerWidget {
                       firstDate: DateTime(2020),
                       lastDate: DateTime(2100),
                     );
-                    if (picked != null) setState(() => date = picked);
+                    if (picked != null && ctx.mounted) {
+                      setState(() => date = picked);
+                    }
                   },
                 ),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('منسوخ')),
-            FilledButton(
+            actions: [
+              M360TertiaryButton(
+                label: 'منسوخ',
+                onPressed: () => Navigator.of(ctx).maybePop(false),
+              ),
+              M360PrimaryButton(
+                label: 'محفوظ کریں',
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('محفوظ کریں')),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
+    final personText = person.text.trim();
+    person.dispose();
     if (ok != true || !context.mounted) return;
-    if (person.text.trim().isEmpty) {
-      _snack(context, 'نام لکھیں');
+    if (personText.isEmpty) {
+      _snack(context, 'نام لکھیں', isError: true);
       return;
     }
     try {
@@ -356,13 +371,15 @@ class MasjidScreen extends ConsumerWidget {
             tenantId: tenantId,
             dutyDate: date,
             role: role,
-            personName: person.text.trim(),
+            personName: personText,
             prayer: prayer,
           ));
       ref.invalidate(masjidDutiesProvider);
       if (context.mounted) _snack(context, 'ڈیوٹی محفوظ ہو گئی');
     } catch (e) {
-      if (context.mounted) _snack(context, masjidErrorUrdu(e));
+      if (context.mounted) {
+        _snack(context, _masjidError(e, 'masjid/saveDuty'), isError: true);
+      }
     }
   }
 
@@ -379,48 +396,54 @@ class MasjidScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: const Text('خطبہ شامل کریں'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: khateeb,
-                decoration: const InputDecoration(labelText: 'خطیب کا نام *'),
+        builder: (ctx, setState) => M360GuardedForm(
+          controllers: [khateeb, topic],
+          extraSnapshot: () => '$date',
+          child: M360Dialog(
+            title: 'خطبہ شامل کریں',
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                M360TextField(label: 'خطیب کا نام *', controller: khateeb),
+                M360TextField(label: 'موضوع', controller: topic),
+                ListTile(
+                  title: const Text('تاریخ'),
+                  trailing: Text(urduLongDate(date)),
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate: date,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2100),
+                    );
+                    if (picked != null && ctx.mounted) {
+                      setState(() => date = picked);
+                    }
+                  },
+                ),
+              ],
+            ),
+            actions: [
+              M360TertiaryButton(
+                label: 'منسوخ',
+                onPressed: () => Navigator.of(ctx).maybePop(false),
               ),
-              TextField(
-                controller: topic,
-                decoration: const InputDecoration(labelText: 'موضوع'),
-              ),
-              ListTile(
-                title: const Text('تاریخ'),
-                trailing: Text(urduLongDate(date)),
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: ctx,
-                    initialDate: date,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2100),
-                  );
-                  if (picked != null) setState(() => date = picked);
-                },
+              M360PrimaryButton(
+                label: 'محفوظ کریں',
+                onPressed: () => Navigator.pop(ctx, true),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('منسوخ')),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('محفوظ کریں')),
-          ],
         ),
       ),
     );
+    final khateebText = khateeb.text.trim();
+    final topicText = topic.text.trim();
+    khateeb.dispose();
+    topic.dispose();
     if (ok != true || !context.mounted) return;
-    if (khateeb.text.trim().isEmpty) {
-      _snack(context, 'خطیب کا نام لکھیں');
+    if (khateebText.isEmpty) {
+      _snack(context, 'خطیب کا نام لکھیں', isError: true);
       return;
     }
     try {
@@ -428,13 +451,15 @@ class MasjidScreen extends ConsumerWidget {
             id: '',
             tenantId: tenantId,
             date: date,
-            khateeb: khateeb.text.trim(),
-            topic: topic.text.trim(),
+            khateeb: khateebText,
+            topic: topicText,
           ));
       ref.invalidate(khutbahProvider);
       if (context.mounted) _snack(context, 'خطبہ محفوظ ہو گیا');
     } catch (e) {
-      if (context.mounted) _snack(context, masjidErrorUrdu(e));
+      if (context.mounted) {
+        _snack(context, _masjidError(e, 'masjid/saveKhutbah'), isError: true);
+      }
     }
   }
 
@@ -449,7 +474,9 @@ class MasjidScreen extends ConsumerWidget {
       ref.invalidate(masjidDutiesProvider);
       if (context.mounted) _snack(context, 'ڈیوٹی حذف ہو گئی');
     } catch (e) {
-      if (context.mounted) _snack(context, masjidErrorUrdu(e));
+      if (context.mounted) {
+        _snack(context, _masjidError(e, 'masjid/deleteDuty'), isError: true);
+      }
     }
   }
 
@@ -464,7 +491,9 @@ class MasjidScreen extends ConsumerWidget {
       ref.invalidate(khutbahProvider);
       if (context.mounted) _snack(context, 'خطبہ حذف ہو گیا');
     } catch (e) {
-      if (context.mounted) _snack(context, masjidErrorUrdu(e));
+      if (context.mounted) {
+        _snack(context, _masjidError(e, 'masjid/deleteKhutbah'), isError: true);
+      }
     }
   }
 }
@@ -482,9 +511,16 @@ TimeOfDay? _parseTime(String? hhmm) {
 String _formatTime(TimeOfDay t) =>
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
-void _snack(BuildContext context, String msg) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+void _snack(BuildContext context, String msg, {bool isError = false}) {
+  showM360SnackBar(context, msg, isError: isError);
 }
+
+/// Shared mapper (CODE-M4) with this module's permission wording.
+String _masjidError(Object e, String tag) => sharedModuleErrorUrdu(
+      e,
+      tag: tag,
+      permissionMessage: 'مسجد کے انتظام کی اجازت نہیں ہے',
+    );
 
 class _ErrorRetry extends StatelessWidget {
   final VoidCallback onRetry;

@@ -28,6 +28,11 @@ extension SyncEnginePush on SyncEngine {
       return; // REG-P2-035: RPC missing — wait for migration 050
     }
     if (!await _isOnline()) return;
+    // Wave C: reclaim expired claims every cycle, not only at start —
+    // a batch stranded by a dead process (or an engine recreated after
+    // tenant switch) must not wait for an app restart. The 2-minute
+    // lease + heartbeat below bound the strand.
+    await _reclaimStaleClaims();
     final entities = await _pendingEntities();
     for (final entity in entities) {
       // PERF-H2: claim batch after batch until the entity drains —
@@ -40,12 +45,42 @@ extension SyncEnginePush on SyncEngine {
         await _claimBatch(entity);
         final rows = await _claimedRows(entity);
         if (rows.isEmpty) break;
-        await _pushRowsBatched(rows);
+        await _pushWithHeartbeat(rows);
         if (_authPaused || _serverOutdated) return;
         if (rows.length < _claimBatchSize) break;
       }
     }
     if (!_disposed) _events.add(SyncEvent.pushCompleted);
+  }
+
+  /// Push a claimed batch while a heartbeat extends its lease.
+  ///
+  /// Wave C: the lease is 2 minutes (was 10 — a crash stranded rows
+  /// that long), but a 25-row batch at 30s RPC timeouts can legitimately
+  /// run longer. The heartbeat re-stamps `next_retry_at` for this
+  /// tenant's still-`in_progress` rows every 30s, so only a genuinely
+  /// dead process lets the lease lapse and [_reclaimStaleClaims] fire.
+  Future<void> _pushWithHeartbeat(List<_QueueRow> rows) async {
+    final heartbeat = Timer.periodic(
+      const Duration(milliseconds: _claimHeartbeatMs),
+      (_) => _fireAndForget(_extendClaimLease(), 'claimHeartbeat'),
+    );
+    try {
+      await _pushRowsBatched(rows);
+    } finally {
+      heartbeat.cancel();
+    }
+  }
+
+  Future<void> _extendClaimLease() async {
+    await _db.customUpdate(
+      'UPDATE sync_queue SET next_retry_at = ? '
+      "WHERE tenant_id = ? AND sync_status = 'in_progress'",
+      variables: [
+        Variable.withInt(_nowMs() + _claimLeaseMs),
+        Variable.withString(_tenantId),
+      ],
+    );
   }
 
   /// Push one entity's claimed batch with bounded concurrency
@@ -114,7 +149,7 @@ extension SyncEnginePush on SyncEngine {
 
   /// Atomically claim up to [_claimBatchSize] due rows for [entity]
   /// (`pending`, plus `failed` rows whose backoff expired), stamping a
-  /// 10-minute lease in `next_retry_at` (crash-safety, see [start]).
+  /// 2-minute lease (heartbeat-extended while pushing) in `next_retry_at` (crash-safety, see [start]).
   Future<void> _claimBatch(String entity) async {
     final now = _nowMs();
     final leaseUntil = now + _claimLeaseMs;
@@ -474,7 +509,7 @@ extension SyncEnginePush on SyncEngine {
     });
   }
 
-  /// Failure: exponential backoff — 5s, 10s, 20s, 40s — then dead_letter
+  /// Failure: jittered exponential backoff (~5s,10s,20s,40s) — then dead_letter
   /// after the 5th failure. Dead letters are surfaced via
   /// `pendingSyncCountProvider`.
   Future<void> _recordFailure(_QueueRow row, String error) async {
@@ -492,7 +527,9 @@ extension SyncEnginePush on SyncEngine {
       );
       return;
     }
-    final delayMs = _baseBackoffMs * (1 << (failures - 1)); // 5s,10s,20s,40s
+    // Wave C: jittered, capped exponential (see backoffDelayMs) so
+    // devices that failed together do not retry in lockstep.
+    final delayMs = backoffDelayMs(failures, Random().nextDouble());
     final nextRetry = _nowMs() + delayMs;
     await _db.customUpdate(
       "UPDATE sync_queue SET sync_status = 'failed', retry_count = ?, "
@@ -520,8 +557,48 @@ extension SyncEnginePush on SyncEngine {
           Variable.withInt(cutoff),
         ],
       );
+      await _purgeResolvedConflicts();
     } catch (e, st) {
       ErrorBoundary.logOnly(e, st, tag: 'sync/purgeDone');
     }
+  }
+
+  /// Wave C (Low): resolved conflicts accumulated forever — every
+  /// keep-server/retry-local left its full local+server payloads in
+  /// the DB (growth + stale personal data). Delete resolved rows
+  /// 30 days after resolution (`_resolved_at` in the payload JSON;
+  /// rows without it fall back to `created_at`). Unresolved rows are
+  /// NEVER touched. Bounded scan; hygiene must not fail the sync.
+  Future<void> _purgeResolvedConflicts() async {
+    final cutoff = _nowMs() - const Duration(days: 30).inMilliseconds;
+    final rows = await _db.customSelect(
+      'SELECT id, local_payload_json, created_at FROM sync_conflicts '
+      'WHERE tenant_id = ? AND resolved = 1 LIMIT 500',
+      variables: [Variable.withString(_tenantId)],
+    ).get();
+    final staleIds = <int>[];
+    for (final r in rows) {
+      var resolvedAtMs = (r.data['created_at'] as num?)?.toInt() ?? 0;
+      try {
+        final payload = jsonDecode('${r.data['local_payload_json'] ?? '{}'}');
+        if (payload is Map && payload['_resolved_at'] is num) {
+          resolvedAtMs = (payload['_resolved_at'] as num).toInt();
+        }
+      } catch (_) {
+        // Unparseable payload: created_at fallback above decides.
+      }
+      if (resolvedAtMs < cutoff) {
+        staleIds.add((r.data['id'] as num).toInt());
+      }
+    }
+    if (staleIds.isEmpty) return;
+    await _db.customUpdate(
+      'DELETE FROM sync_conflicts WHERE tenant_id = ? AND resolved = 1 '
+      'AND id IN (${List.filled(staleIds.length, '?').join(',')})',
+      variables: [
+        Variable.withString(_tenantId),
+        for (final id in staleIds) Variable.withInt(id),
+      ],
+    );
   }
 }

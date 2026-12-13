@@ -154,7 +154,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
     // 2. Auth: a live session must exist (we are behind the guard).
     final session = _client.auth.currentSession;
     _health['Auth'] = session != null
-        ? const _HealthResult(MaHealth.ok, 'Session valid')
+        ? const _HealthResult(MaHealth.ok, 'سیشن درست ہے')
         : const _HealthResult(
             MaHealth.down, 'No active session — re-login required');
 
@@ -226,7 +226,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => Scaffold(
-          appBar: const M360AppBar(title: 'Madrasas'),
+          appBar: const M360AppBar(title: 'مدارس'),
           body: MadrasaListScreen(
             onOpenDetail: (tenantId) {
               Navigator.of(context).push(
@@ -270,32 +270,32 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
             // labels at 360dp.
             _statCardWrap([
               MaStatCard(
-                label: 'Total madrasas',
+                label: 'کل مدارس',
                 value: '${t.total}',
                 icon: Icons.account_balance,
                 color: AppColors.primary,
                 onTap: _goToMadrasas,
               ),
               MaStatCard(
-                label: 'Active',
+                label: 'فعال',
                 value: '${t.byStatus['active'] ?? 0}',
                 icon: Icons.check_circle_outline,
                 color: AppColors.success,
               ),
               MaStatCard(
-                label: 'Trial',
+                label: 'آزمائشی',
                 value: '${t.byStatus['trial'] ?? 0}',
                 icon: Icons.science_outlined,
                 color: AppColors.info,
               ),
               MaStatCard(
-                label: 'Expired',
+                label: 'میعاد ختم',
                 value: '${t.byStatus['expired'] ?? 0}',
                 icon: Icons.timer_off_outlined,
                 color: AppColors.error,
               ),
               MaStatCard(
-                label: 'Suspended',
+                label: 'معطل',
                 value: '${t.byStatus['suspended'] ?? 0}',
                 icon: Icons.pause_circle_outline,
                 color: AppColors.warning,
@@ -305,23 +305,23 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
 
             // ── People stats ──
             MaSectionCard(
-              title: 'People across all tenants',
-              subtitle: 'Counts via platform-admin RLS',
+              title: 'تمام اداروں کے افراد',
+              subtitle: 'پلیٹ فارم منتظم کی رسائی سے شمار',
               child: _statCardWrap([
                 MaStatCard(
-                  label: 'Students',
+                  label: 'طلبہ',
                   value: _stat(_students?.toString()),
                   icon: Icons.school_outlined,
                   color: AppColors.primary,
                 ),
                 MaStatCard(
-                  label: 'Staff',
+                  label: 'عملہ',
                   value: _stat(_staff?.toString()),
                   icon: Icons.badge_outlined,
                   color: AppColors.primaryDark,
                 ),
                 MaStatCard(
-                  label: 'Users',
+                  label: 'صارفین',
                   value: _stat(_users?.toString()),
                   icon: Icons.people_outline,
                   color: AppColors.info,
@@ -331,19 +331,19 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
 
             // ── Subscription stats ──
             MaSectionCard(
-              title: 'Subscriptions',
+              title: 'سبسکرپشنز',
               subtitle: _activeSubs == null
                   ? 'tenant_subscriptions table not provisioned yet'
                   : 'Active vs expiring within 30 days',
               child: _statCardWrap([
                 MaStatCard(
-                  label: 'Active subscriptions',
+                  label: 'فعال سبسکرپشنز',
                   value: _stat(_activeSubs?.toString()),
                   icon: Icons.autorenew,
                   color: AppColors.success,
                 ),
                 MaStatCard(
-                  label: 'Expiring ≤ 30 days',
+                  label: '30 دن میں ختم ہونے والی',
                   value: _stat(_expiringSubs?.toString()),
                   icon: Icons.schedule,
                   color: AppColors.warning,
@@ -353,8 +353,8 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
 
             // ── System health ──
             MaSectionCard(
-              title: 'System health',
-              subtitle: 'Live checks — statuses are never faked',
+              title: 'نظام کی صحت',
+              subtitle: 'براہِ راست جانچ — حالت کبھی فرضی نہیں',
               actions: [
                 M360IconButton(
                   icon: Icons.refresh,
@@ -381,31 +381,31 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
             // On-device counters only. Fleet-wide aggregation across all
             // devices is a future Edge Function, not implemented yet.
             MaSectionCard(
-              title: 'Client health (this device) / کلائنٹ ہیلتھ (یہ ڈیوائس)',
+              title: 'کلائنٹ ہیلتھ (یہ ڈیوائس)',
               subtitle:
                   'On-device counters — crash_free_sessions counts sessions whose '
                   'previous run exited cleanly; failures are rolling 24h windows',
               child: _statCardWrap([
                 MaStatCard(
-                  label: 'Crash-free sessions\nکریش فری سیشنز',
+                  label: 'کریش فری سیشنز',
                   value: '${_clientHealth['crash_free_sessions'] ?? 0}',
                   icon: Icons.shield_outlined,
                   color: AppColors.success,
                 ),
                 MaStatCard(
-                  label: 'Sync failures · 24h\nہم آہنگی ناکامیاں',
+                  label: 'ہم آہنگی ناکامیاں · 24 گھنٹے',
                   value: '${_clientHealth['sync_failures_24h'] ?? 0}',
                   icon: Icons.sync_problem_outlined,
                   color: AppColors.warning,
                 ),
                 MaStatCard(
-                  label: 'Auth failures · 24h\nسائن ان ناکامیاں',
+                  label: 'سائن ان ناکامیاں · 24 گھنٹے',
                   value: '${_clientHealth['auth_failures_24h'] ?? 0}',
                   icon: Icons.lock_outline,
                   color: AppColors.error,
                 ),
                 MaStatCard(
-                  label: 'API errors · 24h\nاے پی آئی خرابیاں',
+                  label: 'اے پی آئی خرابیاں · 24 گھنٹے',
                   value: '${_clientHealth['api_errors_24h'] ?? 0}',
                   icon: Icons.cloud_off_outlined,
                   color: AppColors.info,

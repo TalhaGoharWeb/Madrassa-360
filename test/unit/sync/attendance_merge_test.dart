@@ -164,7 +164,8 @@ Future<String?> _localStatus(adb.AppDatabase db) async {
 }
 
 void main() {
-  group('decideAttendanceMerge — pure merge rule (REG-P2-055)', () {
+  group('decideAttendanceMerge — pure merge rule (REG-P2-055, Wave C)', () {
+    final now = DateTime.utc(2026, 12, 10, 10); // serverNow == localNow
     test('same status -> sameMark (both devices agree)', () {
       expect(
         decideAttendanceMerge(
@@ -196,6 +197,8 @@ void main() {
           serverStatus: 'absent',
           localUpdatedAt: DateTime.utc(2026, 12, 10, 8),
           serverUpdatedAt: DateTime.utc(2026, 12, 10, 9),
+          serverNow: now,
+          localNow: now,
         ),
         AttendanceMergeDecision.takeServer,
       );
@@ -208,13 +211,14 @@ void main() {
           serverStatus: 'present',
           localUpdatedAt: DateTime.utc(2026, 12, 10, 9),
           serverUpdatedAt: DateTime.utc(2026, 12, 10, 8),
+          serverNow: now,
+          localNow: now,
         ),
         AttendanceMergeDecision.takeLocal,
       );
     });
 
-    test('different status, tied timestamps -> takeLocal (local wins ties)',
-        () {
+    test('different status, tied -> parkForReview (do not guess)', () {
       final t = DateTime.utc(2026, 12, 10, 8);
       expect(
         decideAttendanceMerge(
@@ -222,44 +226,50 @@ void main() {
           serverStatus: 'leave',
           localUpdatedAt: t,
           serverUpdatedAt: t,
+          serverNow: now,
+          localNow: now,
         ),
-        AttendanceMergeDecision.takeLocal,
+        AttendanceMergeDecision.parkForReview,
       );
     });
 
-    test('local time unknown -> takeServer (fail toward server)', () {
+    test('local time unknown -> parkForReview', () {
       expect(
         decideAttendanceMerge(
           localStatus: 'present',
           serverStatus: 'absent',
           localUpdatedAt: null,
           serverUpdatedAt: DateTime.utc(2026, 12, 10, 8),
+          serverNow: now,
+          localNow: now,
         ),
-        AttendanceMergeDecision.takeServer,
+        AttendanceMergeDecision.parkForReview,
       );
     });
 
-    test('server time unknown -> takeLocal', () {
+    test('server updated_at unknown -> parkForReview', () {
       expect(
         decideAttendanceMerge(
           localStatus: 'present',
           serverStatus: 'absent',
           localUpdatedAt: DateTime.utc(2026, 12, 10, 8),
           serverUpdatedAt: null,
+          serverNow: now,
+          localNow: now,
         ),
-        AttendanceMergeDecision.takeLocal,
+        AttendanceMergeDecision.parkForReview,
       );
     });
 
-    test('both unknown -> takeServer', () {
+    test('no server_time (pre-084) -> parkForReview', () {
       expect(
         decideAttendanceMerge(
           localStatus: 'present',
           serverStatus: 'absent',
-          localUpdatedAt: null,
-          serverUpdatedAt: null,
+          localUpdatedAt: DateTime.utc(2026, 12, 10, 9),
+          serverUpdatedAt: DateTime.utc(2026, 12, 10, 8),
         ),
-        AttendanceMergeDecision.takeServer,
+        AttendanceMergeDecision.parkForReview,
       );
     });
   });
@@ -274,6 +284,7 @@ void main() {
             'server_revision': 5,
             'server_row': _serverRow(status: 'present', updatedAt: _t1),
             'financial': false,
+            'server_time': DateTime.now().toUtc().toIso8601String(),
           };
       final engine = SyncEngine(
         db: db,
@@ -300,6 +311,7 @@ void main() {
             'server_revision': 5,
             'server_row': _serverRow(status: 'absent', updatedAt: _t1),
             'financial': false,
+            'server_time': DateTime.now().toUtc().toIso8601String(),
           };
       final engine = SyncEngine(
         db: db,
@@ -330,6 +342,7 @@ void main() {
             'server_revision': 5,
             'server_row': _serverRow(status: 'present', updatedAt: _t0),
             'financial': false,
+            'server_time': DateTime.now().toUtc().toIso8601String(),
           };
         }
         return {'ok': true, 'new_revision': 6};
@@ -375,6 +388,7 @@ void main() {
             'server_revision': 5,
             'server_row': duplicateRow(status: 'present', updatedAt: _t1),
             'financial': false,
+            'server_time': DateTime.now().toUtc().toIso8601String(),
           };
       final engine = SyncEngine(
         db: db,
@@ -407,6 +421,7 @@ void main() {
             'server_revision': 5,
             'server_row': duplicateRow(status: 'present', updatedAt: _t0),
             'financial': false,
+            'server_time': DateTime.now().toUtc().toIso8601String(),
           };
         }
         return {'ok': true, 'new_revision': 6};
@@ -449,6 +464,7 @@ void main() {
             'server_revision': 5,
             'server_row': _serverRow(status: 'present', updatedAt: _t0),
             'financial': false,
+            'server_time': DateTime.now().toUtc().toIso8601String(),
           };
       transport.onFetchRow = (table, tenantId, id) async =>
           ServerRowFound(_serverRow(status: 'present', updatedAt: _t0));

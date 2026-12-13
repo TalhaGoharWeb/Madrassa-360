@@ -59,11 +59,21 @@ class M360AppBar extends StatelessWidget implements PreferredSizeWidget {
               onPressed: onBack ?? () => Navigator.of(context).maybePop(),
             )
           : null,
-      title: Text(
-        title,
-        textDirection: TextDirection.rtl,
-        style: AppTypography.titleMedium,
-        overflow: TextOverflow.ellipsis,
+      // Truncation chrome (UI medium): the screen title must not
+      // ellipsis away at 360px / large text scale. Scale the single
+      // Nastaleeq line down to fit instead — full title, slightly
+      // smaller, never cut. (Two wrapped lines would clip in the
+      // fixed toolbar height.)
+      title: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(
+          title,
+          textDirection: TextDirection.rtl,
+          style: AppTypography.titleMedium,
+          maxLines: 1,
+          softWrap: false,
+        ),
       ),
       actions: actions,
       bottom: bottom,

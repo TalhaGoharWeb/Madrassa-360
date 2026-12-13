@@ -31,6 +31,15 @@
 --
 -- Idempotent: CREATE OR REPLACE functions, CREATE INDEX IF NOT
 -- EXISTS, schema_migrations ON CONFLICT DO NOTHING.
+--
+-- CORRECTION (Wave C, 2026-12-14): live public.fees has NO status
+-- column (first live apply failed HTTP 400; staging passed only
+-- because its legacy preamble table has one). Fee status is
+-- client-derived and is derived here in SQL with identical
+-- semantics (FeeRecordView/collect-fee): remaining <= 0 -> paid
+-- (incl. amount_due = 0); else due_date < today -> past_due
+-- (overdue outranks partial, as in chipKind); else amount_paid
+-- > 0 -> partial; else pending.
 -- ═══════════════════════════════════════════════════════════════
 
 BEGIN;
@@ -54,10 +63,17 @@ SECURITY INVOKER
 SET search_path = public
 AS $$
   WITH live_fees AS (
-    SELECT *
-      FROM public.fees
-     WHERE tenant_id = p_tenant_id
-       AND deleted_at IS NULL
+    SELECT f.*,
+           CASE
+             WHEN f.amount_paid >= f.amount_due THEN 'paid'
+             WHEN f.due_date IS NOT NULL AND f.due_date < p_today
+               THEN 'past_due'
+             WHEN f.amount_paid > 0 THEN 'partial'
+             ELSE 'pending'
+           END AS status
+      FROM public.fees f
+     WHERE f.tenant_id = p_tenant_id
+       AND f.deleted_at IS NULL
   ),
   fee_agg AS (
     SELECT
@@ -307,12 +323,22 @@ STABLE
 SECURITY INVOKER
 SET search_path = public
 AS $$
-  SELECT DISTINCT ON (f.student_id) f.student_id, f.status
-    FROM public.fees f
-   WHERE f.tenant_id = p_tenant_id
-     AND f.deleted_at IS NULL
-   ORDER BY f.student_id,
-            CASE f.status
+  SELECT DISTINCT ON (d.student_id) d.student_id, d.status
+    FROM (
+      SELECT f.student_id,
+             CASE
+               WHEN f.amount_paid >= f.amount_due THEN 'paid'
+               WHEN f.due_date IS NOT NULL
+                    AND f.due_date < CURRENT_DATE THEN 'past_due'
+               WHEN f.amount_paid > 0 THEN 'partial'
+               ELSE 'pending'
+             END AS status
+        FROM public.fees f
+       WHERE f.tenant_id = p_tenant_id
+         AND f.deleted_at IS NULL
+    ) d
+   ORDER BY d.student_id,
+            CASE d.status
               WHEN 'past_due' THEN 4
               WHEN 'partial' THEN 3
               WHEN 'pending' THEN 2
@@ -368,8 +394,10 @@ GRANT EXECUTE ON FUNCTION public.platform_counts(TIMESTAMPTZ)
   TO authenticated, service_role;
 
 -- ── 5. Indexes for the aggregate scans ──────────────────────────
-CREATE INDEX IF NOT EXISTS idx_082_fees_tenant_status
-  ON public.fees (tenant_id, status) WHERE deleted_at IS NULL;
+-- (No fees.status column exists live — index the derivation inputs.)
+DROP INDEX IF EXISTS public.idx_082_fees_tenant_status;
+CREATE INDEX IF NOT EXISTS idx_082_fees_tenant_due_date
+  ON public.fees (tenant_id, due_date) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_082_fees_tenant_month
   ON public.fees (tenant_id, month) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_082_payments_tenant_status_date

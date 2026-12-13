@@ -172,9 +172,8 @@ final parentResultsProvider = FutureProvider<List<SubjectResult>>((ref) async {
 /// Attendance records for one of the parent's own children.
 /// The [ParentAttendanceArgs.studentId] is re-checked against the
 /// guardian link — a forged id that isn't the caller's child returns [].
-final parentAttendanceProvider =
-    FutureProvider.family<List<AttendanceRecord>, ParentAttendanceArgs>(
-        (ref, args) async {
+final parentAttendanceProvider = FutureProvider.autoDispose
+    .family<List<AttendanceRecord>, ParentAttendanceArgs>((ref, args) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   final childIds = await ref.watch(parentChildIdsProvider.future);
   if (tenantId == null || !childIds.contains(args.studentId)) {
@@ -432,7 +431,7 @@ class ParentHomeworkArgs {
   int get hashCode => Object.hash(studentId, classId);
 }
 
-final parentHomeworkProvider = FutureProvider.family<
+final parentHomeworkProvider = FutureProvider.autoDispose.family<
     List<({Homework homework, HomeworkStatus? status})>,
     ParentHomeworkArgs>((ref, args) async {
   final tenantId = ref.watch(currentTenantIdProvider);
@@ -466,7 +465,7 @@ final parentHomeworkProvider = FutureProvider.family<
 /// Child's class timetable (Phase 15a): periods + whole-week
 /// entries. Guardian link re-checked client-side; RLS (075)
 /// scopes entries to the child's class server-side.
-final parentTimetableProvider = FutureProvider.family<
+final parentTimetableProvider = FutureProvider.autoDispose.family<
     ({
       List<TimetablePeriod> periods,
       List<TimetableEntry> entries,

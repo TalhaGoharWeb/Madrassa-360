@@ -217,7 +217,7 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
                 ),
                 child: Icon(
                   view.isIncome ? Icons.trending_up : Icons.trending_down,
-                  color: color,
+                  color: context.fg(color),
                 ),
               ),
               const SizedBox(width: 12),
@@ -251,7 +251,7 @@ class _FinanceLedgerTabState extends ConsumerState<FinanceLedgerTab> {
               Text(
                 '${view.isIncome ? '+' : '-'}${view.amountLabel}',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: color,
+                      color: context.fg(color),
                       fontWeight: FontWeight.bold,
                     ),
               ),

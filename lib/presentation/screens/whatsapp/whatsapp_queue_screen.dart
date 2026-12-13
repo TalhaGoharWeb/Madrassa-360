@@ -101,9 +101,7 @@ class _WhatsAppQueueScreenState extends ConsumerState<WhatsAppQueueScreen> {
         if (_states[i] == _RowState.pending) _states[i] = _RowState.opened;
       });
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('WhatsApp نہیں کھل سکا')),
-      );
+      showM360SnackBar(context, 'WhatsApp نہیں کھل سکا', isError: true);
     }
   }
 

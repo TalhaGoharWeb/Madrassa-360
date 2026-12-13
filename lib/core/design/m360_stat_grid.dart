@@ -30,8 +30,10 @@
 /// against these floors with the real fonts: all fit. The height is realised through the
 /// delegate's aspect ratio (cell width ÷ target height), never as a
 /// `mainAxisExtent`. Text scale grows the cells (ratio divided by the
-/// clamped scale) so a larger system font never clips a value or label
-/// inside a card.
+/// scale, clamped at 2.0 like the dashboard grids — the old 1.3 clamp
+/// clipped stat/module cards at accessibility font sizes, UI medium
+/// audit 2026-12-13) so a larger system font never clips a value or
+/// label inside a card.
 ///
 /// A width-only ratio cannot do this job: at 600dp the cells are
 /// 181dp wide but a subtitle card still needs 158dp of height (its
@@ -74,7 +76,7 @@ class M360StatGrid extends StatelessWidget {
         final maxWidth =
             constraints.maxWidth.isFinite ? constraints.maxWidth : 360.0;
         final cols = maxWidth >= 600 ? 3 : 2;
-        final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3);
+        final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
         // Content-derived cell height (see class doc): the tallest
         // real card measures ~175dp (158dp at the old 1.4 value height
         // + ~17dp from the phase-4 value height 2.0), so narrow cells

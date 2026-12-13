@@ -94,38 +94,42 @@ class _PlatformUsersScreenState extends State<PlatformUsersScreen> {
     final emailCtrl = TextEditingController();
     final ok = await showM360Dialog<bool>(
       context,
-      title: 'Add platform_support',
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          M360TextField(
-            controller: emailCtrl,
-            label: 'ای میل / Email (for your reference)',
-            keyboardType: TextInputType.emailAddress,
-          ),
-          const SizedBox(height: 10),
-          M360TextField(
-            controller: idCtrl,
-            label: 'Auth user UUID *',
-            hint: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Supabase Dashboard → Authentication → Users سے UUID کاپی '
-            'کریں۔ صارف کو کم از کم ایک بار سائن اِن ہونا چاہیے۔',
-            style: AppTypography.bodySmall.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant),
-          ),
-        ],
+      title: 'معاون منتظم شامل کریں',
+      content: M360GuardedForm(
+        controllers: [idCtrl, emailCtrl],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            M360TextField(
+              controller: emailCtrl,
+              label: 'ای میل (آپ کے حوالے کے لیے)',
+              keyboardType: TextInputType.emailAddress,
+            ),
+            const SizedBox(height: 10),
+            M360TextField(
+              controller: idCtrl,
+              label: 'صارف کا UUID *',
+              latinData: true,
+              hint: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Supabase Dashboard → Authentication → Users سے UUID کاپی '
+              'کریں۔ صارف کو کم از کم ایک بار سائن اِن ہونا چاہیے۔',
+              style: AppTypography.bodySmall.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
+          ],
+        ),
       ),
       actions: [
         M360TertiaryButton(
           label: 'منسوخ',
-          onPressed: () => Navigator.of(context).pop(false),
+          onPressed: () => Navigator.of(context).maybePop(false),
         ),
         M360PrimaryButton(
-          label: 'platform_support بنائیں',
+          label: 'معاون بنائیں',
           onPressed: () {
             final id = idCtrl.text.trim();
             final uuidOk =
@@ -208,7 +212,7 @@ class _PlatformUsersScreenState extends State<PlatformUsersScreen> {
       final confirm = await showM360ConfirmDialog(
         context,
         title: 'platform_support ہٹائیں؟',
-        message: 'Remove platform_support access for "$label"?',
+        message: '"$label" کی معاون منتظم رسائی ختم کر دیں؟',
         confirmLabel: 'ہٹائیں',
         cancelLabel: 'منسوخ',
         danger: true,
@@ -245,7 +249,7 @@ class _PlatformUsersScreenState extends State<PlatformUsersScreen> {
         description: 'پلیٹ فارم آپریٹرز — کردار دیکھیں، سپورٹ شامل/ہٹائیں',
         actions: [
           M360PrimaryButton(
-            label: 'Add support',
+            label: 'معاون شامل کریں',
             icon: Icons.person_add,
             onPressed: _addSupport,
           ),
@@ -255,9 +259,9 @@ class _PlatformUsersScreenState extends State<PlatformUsersScreen> {
           ? const M360EmptyState(
               icon: Icons.admin_panel_settings_outlined,
               title: 'کوئی پلیٹ فارم ایڈمن نہیں',
-              description: 'platform_admins is empty. Add the first '
-                  'platform_support (bootstrapping the first owner '
-                  'requires a DB superuser — see migration 004 notes).',
+              description: 'پلیٹ فارم منتظمین کی فہرست خالی ہے۔ پہلا '
+                  'معاون منتظم شامل کریں (پہلے مالک کی ابتدائی ترتیب '
+                  'کے لیے ڈیٹا بیس سپر یوزر درکار ہے — migration 004 دیکھیں)۔',
             )
           : RefreshIndicator(
               onRefresh: _load,

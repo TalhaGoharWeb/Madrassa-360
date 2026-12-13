@@ -102,6 +102,9 @@ const List<String> _pullEntities = [
 /// Decision for a NORMAL (non-financial) entity conflict once the server
 /// row is known to exist. Mirrors the branch inside
 /// [SyncEngine._handleConflict]; extracted for unit testing.
+///
+/// `takeServer` is a historical name: the engine PARKS the conflict for
+/// explicit review (d1) rather than applying the server row silently.
 enum NormalConflictDecision { takeServer, rebaseAndRetry }
 
 /// True when a conflicted entity must be parked in `sync_conflicts` and
@@ -116,24 +119,75 @@ bool isFinancialConflict({
 }) =>
     serverFinancialFlag || financialEntities.contains(entity);
 
+/// Wave C (clock-skew LWW): how far a timestamp may sit in the future
+/// (after clock correction) before it is treated as untrusted. Covers
+/// RPC latency + small clock drift between edit and push.
+const Duration _clockTrustTolerance = Duration(minutes: 5);
+
+/// Correct a client-clock timestamp onto the server's clock.
+///
+/// The server row's `updated_at` is server-stamped (046), while the
+/// local payload's `updated_at` comes from the device clock — comparing
+/// them raw let a device set hours ahead "win" every conflict and
+/// full-row-overwrite newer server work. Migration 084 makes
+/// `sync_apply_idempotent` return `server_time`; with the device's
+/// `localNow` sampled at the same moment, the offset
+/// `localNow - serverNow` is the device clock error, and subtracting it
+/// puts the local edit time on the server clock (assuming the offset
+/// was the same when the edit was made — true for a mis-set clock,
+/// which is the failure mode that matters).
+///
+/// Returns null when the comparison cannot be trusted: no server time
+/// (pre-084 server), a missing local timestamp, or a corrected local
+/// time still in the future beyond [_clockTrustTolerance] (clock was
+/// changed between edit and push, or the payload time is fabricated).
+/// Callers must park for review on null — never auto-overwrite.
+@visibleForTesting
+DateTime? correctLocalTime({
+  required DateTime? localUpdatedAt,
+  required DateTime? serverNow,
+  required DateTime? localNow,
+}) {
+  if (localUpdatedAt == null || serverNow == null || localNow == null) {
+    return null;
+  }
+  final corrected = localUpdatedAt.subtract(localNow.difference(serverNow));
+  if (corrected.isAfter(serverNow.add(_clockTrustTolerance))) return null;
+  return corrected;
+}
+
 /// Pure decision rule for normal-entity conflicts. Mirrors the branch
 /// inside [SyncEngine._handleConflict]; extracted for unit testing.
 ///
-///   * server newer (`updated_at`) → take the server row;
-///   * local newer, timestamps tied, or server time unknown → rebase the
-///     local op onto the fresh `base_revision` and retry the RPC exactly
-///     once;
-///   * local time unknown → take the server row.
+/// Revision is the authority that a conflict exists at all (the server
+/// revision moved past our base — someone else edited). Auto-rebase
+/// (full-row overwrite of their edit) is allowed ONLY when the local
+/// edit provably happened after the server edit on the SERVER clock:
+/// both timestamps present, server time known (084), corrected local
+/// strictly after server. Server-newer, tied, unknown, or untrusted
+/// timestamps all park for explicit review.
 @visibleForTesting
 NormalConflictDecision decideNormalConflict({
   required DateTime? serverUpdatedAt,
   required DateTime? localUpdatedAt,
+  DateTime? serverNow,
+  DateTime? localNow,
 }) {
-  if (localUpdatedAt == null ||
-      (serverUpdatedAt != null && serverUpdatedAt.isAfter(localUpdatedAt))) {
-    return NormalConflictDecision.takeServer;
+  final corrected = correctLocalTime(
+    localUpdatedAt: localUpdatedAt,
+    serverNow: serverNow,
+    localNow: localNow,
+  );
+  if (corrected == null || serverUpdatedAt == null) {
+    return NormalConflictDecision.takeServer; // park for review
   }
-  return NormalConflictDecision.rebaseAndRetry;
+  if (serverNow != null &&
+      serverUpdatedAt.isAfter(serverNow.add(_clockTrustTolerance))) {
+    return NormalConflictDecision.takeServer; // untrusted server stamp
+  }
+  return corrected.isAfter(serverUpdatedAt)
+      ? NormalConflictDecision.rebaseAndRetry
+      : NormalConflictDecision.takeServer;
 }
 
 /// REG-P2-055 — deterministic merge rule for conflicting attendance marks.
@@ -145,10 +199,10 @@ NormalConflictDecision decideNormalConflict({
 ///
 ///   * same status on both sides → [AttendanceMergeDecision.sameMark]:
 ///     both devices agree; converge with no conflict record;
-///   * different status → the latest `updated_at` wins; a tie (or an
-///     unknown server time) goes to the local mark, mirroring
-///     [decideNormalConflict]'s local-wins-ties rule; an unknown local
-///     time (or both unknown) fails toward the server;
+///   * different status → the latest edit wins ON THE SERVER CLOCK
+///     (Wave C: local time corrected via [correctLocalTime]); a tie,
+///     unknown, or untrusted timestamp → [AttendanceMergeDecision.parkForReview]
+///     instead of guessing with a possibly skewed device clock;
 ///   * the local-wins case still goes through the normal rebase+retry
 ///     once — only a retry that STILL conflicts parks in `sync_conflicts`
 ///     for the review UI (see [SyncEngine._handleConflict]).
@@ -157,7 +211,7 @@ NormalConflictDecision decideNormalConflict({
 /// silently overwrite the user's local edit"): the only thing a merge can
 /// discard is one enum value, and the discarded mark is logged (both
 /// statuses + both timestamps) so the merge stays auditable.
-enum AttendanceMergeDecision { sameMark, takeServer, takeLocal }
+enum AttendanceMergeDecision { sameMark, takeServer, takeLocal, parkForReview }
 
 /// Pure merge rule for attendance conflicts. Mirrors the branch inside
 /// [SyncEngine._handleConflict]; extracted for unit testing.
@@ -167,15 +221,31 @@ AttendanceMergeDecision decideAttendanceMerge({
   required String serverStatus,
   required DateTime? localUpdatedAt,
   required DateTime? serverUpdatedAt,
+  DateTime? serverNow,
+  DateTime? localNow,
 }) {
   if (localStatus.trim().toLowerCase() == serverStatus.trim().toLowerCase()) {
     return AttendanceMergeDecision.sameMark;
   }
-  if (localUpdatedAt == null ||
-      (serverUpdatedAt != null && serverUpdatedAt.isAfter(localUpdatedAt))) {
+  final corrected = correctLocalTime(
+    localUpdatedAt: localUpdatedAt,
+    serverNow: serverNow,
+    localNow: localNow,
+  );
+  if (corrected == null || serverUpdatedAt == null) {
+    return AttendanceMergeDecision.parkForReview;
+  }
+  if (serverNow != null &&
+      serverUpdatedAt.isAfter(serverNow.add(_clockTrustTolerance))) {
+    return AttendanceMergeDecision.parkForReview;
+  }
+  if (corrected.isAfter(serverUpdatedAt)) {
+    return AttendanceMergeDecision.takeLocal;
+  }
+  if (serverUpdatedAt.isAfter(corrected)) {
     return AttendanceMergeDecision.takeServer;
   }
-  return AttendanceMergeDecision.takeLocal;
+  return AttendanceMergeDecision.parkForReview; // exact tie: do not guess
 }
 
 /// Queue ops that count as conflicts from the RPC.
@@ -192,7 +262,13 @@ const int _claimBatchSize = 25;
 const int _maxClaimBatchesPerCycle = 20;
 const int _maxRetries = 5;
 const int _baseBackoffMs = 5000;
-const int _claimLeaseMs = 10 * 60 * 1000;
+
+/// Wave C: claim lease shortened 10min → 2min, kept alive by a 30s
+/// heartbeat while a batch is actually pushing (sync_push.dart). A
+/// process death mid-push now strands rows for at most ~2 minutes
+/// (reclaimed at the next push cycle), not 10.
+const int _claimLeaseMs = 2 * 60 * 1000;
+const int _claimHeartbeatMs = 30 * 1000;
 const int _pullPageSize = 500;
 const int _pullMaxPages = 20;
 
@@ -200,6 +276,22 @@ const _uuid = Uuid();
 
 /// Milliseconds since epoch, UTC — the timestamp format of the local DB.
 int _nowMs() => DateTime.now().toUtc().millisecondsSinceEpoch;
+
+/// Wave C (backoff jitter/escalation): exponential base 5s×2^(n-1),
+/// capped at 10 minutes, with full-range jitter on the top half
+/// ([jitterFraction] 0..1 → delay in [base/2, base]). Without jitter,
+/// every device that failed together (server blip, madrasa-wide
+/// reconnect) retried in lockstep. Pure for testing; the engine passes
+/// a Random fraction.
+@visibleForTesting
+int backoffDelayMs(int failures, double jitterFraction) {
+  final exp = failures < 1 ? 0 : failures - 1;
+  var base = _baseBackoffMs * (1 << exp);
+  const capMs = 10 * 60 * 1000;
+  if (base > capMs) base = capMs;
+  final f = jitterFraction.clamp(0.0, 1.0);
+  return (base ~/ 2) + ((base - base ~/ 2) * f).round();
+}
 
 // ─────────────────────────────────────────────
 // SyncTransport — injectable seam for the network layer

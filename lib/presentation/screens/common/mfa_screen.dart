@@ -12,6 +12,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/auth/mfa_service.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/observability/app_logger.dart';
 
 final mfaServiceProvider = Provider<MfaService>((ref) => SupabaseMfaService());
 
@@ -50,7 +51,8 @@ class _MfaScreenState extends ConsumerState<MfaScreen> {
           _error = null;
         });
       }
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('mfa/load failed', error: e);
       if (mounted) {
         setState(() => _error =
             'حالت معلوم نہیں ہو سکی — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں');
@@ -63,7 +65,8 @@ class _MfaScreenState extends ConsumerState<MfaScreen> {
     try {
       final enrollment = await ref.read(mfaServiceProvider).enroll();
       if (mounted) setState(() => _pending = enrollment);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('mfa/enroll failed', error: e);
       if (mounted) {
         showM360SnackBar(context, 'اندراج شروع نہیں ہو سکا', isError: true);
       }
@@ -87,7 +90,8 @@ class _MfaScreenState extends ConsumerState<MfaScreen> {
       });
       showM360SnackBar(context, 'دوہری تصدیق فعال ہو گئی');
       await _load();
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('mfa/verifyEnroll failed', error: e);
       if (mounted) {
         showM360SnackBar(context, 'کوڈ درست نہیں — دوبارہ کوشش کریں',
             isError: true);
@@ -103,7 +107,8 @@ class _MfaScreenState extends ConsumerState<MfaScreen> {
       await ref.read(mfaServiceProvider).unenroll(factor.id);
       if (mounted) showM360SnackBar(context, 'دوہری تصدیق بند ہو گئی');
       await _load();
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('mfa/unenroll failed', error: e);
       if (mounted) {
         showM360SnackBar(
             context, 'بند نہیں ہو سکی — پہلے کوڈ سے تصدیق کر کے دوبارہ آئیں',
@@ -241,7 +246,8 @@ class _MfaChallengeScreenState extends ConsumerState<MfaChallengeScreen> {
       }
       await service.verify(verified.first.id, _code.text.trim());
       await widget.onDone();
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('mfa/challengeVerify failed', error: e);
       if (mounted) {
         setState(() => _error = 'کوڈ درست نہیں — دوبارہ کوشش کریں');
       }

@@ -482,7 +482,8 @@ void main() {
       studentRegisterViewProvider.overrideWith(
           (ref, filter) async => phase2ViewFor(phase2Students, filter)),
       allFeesProvider.overrideWith((ref) async => const <Fee>[]),
-      userPermissionsProvider.overrideWithValue(const <String>{}),
+      userPermissionsProvider
+          .overrideWithValue(const <String>{AppPermissions.createStudents}),
     ]);
     addTearDown(container.dispose);
     await _pump360(

@@ -89,6 +89,18 @@ abstract class IAttendanceRepository {
     required String tenantId,
   });
 
+  /// [getDailyStatusCounts] broken down PER CLASS — one query for
+  /// all [classIds] (PERF-H4; the teacher day-schedule previously
+  /// ran one counts query per assigned class). Classes with no
+  /// saved rows are absent from the map. A student marked in two
+  /// classes counts in each, exactly as per-class calls did.
+  Future<Map<String, ({int present, int absent, int leave})>>
+      getDailyStatusCountsByClass({
+    required List<String> classIds,
+    required DateTime date,
+    required String tenantId,
+  });
+
   /// One collapsed status per date for a student over [from]..[to]
   /// (saved rows only, across all timings) — student profile history.
   /// Dates with no saved register are absent from the map, never
@@ -343,8 +355,16 @@ class LocalAttendanceRepository implements IAttendanceRepository {
       if (studentId == null || status == null) continue;
       byStudent.putIfAbsent(studentId, () => []).add(status);
     }
+    return _collapseCounts(byStudent.values);
+  }
+
+  /// Collapses each student's per-timing statuses to one daily
+  /// status and tallies present/absent/leave.
+  static ({int present, int absent, int leave}) _collapseCounts(
+    Iterable<List<String>> perStudentStatuses,
+  ) {
     var present = 0, absent = 0, leave = 0;
-    for (final statuses in byStudent.values) {
+    for (final statuses in perStudentStatuses) {
       switch (collapseDailyStatus(statuses)) {
         case AttendanceStatus.present:
         case AttendanceStatus.late:
@@ -358,6 +378,44 @@ class LocalAttendanceRepository implements IAttendanceRepository {
       }
     }
     return (present: present, absent: absent, leave: leave);
+  }
+
+  @override
+  Future<Map<String, ({int present, int absent, int leave})>>
+      getDailyStatusCountsByClass({
+    required List<String> classIds,
+    required DateTime date,
+    required String tenantId,
+  }) async {
+    if (classIds.isEmpty) return const {};
+    final placeholders = List.filled(classIds.length, '?').join(', ');
+    final rows = await LocalRows.query(
+      _db,
+      'SELECT class_id, student_id, status FROM attendance_records '
+      'WHERE tenant_id = ? AND date = ? AND deleted_at IS NULL '
+      'AND class_id IN ($placeholders)',
+      [
+        Variable.withString(tenantId),
+        Variable.withString(_dateStr(date)),
+        for (final id in classIds) Variable.withString(id),
+      ],
+    );
+    // class -> student -> statuses across timings.
+    final byClassStudent = <String, Map<String, List<String>>>{};
+    for (final r in rows) {
+      final classId = r['class_id'] as String?;
+      final studentId = r['student_id'] as String?;
+      final status = r['status'] as String?;
+      if (classId == null || studentId == null || status == null) continue;
+      byClassStudent
+          .putIfAbsent(classId, () => {})
+          .putIfAbsent(studentId, () => [])
+          .add(status);
+    }
+    return {
+      for (final entry in byClassStudent.entries)
+        entry.key: _collapseCounts(entry.value.values),
+    };
   }
 
   @override

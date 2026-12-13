@@ -368,7 +368,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(Icons.camera_alt,
-                            color: AppColors.primary, size: 14),
+                            color: AppColors
+                                .primary, // fg-guard: ok fixed white circle
+                            size: 14),
                       ),
                     ),
                   ],
@@ -910,7 +912,7 @@ class _SettingsTile extends StatelessWidget {
                     color: colour.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(icon, color: colour, size: 20),
+                  child: Icon(icon, color: context.fg(colour), size: 20),
                 ),
                 const SizedBox(width: 14),
                 Expanded(

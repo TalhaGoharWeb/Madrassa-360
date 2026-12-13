@@ -7,16 +7,17 @@
 /// canteen fund type), never faked.
 library;
 
+import 'package:uuid/uuid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_permissions.dart';
+import '../../../core/errors/module_error_mapper.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/meta_join.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../data/models/canteen.dart';
-import '../../../data/repositories/canteen_repository.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/canteen_provider.dart';
 import '../../../providers/student_provider.dart';
@@ -132,9 +133,8 @@ class CanteenScreen extends ConsumerWidget {
                                     ? Wrap(
                                         spacing: 4,
                                         children: [
-                                          IconButton(
-                                            icon:
-                                                const Icon(Icons.edit_outlined),
+                                          M360IconButton(
+                                            icon: Icons.edit_outlined,
                                             tooltip: 'تبدیل کریں',
                                             onPressed: () => _itemForm(
                                                 context, ref,
@@ -213,53 +213,64 @@ class CanteenScreen extends ConsumerWidget {
     final stock = TextEditingController(text: '${existing?.stock ?? 0}');
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(existing == null ? 'نئی چیز' : 'چیز تبدیل کریں'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-                controller: name,
-                decoration: const InputDecoration(labelText: 'نام *')),
-            TextField(
-              controller: price,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'قیمت (روپے)'),
+      builder: (ctx) => M360GuardedForm(
+        controllers: [name, price, stock],
+        child: M360Dialog(
+          title: existing == null ? 'نئی چیز' : 'چیز تبدیل کریں',
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              M360TextField(label: 'نام *', controller: name),
+              M360TextField(
+                label: 'قیمت (روپے)',
+                controller: price,
+                keyboardType: TextInputType.number,
+              ),
+              M360TextField(
+                label: 'اسٹاک (تعداد)',
+                controller: stock,
+                keyboardType: TextInputType.number,
+              ),
+            ],
+          ),
+          actions: [
+            M360TertiaryButton(
+              label: 'منسوخ',
+              onPressed: () => Navigator.of(ctx).maybePop(false),
             ),
-            TextField(
-              controller: stock,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'اسٹاک (تعداد)'),
+            M360PrimaryButton(
+              label: 'محفوظ کریں',
+              onPressed: () => Navigator.pop(ctx, true),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('منسوخ')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('محفوظ کریں')),
-        ],
       ),
     );
+    final nameText = name.text.trim();
+    final priceText = price.text.trim();
+    final stockText = stock.text.trim();
+    for (final c in [name, price, stock]) {
+      c.dispose();
+    }
     if (ok != true || !context.mounted) return;
-    if (name.text.trim().isEmpty) {
-      _snack(context, 'چیز کا نام لکھیں');
+    if (nameText.isEmpty) {
+      _snack(context, 'چیز کا نام لکھیں', isError: true);
       return;
     }
     try {
       await ref.read(canteenRepositoryProvider).saveItem(CanteenItem(
             id: existing?.id ?? '',
             tenantId: tenantId,
-            name: name.text.trim(),
-            price: double.tryParse(price.text.trim()) ?? 0,
-            stock: int.tryParse(stock.text.trim()) ?? 0,
+            name: nameText,
+            price: double.tryParse(priceText) ?? 0,
+            stock: int.tryParse(stockText) ?? 0,
           ));
       ref.invalidate(canteenItemsProvider);
       if (context.mounted) _snack(context, 'چیز محفوظ ہو گئی');
     } catch (e) {
-      if (context.mounted) _snack(context, canteenErrorUrdu(e));
+      if (context.mounted) {
+        _snack(context, _canteenError(e, 'canteen/saveItem'), isError: true);
+      }
     }
   }
 
@@ -273,63 +284,71 @@ class CanteenScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: Text('${item.name} بیچیں'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.remove_circle_outline),
-                    tooltip: 'کم کریں',
-                    onPressed: qty > 1 ? () => setState(() => qty--) : null,
-                  ),
-                  Text('$qty', style: Theme.of(ctx).textTheme.titleLarge),
-                  IconButton(
-                    icon: const Icon(Icons.add_circle_outline),
-                    tooltip: 'بڑھائیں',
-                    onPressed:
-                        qty < item.stock ? () => setState(() => qty++) : null,
-                  ),
-                ],
+        builder: (ctx, setState) => M360GuardedForm(
+          controllers: const [],
+          extraSnapshot: () => '$qty|$studentId',
+          child: M360Dialog(
+            title: '${item.name} بیچیں',
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    M360IconButton(
+                      icon: Icons.remove_circle_outline,
+                      tooltip: 'کم کریں',
+                      onPressed: qty > 1 ? () => setState(() => qty--) : null,
+                    ),
+                    Text('$qty', style: Theme.of(ctx).textTheme.titleLarge),
+                    M360IconButton(
+                      icon: Icons.add_circle_outline,
+                      tooltip: 'بڑھائیں',
+                      onPressed:
+                          qty < item.stock ? () => setState(() => qty++) : null,
+                    ),
+                  ],
+                ),
+                Text('کل: ${formatPK(item.price * qty)}'),
+                const SizedBox(height: 8),
+                ListTile(
+                  title: Text(studentName ?? 'طالب علم (اختیاری)'),
+                  trailing: const Icon(Icons.person_search_outlined),
+                  onTap: () async {
+                    final picked = await _pickStudent(context, ref);
+                    if (picked != null && ctx.mounted) {
+                      setState(() {
+                        studentId = picked.$1;
+                        studentName = picked.$2;
+                      });
+                    }
+                  },
+                ),
+              ],
+            ),
+            actions: [
+              M360TertiaryButton(
+                label: 'منسوخ',
+                onPressed: () => Navigator.of(ctx).maybePop(false),
               ),
-              Text('کل: ${formatPK(item.price * qty)}'),
-              const SizedBox(height: 8),
-              ListTile(
-                title: Text(studentName ?? 'طالب علم (اختیاری)'),
-                trailing: const Icon(Icons.person_search_outlined),
-                onTap: () async {
-                  final picked = await _pickStudent(context, ref);
-                  if (picked != null) {
-                    setState(() {
-                      studentId = picked.$1;
-                      studentName = picked.$2;
-                    });
-                  }
-                },
+              M360PrimaryButton(
+                label: 'فروخت درج کریں',
+                onPressed: () => Navigator.pop(ctx, true),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('منسوخ')),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('فروخت درج کریں')),
-          ],
         ),
       ),
     );
     if (ok != true || !context.mounted) return;
+    final saleKey = const Uuid().v4();
     try {
       final amount = await ref.read(canteenRepositoryProvider).recordSale(
             tenantId: tenantId,
             itemId: item.id,
             qty: qty,
             studentId: studentId,
+            idempotencyKey: saleKey,
           );
       ref.invalidate(canteenItemsProvider);
       ref.invalidate(canteenTodaySalesProvider);
@@ -337,7 +356,9 @@ class CanteenScreen extends ConsumerWidget {
         _snack(context, 'فروخت درج ہو گئی — ${formatPK(amount)}');
       }
     } catch (e) {
-      if (context.mounted) _snack(context, canteenErrorUrdu(e));
+      if (context.mounted) {
+        _snack(context, _canteenError(e, 'canteen/recordSale'), isError: true);
+      }
     }
   }
 
@@ -348,12 +369,14 @@ class CanteenScreen extends ConsumerWidget {
     if (!context.mounted) return null;
     return showDialog<(String, String)>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('طالب علم منتخب کریں'),
+      builder: (ctx) => M360Dialog(
+        title: 'طالب علم منتخب کریں',
         content: SizedBox(
           width: double.maxFinite,
+          // PERF: fixed height + no shrinkWrap — the builder only
+          // builds visible tiles instead of every active student.
+          height: 400,
           child: ListView.builder(
-            shrinkWrap: true,
             itemCount: active.length,
             itemBuilder: (_, i) => ListTile(
               title: Text(active[i].name),
@@ -364,17 +387,30 @@ class CanteenScreen extends ConsumerWidget {
           ),
         ),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('منسوخ')),
+          M360TertiaryButton(
+            label: 'منسوخ',
+            onPressed: () => Navigator.pop(ctx),
+          ),
         ],
       ),
     );
   }
 }
 
-void _snack(BuildContext context, String msg) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+void _snack(BuildContext context, String msg, {bool isError = false}) {
+  showM360SnackBar(context, msg, isError: isError);
 }
+
+/// Shared mapper (CODE-M4) with this module's specific wordings.
+String _canteenError(Object e, String tag) => sharedModuleErrorUrdu(
+      e,
+      tag: tag,
+      domainMessages: const {
+        'stock insufficient': 'اسٹاک کافی نہیں ہے — پہلے اسٹاک بڑھائیں',
+        'item unavailable': 'اسٹاک کافی نہیں ہے — پہلے اسٹاک بڑھائیں',
+      },
+      permissionMessage: 'کینٹین کے انتظام کی اجازت نہیں ہے',
+    );
 
 class _ErrorRetry extends StatelessWidget {
   final VoidCallback onRetry;

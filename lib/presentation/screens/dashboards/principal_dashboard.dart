@@ -187,8 +187,8 @@ class _KeyMetrics extends ConsumerWidget {
         const DashboardStats.zero();
     final statsLoading = ref.watch(dashboardStatsProvider).isLoading;
     final feeSummary = ref.watch(feeSummaryProvider).valueOrNull;
-    final todayCollection =
-        ref.watch(todayCollectionProvider).valueOrNull ?? 0.0;
+    final collectionAsync = ref.watch(todayCollectionProvider);
+    final todayCollection = collectionAsync.valueOrNull;
 
     final canSeeStudents = can(AppPermissions.viewStudents);
     final canSeeAttendance = can(AppPermissions.viewAttendance) ||
@@ -231,7 +231,9 @@ class _KeyMetrics extends ConsumerWidget {
         DashboardStatCard(
           icon: Icons.payments_outlined,
           label: 'آج کی فیس وصولی',
-          value: formatPK(todayCollection),
+          value: todayCollection == null
+              ? (collectionAsync.hasError ? '—' : '…')
+              : formatPK(todayCollection),
           color: AppColors.success,
           onTap: () => go(const FeeManagementScreen()),
         ),

@@ -409,7 +409,13 @@ class _ButtonContent extends StatelessWidget {
               textDirection: TextDirection.rtl,
               style: AppTypography.labelCentered
                   .copyWith(color: spinnerColor.withValues(alpha: 0.85)),
-              overflow: TextOverflow.ellipsis,
+              // Truncation chrome (UI medium): a button label is the
+              // action's meaning — wrap to two lines, never ellipsis
+              // it away. minimumSize keeps the touch target; the
+              // button grows taller for the second line.
+              maxLines: 2,
+              softWrap: true,
+              textAlign: TextAlign.center,
             ),
           ),
         ],
@@ -426,7 +432,13 @@ class _ButtonContent extends StatelessWidget {
             child: Text(
               label,
               textDirection: TextDirection.rtl,
-              overflow: TextOverflow.ellipsis,
+              // Truncation chrome (UI medium): a button label is the
+              // action's meaning — wrap to two lines, never ellipsis
+              // it away. minimumSize keeps the touch target; the
+              // button grows taller for the second line.
+              maxLines: 2,
+              softWrap: true,
+              textAlign: TextAlign.center,
             ),
           ),
         ],
@@ -435,7 +447,9 @@ class _ButtonContent extends StatelessWidget {
     return Text(
       label,
       textDirection: TextDirection.rtl,
-      overflow: TextOverflow.ellipsis,
+      maxLines: 2,
+      softWrap: true,
+      textAlign: TextAlign.center,
     );
   }
 }

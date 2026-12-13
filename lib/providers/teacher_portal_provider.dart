@@ -148,8 +148,8 @@ final teacherAssignedClassesProvider =
 /// Active students of [classId] — but ONLY when [classId] is one of the
 /// teacher's assigned classes (re-checked against the assignment list,
 /// so a forged class id returns []).
-final teacherClassStudentsProvider =
-    FutureProvider.family<List<Student>, String>((ref, classId) async {
+final teacherClassStudentsProvider = FutureProvider.autoDispose
+    .family<List<Student>, String>((ref, classId) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   final assigned = ref.watch(teacherAssignedClassIdsProvider);
   if (tenantId == null || !assigned.contains(classId)) return <Student>[];

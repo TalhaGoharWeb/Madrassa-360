@@ -825,7 +825,7 @@ class _SyncBanner extends StatelessWidget {
                 onPressed: onAction,
                 style: FilledButton.styleFrom(
                   backgroundColor: Theme.of(context).colorScheme.surface,
-                  foregroundColor: background,
+                  foregroundColor: context.fg(background),
                 ),
                 child: Text(actionLabel, style: AppTypography.labelNastaliq),
               ),

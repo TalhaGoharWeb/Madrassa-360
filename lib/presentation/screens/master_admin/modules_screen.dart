@@ -70,7 +70,7 @@ class _ModulesScreenState extends State<ModulesScreen> {
       return const EmptyStateWidget(
         icon: Icons.extension_outlined,
         title: 'کیٹلاگ خالی ہے',
-        message: 'Run migration 003_tenant_modules.sql to seed the catalog.',
+        message: 'کیٹلاگ بھرنے کے لیے migration 003_tenant_modules.sql چلائیں۔',
       );
     }
     return RefreshIndicator(
@@ -98,7 +98,7 @@ class _ModulesScreenState extends State<ModulesScreen> {
             final cellWidth =
                 (width - 2 * M360Spacing.md - (cols - 1) * 10) / cols;
             final scale =
-                MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3);
+                MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
             return GridView.builder(
               padding: const EdgeInsets.all(M360Spacing.md),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(

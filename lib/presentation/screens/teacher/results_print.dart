@@ -77,7 +77,7 @@ extension _ResultsPrint on _ResultsScreenState {
         children: [
           Icon(
             icon,
-            color: iconColor ?? AppColors.primary,
+            color: context.fg(iconColor ?? AppColors.primary),
             size: 24,
           ),
           const SizedBox(width: 16),

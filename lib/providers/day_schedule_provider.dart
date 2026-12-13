@@ -87,6 +87,9 @@ final teacherDayScheduleProvider =
   // Failure or no staff link contributes nothing — attendance
   // events below still show.
   final timetableEvents = <DayScheduleEvent>[];
+  // PERF (dashboard medium): timetable and assignments are
+  // independent — start both before awaiting either.
+  final assignmentsFuture = ref.watch(teacherAssignmentsProvider.future);
   try {
     final mine = await ref.watch(myTimetableProvider.future);
     if (mine.hasStaffLink) {
@@ -119,7 +122,7 @@ final teacherDayScheduleProvider =
     // falls back to attendance events only.
   }
 
-  final assignments = await ref.watch(teacherAssignmentsProvider.future);
+  final assignments = await assignmentsFuture;
   if (assignments.isEmpty) return timetableEvents;
   final today = DateTime.now();
   final repo = ref.watch(attendanceRepositoryProvider);
@@ -129,16 +132,22 @@ final teacherDayScheduleProvider =
     date: today,
     tenantId: tenantId,
   );
+  // PERF-H4: one batched counts query for every marked class —
+  // previously one getDailyStatusCounts() call per class.
+  final countsByClass = markedIds.isEmpty
+      ? const <String, ({int present, int absent, int leave})>{}
+      : await repo.getDailyStatusCountsByClass(
+          classIds: markedIds.toList(),
+          date: today,
+          tenantId: tenantId,
+        );
   final events = <DayScheduleEvent>[];
   for (final a in assignments) {
     final done = markedIds.contains(a.classId);
     var subtitle = 'حاضری درج کرنا باقی ہے';
     if (done) {
-      final counts = await repo.getDailyStatusCounts(
-        classIds: [a.classId],
-        date: today,
-        tenantId: tenantId,
-      );
+      final counts =
+          countsByClass[a.classId] ?? (present: 0, absent: 0, leave: 0);
       final students = counts.present + counts.absent + counts.leave;
       subtitle = '$students طلبہ کی حاضری درج ہو گئی';
     }
@@ -256,6 +265,8 @@ final principalDayScheduleProvider =
   final now = DateTime.now();
   final events = <DayScheduleEvent>[];
 
+  // PERF: admissions fetch starts now, in parallel with periods.
+  final admissionsFuture = ref.watch(newAdmissionsProvider.future);
   // Phase 15a: current (or next) routine period, real times only.
   try {
     final periods = await ref.watch(timetablePeriodsProvider.future);
@@ -291,7 +302,7 @@ final principalDayScheduleProvider =
     }
   }
 
-  final admissions = await ref.watch(newAdmissionsProvider.future);
+  final admissions = await admissionsFuture;
   final todayCount = admissions.where((s) {
     final d = DateTime.tryParse(s.dateOfAdmit ?? '');
     return d != null && _isSameDay(d, now);
@@ -321,7 +332,10 @@ final clerkDayScheduleProvider =
   final now = DateTime.now();
   final events = <DayScheduleEvent>[];
 
-  final admissions = await ref.watch(newAdmissionsProvider.future);
+  // PERF: admissions and fee summary are independent — parallel.
+  final admissionsFuture = ref.watch(newAdmissionsProvider.future);
+  final summaryFuture = ref.watch(feeSummaryProvider.future);
+  final admissions = await admissionsFuture;
   final todayCount = admissions.where((s) {
     final d = DateTime.tryParse(s.dateOfAdmit ?? '');
     return d != null && _isSameDay(d, now);
@@ -335,7 +349,7 @@ final clerkDayScheduleProvider =
     ));
   }
 
-  final summary = await ref.watch(feeSummaryProvider.future);
+  final summary = await summaryFuture;
   if (summary.pendingCount > 0) {
     events.add(DayScheduleEvent(
       title: 'بقایا فیس کی وصولی',

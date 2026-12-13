@@ -6,7 +6,10 @@
 /// Editing/selling requires connectivity, stated in the UI.
 library;
 
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
@@ -25,6 +28,7 @@ abstract class ICanteenRepository {
     required String itemId,
     required int qty,
     String? studentId,
+    String? idempotencyKey,
   });
 
   Future<List<CanteenSale>> salesForDate({
@@ -93,13 +97,24 @@ class CanteenRepository implements ICanteenRepository {
     required String itemId,
     required int qty,
     String? studentId,
+    String? idempotencyKey,
   }) async {
-    final res = await _client.rpc('canteen_record_sale', params: {
-      'p_tenant_id': tenantId,
-      'p_item_id': itemId,
-      'p_qty': qty,
-      'p_student_id': studentId,
-    }).withNetworkTimeout();
+    // SEC-M13: stable key per sale attempt; a timeout retry replays
+    // the same key so the server dedupes instead of double-selling.
+    final key = idempotencyKey ?? const Uuid().v4();
+    Future<dynamic> call() => _client.rpc('canteen_record_sale', params: {
+          'p_tenant_id': tenantId,
+          'p_item_id': itemId,
+          'p_qty': qty,
+          'p_student_id': studentId,
+          'p_idempotency_key': key,
+        }).withNetworkTimeout();
+    dynamic res;
+    try {
+      res = await call();
+    } on TimeoutException {
+      res = await call();
+    }
     final map = Map<String, dynamic>.from(res as Map);
     return (map['amount'] as num?)?.toDouble() ?? 0;
   }

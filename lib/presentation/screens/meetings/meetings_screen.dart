@@ -10,10 +10,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_permissions.dart';
+import '../../../core/errors/module_error_mapper.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/meta_join.dart';
 import '../../../data/models/meetings.dart';
-import '../../../data/repositories/meetings_repository.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/meetings_provider.dart';
 import '../../shell/shell_page_body.dart';
@@ -173,15 +173,15 @@ class MeetingsScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: Text(existing == null ? 'نیا اجلاس' : 'اجلاس تبدیل کریں'),
-          content: SingleChildScrollView(
-            child: Column(
+        builder: (ctx, setState) => M360GuardedForm(
+          controllers: [title, attendees, agenda, decisions],
+          extraSnapshot: () => '$at',
+          child: M360Dialog(
+            title: existing == null ? 'نیا اجلاس' : 'اجلاس تبدیل کریں',
+            content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(
-                    controller: title,
-                    decoration: const InputDecoration(labelText: 'عنوان *')),
+                M360TextField(label: 'عنوان *', controller: title),
                 ListTile(
                   title: const Text('تاریخ و وقت'),
                   subtitle: Text(urduLongDate(at)),
@@ -199,6 +199,7 @@ class MeetingsScreen extends ConsumerWidget {
                       context: ctx,
                       initialTime: TimeOfDay.fromDateTime(at),
                     );
+                    if (!ctx.mounted) return;
                     setState(() => at = DateTime(
                           date.year,
                           date.month,
@@ -208,70 +209,66 @@ class MeetingsScreen extends ConsumerWidget {
                         ));
                   },
                 ),
-                TextField(
-                    controller: attendees,
-                    decoration: const InputDecoration(labelText: 'شرکاء')),
-                TextField(
-                    controller: agenda,
-                    maxLines: 3,
-                    decoration: const InputDecoration(labelText: 'ایجنڈا')),
-                TextField(
-                    controller: decisions,
-                    maxLines: 3,
-                    decoration: const InputDecoration(labelText: 'فیصلے')),
+                M360TextField(label: 'شرکاء', controller: attendees),
+                M360TextField(label: 'ایجنڈا', controller: agenda, maxLines: 3),
+                M360TextField(
+                    label: 'فیصلے', controller: decisions, maxLines: 3),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('منسوخ')),
-            FilledButton(
+            actions: [
+              M360TertiaryButton(
+                label: 'منسوخ',
+                onPressed: () => Navigator.of(ctx).maybePop(false),
+              ),
+              M360PrimaryButton(
+                label: 'محفوظ کریں',
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('محفوظ کریں')),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
+    final values = [title, attendees, agenda, decisions]
+        .map((c) => c.text.trim())
+        .toList();
+    for (final c in [title, attendees, agenda, decisions]) {
+      c.dispose();
+    }
     if (ok != true || !context.mounted) return;
-    if (title.text.trim().isEmpty) {
-      _snack(context, 'اجلاس کا عنوان لکھیں');
+    if (values[0].isEmpty) {
+      _snack(context, 'اجلاس کا عنوان لکھیں', isError: true);
       return;
     }
     try {
       await ref.read(meetingsRepositoryProvider).saveMeeting(Meeting(
             id: existing?.id ?? '',
             tenantId: tenantId,
-            title: title.text.trim(),
+            title: values[0],
             meetingAt: at,
-            attendees: attendees.text.trim(),
-            agenda: agenda.text.trim(),
-            decisions: decisions.text.trim(),
+            attendees: values[1],
+            agenda: values[2],
+            decisions: values[3],
           ));
       ref.invalidate(meetingsProvider);
       if (context.mounted) _snack(context, 'اجلاس محفوظ ہو گیا');
     } catch (e) {
-      if (context.mounted) _snack(context, meetingsErrorUrdu(e));
+      if (context.mounted) {
+        _snack(context, _meetingsError(e, 'meetings/save'), isError: true);
+      }
     }
   }
 
   Future<void> _delete(BuildContext context, WidgetRef ref, Meeting m) async {
     final tenantId = ref.read(currentTenantIdProvider);
     if (tenantId == null) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('اجلاس حذف کریں؟'),
-        content: Text('«${m.title}» کا ریکارڈ ختم ہو جائے گا۔'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('منسوخ')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('حذف کریں')),
-        ],
-      ),
+    final ok = await showM360ConfirmDialog(
+      context,
+      title: 'اجلاس حذف کریں؟',
+      message: '«${m.title}» کا ریکارڈ ختم ہو جائے گا۔',
+      confirmLabel: 'حذف کریں',
+      cancelLabel: 'منسوخ',
+      danger: true,
     );
     if (ok != true || !context.mounted) return;
     try {
@@ -281,14 +278,20 @@ class MeetingsScreen extends ConsumerWidget {
       ref.invalidate(meetingsProvider);
       if (context.mounted) _snack(context, 'اجلاس حذف ہو گیا');
     } catch (e) {
-      if (context.mounted) _snack(context, meetingsErrorUrdu(e));
+      if (context.mounted) {
+        _snack(context, _meetingsError(e, 'meetings/delete'), isError: true);
+      }
     }
   }
 }
 
-void _snack(BuildContext context, String msg) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+void _snack(BuildContext context, String msg, {bool isError = false}) {
+  showM360SnackBar(context, msg, isError: isError);
 }
+
+/// Shared mapper (CODE-M4); permission wording matches the old mapper.
+String _meetingsError(Object e, String tag) =>
+    sharedModuleErrorUrdu(e, tag: tag);
 
 class _ErrorRetry extends StatelessWidget {
   final VoidCallback onRetry;

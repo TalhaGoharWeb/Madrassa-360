@@ -26,10 +26,12 @@
 
 import {
   badBodyResponse,
+  callerMustChangePassword,
   hasEffectivePermission,
   invalidBodyResponse,
   json,
   logServerError,
+  mustChangePasswordResponse,
   newCorrelationId,
   preflight,
   rateLimit,
@@ -119,6 +121,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
     .maybeSingle();
   if (memberError || !membership) {
     return json({ error: "forbidden", correlation_id: correlationId }, 403);
+  }
+
+  // SEC-M2: flagged membership confers no access until changed.
+  if (await callerMustChangePassword(supabase, tenantId, userId)) {
+    return mustChangePasswordResponse();
   }
 
   // ── Admin-level permission ──

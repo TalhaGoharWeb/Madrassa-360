@@ -584,7 +584,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
               if (!await _confirmLeaveEdits() || !mounted) {
                 // Rebuild so the dropdown snaps back to the class
                 // whose unsaved marks the teacher chose to keep.
-                setState(() {});
+                if (mounted) setState(() {});
                 return;
               }
               setState(() => _classId = v);
@@ -769,7 +769,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                   child: Text(
                     record.initials,
                     style: AppTypography.titleMedium.copyWith(
-                      color: color,
+                      color: context.fg(color),
                       fontWeight: FontWeight.bold,
                     ),
                   ),

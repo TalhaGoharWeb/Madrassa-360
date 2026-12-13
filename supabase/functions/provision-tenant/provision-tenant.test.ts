@@ -211,3 +211,17 @@ fnTest(
   },
   { SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "" },
 );
+
+// ── SEC-M10 (Wave C): platform_support must not provision tenants ──
+fnTest(
+  "SEC-M10: platform_support cannot provision a tenant",
+  "provision-tenant",
+  {
+    users: { [ADMIN_TOKEN]: { id: ADMIN_ID, email: "support@test.local" } },
+    platformAdmins: { [ADMIN_ID]: "platform_support" },
+  },
+  async ({ base }) => {
+    const r = await postJson(base, VALID_BODY, ADMIN_TOKEN);
+    assertError(r, 403, "forbidden");
+  },
+);

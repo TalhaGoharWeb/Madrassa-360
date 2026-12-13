@@ -146,7 +146,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       return const EmptyStateWidget(
         icon: Icons.autorenew_outlined,
         title: 'کوئی سبسکرپشن نہیں',
-        message: 'No subscriptions match this filter.',
+        message: 'اس فلٹر سے کوئی سبسکرپشن میل نہیں کھاتی۔',
       );
     }
     return RefreshIndicator(
@@ -166,7 +166,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             margin: EdgeInsets.zero,
             padding: EdgeInsets.zero,
             child: ListTile(
-              leading: Icon(Icons.autorenew, color: color, size: 32),
+              leading:
+                  Icon(Icons.autorenew, color: context.fg(color), size: 32),
               title: Text(
                 (tenant?['name'] as String?) ??
                     (r['tenant_id'] as String? ?? '—'),

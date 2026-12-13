@@ -24,8 +24,8 @@ final activeInstallmentPlansProvider =
 });
 
 /// Active plan for one student (fee profile / parent portal).
-final studentInstallmentPlanProvider =
-    FutureProvider.family<FeeInstallmentPlan?, String>((ref, studentId) async {
+final studentInstallmentPlanProvider = FutureProvider.autoDispose
+    .family<FeeInstallmentPlan?, String>((ref, studentId) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return null;
   return ref.watch(installmentsRepositoryProvider).activePlanForStudent(

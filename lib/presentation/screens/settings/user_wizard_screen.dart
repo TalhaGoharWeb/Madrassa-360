@@ -873,7 +873,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
     try {
       final results =
           await ref.read(roleUxRepositoryProvider).searchStudents(tenantId, q);
-      setState(() => _studentResults = results);
+      if (mounted) setState(() => _studentResults = results);
     } finally {
       if (mounted) setState(() => _studentSearching = false);
     }

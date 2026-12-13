@@ -258,3 +258,22 @@ fnTest(
     assert(!r.text.includes("stubbed db down"), "driver detail must not leak");
   },
 );
+
+// ── SEC-M10 (Wave C): platform_support must not suspend tenants ──
+fnTest(
+  "SEC-M10: platform_support cannot suspend a tenant",
+  "manage-tenant",
+  {
+    users: { [ADMIN_TOKEN]: { id: ADMIN_ID, email: "support@test.local" } },
+    platformAdmins: { [ADMIN_ID]: "platform_support" },
+    tenants: ACTIVE_TENANT,
+  },
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      { tenant_id: TENANT_ID, action: "suspend" },
+      ADMIN_TOKEN,
+    );
+    assertError(r, 403, "forbidden");
+  },
+);

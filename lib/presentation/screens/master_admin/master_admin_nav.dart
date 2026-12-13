@@ -461,8 +461,8 @@ class _OperatorFooter extends StatelessWidget {
                       ),
                       Text(
                         role == 'platform_owner'
-                            ? 'Platform Owner'
-                            : 'Platform Admin',
+                            ? 'پلیٹ فارم مالک'
+                            : 'پلیٹ فارم منتظم',
                         style: AppTypography.labelSmall.copyWith(
                           color: AppColors.surface.withValues(alpha: 0.6),
                         ),

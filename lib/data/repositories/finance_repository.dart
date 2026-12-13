@@ -664,7 +664,8 @@ class LocalFinanceRepository implements IFinanceRepository {
         .eq('tenant_id', tenantId)
         .isFilter('deleted_at', null)
         .eq('id', id)
-        .single();
+        .single()
+        .withNetworkTimeout();
     return Invoice.fromJson(res);
   }
 
@@ -914,7 +915,8 @@ class LocalFinanceRepository implements IFinanceRepository {
         .eq('tenant_id', tenantId)
         .isFilter('deleted_at', null)
         .eq('id', id)
-        .single();
+        .single()
+        .withNetworkTimeout();
     return Payment.fromJson(res);
   }
 

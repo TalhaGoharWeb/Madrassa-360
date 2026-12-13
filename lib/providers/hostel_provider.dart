@@ -55,9 +55,8 @@ class RollCallParams {
   int get hashCode => Object.hash(roomId, hostelDateStr(date));
 }
 
-final hostelRollCallsProvider =
-    FutureProvider.family<Map<String, HostelRollCall>, RollCallParams>(
-        (ref, params) async {
+final hostelRollCallsProvider = FutureProvider.autoDispose
+    .family<Map<String, HostelRollCall>, RollCallParams>((ref, params) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return const {};
   return ref.watch(hostelRepositoryProvider).rollCallsForRoomDate(
@@ -68,9 +67,9 @@ final hostelRollCallsProvider =
 });
 
 /// Parent view: one child's active allocation + room (read-only).
-final parentHostelProvider = FutureProvider.family<
-    ({HostelAllocation allocation, HostelRoom? room})?,
-    String>((ref, studentId) async {
+final parentHostelProvider = FutureProvider.autoDispose
+    .family<({HostelAllocation allocation, HostelRoom? room})?, String>(
+        (ref, studentId) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return null;
   final repo = ref.watch(hostelRepositoryProvider);

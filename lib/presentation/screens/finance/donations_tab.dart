@@ -17,6 +17,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_permissions.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/errors/module_error_mapper.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/reports/documents/donation_receipt.dart';
 import '../../../core/reports/report_branding.dart';
@@ -604,15 +605,17 @@ class _RecordDonationFormState extends ConsumerState<_RecordDonationForm>
         donorPhone,
       );
     } catch (e) {
-      AppLogger().warning('_RecordDonationFormState._save failed', error: e);
       if (!mounted) return;
       setState(() => _saving = false);
-      final msg = e.toString();
       showM360SnackBar(
         context,
-        msg.contains('permission')
-            ? 'آپ کو عطیہ درج کرنے کی اجازت نہیں'
-            : 'عطیہ درج نہیں ہو سکا — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں',
+        sharedModuleErrorUrdu(
+          e,
+          tag: 'finance/recordDonation',
+          fallbackMessage:
+              'عطیہ درج نہیں ہو سکا — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں',
+          permissionMessage: 'آپ کو عطیہ درج کرنے کی اجازت نہیں',
+        ),
         isError: true,
       );
     }

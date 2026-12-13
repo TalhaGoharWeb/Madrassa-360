@@ -90,6 +90,15 @@ class FakeAttendanceRepository implements IAttendanceRepository {
       (present: 0, absent: 0, leave: 0);
 
   @override
+  Future<Map<String, ({int present, int absent, int leave})>>
+      getDailyStatusCountsByClass({
+    required List<String> classIds,
+    required DateTime date,
+    required String tenantId,
+  }) async =>
+          const {};
+
+  @override
   Future<Map<String, AttendanceStatus>> getStudentDailyStatuses({
     required String studentId,
     required DateTime from,

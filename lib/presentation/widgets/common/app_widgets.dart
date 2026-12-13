@@ -110,7 +110,7 @@ class StatCard extends StatelessWidget {
                   color: color.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, color: color, size: 24),
+                child: Icon(icon, color: context.fg(color), size: 24),
               ),
               if (trend != null)
                 Container(
@@ -150,7 +150,8 @@ class StatCard extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             value,
-            style: AppTypography.headingMedium.copyWith(color: color),
+            style:
+                AppTypography.headingMedium.copyWith(color: context.fg(color)),
           ),
           const SizedBox(height: 4),
           Text(
@@ -472,7 +473,7 @@ class InfoTile extends StatelessWidget {
             ),
             child: Icon(
               icon,
-              color: iconColor ?? AppColors.primary,
+              color: context.fg(iconColor ?? AppColors.primary),
               size: 20,
             ),
           ),

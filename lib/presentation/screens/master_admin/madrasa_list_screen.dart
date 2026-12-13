@@ -229,7 +229,7 @@ class _MadrasaListScreenState extends State<MadrasaListScreen> {
       return M360EmptyState(
         icon: Icons.account_balance_outlined,
         title: 'کوئی مدرسہ نہیں ملا',
-        description: 'No madrasas match the current search and filters.',
+        description: 'موجودہ تلاش اور فلٹر سے کوئی مدرسہ میل نہیں کھاتا۔',
         actionLabel: 'نیا مدرسہ بنائیں',
         onAction: _openWizard,
       );

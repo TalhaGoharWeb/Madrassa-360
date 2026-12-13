@@ -440,12 +440,13 @@ class _SectionCard extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(headerIcon, color: accent, size: 20),
+                Icon(headerIcon, color: context.fg(accent), size: 20),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     header,
-                    style: AppTypography.titleMedium.copyWith(color: accent),
+                    style: AppTypography.titleMedium
+                        .copyWith(color: context.fg(accent)),
                   ),
                 ),
               ],
@@ -482,7 +483,8 @@ class _FeatureRow extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(top: M360Spacing.xs),
-              child: Icon(Icons.check_circle_outline, color: accent, size: 18),
+              child: Icon(Icons.check_circle_outline,
+                  color: context.fg(accent), size: 18),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -555,7 +557,7 @@ class _ContactButton extends StatelessWidget {
             ),
           ),
           Icon(Icons.arrow_back_ios,
-              size: 14, color: color.withValues(alpha: 0.6)),
+              size: 14, color: context.fg(color).withValues(alpha: 0.6)),
         ],
       ),
     );

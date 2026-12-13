@@ -94,8 +94,9 @@ class _LibraryStats extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    final overview = ref.watch(libraryOverviewProvider).valueOrNull ??
-        const LibraryOverview.zero();
+    final overviewAsync = ref.watch(libraryOverviewProvider);
+    final overview = overviewAsync.valueOrNull;
+    final placeholder = overviewAsync.hasError ? '—' : '…';
 
     void go(Widget screen) => pushM360Page(context, screen);
 
@@ -112,29 +113,35 @@ class _LibraryStats extends ConsumerWidget {
             DashboardStatCard(
               icon: Icons.menu_book_outlined,
               label: 'کل کتب',
-              value: '${overview.totalBooks}',
+              value: overview == null ? placeholder : '${overview.totalBooks}',
               color: AppColors.primary,
-              subtitle:
-                  overview.totalBooks == 0 ? 'ابھی کوئی کتاب درج نہیں' : null,
+              subtitle: overview != null && overview.totalBooks == 0
+                  ? 'ابھی کوئی کتاب درج نہیں'
+                  : null,
               onTap: () => go(const LibraryScreen()),
             ),
             DashboardStatCard(
               icon: Icons.outbox_outlined,
               label: 'جاری شدہ',
-              value: '${overview.issued}',
+              value: overview == null ? placeholder : '${overview.issued}',
               color: AppColors.info,
               onTap: () => go(const LibraryScreen()),
             ),
             DashboardStatCard(
               icon: Icons.assignment_return_outlined,
               label: 'واپسی باقی',
-              value: '${overview.overdue}',
-              color:
-                  overview.overdue > 0 ? AppColors.warning : AppColors.success,
-              subtitle:
-                  overview.overdue == 0 ? 'کوئی تاخیر نہیں' : 'تاخیر سے واپسی',
-              onTap:
-                  overview.overdue > 0 ? () => go(const LibraryScreen()) : null,
+              value: overview == null ? placeholder : '${overview.overdue}',
+              color: (overview?.overdue ?? 0) > 0
+                  ? AppColors.warning
+                  : AppColors.success,
+              subtitle: overview == null
+                  ? null
+                  : overview.overdue == 0
+                      ? 'کوئی تاخیر نہیں'
+                      : 'تاخیر سے واپسی',
+              onTap: (overview?.overdue ?? 0) > 0
+                  ? () => go(const LibraryScreen())
+                  : null,
             ),
           ],
         ),

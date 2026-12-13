@@ -66,6 +66,91 @@ class AppTheme {
     );
   }
 
+  /// Dialog / sheet / popup / switch themes (UI medium audit
+  /// 2026-12-13): these four were missing, so raw AlertDialogs,
+  /// bottom sheets, popup menus and switches fell back to seed-scheme
+  /// defaults — wrong surface in dark mode, non-Nastaleeq menu text,
+  /// and a switch track that ignored the brand palette. One helper
+  /// per component, parameterised by brightness, so light and dark
+  /// cannot drift apart.
+  static DialogThemeData _dialogTheme({required bool dark}) {
+    return DialogThemeData(
+      backgroundColor: dark ? AppColors.darkSurface : AppColors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 6,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      titleTextStyle: AppTypography.titleLarge.copyWith(
+        color: dark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+      ),
+      contentTextStyle: AppTypography.bodyMedium.copyWith(
+        color: dark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+      ),
+    );
+  }
+
+  static BottomSheetThemeData _bottomSheetTheme({required bool dark}) {
+    return BottomSheetThemeData(
+      backgroundColor: dark ? AppColors.darkSurface : AppColors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 6,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      showDragHandle: true,
+      dragHandleColor: dark ? AppColors.darkOutline : AppColors.lightOutline,
+    );
+  }
+
+  static PopupMenuThemeData _popupMenuTheme({required bool dark}) {
+    return PopupMenuThemeData(
+      color: dark ? AppColors.darkSurface : AppColors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 6,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      textStyle: AppTypography.bodyMedium.copyWith(
+        color: dark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+      ),
+      labelTextStyle: WidgetStatePropertyAll(
+        AppTypography.bodyMedium.copyWith(
+          color: dark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+        ),
+      ),
+    );
+  }
+
+  static SwitchThemeData _switchTheme({required bool dark}) {
+    // Selected: brand fill (primary in light, primaryLight in dark —
+    // primary as a small fill on darkSurface is ~2.3:1) with a white /
+    // deep-green thumb. Unselected: outline track so the off state
+    // still reads as a control, muted thumb.
+    final selectedTrack = dark ? AppColors.primaryLight : AppColors.primary;
+    final outline = dark ? AppColors.darkOutline : AppColors.lightOutline;
+    return SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return outline.withValues(alpha: 0.5);
+        }
+        if (states.contains(WidgetState.selected)) {
+          return dark ? const Color(0xFF062B27) : Colors.white;
+        }
+        return dark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+      }),
+      trackColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return outline.withValues(alpha: 0.25);
+        }
+        if (states.contains(WidgetState.selected)) return selectedTrack;
+        return outline.withValues(alpha: 0.35);
+      }),
+      trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return Colors.transparent;
+        }
+        return outline;
+      }),
+    );
+  }
+
   /// Light Theme (Primary Theme)
   static ThemeData get lightTheme {
     return ThemeData(
@@ -290,6 +375,10 @@ class AppTheme {
       ),
 
       scrollbarTheme: _scrollbarTheme(dark: false),
+      dialogTheme: _dialogTheme(dark: false),
+      bottomSheetTheme: _bottomSheetTheme(dark: false),
+      popupMenuTheme: _popupMenuTheme(dark: false),
+      switchTheme: _switchTheme(dark: false),
 
       // Snackbar Theme
       snackBarTheme: SnackBarThemeData(
@@ -514,6 +603,10 @@ class AppTheme {
       ),
 
       scrollbarTheme: _scrollbarTheme(dark: true),
+      dialogTheme: _dialogTheme(dark: true),
+      bottomSheetTheme: _bottomSheetTheme(dark: true),
+      popupMenuTheme: _popupMenuTheme(dark: true),
+      switchTheme: _switchTheme(dark: true),
 
       // Inverted snackbar: light surface + dark text, so it stands out
       // against the dark background.

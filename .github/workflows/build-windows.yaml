@@ -28,7 +28,7 @@ env:
 jobs:
   build-windows:
     name: Build Windows installer
-    runs-on: windows-latest
+    runs-on: windows-2025
     steps:
       # v5 runs on Node 24; v4 (Node 20) is deprecated on current runners.
       - uses: actions/checkout@v5
@@ -110,6 +110,23 @@ jobs:
           # internal AppVersion must match the release version, not the
           # .iss fallback defines (phase 12 audit — they could drift).
           options: /O+ /O"installer/Output" /F"Madrassa360-Setup-${{ steps.version.outputs.version }}" /DVersion=${{ steps.version.outputs.version }} /DBuild=${{ steps.version.outputs.build }}
+
+      # Code signing (deep audit WIN-M): unsigned installer triggers
+      # SmartScreen. When the owner provides WINDOWS_CERT_BASE64 +
+      # WINDOWS_CERT_PASSWORD secrets, the installer is signed here;
+      # without them this step is skipped and the build stays honestly
+      # unsigned (never fake-signed).
+      - name: Sign installer (if certificate secret present)
+        if: ${{ secrets.WINDOWS_CERT_BASE64 != '' }}
+        shell: pwsh
+        env:
+          CERT_B64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+          CERT_PW: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\cert.pfx", [Convert]::FromBase64String($env:CERT_B64))
+          $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
+          & $signtool sign /f "$env:RUNNER_TEMP\cert.pfx" /p $env:CERT_PW /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "installer/Output/Madrassa360-Setup-${{ steps.version.outputs.version }}.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
