@@ -134,7 +134,9 @@ jobs:
             # _shared is a library imported by the functions, not an entrypoint.
             # test_support is test harness code, not a deployable function
             # (it has no index.ts; the deno-test job checks/lints it explicitly).
-            if [ "$name" = "_shared" ] || [ "$name" = "test_support" ]; then
+            # export-tenant holds only REMOVED.md (Wave C SEC-M17) — any dir
+            # without index.ts is not a deployable function; skip it.
+            if [ "$name" = "_shared" ] || [ "$name" = "test_support" ] || [ ! -f "$d/index.ts" ]; then
               continue
             fi
             echo "=== $name ==="

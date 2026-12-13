@@ -29,6 +29,10 @@ jobs:
   build-windows:
     name: Build Windows installer
     runs-on: windows-2025
+    env:
+      # secrets context is not allowed in step `if` conditions; expose
+      # presence as env (env context IS allowed in `if`).
+      HAS_CERT: ${{ secrets.WINDOWS_CERT_BASE64 != '' }}
     steps:
       # v5 runs on Node 24; v4 (Node 20) is deprecated on current runners.
       - uses: actions/checkout@v5
@@ -117,7 +121,8 @@ jobs:
       # without them this step is skipped and the build stays honestly
       # unsigned (never fake-signed).
       - name: Sign installer (if certificate secret present)
-        if: ${{ secrets.WINDOWS_CERT_BASE64 != '' }}
+        # secrets context is not allowed in step `if`; route via env.
+        if: env.HAS_CERT == 'true'
         shell: pwsh
         env:
           CERT_B64: ${{ secrets.WINDOWS_CERT_BASE64 }}

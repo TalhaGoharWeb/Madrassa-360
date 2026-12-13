@@ -8,8 +8,8 @@
 import {
   aalSatisfied,
   filterActiveTenants,
-  jwtAal,
   isTenantActive,
+  jwtAal,
   rateLimit,
   rateLimitResponse,
   requireTenantActive,

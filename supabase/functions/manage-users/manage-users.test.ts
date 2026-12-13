@@ -374,7 +374,12 @@ fnTest(
     tenants: { [TENANT_ID]: { id: TENANT_ID, status: "active" } },
     tableRows: {
       tenant_roles: [
-        { id: "role-1", tenant_id: TENANT_ID, key: "mohtamim", is_active: true },
+        {
+          id: "role-1",
+          tenant_id: TENANT_ID,
+          key: "mohtamim",
+          is_active: true,
+        },
       ],
     },
   },
@@ -465,7 +470,11 @@ fnTest(
   async ({ base }) => {
     const r = await postJson(
       base,
-      { action: "set_platform_role", user_id: ADMIN_ID, role: "platform_support" },
+      {
+        action: "set_platform_role",
+        user_id: ADMIN_ID,
+        role: "platform_support",
+      },
       ADMIN_TOKEN,
     );
     assertError(r, 409, "last_platform_owner");
