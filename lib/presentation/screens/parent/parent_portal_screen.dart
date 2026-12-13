@@ -14,6 +14,7 @@ import '../../../data/models/homework.dart';
 import '../../../data/models/finance.dart';
 import '../../../data/models/result.dart';
 import '../../../data/models/student.dart';
+import '../../../data/models/timetable.dart';
 import '../../../providers/academic_calendar_provider.dart';
 import '../../../providers/parent_portal_provider.dart';
 import '../../shell/shell_page_body.dart';
@@ -43,6 +44,7 @@ class ParentPortalScreen extends ConsumerWidget {
     ref.invalidate(parentNamazRecentProvider);
     ref.invalidate(parentTarbiyatRecentProvider);
     ref.invalidate(parentHomeworkProvider);
+    ref.invalidate(parentTimetableProvider);
     try {
       await ref.read(parentChildrenProvider.future);
     } catch (_) {}
@@ -313,7 +315,7 @@ class _ChildDetail extends StatelessWidget {
       if (!child.isActive) child.statusLabel,
     ]);
     return DefaultTabController(
-      length: 5,
+      length: 6,
       child: Column(
         children: [
           Padding(
@@ -350,6 +352,7 @@ class _ChildDetail extends StatelessWidget {
               Tab(text: 'نتیجہ'),
               Tab(text: 'حفظ و نماز'),
               Tab(text: 'گھر کا کام'),
+              Tab(text: 'نظام الاوقات'),
             ],
           ),
           Expanded(
@@ -360,6 +363,7 @@ class _ChildDetail extends StatelessWidget {
                 _ResultsTab(childId: child.id),
                 _DailyRecordsTab(childId: child.id),
                 _HomeworkTab(childId: child.id, classId: child.classId),
+                _TimetableTab(childId: child.id, classId: child.classId),
               ],
             ),
           ),
@@ -1242,6 +1246,148 @@ class _HomeworkStatusChip extends StatelessWidget {
         label,
         style: AppTypography.labelMedium.copyWith(color: context.fg(color)),
       ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+// نظام الاوقات (Phase 15a)
+// ─────────────────────────────────────────────
+
+/// Child's class timetable, day by day (today first). Read-only;
+/// RLS (075) scopes entries to this child's class.
+class _TimetableTab extends ConsumerStatefulWidget {
+  const _TimetableTab({required this.childId, required this.classId});
+
+  final String childId;
+  final String classId;
+
+  @override
+  ConsumerState<_TimetableTab> createState() => _TimetableTabState();
+}
+
+class _TimetableTabState extends ConsumerState<_TimetableTab> {
+  int _weekday = DateTime.now().weekday;
+
+  @override
+  Widget build(BuildContext context) {
+    final async = ref.watch(
+      parentTimetableProvider(
+        ParentHomeworkArgs(studentId: widget.childId, classId: widget.classId),
+      ),
+    );
+    return async.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (_, __) => const EmptyState(
+        icon: Icons.error_outline,
+        title: 'معلومات لوڈ نہیں ہو سکیں',
+        subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+      ),
+      data: (tt) {
+        if (tt.periods.isEmpty) {
+          return const EmptyState(
+            icon: Icons.schedule_outlined,
+            title: 'نظام الاوقات ابھی ترتیب نہیں دیا گیا',
+            subtitle: 'مدرسہ نظام الاوقات بنائے گا تو یہاں نظر آئے گا۔',
+          );
+        }
+        final grid = timetableGrid(tt.entries);
+        final today = DateTime.now().weekday;
+        return ListView(
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Row(
+                children: [
+                  for (final d in timetableWeekdayOrder)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: ChoiceChip(
+                        label: Text(
+                          d == today
+                              ? '${timetableWeekdayUrdu[d]} (آج)'
+                              : timetableWeekdayUrdu[d]!,
+                        ),
+                        selected: _weekday == d,
+                        onSelected: (_) => setState(() => _weekday = d),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const _SectionTitle('اسباق'),
+            for (final p in tt.periods)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                child: AppCard(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 104,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(p.name, style: AppTypography.titleSmall),
+                            Text(
+                              p.timeRangeLabel,
+                              style: AppTypography.bodySmall.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                          child: _cell(context, p, grid['${p.id}|$_weekday'])),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _cell(BuildContext context, TimetablePeriod p, TimetableEntry? e) {
+    if (p.isBreak) {
+      return Text(
+        'وقفہ',
+        style: AppTypography.bodyMedium.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      );
+    }
+    if (e == null) {
+      return Text(
+        'کوئی سبق نہیں',
+        style: AppTypography.bodyMedium.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      );
+    }
+    final meta = joinMeta([
+      e.teacherName,
+      if (e.room != null && e.room!.trim().isNotEmpty) 'کمرہ ${e.room!.trim()}',
+    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(e.subject, style: AppTypography.titleSmall),
+        if (meta.isNotEmpty)
+          Text(
+            meta,
+            style: AppTypography.bodySmall.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+      ],
     );
   }
 }

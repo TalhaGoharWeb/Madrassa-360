@@ -22,9 +22,11 @@ import '../data/models/finance.dart';
 import '../data/models/homework.dart';
 import '../data/models/result.dart';
 import '../data/models/student.dart';
+import '../data/models/timetable.dart';
 import 'auth_provider.dart';
 import 'daily_records_provider.dart';
 import 'homework_provider.dart';
+import 'timetable_provider.dart';
 
 /// Arguments for scoped attendance reads.
 class ParentAttendanceArgs {
@@ -436,6 +438,40 @@ final parentHomeworkProvider = FutureProvider.family<
   } catch (e) {
     AppLogger().warning('parentHomeworkProvider failed', error: e);
     return const [];
+  }
+});
+
+/// Child's class timetable (Phase 15a): periods + whole-week
+/// entries. Guardian link re-checked client-side; RLS (075)
+/// scopes entries to the child's class server-side.
+final parentTimetableProvider = FutureProvider.family<
+    ({
+      List<TimetablePeriod> periods,
+      List<TimetableEntry> entries,
+    }),
+    ParentHomeworkArgs>((ref, args) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  final childIds = await ref.watch(parentChildIdsProvider.future);
+  if (tenantId == null || !childIds.contains(args.studentId)) {
+    return (
+      periods: const <TimetablePeriod>[],
+      entries: const <TimetableEntry>[],
+    );
+  }
+  try {
+    final repo = ref.watch(timetableRepositoryProvider);
+    final periods = await repo.listPeriods(tenantId: tenantId);
+    final entries = await repo.entriesForClass(
+      tenantId: tenantId,
+      classId: args.classId,
+    );
+    return (periods: periods, entries: entries);
+  } catch (e) {
+    AppLogger().warning('parentTimetableProvider failed', error: e);
+    return (
+      periods: const <TimetablePeriod>[],
+      entries: const <TimetableEntry>[],
+    );
   }
 });
 

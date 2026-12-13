@@ -70,6 +70,9 @@ import 'package:madrasa_360/presentation/screens/teacher/results_screen.dart'
 // گھر کا کام (Phase 14f)
 import 'package:madrasa_360/presentation/screens/homework/homework_screen.dart'
     show HomeworkScreen;
+// نظام الاوقات (Phase 15a)
+import 'package:madrasa_360/presentation/screens/timetable/timetable_screen.dart'
+    show TimetableScreen;
 // حاضری
 import 'package:madrasa_360/presentation/screens/teacher/attendance_screen.dart'
     show AttendanceScreen;
@@ -337,6 +340,16 @@ const List<NavGroup> kNavGroups = [
           AppPermissions.viewHomework,
           AppPermissions.assignHomework,
           AppPermissions.markHomework,
+        ],
+      ),
+      NavDestination(
+        id: 'timetable',
+        labelUr: 'نظام الاوقات',
+        icon: Icons.schedule_outlined,
+        builder: _timetableBuilder,
+        requiredPermissions: [
+          AppPermissions.viewTimetable,
+          AppPermissions.manageTimetable,
         ],
       ),
     ],
@@ -624,6 +637,7 @@ Widget _darjaBuilder(BuildContext context) => const DarjaScreen();
 Widget _examsBuilder(BuildContext context) => const ExamDashboardScreen();
 Widget _resultsBuilder(BuildContext context) => const ResultsScreen();
 Widget _homeworkBuilder(BuildContext context) => const HomeworkScreen();
+Widget _timetableBuilder(BuildContext context) => const TimetableScreen();
 Widget _attendanceBuilder(BuildContext context) => const AttendanceScreen();
 Widget _hifzTarbiyatBuilder(BuildContext context) =>
     const HifzTarbiyatHubScreen();

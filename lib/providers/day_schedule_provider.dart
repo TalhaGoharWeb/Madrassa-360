@@ -14,8 +14,10 @@ import 'announcement_provider.dart';
 import 'attendance_provider.dart';
 import 'dashboard_data_provider.dart';
 import 'fee_provider.dart';
+import '../data/models/timetable.dart';
 import 'result_provider.dart';
 import 'teacher_portal_provider.dart';
+import 'timetable_provider.dart';
 
 /// Schedule state of one event: done (✓), now (● pulsing), upcoming (○).
 enum DayScheduleState { done, now, upcoming }
@@ -79,8 +81,46 @@ final teacherDayScheduleProvider =
     FutureProvider<List<DayScheduleEvent>>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return const [];
+
+  // Phase 15a: today's timetable periods for this teacher come
+  // first, with real times and real done/now/upcoming state.
+  // Failure or no staff link contributes nothing — attendance
+  // events below still show.
+  final timetableEvents = <DayScheduleEvent>[];
+  try {
+    final mine = await ref.watch(myTimetableProvider.future);
+    if (mine.hasStaffLink) {
+      final now = DateTime.now();
+      final rows = teacherDayEntries(
+        periods: mine.periods,
+        entries: mine.entries,
+        weekday: now.weekday,
+      );
+      for (final row in rows) {
+        final slot = timetableSlotState(row.period, now.hour * 60 + now.minute);
+        timetableEvents.add(DayScheduleEvent(
+          title: '${row.entry.subject} — ${row.period.name}',
+          subtitle: [
+            mine.classNames[row.entry.classId],
+            if (row.entry.room != null && row.entry.room!.trim().isNotEmpty)
+              'کمرہ ${row.entry.room!.trim()}',
+          ].whereType<String>().join(' • '),
+          timeLabel: row.period.timeRangeLabel,
+          state: switch (slot) {
+            TimetableSlotState.done => DayScheduleState.done,
+            TimetableSlotState.now => DayScheduleState.now,
+            TimetableSlotState.upcoming => DayScheduleState.upcoming,
+          },
+        ));
+      }
+    }
+  } catch (_) {
+    // Timetable unavailable (offline/pre-075 server): schedule
+    // falls back to attendance events only.
+  }
+
   final assignments = await ref.watch(teacherAssignmentsProvider.future);
-  if (assignments.isEmpty) return const [];
+  if (assignments.isEmpty) return timetableEvents;
   final today = DateTime.now();
   final repo = ref.watch(attendanceRepositoryProvider);
   final classIds = [for (final a in assignments) a.classId];
@@ -108,7 +148,21 @@ final teacherDayScheduleProvider =
       state: done ? DayScheduleState.done : DayScheduleState.upcoming,
     ));
   }
-  return _orderEvents(events);
+  if (timetableEvents.isEmpty) return _orderEvents(events);
+  // Timetable states are real clock states — keep them, attendance
+  // follows. Done first, then now, then upcoming (stable).
+  final all = [...timetableEvents, ...events];
+  int rank(DayScheduleState st) => switch (st) {
+        DayScheduleState.done => 0,
+        DayScheduleState.now => 1,
+        DayScheduleState.upcoming => 2,
+      };
+  final indexed = [for (var i = 0; i < all.length; i++) (i, all[i])];
+  indexed.sort((a, b) {
+    final c = rank(a.$2.state).compareTo(rank(b.$2.state));
+    return c != 0 ? c : a.$1.compareTo(b.$1);
+  });
+  return [for (final e in indexed) e.$2];
 });
 
 // ─────────────────────────────────────────────────────────────
@@ -201,6 +255,28 @@ final principalDayScheduleProvider =
   if (tenantId == null) return const [];
   final now = DateTime.now();
   final events = <DayScheduleEvent>[];
+
+  // Phase 15a: current (or next) routine period, real times only.
+  try {
+    final periods = await ref.watch(timetablePeriodsProvider.future);
+    final nowMin = now.hour * 60 + now.minute;
+    for (final p in periods) {
+      final slot = timetableSlotState(p, nowMin);
+      if (slot == TimetableSlotState.done) continue;
+      events.add(DayScheduleEvent(
+        title: p.isBreak ? '${p.name} — وقفہ' : p.name,
+        subtitle:
+            slot == TimetableSlotState.now ? 'ابھی جاری ہے' : 'اگلا پیریڈ',
+        timeLabel: p.timeRangeLabel,
+        state: slot == TimetableSlotState.now
+            ? DayScheduleState.now
+            : DayScheduleState.upcoming,
+      ));
+      break;
+    }
+  } catch (_) {
+    // Timetable unavailable: announcements/admissions still show.
+  }
 
   final announcements = ref.watch(announcementListProvider);
   for (final a in announcements) {
