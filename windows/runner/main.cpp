@@ -2,6 +2,8 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <cwchar>
+
 #include <app_links/app_links_plugin_c_api.h>
 
 #include "flutter_window.h"
@@ -35,6 +37,21 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   HANDLE instance_mutex = ::CreateMutexW(
       nullptr, FALSE, L"Local\\Madrassa360.SingleInstance");
   if (::GetLastError() == ERROR_ALREADY_EXISTS) {
+    // WIN-L deep-link race: the first instance may hold the mutex
+    // before its window/app_links handler exists, so the forwarding
+    // above found nothing and this launch's link would be dropped
+    // when we exit. If we carry a link, retry forwarding briefly
+    // while the first instance finishes starting.
+    if (command_line != nullptr &&
+        wcsstr(command_line, L"io.supabase.madrasa360://") != nullptr) {
+      for (int attempt = 0; attempt < 20; ++attempt) {
+        ::Sleep(250);
+        if (SendAppLinkToInstance()) {
+          ::CloseHandle(instance_mutex);
+          return EXIT_SUCCESS;
+        }
+      }
+    }
     HWND existing =
         ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Madrassa 360");
     if (existing != nullptr) {

@@ -34,7 +34,7 @@ The setup exe lands in `dist\` as `Madrassa360-Setup-1.0.0.exe`.
 | Step | Detail |
 |---|---|
 | Install location | `{autopf}\Madrassa360` (i.e. `C:\Program Files\Madrassa360`) |
-| Data directory | Creates `%APPDATA%\Madrassa 360\Madrassa 360\Madrassa360` (database, logs, crash reports live here — **never** under Program Files). The nested path is path_provider's CompanyName\ProductName convention plus the app subfolder; it is where the data actually lives |
+| Data directory | The **app** creates `%APPDATA%\Madrassa 360\Madrassa 360\Madrassa360` on first run under the real user's profile (database, logs, crash reports — **never** under Program Files). The installer deliberately does not create it: a per-machine admin install would create it in the admin's profile instead (WIN-L). The nested path is path_provider's CompanyName\ProductName convention plus the app subfolder; it is where the data actually lives |
 | Shortcuts | Desktop shortcut + Start Menu entry (both optional, checked by default) |
 | Upgrades | Same fixed `AppId` → a newer setup replaces the old install in place, keeping data |
 
@@ -74,3 +74,14 @@ An unsigned installer triggers SmartScreen warnings. To sign:
 
 The `.iss` intentionally contains **no keys, passwords or certificates** —
 signing is a build-machine concern, never committed.
+
+## Registry
+
+Install registers the `io.supabase.madrasa360` auth-callback protocol
+under `HKLM\Software\Classes` (removed on uninstall). The app saves
+window placement under `HKCU\Software\Madrassa 360\WindowState`;
+uninstall removes that key for the uninstalling (elevated) user only —
+if the app was used by a different Windows user, their key remains
+(four DWORDs; delete `HKCU\Software\Madrassa 360` manually for a
+full cleanup). Upgrades delete the stale `{app}\data` asset bundle
+before installing so removed assets do not linger.

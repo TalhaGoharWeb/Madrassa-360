@@ -21,6 +21,13 @@ namespace {
 constexpr wchar_t kSplashWindowClass[] = L"Madrassa360Splash";
 constexpr int kSplashWidth = 600;
 constexpr int kSplashHeight = 400;
+// WIN-M splash watchdog: if the first Flutter frame never arrives
+// (engine/Dart bootstrap hang), the topmost splash must not sit on
+// screen forever with the main window hidden behind it. After this
+// timeout the splash is destroyed and the main window is shown, so
+// the user at least sees the app window and can close it.
+constexpr UINT_PTR kSplashWatchdogTimerId = 1;
+constexpr UINT kSplashWatchdogMs = 30000;
 
 HWND g_splash_window = nullptr;
 HBITMAP g_splash_bitmap = nullptr;
@@ -50,6 +57,21 @@ LRESULT CALLBACK SplashWindowProc(HWND hwnd, UINT message, WPARAM wparam,
     }
     case WM_ERASEBKGND:
       return 1;
+    case WM_TIMER:
+      if (wparam == kSplashWatchdogTimerId) {
+        ::KillTimer(hwnd, kSplashWatchdogTimerId);
+        // DestroySplash is defined below; destroy inline here and
+        // reveal the main window (class/title from main.cpp).
+        ::DestroyWindow(hwnd);
+        HWND main_window =
+            ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Madrassa 360");
+        if (main_window != nullptr) {
+          ::ShowWindow(main_window, SW_SHOWNORMAL);
+          ::SetForegroundWindow(main_window);
+        }
+        return 0;
+      }
+      break;
   }
   return ::DefWindowProc(hwnd, message, wparam, lparam);
 }
@@ -86,11 +108,18 @@ void ShowSplash(HINSTANCE instance) {
       WS_EX_TOPMOST | WS_EX_TOOLWINDOW, kSplashWindowClass, L"Madrassa 360",
       WS_POPUP | WS_VISIBLE, x, y, width, height, nullptr, nullptr, instance,
       nullptr);
+  if (g_splash_window != nullptr) {
+    ::SetTimer(g_splash_window, kSplashWatchdogTimerId, kSplashWatchdogMs,
+               nullptr);
+  }
 }
 
 void DestroySplash() {
   if (g_splash_window != nullptr) {
-    ::DestroyWindow(g_splash_window);
+    ::KillTimer(g_splash_window, kSplashWatchdogTimerId);
+    if (::IsWindow(g_splash_window)) {
+      ::DestroyWindow(g_splash_window);
+    }
     g_splash_window = nullptr;
   }
   if (g_splash_bitmap != nullptr) {
@@ -194,7 +223,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 
   switch (message) {
     case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
+      // WIN-L: flutter_controller_ is reset to nullptr in OnDestroy,
+      // but window messages can still be delivered afterwards — the
+      // unguarded dereference crashed on font-change during teardown.
+      if (flutter_controller_ && flutter_controller_->engine()) {
+        flutter_controller_->engine()->ReloadSystemFonts();
+      }
       break;
   }
 

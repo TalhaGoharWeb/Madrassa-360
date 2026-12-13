@@ -57,9 +57,12 @@ android {
     buildTypes {
         release {
             // Real release keystore whenever key.properties exists (CI release
-            // builds). Local dev machines without key.properties keep the
-            // debug keys so `flutter run --release` still works — debug
-            // signing is never used for a key.properties-present build.
+            // builds). Without it the build would silently fall back to
+            // DEBUG signing (WIN-L) — a debug-signed "release" APK that
+            // can never update a properly signed install. The guard
+            // below fails release tasks loudly instead; debug/profile
+            // builds are unaffected. Explicit local opt-in for a
+            // throwaway test build: -PallowDebugSignedRelease=true.
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
             } else {
@@ -77,4 +80,29 @@ android {
 
 flutter {
     source = "../.."
+}
+
+// WIN-L: never silently ship a debug-signed release. Deferred to
+// release-task execution so debug/profile builds (and CI's debug
+// build_type, which has no key.properties) still configure fine.
+val allowDebugSignedRelease =
+    (project.findProperty("allowDebugSignedRelease") as String?) == "true"
+tasks.configureEach {
+    if ((name.startsWith("assembleRelease") ||
+            name.startsWith("bundleRelease") ||
+            name.startsWith("packageRelease")) &&
+        !hasReleaseKeystore && !allowDebugSignedRelease
+    ) {
+        doFirst {
+            throw GradleException(
+                "Release build refused: android/key.properties is missing, " +
+                    "so this APK/AAB would be DEBUG-signed and could never " +
+                    "update a properly signed install. Create " +
+                    "android/key.properties from key.properties.example " +
+                    "(see docs/DEPLOYMENT.md), or pass " +
+                    "-PallowDebugSignedRelease=true for a throwaway local " +
+                    "test build only."
+            )
+        }
+    }
 }

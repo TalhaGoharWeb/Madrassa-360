@@ -29,7 +29,7 @@ env:
 jobs:
   coverage:
     name: flutter test --coverage
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
     steps:
       - uses: actions/checkout@v5
       - name: Set up Flutter

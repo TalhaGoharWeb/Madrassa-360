@@ -163,6 +163,9 @@ class PushChannel extends NotificationChannel {
   }
 
   String get _platformName {
+    // kIsWeb first: Platform.* throws on web (WIN-H4). Only reached
+    // behind supportsPlatform(), but never rely on call order.
+    if (kIsWeb) return 'web';
     if (Platform.isIOS) return 'ios';
     if (Platform.isMacOS) return 'macos';
     return 'android';

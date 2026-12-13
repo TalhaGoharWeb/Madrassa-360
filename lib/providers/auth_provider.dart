@@ -442,9 +442,36 @@ class AuthNotifier extends StateNotifier<AuthState> {
             error: e,
           );
         }
+        var switchClean = true;
         switch (accountSwitchAction(work)) {
           case AccountSwitchAction.wipe:
-            await SecureWipe.wipeOnSignOut(_ref);
+            final outcome = await SecureWipe.wipeOnSignOut(_ref);
+            if (!outcome.complete) {
+              // WIN-H3: wipe half-failed (locked file). Fall back to
+              // quarantine so the previous tenant's file leaves the
+              // live path; if that fails too, keep the last-user
+              // marker below so the next login retries instead of
+              // the marker being overwritten and the leak forgotten.
+              AppLogger().error(
+                '[Auth] account-switch wipe incomplete: $outcome — '
+                'falling back to quarantine',
+              );
+              final parked = await SecureWipe.quarantineOnAccountSwitch(
+                _ref,
+                previousUserId: lastUserId,
+              );
+              switchClean = parked != null;
+              if (parked != null) {
+                await StorageService.saveString(
+                  SecureWipe.quarantinePathKey,
+                  parked,
+                );
+                await StorageService.saveInt(
+                  SecureWipe.quarantineCountKey,
+                  work?.total ?? -1,
+                );
+              }
+            }
             break;
           case AccountSwitchAction.quarantine:
             final parked = await SecureWipe.quarantineOnAccountSwitch(
@@ -460,11 +487,23 @@ class AuthNotifier extends StateNotifier<AuthState> {
                 SecureWipe.quarantineCountKey,
                 work?.total ?? -1,
               );
+            } else {
+              switchClean = false;
             }
             break;
         }
+        if (!switchClean) {
+          AppLogger().error(
+            '[Auth] previous user data could not be wiped or '
+            'quarantined; keeping last-user marker so the next '
+            'login retries (WIN-H3)',
+          );
+        } else {
+          await StorageService.saveString(kLastUserIdKey, user.id);
+        }
+      } else {
+        await StorageService.saveString(kLastUserIdKey, user.id);
       }
-      await StorageService.saveString(kLastUserIdKey, user.id);
 
       // PERF-H1: account-active check and tenant wiring are
       // independent — run them concurrently instead of serially on
@@ -641,8 +680,19 @@ class AuthNotifier extends StateNotifier<AuthState> {
       // and preferences so the next device user inherits nothing.
       // Backups and logs are preserved (WIN-H3). Never blocks sign-out.
       try {
-        await SecureWipe.wipeOnSignOut(_ref);
-        await StorageService.remove(kLastUserIdKey);
+        final outcome = await SecureWipe.wipeOnSignOut(_ref);
+        if (outcome.complete) {
+          await StorageService.remove(kLastUserIdKey);
+        } else {
+          // WIN-H3: do not claim a clean sign-out. Keeping the
+          // last-user marker makes the next different-user login
+          // run the wipe/quarantine again instead of inheriting
+          // whatever the locked files still hold.
+          AppLogger().error(
+            '[Auth] sign-out wipe INCOMPLETE: $outcome — last-user '
+            'marker kept for retry on next login',
+          );
+        }
       } catch (e, st) {
         ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/signout-wipe');
       }

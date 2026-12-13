@@ -519,7 +519,14 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
       final dir = await getApplicationDocumentsDirectory();
       final file = File('${dir.path}/${_fileName('pdf')}');
       await file.writeAsBytes(bytes);
-      _setSuccessNotice();
+      // WIN-M: show WHERE it saved — a bare "done" left Windows users
+      // hunting through Documents/AppData for the file.
+      if (mounted) {
+        setState(() {
+          _notice = 'محفوظ ہو گئی: ${file.path}';
+          _noticeIsError = false;
+        });
+      }
     } catch (e) {
       AppLogger().warning('_DocumentsFormState._save failed', error: e);
       if (mounted) {

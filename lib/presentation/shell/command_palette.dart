@@ -320,7 +320,10 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
         ),
         child: KeyboardListener(
           focusNode: _focusNode,
-          autofocus: true,
+          // WIN-L: no autofocus here — it raced the search field's
+          // autofocus and could win, leaving Ctrl+K open but typing
+          // going nowhere. Arrow/Enter/Esc still arrive: key events
+          // bubble from the focused field to this listener.
           onKeyEvent: _onKey,
           child: Column(
             mainAxisSize: MainAxisSize.min,
