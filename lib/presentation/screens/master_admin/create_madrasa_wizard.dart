@@ -266,21 +266,70 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
   }
 
   // ── Build ───────────────────────────────────────────────────────────
+  /// UI-H4: typed institution/admin details or progress past the
+  /// first step is unsaved work until provisioning succeeds.
+  bool get _isDirty =>
+      _provisionedCode == null &&
+      (_step > 0 ||
+          [
+            _name,
+            _nameUrdu,
+            _address,
+            _city,
+            _district,
+            _province,
+            _phone,
+            _email,
+            _website,
+            _principal,
+            _regNumber,
+            _adminName,
+            _adminEmail,
+            _adminPassword,
+            _adminPasswordConfirm,
+          ].any((c) => c.text.trim().isNotEmpty) ||
+          _country.text.trim() != 'Pakistan' ||
+          _timezone.text.trim() != 'Asia/Karachi' ||
+          _language != 'ur' ||
+          _currency != 'PKR' ||
+          _planId != null);
+
   @override
   Widget build(BuildContext context) {
     // Pushed wizard flow: keeps its root Scaffold — a stepper with its own
     // nav bar needs its own scaffold scope. Only the chrome moved to the
     // m360 deep-screen app bar.
-    return Scaffold(
-      appBar: const M360AppBar(title: 'نیا مدرسہ / New Madrasa'),
-      body: _provisioning
-          ? _buildProgress()
-          : _provisionError != null
-              ? _buildError()
-              : _provisionedCode != null
-                  ? _buildSuccess()
-                  : _buildSteps(),
-    );
+    return M360DirtyGuard(
+        isDirty: () => _isDirty,
+        dirtyListenable: Listenable.merge([
+          _name,
+          _nameUrdu,
+          _address,
+          _city,
+          _district,
+          _province,
+          _country,
+          _phone,
+          _email,
+          _website,
+          _principal,
+          _regNumber,
+          _timezone,
+          _adminName,
+          _adminEmail,
+          _adminPassword,
+          _adminPasswordConfirm,
+        ]),
+        child: Scaffold(
+          appBar: const M360AppBar(title: 'نیا مدرسہ / New Madrasa'),
+          body: _provisioning
+              ? _buildProgress()
+              : _provisionError != null
+                  ? _buildError()
+                  : _provisionedCode != null
+                      ? _buildSuccess()
+                      : _buildSteps(),
+        ));
   }
 
   // ── Steps UI ────────────────────────────────────────────────────────

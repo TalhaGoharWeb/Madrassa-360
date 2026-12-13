@@ -37,6 +37,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/observability/app_logger.dart';
+import '../../core/utils/network_timeout.dart';
+import '../../core/utils/paged_query.dart';
 import '../../data/local/app_database.dart' hide SyncQueue;
 import '../../core/sync/sync_engine.dart';
 import '../../core/services/supabase_service.dart';
@@ -89,11 +91,166 @@ class FeePaymentResult {
 }
 
 // ─────────────────────────────────────────────
+// Server aggregates (migration 082, PERF-C1)
+// ─────────────────────────────────────────────
+
+/// One top-pending row for the principal dashboard section.
+class PendingFeeRow {
+  const PendingFeeRow({
+    required this.studentName,
+    required this.month,
+    required this.remaining,
+    required this.status,
+  });
+
+  final String studentName;
+  final String month;
+
+  /// Rupees still owed (amount_due - amount_paid).
+  final double remaining;
+  final FeeStatus status;
+
+  factory PendingFeeRow.fromJson(Map<String, dynamic> j) => PendingFeeRow(
+        studentName: (j['student_name'] as String?) ?? 'طالب علم',
+        month: (j['month'] as String?) ?? '',
+        remaining: (j['remaining'] as num?)?.toDouble() ?? 0,
+        status: FeeStatusX.fromString(j['status'] as String?),
+      );
+}
+
+/// One recently-paid fee row for the dashboard activity feed.
+class RecentPaidFeeRow {
+  const RecentPaidFeeRow({
+    required this.studentName,
+    required this.amountPaid,
+    required this.paidDate,
+    required this.updatedAt,
+  });
+
+  final String studentName;
+  final double amountPaid;
+  final String? paidDate;
+  final String? updatedAt;
+
+  factory RecentPaidFeeRow.fromJson(Map<String, dynamic> j) => RecentPaidFeeRow(
+        studentName: (j['student_name'] as String?) ?? 'طالب علم',
+        amountPaid: (j['amount_paid'] as num?)?.toDouble() ?? 0,
+        paidDate: j['paid_date'] as String?,
+        updatedAt: j['updated_at'] as String?,
+      );
+}
+
+/// Every fee number the dashboards/hub show, computed by the
+/// `dashboard_fee_totals` RPC (082) in ONE bounded response —
+/// replaces downloading the entire fee + payment history and
+/// folding it on the phone (PERF-C1). Amounts are rupees.
+///
+/// Truth rules (server-side, see migration): dues are
+/// fees.amount_due - fees.amount_paid; collected amounts come only
+/// from POSTED payments; soft-deleted rows never count.
+class FeeAggregates {
+  const FeeAggregates({
+    required this.pending,
+    required this.pendingCount,
+    required this.monthTarget,
+    required this.monthCollected,
+    required this.todayCollected,
+    required this.outstanding,
+    required this.outstandingRecords,
+    required this.overdueRecords,
+    required this.summaryStudents,
+    required this.summaryPaidCount,
+    required this.summaryPendingCount,
+    required this.summaryTotalCollected,
+    required this.summaryTotalDue,
+    required this.topPending,
+    required this.recentPaid,
+  });
+
+  /// Unpaid balance over pending / past-due / partial rows.
+  final double pending;
+  final int pendingCount;
+
+  /// This month's fee dues (progress-bar target).
+  final double monthTarget;
+
+  /// Posted payments received this month.
+  final double monthCollected;
+
+  /// Posted payments received today.
+  final double todayCollected;
+
+  /// Sum of remaining balances over every row that still owes.
+  final double outstanding;
+  final int outstandingRecords;
+  final int overdueRecords;
+
+  /// feeSummaryProvider fields (semantics unchanged from the fold).
+  final int summaryStudents;
+  final int summaryPaidCount;
+  final int summaryPendingCount;
+  final double summaryTotalCollected;
+  final double summaryTotalDue;
+
+  final List<PendingFeeRow> topPending;
+  final List<RecentPaidFeeRow> recentPaid;
+
+  factory FeeAggregates.fromJson(Map<String, dynamic> j) {
+    double d(String k) => (j[k] as num?)?.toDouble() ?? 0;
+    int i(String k) => (j[k] as num?)?.toInt() ?? 0;
+    List<Map<String, dynamic>> rows(String k) => [
+          for (final r in (j[k] as List? ?? const []))
+            Map<String, dynamic>.from(r as Map),
+        ];
+    return FeeAggregates(
+      pending: d('pending'),
+      pendingCount: i('pending_count'),
+      monthTarget: d('month_target'),
+      monthCollected: d('month_collected'),
+      todayCollected: d('today_collected'),
+      outstanding: d('outstanding'),
+      outstandingRecords: i('outstanding_records'),
+      overdueRecords: i('overdue_records'),
+      summaryStudents: i('summary_students'),
+      summaryPaidCount: i('summary_paid_count'),
+      summaryPendingCount: i('summary_pending_count'),
+      summaryTotalCollected: d('summary_total_collected'),
+      summaryTotalDue: d('summary_total_due'),
+      topPending: rows('top_pending').map(PendingFeeRow.fromJson).toList(),
+      recentPaid: rows('recent_paid').map(RecentPaidFeeRow.fromJson).toList(),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
 // Interface
 // ─────────────────────────────────────────────
 
 abstract class IFeeRepository {
   Future<List<Fee>> getAllFees({required String tenantId});
+
+  /// Dashboard/hub fee numbers from the `dashboard_fee_totals` RPC
+  /// (082) — one bounded response, no fee history download.
+  Future<FeeAggregates> getFeeAggregates({required String tenantId});
+
+  /// Only rows that still owe money (pending / past-due / partial),
+  /// paged — the dues list never needs paid history.
+  Future<List<Fee>> getOutstandingFees({required String tenantId});
+
+  /// Newest [limit] fee rows (command-palette search window).
+  Future<List<Fee>> getRecentFees({required String tenantId, int limit = 200});
+
+  /// Total fees.amount_paid per student for [studentIds] only
+  /// (installment progress baseline), paged.
+  Future<Map<String, double>> getPaidTotalsByStudent(
+    List<String> studentIds, {
+    required String tenantId,
+  });
+
+  /// Worst fee status per student (`fee_status_by_student` RPC,
+  /// 082) — one row per student, not per fee.
+  Future<Map<String, FeeStatus>> getFeeStatusByStudent(
+      {required String tenantId});
   Future<List<Fee>> getFeesByStudent(String studentId,
       {required String tenantId});
 
@@ -165,29 +322,15 @@ class LocalFeeRepository implements IFeeRepository {
 
   // ── Reads: REMOTE (documented exception — no local fees table) ──
   //
-  // REG-P2-041: PostgREST caps any single response at 1,000 rows and
-  // truncates SILENTLY. Every list read below pages through with
-  // `.range()` (500-row pages) and returns the FULL list — a roster
-  // larger than the cap is never truncated without the caller knowing.
-  // The loop stops on a short page, so a total that is an exact multiple
-  // of the page size costs one extra (empty) request, never a lost row.
-  static const _pageSize = 500;
-
+  // REG-P2-041 / PERF-H3: every list read pages with `.range()`
+  // (fetchAllPages) — PostgREST's 1,000-row cap never truncates
+  // silently. Soft-deleted rows are excluded: the server does not
+  // hide tombstones, and a deleted fee must not count as dues.
   Future<List<Fee>> _fetchAllFees(
-    Future<List<dynamic>> Function(int from, int to) fetchPage,
-  ) async {
-    final out = <Fee>[];
-    var offset = 0;
-    while (true) {
-      final page = await fetchPage(offset, offset + _pageSize - 1);
-      out.addAll(
-        page.map((row) => Fee.fromJson(row as Map<String, dynamic>)),
-      );
-      if (page.length < _pageSize) break;
-      offset += _pageSize;
-    }
-    return out;
-  }
+    Future<List<dynamic>> Function(int from, int to) fetchPage, {
+    int? maxRows,
+  }) =>
+      fetchAllPages(fetchPage, Fee.fromJson, maxRows: maxRows);
 
   @override
   Future<List<Fee>> getAllFees({required String tenantId}) async {
@@ -195,8 +338,94 @@ class LocalFeeRepository implements IFeeRepository {
         .from('fees')
         .select(_select)
         .eq('tenant_id', tenantId)
+        .isFilter('deleted_at', null)
         .order('due_date', ascending: false)
+        .order('id')
         .range(from, to));
+  }
+
+  @override
+  Future<FeeAggregates> getFeeAggregates({required String tenantId}) async {
+    final now = DateTime.now();
+    String ymd(DateTime d) =>
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final res = await _client.rpc('dashboard_fee_totals', params: {
+      'p_tenant_id': tenantId,
+      'p_month': '${now.year}-${now.month.toString().padLeft(2, '0')}',
+      'p_month_start': ymd(DateTime(now.year, now.month, 1)),
+      'p_next_month_start': ymd(DateTime(now.year, now.month + 1, 1)),
+      'p_today': ymd(now),
+    }).withNetworkTimeout();
+    return FeeAggregates.fromJson(Map<String, dynamic>.from(res as Map));
+  }
+
+  @override
+  Future<List<Fee>> getOutstandingFees({required String tenantId}) async {
+    return _fetchAllFees((from, to) => _client
+        .from('fees')
+        .select(_select)
+        .eq('tenant_id', tenantId)
+        .isFilter('deleted_at', null)
+        .inFilter('status', ['pending', 'past_due', 'partial'])
+        .order('due_date')
+        .order('id')
+        .range(from, to));
+  }
+
+  @override
+  Future<List<Fee>> getRecentFees(
+      {required String tenantId, int limit = 200}) async {
+    return _fetchAllFees(
+      (from, to) => _client
+          .from('fees')
+          .select(_select)
+          .eq('tenant_id', tenantId)
+          .isFilter('deleted_at', null)
+          .order('due_date', ascending: false)
+          .order('id')
+          .range(from, to),
+      maxRows: limit,
+    );
+  }
+
+  @override
+  Future<Map<String, double>> getPaidTotalsByStudent(
+    List<String> studentIds, {
+    required String tenantId,
+  }) async {
+    if (studentIds.isEmpty) return const {};
+    final rows = await fetchAllPages<Map<String, dynamic>>(
+      (from, to) => _client
+          .from('fees')
+          .select('student_id, amount_paid')
+          .eq('tenant_id', tenantId)
+          .isFilter('deleted_at', null)
+          .inFilter('student_id', studentIds)
+          .order('id')
+          .range(from, to),
+      (row) => row,
+    );
+    final totals = <String, double>{};
+    for (final row in rows) {
+      final id = row['student_id'] as String?;
+      if (id == null) continue;
+      totals[id] =
+          (totals[id] ?? 0) + ((row['amount_paid'] as num?)?.toDouble() ?? 0);
+    }
+    return totals;
+  }
+
+  @override
+  Future<Map<String, FeeStatus>> getFeeStatusByStudent(
+      {required String tenantId}) async {
+    final res = await _client.rpc('fee_status_by_student', params: {
+      'p_tenant_id': tenantId,
+    }).withNetworkTimeout();
+    return {
+      for (final row in (res as List))
+        (row as Map)['student_id'] as String:
+            FeeStatusX.fromString(row['status'] as String?),
+    };
   }
 
   @override
@@ -207,7 +436,9 @@ class LocalFeeRepository implements IFeeRepository {
         .select(_select)
         .eq('tenant_id', tenantId)
         .eq('student_id', studentId)
+        .isFilter('deleted_at', null)
         .order('due_date', ascending: false)
+        .order('id')
         .range(from, to));
   }
 
@@ -219,7 +450,9 @@ class LocalFeeRepository implements IFeeRepository {
         .select(_select)
         .eq('tenant_id', tenantId)
         .eq('month', month)
+        .isFilter('deleted_at', null)
         .order('due_date', ascending: false)
+        .order('id')
         .range(from, to));
   }
 

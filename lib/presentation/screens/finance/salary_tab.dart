@@ -358,7 +358,22 @@ class _PaySalaryForm extends ConsumerStatefulWidget {
   ConsumerState<_PaySalaryForm> createState() => _PaySalaryFormState();
 }
 
-class _PaySalaryFormState extends ConsumerState<_PaySalaryForm> {
+class _PaySalaryFormState extends ConsumerState<_PaySalaryForm>
+    with M360DirtyFormMixin {
+  // UI-H4: unsaved dialog edits ask before discarding.
+  @override
+  List<TextEditingController> get dirtyControllers => [
+        _grossController,
+        _advanceController,
+        _absenceController,
+        _otherController,
+        _noteController,
+        _notesController
+      ];
+
+  @override
+  String get dirtySnapshotExtra => '$_method|$_date';
+
   PaymentMethod _method = PaymentMethod.cash;
   DateTime _date = DateTime.now();
   bool _saving = false;
@@ -421,7 +436,7 @@ class _PaySalaryFormState extends ConsumerState<_PaySalaryForm> {
   @override
   Widget build(BuildContext context) {
     final staff = widget.row.staff;
-    return SingleChildScrollView(
+    return guardForm(SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -518,7 +533,8 @@ class _PaySalaryFormState extends ConsumerState<_PaySalaryForm> {
               Expanded(
                 child: M360TertiaryButton(
                   label: 'منسوخ کریں',
-                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                  onPressed:
+                      _saving ? null : () => Navigator.of(context).maybePop(),
                 ),
               ),
               const SizedBox(width: 12),
@@ -533,7 +549,7 @@ class _PaySalaryFormState extends ConsumerState<_PaySalaryForm> {
           ),
         ],
       ),
-    );
+    ));
   }
 
   Future<void> _save() async {

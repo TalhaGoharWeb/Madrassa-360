@@ -585,6 +585,13 @@ class _FakeInvoicesFilter extends PostgrestFilterBuilder<PostgrestList> {
   }
 
   @override
+  PostgrestFilterBuilder<PostgrestList> isFilter(String column, bool? value) {
+    // Wave B: reads exclude soft-deleted rows; fake rows have no
+    // deleted_at, so the IS NULL filter always matches.
+    return this;
+  }
+
+  @override
   PostgrestTransformBuilder<PostgrestMap?> maybeSingle() =>
       _FakeSingleResult(_client, _filters);
 }

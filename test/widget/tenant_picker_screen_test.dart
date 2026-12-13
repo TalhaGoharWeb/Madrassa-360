@@ -134,6 +134,9 @@ void main() {
       expect(container.read(authProvider).route, AuthRoute.home);
       expect(find.byType(RoleHomeScreen), findsOneWidget);
       expect(find.byType(TenantPickerScreen), findsNothing);
+      // PERF-H2: entering the shell starts the sync periodic timer;
+      // dispose in-body so no timer outlives the test.
+      container.dispose();
     });
 
     testWidgets('empty memberships show the empty state', (tester) async {

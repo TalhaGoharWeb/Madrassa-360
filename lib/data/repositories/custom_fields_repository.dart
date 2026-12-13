@@ -19,6 +19,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
+import '../../core/utils/paged_query.dart';
 import '../models/custom_field.dart';
 
 abstract class ICustomFieldsRepository {
@@ -66,16 +67,17 @@ class CustomFieldsRepository implements ICustomFieldsRepository {
     required CustomFieldEntity entity,
   }) async {
     try {
-      final rows = await _client
-          .from('custom_field_definitions')
-          .select()
-          .eq('tenant_id', tenantId)
-          .eq('entity', entity.key)
-          .order('sort_order')
-          .withNetworkTimeout(const Duration(seconds: 8));
-      final definitions = (rows as List)
-          .map((r) => CustomFieldDefinition.fromJson(r as Map<String, dynamic>))
-          .toList();
+      final definitions = await fetchAllPages(
+        (from, to) => _client
+            .from('custom_field_definitions')
+            .select()
+            .eq('tenant_id', tenantId)
+            .eq('entity', entity.key)
+            .order('sort_order')
+            .order('id')
+            .range(from, to),
+        CustomFieldDefinition.fromJson,
+      ).timeout(const Duration(seconds: 8));
       await _writeCache(tenantId, entity, definitions);
       return definitions;
     } catch (_) {

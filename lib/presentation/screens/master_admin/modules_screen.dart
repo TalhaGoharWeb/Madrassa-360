@@ -7,10 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:madrasa_360/core/design/m360.dart';
+import 'package:madrasa_360/core/errors/error_boundary.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
-import '../../../core/observability/app_logger.dart';
 import 'widgets/ma_widgets.dart';
 
 class ModulesScreen extends StatefulWidget {
@@ -44,9 +44,10 @@ class _ModulesScreenState extends State<ModulesScreen> {
           .select('module, name, name_urdu, description')
           .order('module');
       _modules = List<Map<String, dynamic>>.from(rows);
-    } catch (e) {
-      AppLogger().warning('_ModulesScreenState._load failed', error: e);
-      _error = e.toString();
+    } catch (e, st) {
+      // CODE-H2: raw error logged via ErrorBoundary; UI gets only the
+      // safe Urdu message (retry action stays on the error state).
+      _error = ErrorBoundary.handleErrorSimple(e, st, tag: 'master/modules');
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -59,7 +60,7 @@ class _ModulesScreenState extends State<ModulesScreen> {
     if (_error != null) {
       return EmptyStateWidget(
         icon: Icons.error_outline,
-        title: 'modules_catalog دستیاب نہیں',
+        title: 'ماڈیول دستیاب نہیں',
         message: _error,
         actionLabel: 'دوبارہ کوشش کریں',
         onAction: _load,

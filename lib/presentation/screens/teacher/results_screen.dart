@@ -94,37 +94,37 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
 
   @override
   Widget build(BuildContext context) {
+    // UI-H1: PageHeader scrolls away; only the TabBar stays pinned.
+    // TabBar + header pinned inside the shell chrome left ~half of
+    // a 360x780 phone for the results themselves.
     return ShellPageBody(
-      tabBar: TabBar(
-        controller: _tabController,
-        labelColor: context.fg(AppColors.primaryDark),
-        unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
-        labelStyle: AppTypography.labelLarge,
-        tabs: const [
-          Tab(text: 'نتائج'),
-          Tab(text: 'نتیجہ درج کریں'),
-        ],
-      ),
-      child: Column(
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
-                M360Spacing.md, M360Spacing.xxs),
-            child: PageHeader(
-              title: 'نتائج',
-              description: 'امتحانی نتائج دیکھیں اور نئے نتائج درج کریں',
-            ),
+      child: M360ScrollingHeaderPage(
+        gutter: 0,
+        header: const Padding(
+          padding: EdgeInsets.fromLTRB(
+              M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.xxs),
+          child: PageHeader(
+            title: 'نتائج',
+            description: 'امتحانی نتائج دیکھیں اور نئے نتائج درج کریں',
           ),
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                _buildResultsTab(),
-                _buildEntryTab(),
-              ],
-            ),
-          ),
-        ],
+        ),
+        sticky: TabBar(
+          controller: _tabController,
+          labelColor: context.fg(AppColors.primaryDark),
+          unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
+          labelStyle: AppTypography.labelLarge,
+          tabs: const [
+            Tab(text: 'نتائج'),
+            Tab(text: 'نتیجہ درج کریں'),
+          ],
+        ),
+        body: TabBarView(
+          controller: _tabController,
+          children: [
+            _buildResultsTab(),
+            _buildEntryTab(),
+          ],
+        ),
       ),
     );
   }

@@ -147,64 +147,67 @@ class _HomeworkDetailScreenState extends ConsumerState<HomeworkDetailScreen> {
     final h = widget.homework;
     final async = ref.watch(homeworkDetailProvider(h));
 
-    return ShellPageBody(
-      bottomNavigationBar: canMark && _edits.isNotEmpty
-          ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(M360Spacing.md),
-                child: M360PrimaryButton(
-                  label: 'جانچ محفوظ کریں (${_edits.length} طلبہ)',
-                  isLoading: _saving,
-                  fullWidth: true,
-                  onPressed: _save,
+    return M360DirtyGuard(
+        isDirty: () => _edits.isNotEmpty,
+        onDiscard: () => setState(() => _edits = {}),
+        child: ShellPageBody(
+          bottomNavigationBar: canMark && _edits.isNotEmpty
+              ? SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(M360Spacing.md),
+                    child: M360PrimaryButton(
+                      label: 'جانچ محفوظ کریں (${_edits.length} طلبہ)',
+                      isLoading: _saving,
+                      fullWidth: true,
+                      onPressed: _save,
+                    ),
+                  ),
+                )
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
+                child: PageHeader(
+                  title: '${h.subject} — ${h.title}',
+                  description: joinMeta([
+                    'دیا گیا: ${urduLongDate(DateTime.parse(h.assignedOn))}',
+                    'مکمل کرنا ہے: ${urduLongDate(DateTime.parse(h.dueOn))}',
+                  ]),
                 ),
               ),
-            )
-          : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
-            child: PageHeader(
-              title: '${h.subject} — ${h.title}',
-              description: joinMeta([
-                'دیا گیا: ${urduLongDate(DateTime.parse(h.assignedOn))}',
-                'مکمل کرنا ہے: ${urduLongDate(DateTime.parse(h.dueOn))}',
-              ]),
-            ),
-          ),
-          if (h.description != null && h.description!.trim().isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  M360Spacing.md, 0, M360Spacing.md, M360Spacing.xs),
-              child: Text(h.description!, style: AppTypography.bodyMedium),
-            ),
-          if (!canMark)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  M360Spacing.md, 0, M360Spacing.md, M360Spacing.xs),
-              child: Text(
-                'آپ صرف دیکھ سکتے ہیں — جانچ کی اجازت نہیں ہے',
-                style: AppTypography.bodySmall.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+              if (h.description != null && h.description!.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      M360Spacing.md, 0, M360Spacing.md, M360Spacing.xs),
+                  child: Text(h.description!, style: AppTypography.bodyMedium),
+                ),
+              if (!canMark)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      M360Spacing.md, 0, M360Spacing.md, M360Spacing.xs),
+                  child: Text(
+                    'آپ صرف دیکھ سکتے ہیں — جانچ کی اجازت نہیں ہے',
+                    style: AppTypography.bodySmall.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: async.when(
+                  loading: () => const M360LoadingState(),
+                  error: (e, _) => M360ErrorState(
+                    message: 'فہرست لوڈ نہیں ہو سکی',
+                    onRetry: () => ref.invalidate(homeworkDetailProvider(h)),
+                  ),
+                  data: (detail) =>
+                      _roster(detail.students, detail.completions, canMark),
                 ),
               ),
-            ),
-          Expanded(
-            child: async.when(
-              loading: () => const M360LoadingState(),
-              error: (e, _) => M360ErrorState(
-                message: 'فہرست لوڈ نہیں ہو سکی',
-                onRetry: () => ref.invalidate(homeworkDetailProvider(h)),
-              ),
-              data: (detail) =>
-                  _roster(detail.students, detail.completions, canMark),
-            ),
+            ],
           ),
-        ],
-      ),
-    );
+        ));
   }
 
   Widget _roster(

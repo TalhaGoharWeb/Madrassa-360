@@ -13,10 +13,10 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:madrasa_360/core/design/m360.dart';
+import 'package:madrasa_360/core/errors/error_boundary.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
-import '../../../core/observability/app_logger.dart';
 import '../../../data/repositories/license_repository.dart';
 import 'widgets/ma_widgets.dart';
 
@@ -51,12 +51,14 @@ class _LicensesScreenState extends State<LicensesScreen> {
     try {
       _rows =
           await _repo.fetchLicenses(status: _status == 'all' ? null : _status);
-    } on LicenseOperationException catch (e) {
-      AppLogger().warning('_LicensesScreenState._load failed', error: e);
+    } on LicenseOperationException catch (e, st) {
+      // CODE-H2: e.message is now a safe Urdu string (the raw cause
+      // rides in e.cause and is logged, never rendered).
+      ErrorBoundary.logOnly(e, st, tag: 'master/licenses-load');
       _error = e.message;
-    } catch (e) {
-      AppLogger().warning('_LicensesScreenState._load failed', error: e);
-      _error = e.toString();
+    } catch (e, st) {
+      _error =
+          ErrorBoundary.handleErrorSimple(e, st, tag: 'master/licenses-load');
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -144,7 +146,7 @@ class _LicensesScreenState extends State<LicensesScreen> {
     if (_error != null) {
       return EmptyStateWidget(
         icon: Icons.error_outline,
-        title: 'licenses دستیاب نہیں',
+        title: 'لائسنس دستیاب نہیں',
         message: _error,
         actionLabel: 'دوبارہ کوشش کریں',
         onAction: _load,
@@ -253,7 +255,8 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
       // snackbar on its own (live) context.
       Navigator.of(context).pop('revoked');
     } on LicenseOperationException catch (e) {
-      AppLogger().warning('_LicenseDetailDialogState._revoke failed', error: e);
+      ErrorBoundary.logOnly(e, StackTrace.current,
+          tag: 'master/license-op'); // _LicenseDetailDialogState._revoke failed
       if (mounted) {
         setState(() {
           _busy = false;
@@ -302,7 +305,8 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
       if (!mounted) return;
       Navigator.of(context).pop('extended');
     } on LicenseOperationException catch (e) {
-      AppLogger().warning('_LicenseDetailDialogState._extend failed', error: e);
+      ErrorBoundary.logOnly(e, StackTrace.current,
+          tag: 'master/license-op'); // _LicenseDetailDialogState._extend failed
       if (mounted) {
         setState(() {
           _busy = false;

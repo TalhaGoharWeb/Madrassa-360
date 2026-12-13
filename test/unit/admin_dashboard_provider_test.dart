@@ -20,10 +20,14 @@
 
 import 'dart:async';
 
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madrasa_360/core/services/tenant_context.dart';
+import 'package:madrasa_360/core/sync/sync_providers.dart';
+import 'package:madrasa_360/data/local/app_database.dart';
 import 'package:madrasa_360/providers/admin_dashboard_provider.dart';
+import 'package:madrasa_360/providers/fee_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _tenant = 't1';
@@ -122,21 +126,18 @@ void main() {
       final lastMonth = DateTime(now.year, now.month - 1, 15);
 
       final fake = _FakeDashboardSupabaseClient();
+      // 1,500 active students: an ID-list headcount would cap at
+      // 1,000; the exact head-count must report all of them.
       fake.tables['students'] = [
-        {
-          'id': 'stu-1',
-          'tenant_id': _tenant,
-          'is_active': true,
-          'name': 'Ahmed',
-          'created_at': '${today}T00:00:00Z',
-        },
-        {
-          'id': 'stu-2',
-          'tenant_id': _tenant,
-          'is_active': true,
-          'name': 'Bilal',
-          'created_at': '${today}T00:00:00Z',
-        },
+        for (var i = 0; i < 1500; i++)
+          {
+            'id': 'stu-$i',
+            'tenant_id': _tenant,
+            'is_active': true,
+            'name': 'Student $i',
+            'created_at': '${today}T00:00:00Z',
+            'deleted_at': null,
+          },
       ];
       fake.tables['staff'] = [
         {
@@ -221,15 +222,20 @@ void main() {
         },
       ];
 
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
       final container = ProviderContainer(overrides: [
         currentTenantIdProvider.overrideWithValue(_tenant),
         dashboardSupabaseClientProvider.overrideWithValue(fake),
+        feeSupabaseClientProvider.overrideWithValue(fake),
+        appDatabaseProvider.overrideWithValue(db),
+        syncEngineProvider.overrideWithValue(null),
       ]);
       addTearDown(container.dispose);
 
       final stats = await container.read(dashboardStatsProvider.future);
 
-      expect(stats.totalStudents, 2);
+      expect(stats.totalStudents, 1500);
       expect(stats.totalTeachers, 1);
       expect(stats.totalClasses, 2);
       expect(stats.todayPresent, 1);
@@ -240,15 +246,15 @@ void main() {
       // Only the one posted in-month payment — not the 5,000 paid
       // fee row, not the draft, not last month's payment.
       expect(stats.collectedThisMonth, 2500);
-      // Three 500-row ranges: 0-499, 500-999, 1000-1499 (last short).
-      expect(fake.rangesRequested['fees'], [
-        (0, 499),
-        (500, 999),
-        (1000, 1499),
-      ]);
-      expect(fake.rangesRequested['payments'], [
-        (0, 499),
-      ]);
+      // PERF-C1: NO fee/payment history is downloaded at all — the
+      // totals came from the dashboard_fee_totals RPC, counts from
+      // exact head-counts (limit 0).
+      expect(fake.rangesRequested['fees'], isNull);
+      expect(fake.rangesRequested['payments'], isNull);
+      expect(fake.rpcCalls, contains('dashboard_fee_totals'));
+      expect(fake.rpcCalls, contains('dashboard_attendance_today'));
+      expect(fake.countRequests, greaterThanOrEqualTo(4));
+      expect(stats.pendingFeeCount, 1050);
     });
 
     test(
@@ -282,9 +288,14 @@ void main() {
       // The paged fees read dies (slow 3G / timeout in the field).
       fake.failingTables.add('fees');
 
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
       final container = ProviderContainer(overrides: [
         currentTenantIdProvider.overrideWithValue(_tenant),
         dashboardSupabaseClientProvider.overrideWithValue(fake),
+        feeSupabaseClientProvider.overrideWithValue(fake),
+        appDatabaseProvider.overrideWithValue(db),
+        syncEngineProvider.overrideWithValue(null),
       ]);
       addTearDown(container.dispose);
 
@@ -319,9 +330,14 @@ void main() {
       fake.tables['payments'] = [];
       fake.failingTables.add('students');
 
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
       final container = ProviderContainer(overrides: [
         currentTenantIdProvider.overrideWithValue(_tenant),
         dashboardSupabaseClientProvider.overrideWithValue(fake),
+        feeSupabaseClientProvider.overrideWithValue(fake),
+        appDatabaseProvider.overrideWithValue(db),
+        syncEngineProvider.overrideWithValue(null),
       ]);
       addTearDown(container.dispose);
 
@@ -353,8 +369,94 @@ class _FakeDashboardSupabaseClient extends SupabaseClient {
   /// Tables whose reads throw (phase 14c per-query isolation).
   final Set<String> failingTables = {};
 
+  final List<String> rpcCalls = [];
+  int countRequests = 0;
+
   @override
   SupabaseQueryBuilder from(String table) => _FakeDashboardQuery(this, table);
+
+  /// Miniature of migration 082's aggregates over the in-memory
+  /// tables, with the same money semantics: dues from fee rows,
+  /// collected only from POSTED payments.
+  @override
+  PostgrestFilterBuilder<T> rpc<T>(String fn,
+      {Map<String, dynamic>? params, get = false}) {
+    rpcCalls.add(fn);
+    return _FakeRpc<T>(() {
+      if (fn == 'dashboard_fee_totals') {
+        if (failingTables.contains('fees')) {
+          throw Exception('simulated failure: fees rpc');
+        }
+        final month = params?['p_month'] as String?;
+        final monthStart = params?['p_month_start'] as String?;
+        final nextMonth = params?['p_next_month_start'] as String?;
+        final fees = (tables['fees'] ?? const [])
+            .where((r) => r['tenant_id'] == params?['p_tenant_id'])
+            .toList();
+        double remaining(Map<String, dynamic> r) =>
+            (r['amount_due'] as num).toDouble() -
+            (r['amount_paid'] as num).toDouble();
+        final pendingRows = fees
+            .where(
+                (r) => ['pending', 'past_due', 'partial'].contains(r['status']))
+            .toList();
+        final payments = (tables['payments'] ?? const [])
+            .where((r) =>
+                r['tenant_id'] == params?['p_tenant_id'] &&
+                r['status'] == 'posted')
+            .toList();
+        return <String, dynamic>{
+          'pending': pendingRows.fold<double>(0, (s, r) => s + remaining(r)),
+          'pending_count': pendingRows.length,
+          'month_target': fees.where((r) => r['month'] == month).fold<double>(
+              0, (s, r) => s + (r['amount_due'] as num).toDouble()),
+          'month_collected': payments
+              .where((r) =>
+                  '${r['payment_date']}'.compareTo(monthStart ?? '') >= 0 &&
+                  '${r['payment_date']}'.compareTo(nextMonth ?? '') < 0)
+              .fold<double>(0, (s, r) => s + (r['amount'] as num).toDouble()),
+          'today_collected': 0,
+          'outstanding': 0,
+          'outstanding_records': 0,
+          'overdue_records': 0,
+          'summary_students': 0,
+          'summary_paid_count': 0,
+          'summary_pending_count': 0,
+          'summary_total_collected': 0,
+          'summary_total_due': 0,
+          'top_pending': const [],
+          'recent_paid': const [],
+        } as T;
+      }
+      if (fn == 'dashboard_attendance_today') {
+        final rows = (tables['attendance'] ?? const [])
+            .where((r) =>
+                r['tenant_id'] == params?['p_tenant_id'] &&
+                r['date'] == params?['p_date'])
+            .toList();
+        final byStudent = <String, Set<String>>{};
+        for (final r in rows) {
+          (byStudent['${r['student_id']}'] ??= {}).add('${r['status']}');
+        }
+        var present = 0, absent = 0, leave = 0;
+        for (final s in byStudent.values) {
+          if (s.contains('present') || s.contains('late')) {
+            present++;
+          } else if (s.contains('absent')) {
+            absent++;
+          } else {
+            leave++;
+          }
+        }
+        return <String, dynamic>{
+          'present': present,
+          'absent': absent,
+          'leave': leave,
+        } as T;
+      }
+      throw Exception('unknown rpc $fn');
+    });
+  }
 }
 
 class _FakeDashboardQuery extends SupabaseQueryBuilder {
@@ -455,6 +557,31 @@ class _FakeDashboardFilter extends PostgrestFilterBuilder<PostgrestList> {
     return this;
   }
 
+  final Map<String, List<Object?>> _inFilters = {};
+
+  @override
+  PostgrestFilterBuilder<PostgrestList> inFilter(
+      String column, List<Object?> values) {
+    _inFilters[column] = values;
+    return this;
+  }
+
+  @override
+  ResponsePostgrestBuilder<PostgrestResponse<PostgrestList>, PostgrestList,
+      PostgrestList> count([CountOption option = CountOption.exact]) {
+    _client.countRequests++;
+    return _FakeCountBuilder(() {
+      if (_client.failingTables.contains(_table)) {
+        throw Exception('simulated failure: $_table');
+      }
+      // Exact count over the filtered set, zero rows returned.
+      return PostgrestResponse<PostgrestList>(
+        data: const [],
+        count: _filtered().length,
+      );
+    });
+  }
+
   @override
   Future<U> then<U>(
     FutureOr<U> Function(PostgrestList value) onValue, {
@@ -462,30 +589,35 @@ class _FakeDashboardFilter extends PostgrestFilterBuilder<PostgrestList> {
   }) =>
       Future<PostgrestList>(() => _run()).then(onValue, onError: onError);
 
+  List<Map<String, dynamic>> _filtered() =>
+      (_client.tables[_table] ?? const <Map<String, dynamic>>[]).where((row) {
+        for (final filter in _filters.entries) {
+          if (row[filter.key] != filter.value) return false;
+        }
+        for (final column in _isNull) {
+          if (row[column] != null) return false;
+        }
+        for (final filter in _gte.entries) {
+          if ('${row[filter.key]}'.compareTo('${filter.value}') < 0) {
+            return false;
+          }
+        }
+        for (final filter in _lt.entries) {
+          if ('${row[filter.key]}'.compareTo('${filter.value}') >= 0) {
+            return false;
+          }
+        }
+        for (final filter in _inFilters.entries) {
+          if (!filter.value.contains(row[filter.key])) return false;
+        }
+        return true;
+      }).toList();
+
   PostgrestList _run() {
     if (_client.failingTables.contains(_table)) {
       throw Exception('simulated failure: $_table');
     }
-    var out =
-        (_client.tables[_table] ?? const <Map<String, dynamic>>[]).where((row) {
-      for (final filter in _filters.entries) {
-        if (row[filter.key] != filter.value) return false;
-      }
-      for (final column in _isNull) {
-        if (row[column] != null) return false;
-      }
-      for (final filter in _gte.entries) {
-        if ('${row[filter.key]}'.compareTo('${filter.value}') < 0) {
-          return false;
-        }
-      }
-      for (final filter in _lt.entries) {
-        if ('${row[filter.key]}'.compareTo('${filter.value}') >= 0) {
-          return false;
-        }
-      }
-      return true;
-    }).toList();
+    var out = _filtered();
     // PostgREST applies order keys in call order; sorting in reverse
     // makes the first key dominate.
     for (final o in _orders.reversed) {
@@ -525,4 +657,35 @@ int _compareValues(Object? a, Object? b) {
     }
   }
   return a.toString().compareTo(b.toString());
+}
+
+/// Minimal thenable RPC builder for the fake.
+class _FakeRpc<T> extends PostgrestFilterBuilder<T> {
+  _FakeRpc(this._run)
+      : super(PostgrestBuilder<T, T, T>(
+          url: Uri.parse('http://localhost:54321/rest/v1/rpc'),
+          headers: const {},
+        ));
+  final T Function() _run;
+  @override
+  Future<U> then<U>(FutureOr<U> Function(T value) onValue,
+          {Function? onError}) =>
+      Future<T>(() => _run()).then(onValue, onError: onError);
+}
+
+class _FakeCountBuilder extends ResponsePostgrestBuilder<
+    PostgrestResponse<PostgrestList>, PostgrestList, PostgrestList> {
+  _FakeCountBuilder(this._run)
+      : super(PostgrestBuilder<PostgrestResponse<PostgrestList>, PostgrestList,
+            PostgrestList>(
+          url: Uri.parse('http://localhost:54321/rest/v1/count'),
+          headers: const {},
+        ));
+  final PostgrestResponse<PostgrestList> Function() _run;
+  @override
+  Future<U> then<U>(
+          FutureOr<U> Function(PostgrestResponse<PostgrestList> value) onValue,
+          {Function? onError}) =>
+      Future<PostgrestResponse<PostgrestList>>(() => _run())
+          .then(onValue, onError: onError);
 }

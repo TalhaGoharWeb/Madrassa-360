@@ -373,7 +373,17 @@ class _ExpenseForm extends ConsumerStatefulWidget {
   ConsumerState<_ExpenseForm> createState() => _ExpenseFormState();
 }
 
-class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
+class _ExpenseFormState extends ConsumerState<_ExpenseForm>
+    with M360DirtyFormMixin {
+  // UI-H4: unsaved dialog edits ask before discarding.
+  @override
+  List<TextEditingController> get dirtyControllers => [
+        _categoryController,
+        _recipientController,
+        _amountController,
+        _descController
+      ];
+
   final _categoryController = TextEditingController();
   final _recipientController = TextEditingController();
   final _amountController = TextEditingController();
@@ -391,7 +401,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return guardForm(Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -433,7 +443,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
             Expanded(
               child: M360TertiaryButton(
                 label: 'منسوخ کریں',
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () => Navigator.of(context).maybePop(),
               ),
             ),
             const SizedBox(width: 12),
@@ -447,7 +457,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
           ],
         ),
       ],
-    );
+    ));
   }
 
   Future<void> _create() async {

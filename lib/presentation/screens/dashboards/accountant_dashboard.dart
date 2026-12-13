@@ -49,6 +49,7 @@ class _AccountantDashboardScreenState
   /// swallowed here because the dashboard renders its own AsyncValue
   /// error states.
   Future<void> _refresh() async {
+    ref.invalidate(feeAggregateProvider);
     ref.invalidate(feeSummaryProvider);
     ref.invalidate(financeOverviewProvider);
     ref.invalidate(todayCollectionProvider);

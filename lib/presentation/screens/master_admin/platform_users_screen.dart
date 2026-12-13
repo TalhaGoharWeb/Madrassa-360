@@ -70,9 +70,11 @@ class _PlatformUsersScreenState extends State<PlatformUsersScreen> {
         rows = List<Map<String, dynamic>>.from(plain);
       }
       _admins = rows;
-    } catch (e) {
-      AppLogger().warning('_PlatformUsersScreenState._load failed', error: e);
-      _error = e.toString();
+    } catch (e, st) {
+      // CODE-H2: raw error logged via ErrorBoundary; UI gets only the
+      // safe Urdu message (retry action stays on the error state).
+      _error =
+          ErrorBoundary.handleErrorSimple(e, st, tag: 'master/platform-users');
     }
     if (mounted) setState(() => _loading = false);
   }

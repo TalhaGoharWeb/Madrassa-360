@@ -23,6 +23,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
+import '../../core/utils/paged_query.dart';
 import '../models/daily_records.dart';
 
 abstract class IDailyRecordsRepository {
@@ -135,15 +136,16 @@ class DailyRecordsRepository implements IDailyRecordsRepository {
 
   @override
   Future<List<RecordClass>> listClasses({required String tenantId}) async {
-    final rows = await _client
-        .from('classes')
-        .select('id, name, darjas(name)')
-        .eq('tenant_id', tenantId)
-        .order('name')
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => RecordClass.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('classes')
+          .select('id, name, darjas(name)')
+          .eq('tenant_id', tenantId)
+          .order('name')
+          .order('id')
+          .range(from, to),
+      RecordClass.fromJson,
+    );
   }
 
   @override
@@ -151,17 +153,18 @@ class DailyRecordsRepository implements IDailyRecordsRepository {
     required String tenantId,
     required String classId,
   }) async {
-    final rows = await _client
-        .from('students')
-        .select('id, name, roll_no, class_id')
-        .eq('tenant_id', tenantId)
-        .eq('class_id', classId)
-        .eq('is_active', true)
-        .order('roll_no')
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => RecordStudent.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('students')
+          .select('id, name, roll_no, class_id')
+          .eq('tenant_id', tenantId)
+          .eq('class_id', classId)
+          .eq('is_active', true)
+          .order('roll_no')
+          .order('id')
+          .range(from, to),
+      RecordStudent.fromJson,
+    );
   }
 
   @override
@@ -171,18 +174,18 @@ class DailyRecordsRepository implements IDailyRecordsRepository {
     required DateTime date,
   }) async {
     if (studentIds.isEmpty) return const {};
-    final rows = await _client
-        .from('hifz_daily_records')
-        .select()
-        .eq('tenant_id', tenantId)
-        .eq('record_date', _dateStr(date))
-        .inFilter('student_id', studentIds)
-        .withNetworkTimeout();
-    return {
-      for (final r in rows as List)
-        (r as Map<String, dynamic>)['student_id'] as String:
-            HifzDailyRecord.fromJson(r),
-    };
+    final records = await fetchAllPages(
+      (from, to) => _client
+          .from('hifz_daily_records')
+          .select()
+          .eq('tenant_id', tenantId)
+          .eq('record_date', _dateStr(date))
+          .inFilter('student_id', studentIds)
+          .order('id')
+          .range(from, to),
+      HifzDailyRecord.fromJson,
+    );
+    return {for (final r in records) r.studentId: r};
   }
 
   @override
@@ -202,17 +205,18 @@ class DailyRecordsRepository implements IDailyRecordsRepository {
     required String studentId,
     int limit = 30,
   }) async {
-    final rows = await _client
-        .from('hifz_daily_records')
-        .select()
-        .eq('tenant_id', tenantId)
-        .eq('student_id', studentId)
-        .order('record_date', ascending: false)
-        .limit(limit)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => HifzDailyRecord.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('hifz_daily_records')
+          .select()
+          .eq('tenant_id', tenantId)
+          .eq('student_id', studentId)
+          .order('record_date', ascending: false)
+          .order('id')
+          .range(from, to),
+      HifzDailyRecord.fromJson,
+      maxRows: limit,
+    );
   }
 
   @override
@@ -238,17 +242,17 @@ class DailyRecordsRepository implements IDailyRecordsRepository {
     required List<String> studentIds,
   }) async {
     if (studentIds.isEmpty) return const {};
-    final rows = await _client
-        .from('student_hifz_progress')
-        .select()
-        .eq('tenant_id', tenantId)
-        .inFilter('student_id', studentIds)
-        .withNetworkTimeout();
-    return {
-      for (final r in rows as List)
-        (r as Map<String, dynamic>)['student_id'] as String:
-            StudentHifzProgress.fromJson(r),
-    };
+    final records = await fetchAllPages(
+      (from, to) => _client
+          .from('student_hifz_progress')
+          .select()
+          .eq('tenant_id', tenantId)
+          .inFilter('student_id', studentIds)
+          .order('student_id')
+          .range(from, to),
+      StudentHifzProgress.fromJson,
+    );
+    return {for (final r in records) r.studentId: r};
   }
 
   @override
@@ -269,18 +273,18 @@ class DailyRecordsRepository implements IDailyRecordsRepository {
     required DateTime date,
   }) async {
     if (studentIds.isEmpty) return const {};
-    final rows = await _client
-        .from('namaz_daily_records')
-        .select()
-        .eq('tenant_id', tenantId)
-        .eq('record_date', _dateStr(date))
-        .inFilter('student_id', studentIds)
-        .withNetworkTimeout();
-    return {
-      for (final r in rows as List)
-        (r as Map<String, dynamic>)['student_id'] as String:
-            NamazDailyRecord.fromJson(r),
-    };
+    final records = await fetchAllPages(
+      (from, to) => _client
+          .from('namaz_daily_records')
+          .select()
+          .eq('tenant_id', tenantId)
+          .eq('record_date', _dateStr(date))
+          .inFilter('student_id', studentIds)
+          .order('id')
+          .range(from, to),
+      NamazDailyRecord.fromJson,
+    );
+    return {for (final r in records) r.studentId: r};
   }
 
   @override
@@ -299,17 +303,18 @@ class DailyRecordsRepository implements IDailyRecordsRepository {
     int limit = 14,
   }) async {
     if (studentIds.isEmpty) return const [];
-    final rows = await _client
-        .from('namaz_daily_records')
-        .select()
-        .eq('tenant_id', tenantId)
-        .inFilter('student_id', studentIds)
-        .order('record_date', ascending: false)
-        .limit(limit)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => NamazDailyRecord.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('namaz_daily_records')
+          .select()
+          .eq('tenant_id', tenantId)
+          .inFilter('student_id', studentIds)
+          .order('record_date', ascending: false)
+          .order('id')
+          .range(from, to),
+      NamazDailyRecord.fromJson,
+      maxRows: limit,
+    );
   }
 
   @override
@@ -319,17 +324,18 @@ class DailyRecordsRepository implements IDailyRecordsRepository {
     int limit = 14,
   }) async {
     if (studentIds.isEmpty) return const [];
-    final rows = await _client
-        .from('hifz_daily_records')
-        .select()
-        .eq('tenant_id', tenantId)
-        .inFilter('student_id', studentIds)
-        .order('record_date', ascending: false)
-        .limit(limit)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => HifzDailyRecord.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('hifz_daily_records')
+          .select()
+          .eq('tenant_id', tenantId)
+          .inFilter('student_id', studentIds)
+          .order('record_date', ascending: false)
+          .order('id')
+          .range(from, to),
+      HifzDailyRecord.fromJson,
+      maxRows: limit,
+    );
   }
 
   @override
@@ -339,17 +345,18 @@ class DailyRecordsRepository implements IDailyRecordsRepository {
     int limit = 14,
   }) async {
     if (studentIds.isEmpty) return const [];
-    final rows = await _client
-        .from('tarbiyat_daily_records')
-        .select()
-        .eq('tenant_id', tenantId)
-        .inFilter('student_id', studentIds)
-        .order('record_date', ascending: false)
-        .limit(limit)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => TarbiyatDailyRecord.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('tarbiyat_daily_records')
+          .select()
+          .eq('tenant_id', tenantId)
+          .inFilter('student_id', studentIds)
+          .order('record_date', ascending: false)
+          .order('id')
+          .range(from, to),
+      TarbiyatDailyRecord.fromJson,
+      maxRows: limit,
+    );
   }
 
   @override
@@ -359,18 +366,18 @@ class DailyRecordsRepository implements IDailyRecordsRepository {
     required DateTime date,
   }) async {
     if (studentIds.isEmpty) return const {};
-    final rows = await _client
-        .from('tarbiyat_daily_records')
-        .select()
-        .eq('tenant_id', tenantId)
-        .eq('record_date', _dateStr(date))
-        .inFilter('student_id', studentIds)
-        .withNetworkTimeout();
-    return {
-      for (final r in rows as List)
-        (r as Map<String, dynamic>)['student_id'] as String:
-            TarbiyatDailyRecord.fromJson(r),
-    };
+    final records = await fetchAllPages(
+      (from, to) => _client
+          .from('tarbiyat_daily_records')
+          .select()
+          .eq('tenant_id', tenantId)
+          .eq('record_date', _dateStr(date))
+          .inFilter('student_id', studentIds)
+          .order('id')
+          .range(from, to),
+      TarbiyatDailyRecord.fromJson,
+    );
+    return {for (final r in records) r.studentId: r};
   }
 
   @override

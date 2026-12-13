@@ -20,7 +20,7 @@ import 'package:printing/printing.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
-import '../../../core/observability/app_logger.dart';
+import '../../../core/errors/error_boundary.dart';
 import '../../../core/reports/data/report_data.dart';
 import '../../../core/reports/data/report_models.dart';
 import '../../../core/reports/report_catalog.dart';
@@ -60,42 +60,46 @@ class _ReportsHubScreenState extends ConsumerState<ReportsHubScreen>
   @override
   Widget build(BuildContext context) {
     final tenantId = ref.watch(currentTenantIdProvider);
+    // UI-H1: PageHeader scrolls away; only the TabBar stays pinned
+    // (same frozen-stack fix as library/finance/results). Inside
+    // the finance hub this nests under its chip bar; the outer
+    // header collapses first as the report list scrolls.
+    final tabBar = TabBar(
+      controller: _tabs,
+      labelColor: context.fg(AppColors.primaryDark),
+      unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
+      labelStyle: AppTypography.labelLarge,
+      tabs: const [Tab(text: 'طلبہ'), Tab(text: 'انتظامیہ')],
+    );
     return ShellPageBody(
-      tabBar: TabBar(
-        controller: _tabs,
-        labelColor: context.fg(AppColors.primaryDark),
-        unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
-        labelStyle: AppTypography.labelLarge,
-        tabs: const [Tab(text: 'طلبہ'), Tab(text: 'انتظامیہ')],
-      ),
+      // No-tenant state keeps the tabs visible (as before UI-H1);
+      // with a tenant the TabBar is the scrolling page's pinned bar.
+      tabBar: tenantId == null ? tabBar : null,
       child: tenantId == null
           ? const M360EmptyState(
               icon: Icons.login,
               title: 'براہ کرم پہلے لاگ اِن کریں۔',
               description: 'رپورٹس بنانے اور دیکھنے کے لیے لاگ اِن ضروری ہے۔',
             )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
-                      M360Spacing.md, M360Spacing.xxs),
-                  child: PageHeader(
-                    title: 'رپورٹس',
-                    description:
-                        'طلبہ اور انتظامی رپورٹس بنائیں، دیکھیں، پرنٹ اور شیئر کریں',
-                  ),
+          : M360ScrollingHeaderPage(
+              gutter: 0,
+              header: const Padding(
+                padding: EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
+                    M360Spacing.md, M360Spacing.xxs),
+                child: PageHeader(
+                  title: 'رپورٹس',
+                  description:
+                      'طلبہ اور انتظامی رپورٹس بنائیں، دیکھیں، پرنٹ اور شیئر کریں',
                 ),
-                Expanded(
-                  child: TabBarView(
-                    controller: _tabs,
-                    children: [
-                      _reportList(context, ReportCategory.student, tenantId),
-                      _reportList(context, ReportCategory.admin, tenantId),
-                    ],
-                  ),
-                ),
-              ],
+              ),
+              sticky: tabBar,
+              body: TabBarView(
+                controller: _tabs,
+                children: [
+                  _reportList(context, ReportCategory.student, tenantId),
+                  _reportList(context, ReportCategory.admin, tenantId),
+                ],
+              ),
             ),
     );
   }
@@ -299,11 +303,15 @@ class _ReportFilterSheetState extends ConsumerState<_ReportFilterSheet> {
     });
     try {
       await fn();
-    } catch (e) {
-      AppLogger().warning('_ReportFilterSheetState._run failed', error: e);
+    } catch (e, st) {
+      // CODE-H2: raw error logged via ErrorBoundary; the notice gets
+      // only the safe Urdu message. The sheet stays open so the user
+      // can retry the same report.
+      final message =
+          ErrorBoundary.handleErrorSimple(e, st, tag: 'reports/run');
       if (mounted) {
         setState(() {
-          _notice = 'خرابی: $e';
+          _notice = 'رپورٹ کا عمل مکمل نہیں ہو سکا — $message';
           _noticeIsError = true;
         });
       }

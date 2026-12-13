@@ -19,7 +19,12 @@ import '../../../core/constants/app_typography.dart';
 /// replaces it with the login screen / shell / tenant picker the
 /// moment initialisation settles.
 class SplashScreen extends StatelessWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({super.key, this.errorMessage, this.onRetry});
+
+  /// PERF-H1: when session restore exceeds its deadline the gate
+  /// shows this honest error + retry instead of an endless spinner.
+  final String? errorMessage;
+  final VoidCallback? onRetry;
 
   /// Logo size and gap, identical to the native launch drawable
   /// (192dp item, centred). Keep in sync with launch_background.xml.
@@ -94,9 +99,37 @@ class SplashScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      const CircularProgressIndicator(
-                        color: AppColors.surface,
-                      ),
+                      if (errorMessage == null)
+                        const CircularProgressIndicator(
+                          color: AppColors.surface,
+                        )
+                      else ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 32),
+                          child: Text(
+                            errorMessage!,
+                            textAlign: TextAlign.center,
+                            style: AppTypography.labelNastaliq.copyWith(
+                              color: AppColors.surface,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        OutlinedButton(
+                          onPressed: onRetry,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.surface,
+                            side: const BorderSide(color: AppColors.surface),
+                            minimumSize: const Size(160, 48),
+                          ),
+                          child: Text(
+                            'دوبارہ کوشش کریں',
+                            style: AppTypography.labelNastaliq.copyWith(
+                              color: AppColors.surface,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

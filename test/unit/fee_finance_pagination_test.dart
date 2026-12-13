@@ -293,6 +293,8 @@ class _FakePagedFilter extends PostgrestFilterBuilder<PostgrestList> {
   final _FakePagedSupabaseClient _client;
   final String _table;
   final Map<String, Object> _filters = {};
+  final Set<String> _isNull = {};
+  final Map<String, List<Object?>> _inFilters = {};
   final List<({String column, bool ascending})> _orders = [];
   int? _rangeFrom;
   int? _rangeTo;
@@ -300,6 +302,19 @@ class _FakePagedFilter extends PostgrestFilterBuilder<PostgrestList> {
   @override
   PostgrestFilterBuilder<PostgrestList> eq(String column, Object value) {
     _filters[column] = value;
+    return this;
+  }
+
+  @override
+  PostgrestFilterBuilder<PostgrestList> isFilter(String column, bool? value) {
+    if (value == null) _isNull.add(column);
+    return this;
+  }
+
+  @override
+  PostgrestFilterBuilder<PostgrestList> inFilter(
+      String column, List<Object?> values) {
+    _inFilters[column] = values;
     return this;
   }
 
@@ -338,6 +353,12 @@ class _FakePagedFilter extends PostgrestFilterBuilder<PostgrestList> {
         (_client.tables[_table] ?? const <Map<String, dynamic>>[]).where((row) {
       for (final filter in _filters.entries) {
         if (row[filter.key] != filter.value) return false;
+      }
+      for (final column in _isNull) {
+        if (row[column] != null) return false;
+      }
+      for (final filter in _inFilters.entries) {
+        if (!filter.value.contains(row[filter.key])) return false;
       }
       return true;
     }).toList();

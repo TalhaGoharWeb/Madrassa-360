@@ -34,6 +34,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../observability/app_logger.dart';
 import 'supabase_service.dart';
 import 'tenant_context.dart';
+import '../../core/utils/paged_query.dart';
 
 /// One `permission_scopes` row: the data scope for a single permission.
 class PermissionScope {
@@ -210,15 +211,21 @@ class ScopeService {
       userId = null;
     }
     if (userId == null) return null;
+    final uid = userId;
     if (_tenantId == tenantId && _userId == userId) return _scopes;
 
     final out = <String, PermissionScope>{};
     try {
-      final rows = await SupabaseService.client
-          .from('permission_scopes')
-          .select('scope_type, scope_ref, permissions!inner(code)')
-          .eq('tenant_id', tenantId)
-          .eq('user_id', userId);
+      final rows = await fetchAllPages(
+        (from, to) => SupabaseService.client
+            .from('permission_scopes')
+            .select('scope_type, scope_ref, permissions!inner(code)')
+            .eq('tenant_id', tenantId)
+            .eq('user_id', uid)
+            .order('id')
+            .range(from, to),
+        (r) => r,
+      );
       for (final row in (rows as List)) {
         final map = row as Map<String, dynamic>;
         final perm =
@@ -242,11 +249,16 @@ class ScopeService {
   Future<Set<String>> _classIdsOfStudents(Set<String> studentIds) async {
     if (studentIds.isEmpty || _tenantId == null) return <String>{};
     try {
-      final rows = await SupabaseService.client
-          .from('students')
-          .select('class_id')
-          .eq('tenant_id', _tenantId!)
-          .inFilter('id', studentIds.toList());
+      final rows = await fetchAllPages(
+        (from, to) => SupabaseService.client
+            .from('students')
+            .select('class_id')
+            .eq('tenant_id', _tenantId!)
+            .inFilter('id', studentIds.toList())
+            .order('id')
+            .range(from, to),
+        (r) => r,
+      );
       return {
         for (final r in (rows as List))
           if ((r as Map<String, dynamic>)['class_id'] != null)
@@ -262,11 +274,16 @@ class ScopeService {
   Future<Set<String>> _studentIdsInClasses(Set<String> classIds) async {
     if (classIds.isEmpty || _tenantId == null) return <String>{};
     try {
-      final rows = await SupabaseService.client
-          .from('students')
-          .select('id')
-          .eq('tenant_id', _tenantId!)
-          .inFilter('class_id', classIds.toList());
+      final rows = await fetchAllPages(
+        (from, to) => SupabaseService.client
+            .from('students')
+            .select('id')
+            .eq('tenant_id', _tenantId!)
+            .inFilter('class_id', classIds.toList())
+            .order('id')
+            .range(from, to),
+        (r) => r,
+      );
       return {
         for (final r in (rows as List)) '${(r as Map<String, dynamic>)['id']}',
       };

@@ -21,6 +21,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
+import '../../core/utils/paged_query.dart';
 import '../models/daily_records.dart';
 import '../models/timetable.dart';
 
@@ -91,44 +92,47 @@ class TimetableRepository implements ITimetableRepository {
 
   @override
   Future<List<RecordClass>> listClasses({required String tenantId}) async {
-    final rows = await _client
-        .from('classes')
-        .select('id, name, darjas(name)')
-        .eq('tenant_id', tenantId)
-        .order('name')
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => RecordClass.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('classes')
+          .select('id, name, darjas(name)')
+          .eq('tenant_id', tenantId)
+          .order('name')
+          .order('id')
+          .range(from, to),
+      RecordClass.fromJson,
+    );
   }
 
   @override
   Future<List<TimetableTeacher>> listTeachers(
       {required String tenantId}) async {
-    final rows = await _client
-        .from('staff')
-        .select('id, name, designation')
-        .eq('tenant_id', tenantId)
-        .eq('is_active', true)
-        .order('name')
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => TimetableTeacher.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('staff')
+          .select('id, name, designation')
+          .eq('tenant_id', tenantId)
+          .eq('is_active', true)
+          .order('name')
+          .order('id')
+          .range(from, to),
+      TimetableTeacher.fromJson,
+    );
   }
 
   @override
   Future<List<TimetablePeriod>> listPeriods({required String tenantId}) async {
-    final rows = await _client
-        .from('timetable_periods')
-        .select()
-        .eq('tenant_id', tenantId)
-        .order('sort_order')
-        .order('start_time')
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => TimetablePeriod.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('timetable_periods')
+          .select()
+          .eq('tenant_id', tenantId)
+          .order('sort_order')
+          .order('start_time')
+          .order('id')
+          .range(from, to),
+      TimetablePeriod.fromJson,
+    );
   }
 
   @override
@@ -136,27 +140,29 @@ class TimetableRepository implements ITimetableRepository {
     required String tenantId,
     required String classId,
   }) async {
-    final rows = await _client
-        .from('timetable_entries')
-        .select(_entrySelect)
-        .eq('tenant_id', tenantId)
-        .eq('class_id', classId)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => TimetableEntry.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('timetable_entries')
+          .select(_entrySelect)
+          .eq('tenant_id', tenantId)
+          .eq('class_id', classId)
+          .order('id')
+          .range(from, to),
+      TimetableEntry.fromJson,
+    );
   }
 
   @override
   Future<List<TimetableEntry>> allEntries({required String tenantId}) async {
-    final rows = await _client
-        .from('timetable_entries')
-        .select(_entrySelect)
-        .eq('tenant_id', tenantId)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => TimetableEntry.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('timetable_entries')
+          .select(_entrySelect)
+          .eq('tenant_id', tenantId)
+          .order('id')
+          .range(from, to),
+      TimetableEntry.fromJson,
+    );
   }
 
   @override
@@ -183,15 +189,16 @@ class TimetableRepository implements ITimetableRepository {
   }) async {
     final staffId = await staffIdForUser(tenantId: tenantId, userId: userId);
     if (staffId == null) return const [];
-    final rows = await _client
-        .from('timetable_entries')
-        .select(_entrySelect)
-        .eq('tenant_id', tenantId)
-        .eq('teacher_id', staffId)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => TimetableEntry.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('timetable_entries')
+          .select(_entrySelect)
+          .eq('tenant_id', tenantId)
+          .eq('teacher_id', staffId)
+          .order('id')
+          .range(from, to),
+      TimetableEntry.fromJson,
+    );
   }
 
   @override

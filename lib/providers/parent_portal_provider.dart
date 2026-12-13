@@ -13,6 +13,7 @@ import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
 import '../core/services/tenant_context.dart';
 import '../core/utils/network_timeout.dart';
+import '../core/utils/paged_query.dart';
 import '../data/models/announcement.dart';
 import '../data/models/attendance_record.dart';
 import '../data/models/attendance_status.dart';
@@ -62,15 +63,16 @@ final parentChildIdsProvider = FutureProvider<List<String>>((ref) async {
   if (userId == null || tenantId == null) return <String>[];
 
   try {
-    final query = SupabaseService.client
-        .from('student_guardians')
-        .select('student_id')
-        .eq('guardian_user_id', userId)
-        .eq('tenant_id', tenantId);
-    final rows = await query.withNetworkTimeout();
-    return (rows as List)
-        .map((r) => (r as Map<String, dynamic>)['student_id'] as String)
-        .toList();
+    return await fetchAllPages(
+      (from, to) => SupabaseService.client
+          .from('student_guardians')
+          .select('student_id')
+          .eq('guardian_user_id', userId)
+          .eq('tenant_id', tenantId)
+          .order('student_id')
+          .range(from, to),
+      (r) => r['student_id'] as String,
+    );
   } catch (e) {
     AppLogger().warning('parentChildIdsProvider failed', error: e);
     return <String>[];
@@ -88,15 +90,19 @@ final parentChildrenProvider = FutureProvider<List<Student>>((ref) async {
   if (tenantId == null || childIds.isEmpty) return <Student>[];
 
   try {
-    final query = SupabaseService.client
-        .from('students')
-        .select('*, classes(name, darjas(name))')
-        .eq('tenant_id', tenantId)
-        .inFilter('id', childIds)
-        .order('roll_no');
-    final rows = await query.withNetworkTimeout();
-    return (rows as List).map((r) {
-      final m = r as Map<String, dynamic>;
+    final rows = await fetchAllPages(
+      (from, to) => SupabaseService.client
+          .from('students')
+          .select('*, classes(name, darjas(name))')
+          .eq('tenant_id', tenantId)
+          .inFilter('id', childIds)
+          .isFilter('deleted_at', null)
+          .order('roll_no')
+          .order('id')
+          .range(from, to),
+      (r) => r,
+    );
+    return rows.map((m) {
       final student = Student.fromJson(m);
       final darja = (m['classes'] as Map?)?['darjas'];
       final darjaName = darja is Map ? darja['name'] as String? : null;
@@ -121,16 +127,18 @@ final parentFeesProvider = FutureProvider<List<Fee>>((ref) async {
   if (tenantId == null || childIds.isEmpty) return <Fee>[];
 
   try {
-    final query = SupabaseService.client
-        .from('fees')
-        .select()
-        .eq('tenant_id', tenantId)
-        .inFilter('student_id', childIds)
-        .order('month', ascending: false);
-    final rows = await query.withNetworkTimeout();
-    return (rows as List)
-        .map((r) => Fee.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return await fetchAllPages(
+      (from, to) => SupabaseService.client
+          .from('fees')
+          .select()
+          .eq('tenant_id', tenantId)
+          .inFilter('student_id', childIds)
+          .isFilter('deleted_at', null)
+          .order('month', ascending: false)
+          .order('id')
+          .range(from, to),
+      Fee.fromJson,
+    );
   } catch (e) {
     AppLogger().warning('parentFeesProvider failed', error: e);
     return <Fee>[];
@@ -144,15 +152,17 @@ final parentResultsProvider = FutureProvider<List<SubjectResult>>((ref) async {
   if (tenantId == null || childIds.isEmpty) return <SubjectResult>[];
 
   try {
-    final query = SupabaseService.client
-        .from('results')
-        .select()
-        .eq('tenant_id', tenantId)
-        .inFilter('student_id', childIds);
-    final rows = await query.withNetworkTimeout();
-    return (rows as List)
-        .map((r) => SubjectResult.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return await fetchAllPages(
+      (from, to) => SupabaseService.client
+          .from('results')
+          .select()
+          .eq('tenant_id', tenantId)
+          .inFilter('student_id', childIds)
+          .isFilter('deleted_at', null)
+          .order('id')
+          .range(from, to),
+      SubjectResult.fromJson,
+    );
   } catch (e) {
     AppLogger().warning('parentResultsProvider failed', error: e);
     return <SubjectResult>[];
@@ -174,17 +184,20 @@ final parentAttendanceProvider =
   try {
     final since = DateTime.now().subtract(Duration(days: args.days));
     final from = since.toIso8601String().substring(0, 10);
-    final query = SupabaseService.client
-        .from('attendance')
-        .select()
-        .eq('tenant_id', tenantId)
-        .eq('student_id', args.studentId)
-        .gte('date', from)
-        .isFilter('deleted_at', null)
-        .order('date', ascending: false);
-    final rows = await query.withNetworkTimeout();
-    return (rows as List).map((r) {
-      final m = r as Map<String, dynamic>;
+    final rows = await fetchAllPages(
+      (fromRow, toRow) => SupabaseService.client
+          .from('attendance')
+          .select()
+          .eq('tenant_id', tenantId)
+          .eq('student_id', args.studentId)
+          .gte('date', from)
+          .isFilter('deleted_at', null)
+          .order('date', ascending: false)
+          .order('id')
+          .range(fromRow, toRow),
+      (r) => r,
+    );
+    return rows.map((m) {
       return AttendanceRecord(
         id: m['id'] as String?,
         tenantId: (m['tenant_id'] ?? '') as String,
@@ -232,12 +245,17 @@ final parentAnnouncementsProvider =
   if (tenantId == null) return <Announcement>[];
 
   try {
-    final query = SupabaseService.client
+    // Bounded newest-50 window, target filtered server-side
+    // (PERF-H3: previously every announcement ever posted).
+    final rows = await SupabaseService.client
         .from('announcements')
         .select()
         .eq('tenant_id', tenantId)
-        .order('created_at', ascending: false);
-    final rows = await query.withNetworkTimeout();
+        .inFilter('target', ['all', 'parents'])
+        .isFilter('deleted_at', null)
+        .order('created_at', ascending: false)
+        .limit(50)
+        .withNetworkTimeout();
     return (rows as List)
         .map((r) => Announcement.fromJson(r as Map<String, dynamic>))
         .where((a) =>
@@ -346,17 +364,19 @@ final parentPaymentsProvider = FutureProvider<List<Payment>>((ref) async {
   if (tenantId == null || childIds.isEmpty) return <Payment>[];
 
   try {
-    final query = SupabaseService.client
-        .from('payments')
-        .select()
-        .eq('tenant_id', tenantId)
-        .inFilter('student_id', childIds)
-        .eq('status', 'posted')
-        .order('payment_date', ascending: false);
-    final rows = await query.withNetworkTimeout();
-    return (rows as List)
-        .map((r) => Payment.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return await fetchAllPages(
+      (from, to) => SupabaseService.client
+          .from('payments')
+          .select()
+          .eq('tenant_id', tenantId)
+          .inFilter('student_id', childIds)
+          .eq('status', 'posted')
+          .isFilter('deleted_at', null)
+          .order('payment_date', ascending: false)
+          .order('id')
+          .range(from, to),
+      Payment.fromJson,
+    );
   } catch (e) {
     AppLogger().warning('parentPaymentsProvider failed', error: e);
     return <Payment>[];
@@ -372,17 +392,19 @@ final parentPublishedExamsProvider = FutureProvider<List<Exam>>((ref) async {
   if (tenantId == null) return <Exam>[];
 
   try {
-    final query = SupabaseService.client
-        .from('exams')
-        .select()
-        .eq('tenant_id', tenantId)
-        .inFilter('status', ['published', 'locked']).order('exam_date',
-            ascending: false);
-    final rows = await query.withNetworkTimeout();
-    return (rows as List)
-        .map((r) => Exam.fromJson(r as Map<String, dynamic>))
-        .where((e) => e.status != ExamStatus.draft)
-        .toList();
+    final exams = await fetchAllPages(
+      (from, to) => SupabaseService.client
+          .from('exams')
+          .select()
+          .eq('tenant_id', tenantId)
+          .inFilter('status', ['published', 'locked'])
+          .isFilter('deleted_at', null)
+          .order('exam_date', ascending: false)
+          .order('id')
+          .range(from, to),
+      Exam.fromJson,
+    );
+    return exams.where((e) => e.status != ExamStatus.draft).toList();
   } catch (e) {
     AppLogger().warning('parentPublishedExamsProvider failed', error: e);
     return <Exam>[];

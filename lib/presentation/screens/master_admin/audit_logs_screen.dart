@@ -21,6 +21,7 @@ import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:madrasa_360/core/design/m360.dart';
+import 'package:madrasa_360/core/errors/error_boundary.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
@@ -153,16 +154,21 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
       if (rows.length < _pageSize) _hasMore = false;
       _logs.addAll(List<Map<String, dynamic>>.from(rows));
       await _resolveActorNamesFor(_logs);
-    } catch (e) {
-      AppLogger().warning('_AuditLogsScreenState._loadPage failed', error: e);
+    } catch (e, st) {
+      // CODE-H2: classify + log the raw error via ErrorBoundary; only
+      // the safe Urdu message is stored for the UI. The missing-table
+      // detection still reads the raw text for classification only —
+      // it is never rendered.
       final msg = e.toString().toLowerCase();
       if (msg.contains('audit_logs') &&
           (msg.contains('does not exist') ||
               msg.contains('relation') ||
               msg.contains('pgrst'))) {
-        _missingTable = e.toString();
+        ErrorBoundary.logOnly(e, st, tag: 'master/audit-logs-missing');
+        _missingTable = 'آڈٹ ریکارڈ ابھی تیار نہیں';
       } else {
-        _error = e.toString();
+        _error =
+            ErrorBoundary.handleErrorSimple(e, st, tag: 'master/audit-logs');
       }
     }
   }

@@ -21,6 +21,7 @@ import '../constants/app_permissions.dart';
 import '../observability/app_logger.dart';
 import 'supabase_service.dart';
 import 'tenant_context.dart';
+import '../../core/utils/paged_query.dart';
 
 class RoleService {
   RoleService(this._ref);
@@ -139,11 +140,16 @@ class RoleService {
         return cached[roleKey]!;
       }
       try {
-        final rows = await SupabaseService.client
-            .from('tenant_roles')
-            .select('key, display_urdu')
-            .eq('tenant_id', tenantId)
-            .eq('is_active', true);
+        final rows = await fetchAllPages(
+          (from, to) => SupabaseService.client
+              .from('tenant_roles')
+              .select('key, display_urdu')
+              .eq('tenant_id', tenantId)
+              .eq('is_active', true)
+              .order('id')
+              .range(from, to),
+          (r) => r,
+        );
         final map = <String, String>{};
         for (final row in (rows as List)) {
           final r = row as Map<String, dynamic>;

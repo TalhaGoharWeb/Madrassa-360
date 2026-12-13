@@ -6,10 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:madrasa_360/core/design/m360.dart';
+import 'package:madrasa_360/core/errors/error_boundary.dart';
+import 'package:madrasa_360/core/utils/paged_query.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
-import '../../../core/observability/app_logger.dart';
 import 'widgets/ma_widgets.dart';
 
 const _subStatuses = ['all', 'active', 'trial', 'expired', 'cancelled'];
@@ -52,18 +53,26 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       _error = null;
     });
     try {
-      var q = _client.from('tenant_subscriptions').select('''
+      // PERF-H3: paged-complete, never silently capped at 1,000.
+      _rows = await fetchAllPages(
+        (from, to) {
+          var q = _client.from('tenant_subscriptions').select('''
         tenant_id, plan_id, status, started_at, expires_at,
         tenants ( name, tenant_code ),
         license_plans ( name )
       ''');
-      if (_status != 'all') q = q.eq('status', _status);
-      final rows =
-          await q.order('expires_at', ascending: true, nullsFirst: false);
-      _rows = List<Map<String, dynamic>>.from(rows);
-    } catch (e) {
-      AppLogger().warning('_SubscriptionsScreenState._load failed', error: e);
-      _error = e.toString();
+          if (_status != 'all') q = q.eq('status', _status);
+          return q
+              .order('expires_at', ascending: true, nullsFirst: false)
+              .range(from, to);
+        },
+        (row) => row,
+      );
+    } catch (e, st) {
+      // CODE-H2: raw error logged via ErrorBoundary; UI gets only the
+      // safe Urdu message (retry action stays on the error state).
+      _error =
+          ErrorBoundary.handleErrorSimple(e, st, tag: 'master/subscriptions');
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -127,7 +136,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     if (_error != null) {
       return EmptyStateWidget(
         icon: Icons.error_outline,
-        title: 'tenant_subscriptions دستیاب نہیں',
+        title: 'سبسکرپشن دستیاب نہیں',
         message: _error,
         actionLabel: 'دوبارہ کوشش کریں',
         onAction: _load,

@@ -59,6 +59,8 @@ import '../../data/local/app_database.dart' hide SyncQueue;
 import '../../core/notifications/notification_triggers.dart';
 import '../../core/observability/app_logger.dart';
 import '../../core/sync/sync_engine.dart';
+import '../../core/utils/network_timeout.dart';
+import '../../core/utils/paged_query.dart';
 import '../models/finance.dart';
 import '../../core/services/supabase_service.dart';
 
@@ -66,9 +68,49 @@ import '../../core/services/supabase_service.dart';
 // Interface (unchanged)
 // ─────────────────────────────────────────────
 
+/// Server-computed finance totals (`finance_totals` RPC, 082 —
+/// PERF-C2). Integer paisa end to end; the RPC returns NUMERIC
+/// rupees and conversion happens here, once. Posted ledger only;
+/// month collection from POSTED payments only; cash balance is
+/// opening ± posted ledger on active نقد/cash accounts.
+class FinanceTotals {
+  const FinanceTotals({
+    required this.postedIncome,
+    required this.postedExpense,
+    required this.todayIncome,
+    required this.todayExpense,
+    required this.monthCollected,
+    required this.cashBalance,
+  });
+
+  final int postedIncome;
+  final int postedExpense;
+  final int todayIncome;
+  final int todayExpense;
+  final int monthCollected;
+  final int cashBalance;
+
+  int get balance => postedIncome - postedExpense;
+
+  factory FinanceTotals.fromJson(Map<String, dynamic> j) {
+    int paisa(String k) => (((j[k] as num?) ?? 0) * 100).round();
+    return FinanceTotals(
+      postedIncome: paisa('posted_income'),
+      postedExpense: paisa('posted_expense'),
+      todayIncome: paisa('today_income'),
+      todayExpense: paisa('today_expense'),
+      monthCollected: paisa('month_collected'),
+      cashBalance: paisa('cash_balance'),
+    );
+  }
+}
+
 abstract class IFinanceRepository {
+  /// One bounded RPC response with every finance total (082).
+  Future<FinanceTotals> getFinanceTotals({required String tenantId});
+
   // accounts
-  Future<List<Account>> getAccounts({required String tenantId});
+  Future<List<Account>> getAccounts({required String tenantId, int? limit});
   Future<Account> createAccount(Account a, {required String tenantId});
   Future<Account> updateAccount(Account a, {required String tenantId});
   Future<void> deleteAccount(String id, {required String tenantId});
@@ -83,12 +125,13 @@ abstract class IFinanceRepository {
   Future<void> deleteLedgerDraft(String id, {required String tenantId});
 
   // income / expenses (draft → approved → posted)
-  Future<List<IncomeEntry>> getIncome({required String tenantId});
+  Future<List<IncomeEntry>> getIncome({required String tenantId, int? limit});
   Future<IncomeEntry> createIncome(IncomeEntry e, {required String tenantId});
   Future<IncomeEntry> transitionIncome(String id, DocStatus to,
       {required String tenantId, String? actorId});
 
-  Future<List<ExpenseEntry>> getExpenses({required String tenantId});
+  Future<List<ExpenseEntry>> getExpenses(
+      {required String tenantId, int? limit});
   Future<ExpenseEntry> createExpense(ExpenseEntry e,
       {required String tenantId});
   Future<ExpenseEntry> transitionExpense(String id, DocStatus to,
@@ -102,7 +145,10 @@ abstract class IFinanceRepository {
 
   // invoices
   Future<List<Invoice>> getInvoices(
-      {required String tenantId, String? studentId, InvoiceStatus? status});
+      {required String tenantId,
+      String? studentId,
+      InvoiceStatus? status,
+      int? limit});
   Future<Invoice> getInvoice(String id, {required String tenantId});
   Future<Invoice> createInvoice(Invoice inv, List<InvoiceItem> items,
       {required String tenantId});
@@ -112,7 +158,7 @@ abstract class IFinanceRepository {
 
   // payments (draft → posted; posting auto-creates ledger + allocation)
   Future<List<Payment>> getPayments(
-      {required String tenantId, String? studentId});
+      {required String tenantId, String? studentId, int? limit});
   Future<Payment> getPayment(String id, {required String tenantId});
 
   /// Full flow: insert draft → post. Returns the LOCAL posted payment —
@@ -203,39 +249,29 @@ class LocalFinanceRepository implements IFinanceRepository {
     unawaited(_engine?.syncNow() ?? Future.value());
   }
 
-  /// REG-P2-041: PostgREST caps any single response at 1,000 rows and
-  /// truncates SILENTLY. Every list read below pages through with
-  /// `.range()` (500-row pages) and returns the FULL list — a ledger
-  /// larger than the cap is never truncated without the caller knowing.
-  /// The loop stops on a short page, so a total that is an exact
-  /// multiple of the page size costs one extra (empty) request, never a
-  /// lost row.
-  ///
-  /// [maxRows] is an EXPLICIT caller cap (only [getLedger] uses it):
-  /// paging stops at the cap, so the cap itself is honest — the caller
-  /// asked for at most [maxRows] rows. A cap above 1,000 still returns
-  /// every row up to the cap instead of silently stopping at 1,000.
-  static const _pageSize = 500;
-
+  /// REG-P2-041 / PERF-H3: list reads page with `.range()` via
+  /// [fetchAllPages] — PostgREST's 1,000-row cap never truncates
+  /// silently. [maxRows] is an explicit caller cap (the finance
+  /// provider passes a bounded window + sentinel for hasMore).
   Future<List<T>> _fetchAll<T>(
     Future<List<dynamic>> Function(int from, int to) fetchPage,
     T Function(Map<String, dynamic>) fromJson, {
     int? maxRows,
-  }) async {
-    final out = <T>[];
-    var offset = 0;
-    while (maxRows == null || out.length < maxRows) {
-      final want = maxRows == null
-          ? _pageSize
-          : (maxRows - out.length).clamp(0, _pageSize);
-      final page = await fetchPage(offset, offset + want - 1);
-      out.addAll(
-        page.map((r) => fromJson(r as Map<String, dynamic>)),
-      );
-      if (page.length < want) break;
-      offset += want;
-    }
-    return out;
+  }) =>
+      fetchAllPages(fetchPage, fromJson, maxRows: maxRows);
+
+  @override
+  Future<FinanceTotals> getFinanceTotals({required String tenantId}) async {
+    final now = DateTime.now();
+    String ymd(DateTime d) =>
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final res = await _client.rpc('finance_totals', params: {
+      'p_tenant_id': tenantId,
+      'p_month_start': ymd(DateTime(now.year, now.month, 1)),
+      'p_next_month_start': ymd(DateTime(now.year, now.month + 1, 1)),
+      'p_today': ymd(now),
+    }).withNetworkTimeout();
+    return FinanceTotals.fromJson(Map<String, dynamic>.from(res as Map));
   }
 
   /// Finds a locally-queued payment by idempotency key (retry dedupe).
@@ -390,15 +426,18 @@ class LocalFinanceRepository implements IFinanceRepository {
   // ── accounts (reads: remote) ──
 
   @override
-  Future<List<Account>> getAccounts({required String tenantId}) async {
+  Future<List<Account>> getAccounts(
+      {required String tenantId, int? limit}) async {
     return _fetchAll<Account>(
       (from, to) => _client
           .from('accounts')
           .select()
           .eq('tenant_id', tenantId)
+          .isFilter('deleted_at', null)
           .order('code')
           .range(from, to),
       Account.fromJson,
+      maxRows: limit,
     );
   }
 
@@ -438,6 +477,7 @@ class LocalFinanceRepository implements IFinanceRepository {
           .from('transactions')
           .select()
           .eq('tenant_id', tenantId)
+          .isFilter('deleted_at', null)
           .order('entry_date', ascending: false)
           .order('created_at', ascending: false)
           .range(from, to),
@@ -478,15 +518,18 @@ class LocalFinanceRepository implements IFinanceRepository {
   // ── income (reads: remote) ──
 
   @override
-  Future<List<IncomeEntry>> getIncome({required String tenantId}) async {
+  Future<List<IncomeEntry>> getIncome(
+      {required String tenantId, int? limit}) async {
     return _fetchAll<IncomeEntry>(
       (from, to) => _client
           .from('income')
           .select()
           .eq('tenant_id', tenantId)
+          .isFilter('deleted_at', null)
           .order('received_date', ascending: false)
           .range(from, to),
       IncomeEntry.fromJson,
+      maxRows: limit,
     );
   }
 
@@ -533,15 +576,18 @@ class LocalFinanceRepository implements IFinanceRepository {
   // ── expenses (reads: remote) ──
 
   @override
-  Future<List<ExpenseEntry>> getExpenses({required String tenantId}) async {
+  Future<List<ExpenseEntry>> getExpenses(
+      {required String tenantId, int? limit}) async {
     return _fetchAll<ExpenseEntry>(
       (from, to) => _client
           .from('expenses')
           .select()
           .eq('tenant_id', tenantId)
+          .isFilter('deleted_at', null)
           .order('expense_date', ascending: false)
           .range(from, to),
       ExpenseEntry.fromJson,
+      maxRows: limit,
     );
   }
 
@@ -592,18 +638,21 @@ class LocalFinanceRepository implements IFinanceRepository {
   Future<List<Invoice>> getInvoices(
       {required String tenantId,
       String? studentId,
-      InvoiceStatus? status}) async {
+      InvoiceStatus? status,
+      int? limit}) async {
     return _fetchAll<Invoice>(
       (from, to) {
         var q = _client
             .from('invoices')
             .select(_invoiceSelect)
-            .eq('tenant_id', tenantId);
+            .eq('tenant_id', tenantId)
+            .isFilter('deleted_at', null);
         if (studentId != null) q = q.eq('student_id', studentId);
         if (status != null) q = q.eq('status', status.dbValue);
         return q.order('issue_date', ascending: false).range(from, to);
       },
       Invoice.fromJson,
+      maxRows: limit,
     );
   }
 
@@ -613,6 +662,7 @@ class LocalFinanceRepository implements IFinanceRepository {
         .from('invoices')
         .select(_invoiceSelect)
         .eq('tenant_id', tenantId)
+        .isFilter('deleted_at', null)
         .eq('id', id)
         .single();
     return Invoice.fromJson(res);
@@ -695,6 +745,7 @@ class LocalFinanceRepository implements IFinanceRepository {
             .from('invoices')
             .select(_invoiceSelect)
             .eq('tenant_id', tenantId)
+            .isFilter('deleted_at', null)
             .eq('id', invoiceId)
             .maybeSingle()
             .timeout(const Duration(seconds: 15));
@@ -839,17 +890,19 @@ class LocalFinanceRepository implements IFinanceRepository {
 
   @override
   Future<List<Payment>> getPayments(
-      {required String tenantId, String? studentId}) async {
+      {required String tenantId, String? studentId, int? limit}) async {
     return _fetchAll<Payment>(
       (from, to) {
         var q = _client
             .from('payments')
             .select(_paymentSelect)
-            .eq('tenant_id', tenantId);
+            .eq('tenant_id', tenantId)
+            .isFilter('deleted_at', null);
         if (studentId != null) q = q.eq('student_id', studentId);
         return q.order('payment_date', ascending: false).range(from, to);
       },
       Payment.fromJson,
+      maxRows: limit,
     );
   }
 
@@ -859,6 +912,7 @@ class LocalFinanceRepository implements IFinanceRepository {
         .from('payments')
         .select(_paymentSelect)
         .eq('tenant_id', tenantId)
+        .isFilter('deleted_at', null)
         .eq('id', id)
         .single();
     return Payment.fromJson(res);
@@ -935,6 +989,7 @@ class LocalFinanceRepository implements IFinanceRepository {
           .from('payment_allocations')
           .select()
           .eq('tenant_id', tenantId)
+          .isFilter('deleted_at', null)
           .eq('payment_id', paymentId)
           .range(from, to),
       PaymentAllocation.fromJson,
@@ -951,6 +1006,7 @@ class LocalFinanceRepository implements IFinanceRepository {
           .from('fee_structures')
           .select()
           .eq('tenant_id', tenantId)
+          .isFilter('deleted_at', null)
           .order('name')
           .range(from, to),
       FeeStructure.fromJson,
@@ -965,6 +1021,7 @@ class LocalFinanceRepository implements IFinanceRepository {
           .from('fee_items')
           .select()
           .eq('tenant_id', tenantId)
+          .isFilter('deleted_at', null)
           .eq('fee_structure_id', structureId)
           .order('name')
           .range(from, to),

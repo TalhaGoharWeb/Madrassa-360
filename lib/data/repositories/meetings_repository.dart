@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
+import '../../core/utils/paged_query.dart';
 import '../models/meetings.dart';
 
 abstract class IMeetingsRepository {
@@ -29,16 +30,17 @@ class MeetingsRepository implements IMeetingsRepository {
 
   @override
   Future<List<Meeting>> listMeetings({required String tenantId}) async {
-    final rows = await _client
-        .from('meetings')
-        .select()
-        .eq('tenant_id', tenantId)
-        .order('meeting_at', ascending: false)
-        .limit(200)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => Meeting.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('meetings')
+          .select()
+          .eq('tenant_id', tenantId)
+          .order('meeting_at', ascending: false)
+          .order('id')
+          .range(from, to),
+      Meeting.fromJson,
+      maxRows: 200,
+    );
   }
 
   @override
@@ -79,14 +81,17 @@ class MeetingsRepository implements IMeetingsRepository {
   @override
   Future<Map<String, AlumniProfile>> alumniProfiles(
       {required String tenantId}) async {
-    final rows = await _client
-        .from('alumni_profiles')
-        .select()
-        .eq('tenant_id', tenantId)
-        .withNetworkTimeout();
+    final profiles = await fetchAllPages(
+      (from, to) => _client
+          .from('alumni_profiles')
+          .select()
+          .eq('tenant_id', tenantId)
+          .order('id')
+          .range(from, to),
+      AlumniProfile.fromJson,
+    );
     final out = <String, AlumniProfile>{};
-    for (final r in rows as List) {
-      final p = AlumniProfile.fromJson(r as Map<String, dynamic>);
+    for (final p in profiles) {
       out[p.studentId] = p;
     }
     return out;

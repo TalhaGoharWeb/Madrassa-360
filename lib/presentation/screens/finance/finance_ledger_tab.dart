@@ -363,7 +363,20 @@ class _LedgerForm extends ConsumerStatefulWidget {
   ConsumerState<_LedgerForm> createState() => _LedgerFormState();
 }
 
-class _LedgerFormState extends ConsumerState<_LedgerForm> {
+class _LedgerFormState extends ConsumerState<_LedgerForm>
+    with M360DirtyFormMixin {
+  // UI-H4: unsaved dialog edits ask before discarding.
+  @override
+  List<TextEditingController> get dirtyControllers => [
+        _categoryController,
+        _personController,
+        _amountController,
+        _descController
+      ];
+
+  @override
+  String get dirtySnapshotExtra => '$_kind';
+
   LedgerKind _kind = LedgerKind.expense;
   TransactionCategory _incomeCategory = TransactionCategory.donation;
   final _categoryController = TextEditingController();
@@ -384,7 +397,7 @@ class _LedgerFormState extends ConsumerState<_LedgerForm> {
   @override
   Widget build(BuildContext context) {
     final isIncome = _kind == LedgerKind.income;
-    return Column(
+    return guardForm(Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -447,7 +460,7 @@ class _LedgerFormState extends ConsumerState<_LedgerForm> {
             Expanded(
               child: M360TertiaryButton(
                 label: 'منسوخ کریں',
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () => Navigator.of(context).maybePop(),
               ),
             ),
             const SizedBox(width: 12),
@@ -461,7 +474,7 @@ class _LedgerFormState extends ConsumerState<_LedgerForm> {
           ],
         ),
       ],
-    );
+    ));
   }
 
   Future<void> _create() async {

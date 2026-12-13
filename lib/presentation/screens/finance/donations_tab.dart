@@ -351,7 +351,22 @@ class _RecordDonationForm extends ConsumerStatefulWidget {
 
 enum _DonorMode { existing, newDonor, anonymous }
 
-class _RecordDonationFormState extends ConsumerState<_RecordDonationForm> {
+class _RecordDonationFormState extends ConsumerState<_RecordDonationForm>
+    with M360DirtyFormMixin {
+  // UI-H4: unsaved dialog edits ask before discarding.
+  @override
+  List<TextEditingController> get dirtyControllers => [
+        _nameController,
+        _phoneController,
+        _addressController,
+        _amountController,
+        _notesController
+      ];
+
+  @override
+  String get dirtySnapshotExtra =>
+      '${_selectedDonor?.id}|$_fund|$_method|$_date';
+
   _DonorMode _mode = _DonorMode.newDonor;
   Donor? _selectedDonor;
   DonationFund _fund = DonationFund.donation;
@@ -381,7 +396,7 @@ class _RecordDonationFormState extends ConsumerState<_RecordDonationForm> {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
+    return guardForm(SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -498,7 +513,8 @@ class _RecordDonationFormState extends ConsumerState<_RecordDonationForm> {
               Expanded(
                 child: M360TertiaryButton(
                   label: 'منسوخ کریں',
-                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                  onPressed:
+                      _saving ? null : () => Navigator.of(context).maybePop(),
                 ),
               ),
               const SizedBox(width: 12),
@@ -513,7 +529,7 @@ class _RecordDonationFormState extends ConsumerState<_RecordDonationForm> {
           ),
         ],
       ),
-    );
+    ));
   }
 
   Future<void> _save() async {

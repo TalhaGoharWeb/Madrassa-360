@@ -647,7 +647,17 @@ class _StaffForm extends ConsumerStatefulWidget {
   ConsumerState<_StaffForm> createState() => _StaffFormState();
 }
 
-class _StaffFormState extends ConsumerState<_StaffForm> {
+class _StaffFormState extends ConsumerState<_StaffForm>
+    with M360DirtyFormMixin {
+  // UI-H4: unsaved dialog edits ask before discarding.
+  @override
+  List<TextEditingController> get dirtyControllers =>
+      [_nameCtrl, _fatherCtrl, _desigCtrl, _phoneCtrl, _salaryCtrl];
+
+  @override
+  String get dirtySnapshotExtra =>
+      '$_department|$_joiningDate|${_pickedPhoto?.path}';
+
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameCtrl;
   late final TextEditingController _fatherCtrl;
@@ -744,7 +754,7 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
   @override
   Widget build(BuildContext context) {
     final existing = widget.existing;
-    return Form(
+    return guardForm(Form(
       key: _formKey,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -866,7 +876,8 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
               Expanded(
                 child: M360TertiaryButton(
                   label: 'منسوخ کریں',
-                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                  onPressed:
+                      _saving ? null : () => Navigator.of(context).maybePop(),
                 ),
               ),
               const SizedBox(width: 12),
@@ -882,7 +893,7 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 

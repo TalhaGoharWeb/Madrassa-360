@@ -14,6 +14,8 @@ import 'package:madrasa_360/core/errors/error_boundary.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/observability/health_metrics.dart';
+import '../../../core/utils/network_timeout.dart';
+import '../../../core/utils/paged_query.dart';
 import 'functions_health.dart';
 import 'madrasa_detail_screen.dart';
 import 'madrasa_list_screen.dart';
@@ -67,80 +69,74 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
       _error = null;
     });
     try {
-      await Future.wait([
-        _loadTenantStats(),
-        _loadPeopleCounts(),
-        _loadSubscriptionStats(),
-      ]);
+      await _loadPlatformCounts();
       await _runHealthChecks();
       // Phase 7: client health counters (never throws — HealthMetrics is
       // best-effort and loads from SharedPreferences).
       await HealthMetrics.instance.load();
       _clientHealth = HealthMetrics.instance.toMap();
-    } catch (e) {
-      AppLogger().warning('_MasterDashboardScreenState._load failed', error: e);
-      _error = e.toString();
+    } catch (e, st) {
+      // CODE-H2: raw error logged via ErrorBoundary; UI gets only the
+      // safe Urdu message (retry action stays on the error state).
+      _error = ErrorBoundary.handleErrorSimple(e, st, tag: 'master/dashboard');
     }
     if (mounted) setState(() => _loading = false);
   }
 
-  // ── Tenant stats: one query, grouped client-side ──────────────────────
-  Future<void> _loadTenantStats() async {
-    final stats = _TenantStats();
-    final rows = await _client.from('tenants').select('status');
-    for (final r in rows) {
-      final status = (r['status'] as String?) ?? 'unknown';
-      stats.total++;
-      stats.byStatus[status] = (stats.byStatus[status] ?? 0) + 1;
-    }
-    _tenants = stats;
-  }
-
-  // ── People counts via platform-admin RLS ──────────────────────────────
-  Future<void> _loadPeopleCounts() async {
-    // students / staff: platform admins pass the "platform admins only"
-    // policy on every business table, so direct counts are allowed.
-    final students = await _client.from('students').select('id');
-    final staff = await _client.from('staff').select('id');
-    final memberships =
-        await _client.from('tenant_memberships').select('user_id');
-
-    _students = students.length;
-    _staff = staff.length;
-    _users = {for (final m in memberships) (m['user_id'] as String?)}
-        .whereType<String>()
-        .length;
-  }
-
-  // ── Subscription stats (Worker 4's tables — may not exist yet) ───────
-  Future<void> _loadSubscriptionStats() async {
+  // ── Platform counts: ONE server aggregate (082, PERF-C3) ──────
+  // Previously this fetched every tenant's student/staff/membership
+  // rows to count them client-side — silently capped at 1,000.
+  // Fallback (migration 082 not applied yet): exact head-counts
+  // with zero rows transferred; distinct users cannot be counted
+  // that way, so it honestly shows "—" instead of a capped number.
+  Future<void> _loadPlatformCounts() async {
+    final cutoff = DateTime.now().add(const Duration(days: 30));
     try {
-      final rows = await _client
-          .from('tenant_subscriptions')
-          .select('status, expires_at');
-      final cutoff = DateTime.now().add(const Duration(days: 30));
-      var active = 0;
-      var expiring = 0;
-      for (final r in rows) {
-        final status = (r['status'] as String?) ?? '';
-        if (status != 'active') continue;
-        active++;
-        final exp = r['expires_at'];
-        if (exp is String) {
-          final dt = DateTime.tryParse(exp);
-          if (dt != null && dt.isBefore(cutoff)) expiring++;
-        }
+      final res = await _client.rpc('platform_counts', params: {
+        'p_expiring_before': cutoff.toUtc().toIso8601String(),
+      }).withNetworkTimeout();
+      final m = Map<String, dynamic>.from(res as Map);
+      final stats = _TenantStats()
+        ..total = (m['tenants_total'] as num?)?.toInt() ?? 0;
+      final byStatus = m['tenants_by_status'];
+      if (byStatus is Map) {
+        byStatus.forEach((k, v) {
+          stats.byStatus['$k'] = (v as num?)?.toInt() ?? 0;
+        });
       }
-      _activeSubs = active;
-      _expiringSubs = expiring;
+      _tenants = stats;
+      _students = (m['students'] as num?)?.toInt();
+      _staff = (m['staff'] as num?)?.toInt();
+      _users = (m['users'] as num?)?.toInt();
+      _activeSubs = (m['subs_active'] as num?)?.toInt();
+      _expiringSubs = (m['subs_expiring'] as num?)?.toInt();
+      return;
     } catch (e) {
       AppLogger().warning(
-          '_MasterDashboardScreenState._loadSubscriptionStats failed',
+          'MasterDashboard platform_counts failed, head-count fallback',
           error: e);
-      // Table not provisioned yet — leave null ("—").
-      _activeSubs = null;
-      _expiringSubs = null;
     }
+    final stats = _TenantStats();
+    final statuses = ['active', 'trial', 'expired', 'suspended'];
+    final counts = await Future.wait([
+      exactCount(_client.from('tenants').select('id')),
+      for (final s in statuses)
+        exactCount(_client.from('tenants').select('id').eq('status', s)),
+      exactCount(
+          _client.from('students').select('id').isFilter('deleted_at', null)),
+      exactCount(
+          _client.from('staff').select('id').isFilter('deleted_at', null)),
+    ]);
+    stats.total = counts[0];
+    for (var i = 0; i < statuses.length; i++) {
+      stats.byStatus[statuses[i]] = counts[1 + i];
+    }
+    _tenants = stats;
+    _students = counts[5];
+    _staff = counts[6];
+    _users = null; // distinct count needs the RPC — never fake it
+    _activeSubs = null;
+    _expiringSubs = null;
   }
 
   // ── System health checks ─────────────────────────────────────────────

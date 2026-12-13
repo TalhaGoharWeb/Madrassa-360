@@ -227,6 +227,7 @@ void main() {
       expect(container.read(activeTenantIdProvider), 'tenant-1');
       expect(find.byType(SuspendedScreen), findsNothing);
       expect(find.byType(RoleHomeScreen), findsOneWidget);
+      container.dispose();
     });
 
     testWidgets('unknown gate answer (RPC failure) keeps the login flow',
@@ -246,6 +247,7 @@ void main() {
       expect(container.read(authProvider).route, AuthRoute.home);
       expect(find.byType(SuspendedScreen), findsNothing);
       expect(find.byType(RoleHomeScreen), findsOneWidget);
+      container.dispose();
     });
   });
 
@@ -288,6 +290,7 @@ void main() {
       expect(container.read(activeTenantIdProvider), 'tenant-1');
       expect(find.byType(SuspendedScreen), findsNothing);
       expect(find.byType(RoleHomeScreen), findsOneWidget);
+      container.dispose();
     });
   });
 }

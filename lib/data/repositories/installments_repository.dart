@@ -13,6 +13,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
+import '../../core/utils/paged_query.dart';
 import '../models/installments.dart';
 
 abstract class IInstallmentsRepository {
@@ -51,15 +52,16 @@ class InstallmentsRepository implements IInstallmentsRepository {
   @override
   Future<List<FeeInstallmentPlan>> activePlans(
       {required String tenantId}) async {
-    final rows = await _client
-        .from('fee_installment_plans')
-        .select(_select)
-        .eq('tenant_id', tenantId)
-        .eq('status', 'active')
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => FeeInstallmentPlan.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('fee_installment_plans')
+          .select(_select)
+          .eq('tenant_id', tenantId)
+          .eq('status', 'active')
+          .order('id')
+          .range(from, to),
+      FeeInstallmentPlan.fromJson,
+    );
   }
 
   @override

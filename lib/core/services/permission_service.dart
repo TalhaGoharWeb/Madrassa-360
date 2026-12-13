@@ -96,7 +96,7 @@ class PermissionService {
       final response = await _client.rpc(
         'get_my_permissions_detailed',
         params: {'p_tenant_id': tenantId},
-      );
+      ).timeout(const Duration(seconds: 8));
       final rows = (response as List?) ?? <dynamic>[];
       final codes = <String>{};
       final sources = <String, String>{};

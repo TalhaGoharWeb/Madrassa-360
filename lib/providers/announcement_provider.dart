@@ -17,7 +17,7 @@ import 'package:uuid/uuid.dart';
 import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
 import '../core/services/tenant_context.dart';
-import '../core/utils/network_timeout.dart';
+import '../core/utils/paged_query.dart';
 import '../core/sync/sync_engine.dart';
 import '../core/sync/sync_providers.dart';
 import '../data/models/announcement.dart';
@@ -68,14 +68,21 @@ class AnnouncementNotifier extends StateNotifier<AnnouncementState> {
     }
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final q = _client.from('announcements').select().eq('tenant_id', tenantId)
-          as dynamic;
-      final query = q.order('created_at', ascending: false) as Future;
-      final rows = await query.withNetworkTimeout();
+      // PERF-H3: paged past the 1,000-row cap; tombstones excluded.
+      final announcements = await fetchAllPages(
+        (from, to) => _client
+            .from('announcements')
+            .select()
+            .eq('tenant_id', tenantId)
+            .isFilter('deleted_at', null)
+            .order('created_at', ascending: false)
+            .order('id')
+            .range(from, to),
+        Announcement.fromJson,
+      );
       state = state.copyWith(
         isLoading: false,
-        announcements:
-            rows.map<Announcement>((r) => Announcement.fromJson(r)).toList(),
+        announcements: announcements,
         // REG-P2-006: a retry that succeeds must clear the previous
         // error — otherwise an empty list after a successful reload
         // would still render the error state.

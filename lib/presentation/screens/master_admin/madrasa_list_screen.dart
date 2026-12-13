@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:madrasa_360/core/design/m360.dart';
+import 'package:madrasa_360/core/errors/error_boundary.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
-import '../../../core/observability/app_logger.dart';
 import '../../../core/utils/meta_join.dart';
 import 'create_madrasa_wizard.dart';
 import 'madrasa_detail_screen.dart';
@@ -126,9 +126,12 @@ class _MadrasaListScreenState extends State<MadrasaListScreen> {
           .range(from, from + _pageSize - 1);
       if (rows.length < _pageSize) _hasMore = false;
       _tenants.addAll(rows);
-    } catch (e) {
-      AppLogger().warning('_MadrasaListScreenState._loadPage failed', error: e);
-      setState(() => _error = e.toString());
+    } catch (e, st) {
+      // CODE-H2: raw error logged via ErrorBoundary; UI gets only the
+      // safe Urdu message (retry action stays on the error state).
+      final message =
+          ErrorBoundary.handleErrorSimple(e, st, tag: 'master/madrasa-list');
+      if (mounted) setState(() => _error = message);
     }
   }
 

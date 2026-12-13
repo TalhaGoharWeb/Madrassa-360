@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
+import '../../core/utils/paged_query.dart';
 import '../models/masjid.dart';
 
 abstract class IMasjidRepository {
@@ -37,14 +38,15 @@ class MasjidRepository implements IMasjidRepository {
 
   @override
   Future<List<PrayerTime>> prayerTimes({required String tenantId}) async {
-    final rows = await _client
-        .from('masjid_prayer_times')
-        .select()
-        .eq('tenant_id', tenantId)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => PrayerTime.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('masjid_prayer_times')
+          .select()
+          .eq('tenant_id', tenantId)
+          .order('id')
+          .range(from, to),
+      PrayerTime.fromJson,
+    );
   }
 
   @override
@@ -64,17 +66,18 @@ class MasjidRepository implements IMasjidRepository {
     required DateTime from,
     required DateTime to,
   }) async {
-    final rows = await _client
-        .from('masjid_duties')
-        .select()
-        .eq('tenant_id', tenantId)
-        .gte('duty_date', masjidDateStr(from))
-        .lte('duty_date', masjidDateStr(to))
-        .order('duty_date')
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => MasjidDuty.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (pageFrom, pageTo) => _client
+          .from('masjid_duties')
+          .select()
+          .eq('tenant_id', tenantId)
+          .gte('duty_date', masjidDateStr(from))
+          .lte('duty_date', masjidDateStr(to))
+          .order('duty_date')
+          .order('id')
+          .range(pageFrom, pageTo),
+      MasjidDuty.fromJson,
+    );
   }
 
   @override
@@ -111,16 +114,17 @@ class MasjidRepository implements IMasjidRepository {
 
   @override
   Future<List<KhutbahEntry>> khutbah({required String tenantId}) async {
-    final rows = await _client
-        .from('masjid_khutbah')
-        .select()
-        .eq('tenant_id', tenantId)
-        .order('khutbah_date', ascending: false)
-        .limit(60)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => KhutbahEntry.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('masjid_khutbah')
+          .select()
+          .eq('tenant_id', tenantId)
+          .order('khutbah_date', ascending: false)
+          .order('id')
+          .range(from, to),
+      KhutbahEntry.fromJson,
+      maxRows: 60,
+    );
   }
 
   @override

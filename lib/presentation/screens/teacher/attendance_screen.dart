@@ -112,6 +112,22 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
         AttendanceStatus.late => AppColors.late,
       };
 
+  /// Selected-segment fill (UI-H2): the bright status tokens as a
+  /// fill under white text measured present 2.78:1, leave 1.63:1,
+  /// late 3.12:1 — all below AA. The same-hue dark variants carry
+  /// white text at 5.13 / 4.81 / 5.62 / 5.75:1 in BOTH brightness
+  /// modes (a fill's contrast with its own label does not depend on
+  /// the page behind it), so the selected segment uses them in
+  /// light and dark alike. Unselected labels resolve through
+  /// context.fg() instead (dark variant on light tint, bright
+  /// variant on dark tint — both >= 4.5:1, asserted in tests).
+  Color _fillFor(AttendanceStatus s) => switch (s) {
+        AttendanceStatus.present => AppColors.successDark,
+        AttendanceStatus.absent => AppColors.absent,
+        AttendanceStatus.leave => AppColors.leaveDark,
+        AttendanceStatus.late => AppColors.infoDark,
+      };
+
   IconData _iconFor(AttendanceStatus s) => switch (s) {
         AttendanceStatus.present => Icons.check,
         AttendanceStatus.absent => Icons.close,
@@ -155,6 +171,18 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
 
   void _clearEdits() => setState(() => _edits = {});
 
+  /// UI-H4: switching class/date/timing re-keys the register and
+  /// the build drops [_edits] — that used to lose unsaved marks
+  /// silently. Ask first; discarding clears the edits, keeping
+  /// them cancels the switch.
+  Future<bool> _confirmLeaveEdits() async {
+    if (_edits.isEmpty) return true;
+    final discard = await showM360DiscardDialog(context);
+    if (!discard || !mounted) return false;
+    setState(() => _edits = {});
+    return true;
+  }
+
   /// Date picker: defaults to today, never allows a future date.
   Future<void> _pickDate() async {
     final today = _today();
@@ -167,6 +195,8 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     if (picked == null || !mounted) return;
     final d = DateTime(picked.year, picked.month, picked.day);
     if (d.isAfter(today)) return; // defensive; the picker already caps this
+    if (d == _date) return;
+    if (!await _confirmLeaveEdits() || !mounted) return;
     setState(() => _date = d);
   }
 
@@ -290,85 +320,94 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
         : ref.watch(classAttendanceProvider(AttendanceParams(
             classId: _classId!, date: _date, timing: selectedTiming)));
 
-    return ShellPageBody(
-      // Sticky bottom bar (counts + save CTA) — thumb-zone, one-handed.
-      // Hidden when the permission gate denies: no roster, no save.
-      bottomNavigationBar: (canSeeAttendance && !isClosedDay)
-          ? _stickySaveBar(recordsAsync)
-          : const SizedBox.shrink(),
-      // Phase 13c scroll restructure (owner video 12 Dec): the whole
-      // control stack — header, entry points, class picker, timing
-      // selector, date, mark-all — scrolls WITH the roster in one
-      // CustomScrollView. Only the counts + save (+ WhatsApp) sticky
-      // bar stays pinned, so the roster gets the full viewport
-      // instead of the ~60px sliver the pinned stacks left behind.
-      child: (!canSeeAttendance || tenantId == null)
-          ? Column(
-              children: [
-                _pageHeader(canView: false, canManage: false),
-                if (_banner != null) _inlineBanner(_banner!),
-                Expanded(
-                  child: !canSeeAttendance
-                      ? _failClosed(
-                          'رسائی نہیں',
-                          description:
-                              'آپ کو حاضری دیکھنے یا درج کرنے کی اجازت نہیں ہے',
-                        )
-                      : _failClosed(AppStrings.noActiveTenant),
-                ),
-              ],
-            )
-          : RefreshIndicator(
-              onRefresh: () async {
-                ref.invalidate(academicCalendarProvider);
-                if (_classId == null) return;
-                final params = AttendanceParams(
-                    classId: _classId!, date: _date, timing: _selectedTiming);
-                ref.invalidate(classAttendanceProvider(params));
-                try {
-                  await ref.read(classAttendanceProvider(params).future);
-                } catch (_) {}
-              },
-              child: CustomScrollView(
-                key: const ValueKey('attendance-scroll'),
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Column(
-                      children: [
-                        _pageHeader(
-                          canView: canViewAttendance,
-                          canManage: canManageCalendar,
-                        ),
-                        if (_banner != null) _inlineBanner(_banner!),
-                        if (pendingCount > 0) _offlineBanner(pendingCount),
-                        // Class + timing share one row when timings
-                        // exist — stacked rows cost a student card.
-                        if (calendar != null && calendar.hasMultipleTimings)
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Expanded(flex: 2, child: _classSelector(ref)),
-                              Expanded(
-                                flex: 3,
-                                child:
-                                    _timingSelector(calendar, selectedTiming),
-                              ),
-                            ],
+    // UI-H4: unsaved marks guard. Pushed routes pop after discard;
+    // as a shell destination the registry entry lets the shell ask
+    // before switching destination (see M360DirtyRegistry).
+    return M360DirtyGuard(
+      registryId: 'attendance',
+      isDirty: () => _edits.isNotEmpty,
+      onDiscard: _clearEdits,
+      popOnDiscard: ModalRoute.of(context)?.canPop ?? false,
+      child: ShellPageBody(
+        // Sticky bottom bar (counts + save CTA) — thumb-zone, one-handed.
+        // Hidden when the permission gate denies: no roster, no save.
+        bottomNavigationBar: (canSeeAttendance && !isClosedDay)
+            ? _stickySaveBar(recordsAsync)
+            : const SizedBox.shrink(),
+        // Phase 13c scroll restructure (owner video 12 Dec): the whole
+        // control stack — header, entry points, class picker, timing
+        // selector, date, mark-all — scrolls WITH the roster in one
+        // CustomScrollView. Only the counts + save (+ WhatsApp) sticky
+        // bar stays pinned, so the roster gets the full viewport
+        // instead of the ~60px sliver the pinned stacks left behind.
+        child: (!canSeeAttendance || tenantId == null)
+            ? Column(
+                children: [
+                  _pageHeader(canView: false, canManage: false),
+                  if (_banner != null) _inlineBanner(_banner!),
+                  Expanded(
+                    child: !canSeeAttendance
+                        ? _failClosed(
+                            'رسائی نہیں',
+                            description:
+                                'آپ کو حاضری دیکھنے یا درج کرنے کی اجازت نہیں ہے',
                           )
-                        else
-                          _classSelector(ref),
-                        if (calendar != null &&
-                            !(calendarAsync?.isLoading ?? false) &&
-                            (calendar.fromCache || calendar.isFallback))
-                          _calendarSourceBanner(calendar),
-                      ],
-                    ),
+                        : _failClosed(AppStrings.noActiveTenant),
                   ),
-                  ..._recordsSlivers(ref, recordsAsync, calendar, dayState),
                 ],
+              )
+            : RefreshIndicator(
+                onRefresh: () async {
+                  ref.invalidate(academicCalendarProvider);
+                  if (_classId == null) return;
+                  final params = AttendanceParams(
+                      classId: _classId!, date: _date, timing: _selectedTiming);
+                  ref.invalidate(classAttendanceProvider(params));
+                  try {
+                    await ref.read(classAttendanceProvider(params).future);
+                  } catch (_) {}
+                },
+                child: CustomScrollView(
+                  key: const ValueKey('attendance-scroll'),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Column(
+                        children: [
+                          _pageHeader(
+                            canView: canViewAttendance,
+                            canManage: canManageCalendar,
+                          ),
+                          if (_banner != null) _inlineBanner(_banner!),
+                          if (pendingCount > 0) _offlineBanner(pendingCount),
+                          // Class + timing share one row when timings
+                          // exist — stacked rows cost a student card.
+                          if (calendar != null && calendar.hasMultipleTimings)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(flex: 2, child: _classSelector(ref)),
+                                Expanded(
+                                  flex: 3,
+                                  child:
+                                      _timingSelector(calendar, selectedTiming),
+                                ),
+                              ],
+                            )
+                          else
+                            _classSelector(ref),
+                          if (calendar != null &&
+                              !(calendarAsync?.isLoading ?? false) &&
+                              (calendar.fromCache || calendar.isFallback))
+                            _calendarSourceBanner(calendar),
+                        ],
+                      ),
+                    ),
+                    ..._recordsSlivers(ref, recordsAsync, calendar, dayState),
+                  ],
+                ),
               ),
-            ),
+      ),
     );
   }
 
@@ -540,7 +579,16 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                 M360DropdownItem(value: c.id, label: c.name),
             ],
             value: validValue,
-            onChanged: (v) => setState(() => _classId = v),
+            onChanged: (v) async {
+              if (v == _classId) return;
+              if (!await _confirmLeaveEdits() || !mounted) {
+                // Rebuild so the dropdown snaps back to the class
+                // whose unsaved marks the teacher chose to keep.
+                setState(() {});
+                return;
+              }
+              setState(() => _classId = v);
+            },
           );
         },
       ),
@@ -809,12 +857,18 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   }) {
     final color = _colorFor(option);
     final selected = current == option;
+    // UI-H2: white label only on the AA-dark fill; unselected label
+    // is the fg()-resolved status colour on its 10% tint. No
+    // FittedBox — it silently shrank the label below the 15sp
+    // readable floor at 360px; the label now stays at the floor
+    // and ellipsises only under extreme text scaling.
+    final labelColor = selected ? AppColors.surface : context.fg(color);
     return Expanded(
       flex: flex,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2),
         child: Material(
-          color: selected ? color : color.withValues(alpha: 0.10),
+          color: selected ? _fillFor(option) : color.withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(10),
           child: InkWell(
             onTap: readOnly ? null : () => _setStatus(record, option),
@@ -830,18 +884,19 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                   Icon(
                     _iconFor(option),
                     size: 16,
-                    color: selected ? AppColors.surface : color,
+                    color: labelColor,
                   ),
                   const SizedBox(width: 4),
                   Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        option.urduLabel,
-                        style: AppTypography.labelNastaliq.copyWith(
-                          color: selected ? AppColors.surface : color,
-                          fontWeight: FontWeight.w600,
-                        ),
+                    child: Text(
+                      option.urduLabel,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.labelCentered.copyWith(
+                        fontSize: 15,
+                        color: labelColor,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -882,7 +937,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     final fg = context.fg(AppColors.primary);
     return InkWell(
       borderRadius: BorderRadius.circular(M360Radius.pill),
-      onTap: () => setState(() => _timingId = timing.id),
+      onTap: () async {
+        if (isSelected) return;
+        if (!await _confirmLeaveEdits() || !mounted) return;
+        setState(() => _timingId = timing.id);
+      },
       child: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: M360Spacing.sm,
@@ -1189,7 +1248,10 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
           Text(
             '$value',
             style: AppTypography.titleMedium.copyWith(
-              color: color,
+              // UI-H2: raw status colour as text measured as low as
+              // 1.63:1 (leave amber on white); fg() resolves the
+              // AA variant for the ambient brightness.
+              color: context.fg(color),
               fontWeight: FontWeight.bold,
             ),
           ),

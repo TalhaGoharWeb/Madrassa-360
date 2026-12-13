@@ -21,6 +21,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
+import '../../core/utils/paged_query.dart';
 import '../models/daily_records.dart';
 import '../models/homework.dart';
 
@@ -78,15 +79,16 @@ class HomeworkRepository implements IHomeworkRepository {
 
   @override
   Future<List<RecordClass>> listClasses({required String tenantId}) async {
-    final rows = await _client
-        .from('classes')
-        .select('id, name, darjas(name)')
-        .eq('tenant_id', tenantId)
-        .order('name')
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => RecordClass.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('classes')
+          .select('id, name, darjas(name)')
+          .eq('tenant_id', tenantId)
+          .order('name')
+          .order('id')
+          .range(from, to),
+      RecordClass.fromJson,
+    );
   }
 
   @override
@@ -94,17 +96,18 @@ class HomeworkRepository implements IHomeworkRepository {
     required String tenantId,
     required String classId,
   }) async {
-    final rows = await _client
-        .from('students')
-        .select('id, name, roll_no, class_id')
-        .eq('tenant_id', tenantId)
-        .eq('class_id', classId)
-        .eq('is_active', true)
-        .order('roll_no')
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => RecordStudent.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('students')
+          .select('id, name, roll_no, class_id')
+          .eq('tenant_id', tenantId)
+          .eq('class_id', classId)
+          .eq('is_active', true)
+          .order('roll_no')
+          .order('id')
+          .range(from, to),
+      RecordStudent.fromJson,
+    );
   }
 
   @override
@@ -113,17 +116,18 @@ class HomeworkRepository implements IHomeworkRepository {
     required String classId,
     required DateTime assignedOn,
   }) async {
-    final rows = await _client
-        .from('homework')
-        .select()
-        .eq('tenant_id', tenantId)
-        .eq('class_id', classId)
-        .eq('assigned_on', homeworkDateStr(assignedOn))
-        .order('created_at', ascending: false)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => Homework.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('homework')
+          .select()
+          .eq('tenant_id', tenantId)
+          .eq('class_id', classId)
+          .eq('assigned_on', homeworkDateStr(assignedOn))
+          .order('created_at', ascending: false)
+          .order('id')
+          .range(from, to),
+      Homework.fromJson,
+    );
   }
 
   @override
@@ -134,18 +138,19 @@ class HomeworkRepository implements IHomeworkRepository {
     int limit = 30,
   }) async {
     final since = DateTime.now().subtract(Duration(days: days));
-    final rows = await _client
-        .from('homework')
-        .select()
-        .eq('tenant_id', tenantId)
-        .eq('class_id', classId)
-        .gte('due_on', homeworkDateStr(since))
-        .order('assigned_on', ascending: false)
-        .limit(limit)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => Homework.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('homework')
+          .select()
+          .eq('tenant_id', tenantId)
+          .eq('class_id', classId)
+          .gte('due_on', homeworkDateStr(since))
+          .order('assigned_on', ascending: false)
+          .order('id')
+          .range(from, to),
+      Homework.fromJson,
+      maxRows: limit,
+    );
   }
 
   @override
@@ -153,15 +158,13 @@ class HomeworkRepository implements IHomeworkRepository {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final tomorrow = today.add(const Duration(days: 1));
-    final rows = await _client
+    // PERF-C3: exact head-count, zero rows transferred.
+    return exactCount(_client
         .from('homework')
         .select('id')
         .eq('tenant_id', tenantId)
-        .inFilter('due_on', [
-      homeworkDateStr(today),
-      homeworkDateStr(tomorrow)
-    ]).withNetworkTimeout();
-    return (rows as List).length;
+        .inFilter(
+            'due_on', [homeworkDateStr(today), homeworkDateStr(tomorrow)]));
   }
 
   @override
@@ -183,15 +186,18 @@ class HomeworkRepository implements IHomeworkRepository {
     required List<String> homeworkIds,
   }) async {
     if (homeworkIds.isEmpty) return const {};
-    final rows = await _client
-        .from('homework_completions')
-        .select()
-        .eq('tenant_id', tenantId)
-        .inFilter('homework_id', homeworkIds)
-        .withNetworkTimeout();
+    final completions = await fetchAllPages(
+      (from, to) => _client
+          .from('homework_completions')
+          .select()
+          .eq('tenant_id', tenantId)
+          .inFilter('homework_id', homeworkIds)
+          .order('id')
+          .range(from, to),
+      HomeworkCompletion.fromJson,
+    );
     final out = <String, Map<String, HomeworkCompletion>>{};
-    for (final r in rows as List) {
-      final c = HomeworkCompletion.fromJson(r as Map<String, dynamic>);
+    for (final c in completions) {
       out.putIfAbsent(c.homeworkId, () => {})[c.studentId] = c;
     }
     return out;

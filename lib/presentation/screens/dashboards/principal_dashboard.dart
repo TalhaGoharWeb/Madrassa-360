@@ -21,7 +21,7 @@
 /// * Mobile-first: single column on mobile, 2-column grid on desktop.
 ///
 /// Presentation layer only: every number comes from existing providers —
-/// [dashboardStatsProvider], [feeSummaryProvider], [allFeesProvider],
+/// [dashboardStatsProvider], [feeSummaryProvider], [feeAggregateProvider],
 /// [todayCollectionProvider], [examsWithoutResultsProvider],
 /// [newAdmissionsProvider], [allExamsProvider], [announcementListProvider],
 /// [safeDarjaListProvider]. No new backend calls, no mock data; permission
@@ -82,7 +82,8 @@ class PrincipalDashboardScreen extends ConsumerWidget {
     ref.invalidate(todayCollectionProvider);
     ref.invalidate(examsWithoutResultsProvider);
     ref.invalidate(newAdmissionsProvider);
-    ref.invalidate(allFeesProvider);
+    ref.invalidate(feeAggregateProvider);
+    ref.invalidate(outstandingFeesProvider);
     ref.invalidate(allExamsProvider);
     ref.invalidate(tenantModulesProvider);
     ref.invalidate(announcementListProvider);
@@ -93,7 +94,7 @@ class PrincipalDashboardScreen extends ConsumerWidget {
         ref.read(todayCollectionProvider.future),
         ref.read(examsWithoutResultsProvider.future),
         ref.read(newAdmissionsProvider.future),
-        ref.read(allFeesProvider.future),
+        ref.read(feeAggregateProvider.future),
         ref.read(allExamsProvider.future),
         ref.read(tenantModulesProvider.future),
       ]);
@@ -577,7 +578,9 @@ class _AttendanceSummarySection extends ConsumerWidget {
         loading: () => const M360LoadingState(itemCount: 3),
         error: (e, _) => M360ErrorState(
           message: 'ڈیٹا لوڈ نہیں ہو سکا',
-          onRetry: () => ref.refresh(dashboardStatsProvider.future),
+          onRetry: () {
+            ref.invalidate(dashboardStatsProvider);
+          },
         ),
         data: (stats) {
           final marked =
@@ -585,7 +588,9 @@ class _AttendanceSummarySection extends ConsumerWidget {
           if (stats.countsUnavailable || stats.attendanceUnavailable) {
             return M360ErrorState(
               message: 'حاضری کا ڈیٹا لوڈ نہیں ہو سکا',
-              onRetry: () => ref.refresh(dashboardStatsProvider.future),
+              onRetry: () {
+                ref.invalidate(dashboardStatsProvider);
+              },
             );
           }
           if (stats.totalStudents == 0) {
@@ -691,12 +696,16 @@ class _MiniCount extends StatelessWidget {
 }
 
 /// زیر التواء فیس — pending dues + top unpaid rows.
+/// PERF-C1: numbers come from the shared dashboard aggregate
+/// (dashboardStatsProvider.pendingFees / topPendingFees) — this
+/// section previously watched the entire fee history to show
+/// three rows.
 class _PendingFeesSection extends ConsumerWidget {
   const _PendingFeesSection();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final async = ref.watch(allFeesProvider);
+    final async = ref.watch(dashboardStatsProvider);
 
     void go() => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const FeeManagementScreen()),
@@ -710,58 +719,59 @@ class _PendingFeesSection extends ConsumerWidget {
         loading: () => const M360LoadingState(itemCount: 3),
         error: (e, _) => M360ErrorState(
           message: 'ڈیٹا لوڈ نہیں ہو سکا',
-          onRetry: () => ref.refresh(allFeesProvider.future),
+          onRetry: () {
+            ref.invalidate(dashboardStatsProvider);
+          },
         ),
-        data: (fees) {
-          final pending = fees
-              .where((f) =>
-                  f.status == FeeStatus.pending ||
-                  f.status == FeeStatus.pastDue ||
-                  f.status == FeeStatus.partial)
-              .toList()
-            ..sort((a, b) => (b.amountDue - b.amountPaid)
-                .compareTo(a.amountDue - a.amountPaid));
-          if (pending.isEmpty) {
+        data: (stats) {
+          if (stats.feesUnavailable) {
+            return M360ErrorState(
+              message: 'ڈیٹا لوڈ نہیں ہو سکا',
+              onRetry: () {
+                ref.invalidate(feeAggregateProvider);
+                ref.invalidate(dashboardStatsProvider);
+              },
+            );
+          }
+          if (stats.pendingFeeCount == 0) {
             return const M360EmptyState(
               icon: Icons.check_circle_outline,
               title: 'کوئی بقایا نہیں',
               description: 'تمام فیس ادا شدہ ہے',
             );
           }
-          final totalDue = pending.fold<double>(
-              0, (s, f) => s + (f.amountDue - f.amountPaid));
           return Column(
             children: [
               Row(
                 children: [
                   Expanded(
                     child: Text(
-                      '${pending.length} بقایاجات',
+                      '${stats.pendingFeeCount} بقایاجات',
                       style: AppTypography.labelNastaliq,
                     ),
                   ),
                   Text(
-                    formatPK(totalDue),
+                    formatPK(stats.pendingFees),
                     style: AppTypography.customBody(
                       fontWeight: FontWeight.bold,
-                      color: AppColors.warning,
+                      color: context.fg(AppColors.warning),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 6),
-              for (final fee in pending.take(3))
+              for (final fee in stats.topPendingFees)
                 _FeeRow(
                   studentName: fee.studentName,
                   month: fee.month,
-                  remaining: fee.amountDue - fee.amountPaid,
+                  remaining: fee.remaining,
                   status: fee.status,
                 ),
-              if (pending.length > 3)
+              if (stats.pendingFeeCount > stats.topPendingFees.length)
                 Padding(
                   padding: const EdgeInsets.only(top: M360Spacing.xxs),
                   child: Text(
-                    'اور ${pending.length - 3} بقایاجات…',
+                    'اور ${stats.pendingFeeCount - stats.topPendingFees.length} بقایاجات…',
                     style: AppTypography.labelSmall,
                   ),
                 ),

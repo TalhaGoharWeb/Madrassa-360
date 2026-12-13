@@ -578,33 +578,12 @@ String _feeLabel(FeeStatus s) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Fee status aggregation (derived from existing allFeesProvider)
+// Fee status aggregation (server aggregate, PERF-C1)
 // ─────────────────────────────────────────────────────────────
 
-/// Memoized per-student fee status: worst outstanding status wins
-/// (واجب الادا > جزوی > زیر التواء > ادا شدہ). Students with no fee
-/// records map to null.
-///
-/// A plain [Provider] (not a build-time helper) so the O(fees) scan runs
-/// only when [allFeesProvider] emits — not on every keystroke / setState
-/// rebuild of the student list.
+/// Worst fee status per student from `fee_status_by_student`
+/// (082) — one row per student instead of the full fee history.
+/// Students with no fee records map to null at the call site.
 final feeStatusByStudentProvider = Provider<Map<String, FeeStatus>>((ref) {
-  final fees = ref.watch(allFeesProvider).valueOrNull ?? const <Fee>[];
-  final result = <String, FeeStatus>{};
-  for (final fee in fees) {
-    final current = result[fee.studentId];
-    result[fee.studentId] = _worseStatus(current, fee.status);
-  }
-  return result;
+  return ref.watch(feeStatusMapProvider).valueOrNull ?? const {};
 });
-
-FeeStatus _worseStatus(FeeStatus? a, FeeStatus b) {
-  int rank(FeeStatus s) => switch (s) {
-        FeeStatus.pastDue => 4,
-        FeeStatus.partial => 3,
-        FeeStatus.pending => 2,
-        FeeStatus.paid => 1,
-      };
-  if (a == null) return b;
-  return rank(b) > rank(a) ? b : a;
-}

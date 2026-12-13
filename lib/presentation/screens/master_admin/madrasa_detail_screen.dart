@@ -130,9 +130,11 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
         AppLogger().warning('_MadrasaDetailScreenState._load failed', error: e);
         _subscription = null;
       }
-    } catch (e) {
-      AppLogger().warning('_MadrasaDetailScreenState._load failed', error: e);
-      _error = e.toString();
+    } catch (e, st) {
+      // CODE-H2: raw error logged via ErrorBoundary; UI gets only the
+      // safe Urdu message (retry action stays on the error state).
+      _error =
+          ErrorBoundary.handleErrorSimple(e, st, tag: 'master/madrasa-detail');
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -265,7 +267,7 @@ class _MadrasaDetailScreenState extends State<MadrasaDetailScreen> {
     }
     if (_error != null || _tenant == null) {
       return MaErrorScaffold(
-          message: _error ?? 'Tenant not found', onRetry: _load);
+          message: _error ?? 'مدرسہ نہیں ملا', onRetry: _load);
     }
 
     final t = _tenant!;

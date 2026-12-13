@@ -18,7 +18,7 @@ import 'package:uuid/uuid.dart';
 import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
 import '../core/services/tenant_context.dart';
-import '../core/utils/network_timeout.dart';
+import '../core/utils/paged_query.dart';
 import '../core/sync/sync_engine.dart';
 import '../core/sync/sync_providers.dart';
 import '../data/models/darja.dart';
@@ -67,20 +67,33 @@ class DarjaNotifier extends StateNotifier<DarjaState> {
     }
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final q =
-          _client.from('darjas').select().eq('tenant_id', tenantId) as dynamic;
-      final query = q.order('order_index') as Future;
-      final rows = await query.withNetworkTimeout();
-      final darjas = rows.map<Darja>((r) => Darja.fromJson(r)).toList();
-
-      final sq = _client
-          .from('darja_sections')
-          .select()
-          .eq('tenant_id', tenantId) as dynamic;
-      final squery = sq.order('name_urdu') as Future;
-      final srows = await squery.withNetworkTimeout();
-      final sections =
-          srows.map<DarjaSection>((r) => DarjaSection.fromJson(r)).toList();
+      // PERF-H3: paged + parallel; tombstones excluded.
+      final results = await Future.wait([
+        fetchAllPages(
+          (from, to) => _client
+              .from('darjas')
+              .select()
+              .eq('tenant_id', tenantId)
+              .isFilter('deleted_at', null)
+              .order('order_index')
+              .order('id')
+              .range(from, to),
+          Darja.fromJson,
+        ),
+        fetchAllPages(
+          (from, to) => _client
+              .from('darja_sections')
+              .select()
+              .eq('tenant_id', tenantId)
+              .isFilter('deleted_at', null)
+              .order('name_urdu')
+              .order('id')
+              .range(from, to),
+          DarjaSection.fromJson,
+        ),
+      ]);
+      final darjas = results[0] as List<Darja>;
+      final sections = results[1] as List<DarjaSection>;
 
       state =
           state.copyWith(isLoading: false, darjas: darjas, sections: sections);

@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../providers/auth_provider.dart';
 import 'supabase_service.dart';
+import '../../core/utils/paged_query.dart';
 
 // ─────────────────────────────────────────────
 // Model
@@ -79,12 +80,17 @@ final tenantMembershipsProvider =
     FutureProvider<List<TenantMembership>>((_) async {
   final userId = SupabaseService.client.auth.currentUser?.id;
   if (userId == null) return <TenantMembership>[];
-  final rows = await SupabaseService.client
-      .from('tenant_memberships')
-      .select(
-          'tenant_id, role, is_active, tenants!inner(name, name_urdu, logo_url)')
-      .eq('user_id', userId)
-      .eq('is_active', true);
+  final rows = await fetchAllPages(
+    (from, to) => SupabaseService.client
+        .from('tenant_memberships')
+        .select(
+            'tenant_id, role, is_active, tenants!inner(name, name_urdu, logo_url)')
+        .eq('user_id', userId)
+        .eq('is_active', true)
+        .order('id')
+        .range(from, to),
+    (r) => r,
+  );
   return (rows as List)
       .map((r) => TenantMembership.fromJson(r as Map<String, dynamic>))
       .toList();

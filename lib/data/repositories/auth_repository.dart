@@ -5,12 +5,14 @@
 /// recovery, session persistence & expiry, sign-out, and auth state events.
 /// All failures surface as typed [AppException]s — never raw SDK errors.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import '../../core/services/supabase_service.dart';
 import '../../core/observability/app_logger.dart';
 import '../../core/utils/error_handler.dart';
+import '../../core/utils/network_timeout.dart';
 
 // ─────────────────────────────────────────────────────────────
 // User Role
@@ -228,10 +230,12 @@ class AuthRepository {
       throw ValidationException(userMessageUr: 'ای میل اور پاس ورڈ ضروری ہیں');
     }
     try {
-      final response = await _client.auth.signInWithPassword(
-        email: cleanEmail,
-        password: password,
-      );
+      final response = await _client.auth
+          .signInWithPassword(
+            email: cleanEmail,
+            password: password,
+          )
+          .withNetworkTimeout();
 
       final user = response.user;
       if (user == null) {
@@ -240,6 +244,10 @@ class AuthRepository {
 
       final profile = await _fetchProfile(user.id);
       return AppUser.fromSupabase(user, profile);
+    } on TimeoutException catch (e) {
+      AppLogger().warning('AuthRepository.signIn timed out', error: e);
+      throw NetworkException(
+          userMessageUr: 'جواب میں تاخیر ہوئی — براہ کرم دوبارہ کوشش کریں');
     } on sb.AuthException catch (e) {
       AppLogger().warning('AuthRepository.signIn failed', error: e);
       throw AuthenticationException(userMessageUr: _mapAuthError(e.message));
@@ -267,7 +275,7 @@ class AuthRepository {
   /// Sign out locally and revoke the server session.
   Future<void> signOut() async {
     try {
-      await _client.auth.signOut();
+      await _client.auth.signOut().timeout(const Duration(seconds: 8));
     } on sb.AuthException catch (e) {
       AppLogger().warning('AuthRepository.signOut failed', error: e);
       throw AuthenticationException(userMessageUr: _mapAuthError(e.message));
@@ -297,10 +305,12 @@ class AuthRepository {
       throw ValidationException(userMessageUr: 'ای میل ضروری ہے');
     }
     try {
-      await _client.auth.resetPasswordForEmail(
-        cleanEmail,
-        redirectTo: 'https://madrassa360.com/auth/callback',
-      );
+      await _client.auth
+          .resetPasswordForEmail(
+            cleanEmail,
+            redirectTo: 'https://madrassa360.com/auth/callback',
+          )
+          .withNetworkTimeout();
     } on sb.AuthException catch (e) {
       AppLogger().warning('AuthRepository.sendPasswordReset failed', error: e);
       throw AuthenticationException(userMessageUr: _mapAuthError(e.message));
@@ -409,7 +419,7 @@ class AuthRepository {
       final response = await _client.rpc(
         'check_tenant_access',
         params: {'p_tenant_id': tenantId},
-      );
+      ).timeout(const Duration(seconds: 8));
       final map = _asJsonMap(response);
       if (map == null) return null;
       return TenantAccess.fromJson(map);
@@ -455,11 +465,22 @@ class AuthRepository {
 
   /// Fetch a single row from public.profiles by [userId].
   Future<Map<String, dynamic>> _fetchProfile(String userId) async {
-    final row =
-        await _client.from('profiles').select().eq('id', userId).maybeSingle();
-
-    // Profile may not exist yet (e.g. trigger hasn't run) — return empty map
-    return row ?? {};
+    try {
+      final row = await _client
+          .from('profiles')
+          .select()
+          .eq('id', userId)
+          .maybeSingle()
+          .timeout(const Duration(seconds: 8));
+      // Profile may not exist yet (e.g. trigger hasn't run) — empty map.
+      return row ?? {};
+    } on TimeoutException catch (e) {
+      // PERF-H1: a stalled profile read must not strand the splash
+      // or sign the user out — the session user alone is enough to
+      // proceed (name falls back until the profile loads elsewhere).
+      AppLogger().warning('AuthRepository._fetchProfile timed out', error: e);
+      return {};
+    }
   }
 
   /// Convert Supabase error messages to Urdu (delegates to the

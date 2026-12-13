@@ -89,6 +89,25 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
   bool _studentSearching = false;
 
   bool _loaded = false;
+
+  // UI-H4 dirty snapshot, captured once _load has seeded the
+  // defaults/edit values; null until then (nothing to lose yet).
+  String? _initialSnapshot;
+
+  String _snapshot() => [
+        _name.text,
+        _phone.text,
+        _email.text,
+        _password.text,
+        _roleKey,
+        (_selectedCodes.toList()..sort()).join(','),
+        _scopeType,
+        (_classIds.toList()..sort()).join(','),
+        (_studentIds.toList()..sort()).join(','),
+      ].join('|');
+
+  bool get _isDirty =>
+      _initialSnapshot != null && _snapshot() != _initialSnapshot;
   Future<_WizardData>? _future;
   String? _futureTenant;
 
@@ -230,46 +249,51 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
         ),
       );
     }
-    return FutureBuilder<_WizardData>(
-      future: _futureFor(tenantId),
-      builder: (context, snap) {
-        if (snap.connectionState == ConnectionState.waiting) {
-          return Scaffold(
-            appBar: M360AppBar(
-                title: widget.isEdit ? 'ذمہ داریاں تبدیل کریں' : 'نیا صارف'),
-            body: const M360LoadingState(itemCount: 5),
-          );
-        }
-        if (snap.hasError || !snap.hasData) {
-          return Scaffold(
-            appBar: M360AppBar(
-                title: widget.isEdit ? 'ذمہ داریاں تبدیل کریں' : 'نیا صارف'),
-            body: UxEmptyState(
-              icon: Icons.error_outline,
-              title: roleUxErrorMessage(snap.error ?? 'load'),
-              hint: 'واپس جا کر دوبارہ کوشش کریں۔',
-            ),
-          );
-        }
-        final data = snap.data!;
-        return Scaffold(
-          appBar: M360AppBar(
-              title: widget.isEdit ? 'ذمہ داریاں تبدیل کریں' : 'نیا صارف'),
-          body: Column(
-            children: [
-              _stepper(),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(M360Spacing.md),
-                  child: _stepBody(data),
+    return M360DirtyGuard(
+        isDirty: () => _isDirty,
+        dirtyListenable: Listenable.merge([_name, _phone, _email, _password]),
+        child: FutureBuilder<_WizardData>(
+          future: _futureFor(tenantId),
+          builder: (context, snap) {
+            if (snap.connectionState == ConnectionState.waiting) {
+              return Scaffold(
+                appBar: M360AppBar(
+                    title:
+                        widget.isEdit ? 'ذمہ داریاں تبدیل کریں' : 'نیا صارف'),
+                body: const M360LoadingState(itemCount: 5),
+              );
+            }
+            if (snap.hasError || !snap.hasData) {
+              return Scaffold(
+                appBar: M360AppBar(
+                    title:
+                        widget.isEdit ? 'ذمہ داریاں تبدیل کریں' : 'نیا صارف'),
+                body: UxEmptyState(
+                  icon: Icons.error_outline,
+                  title: roleUxErrorMessage(snap.error ?? 'load'),
+                  hint: 'واپس جا کر دوبارہ کوشش کریں۔',
                 ),
+              );
+            }
+            final data = snap.data!;
+            return Scaffold(
+              appBar: M360AppBar(
+                  title: widget.isEdit ? 'ذمہ داریاں تبدیل کریں' : 'نیا صارف'),
+              body: Column(
+                children: [
+                  _stepper(),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(M360Spacing.md),
+                      child: _stepBody(data),
+                    ),
+                  ),
+                  _navBar(data),
+                ],
               ),
-              _navBar(data),
-            ],
-          ),
-        );
-      },
-    );
+            );
+          },
+        ));
   }
 
   Future<_WizardData> _futureFor(String tenantId) {
@@ -335,6 +359,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
         _scopeType = 'all';
       }
     }
+    _initialSnapshot = _snapshot();
     return _WizardData(
         roles: roles, catalog: catalog, classes: classes, overrides: overrides);
   }

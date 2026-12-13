@@ -35,6 +35,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/design_tokens.dart';
+import '../../../core/design/m360_dirty_guard.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../data/models/result.dart';
@@ -191,6 +192,19 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
   void _back() {
     if (_step > 0) setState(() => _step--);
   }
+
+  /// UI-H4: anything typed/selected before the exam is published
+  /// or locked is unsaved wizard work — back must ask, not drop it.
+  bool get _isDirty =>
+      _examStatus == ExamStatus.draft &&
+      (_step > 0 ||
+          _nameCtrl.text.trim().isNotEmpty ||
+          _classId != null ||
+          _subjects.any((r) =>
+              r.name.text.trim().isNotEmpty ||
+              r.marks.text.trim().isNotEmpty) ||
+          _selectedIds.isNotEmpty ||
+          _marks.isNotEmpty);
 
   Future<void> _next() async {
     if (_busy) return;
@@ -468,26 +482,33 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
       hasPermissionProvider(AppPermissions.publishResults),
     );
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('امتحان وزرڈ')),
-      body: Column(
-        children: [
-          _ProgressHeader(step: _step),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(M360Spacing.md),
-              child: _stepBody(canPublish),
-            ),
+    return M360DirtyGuard(
+        isDirty: () => _isDirty,
+        dirtyListenable: Listenable.merge([
+          _nameCtrl,
+          _totalMarksCtrl,
+          for (final r in _subjects) ...[r.name, r.marks],
+        ]),
+        child: Scaffold(
+          appBar: AppBar(title: const Text('امتحان وزرڈ')),
+          body: Column(
+            children: [
+              _ProgressHeader(step: _step),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(M360Spacing.md),
+                  child: _stepBody(canPublish),
+                ),
+              ),
+              _BottomBar(
+                step: _step,
+                busy: _busy,
+                onBack: _back,
+                onNext: _next,
+              ),
+            ],
           ),
-          _BottomBar(
-            step: _step,
-            busy: _busy,
-            onBack: _back,
-            onNext: _next,
-          ),
-        ],
-      ),
-    );
+        ));
   }
 
   // ── Step 0: exam header form ──────────────────────────────────

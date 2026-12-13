@@ -14,9 +14,57 @@ import 'package:madrasa_360/core/design/m360.dart';
 import '../../../core/backup/backup_service.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../../core/observability/app_logger.dart';
+import '../../../core/errors/error_boundary.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../data/local/database_provider.dart';
+
+/// CODE-H2: Urdu rendering of a [BackupVerification] reason code.
+/// The service returns machine codes (`checksum_mismatch`,
+/// `open_failed:<raw exception>`, …) for logs/tests — those must
+/// never reach the UI. Unknown codes stay honest and generic; the
+/// raw code remains available in the log via the service's own
+/// ErrorBoundary reporting. Pure — unit-tested.
+String backupReasonUrdu(String reason) {
+  final code = reason.split(':').first;
+  return switch (code) {
+    'file_not_found' => 'بیک اپ فائل نہیں ملی',
+    'file_too_small' => 'بیک اپ فائل نامکمل ہے',
+    'not_a_sqlite_file' => 'یہ فائل درست بیک اپ نہیں ہے',
+    'manifest_missing' ||
+    'manifest_incomplete' ||
+    'manifest_tenant_missing' ||
+    'manifest_checksum_missing' =>
+      'بیک اپ کی معلومات نامکمل ہیں',
+    'schema_mismatch' =>
+      'یہ بیک اپ ایپ کے کسی اور ورژن کا ہے — اس ورژن میں ریسٹور نہیں ہو سکتا',
+    'table_missing_in_file' ||
+    'row_count_mismatch' =>
+      'بیک اپ کا کچھ ڈیٹا غائب یا نامکمل ہے',
+    'checksum_mismatch' =>
+      'بیک اپ فائل تبدیل شدہ یا خراب ہے — ریسٹور محفوظ نہیں',
+    'open_failed' => 'بیک اپ فائل کھل نہیں سکی',
+    _ => 'بیک اپ کی تصدیق نہیں ہو سکی',
+  };
+}
+
+/// CODE-H2: Urdu rendering of [BackupMetadata.note]
+/// (`unverified: <codes>` / `unreadable`). Pure — unit-tested.
+String backupNoteUrdu(String note) {
+  if (note == 'unreadable') return 'فائل پڑھی نہیں جا سکی';
+  if (note.startsWith('unverified:')) {
+    final reasons = note
+        .substring('unverified:'.length)
+        .split(';')
+        .map((r) => r.trim())
+        .where((r) => r.isNotEmpty)
+        .map(backupReasonUrdu)
+        .toSet();
+    return reasons.isEmpty
+        ? 'تصدیق نہیں ہوئی'
+        : 'تصدیق نہیں ہوئی: ${reasons.join('؛ ')}';
+  }
+  return 'تصدیق نہیں ہوئی';
+}
 
 /// بیک اپ اور ریسٹور
 class BackupScreen extends ConsumerStatefulWidget {
@@ -70,10 +118,11 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         _backups = list;
         _status = null;
       });
-    } catch (e) {
-      AppLogger().warning('_BackupScreenState._refresh failed', error: e);
+    } catch (e, st) {
+      final message =
+          ErrorBoundary.handleErrorSimple(e, st, tag: 'backup/list');
       if (!mounted) return;
-      setState(() => _status = 'فہرست لوڈ نہیں ہو سکی');
+      setState(() => _status = 'فہرست لوڈ نہیں ہو سکی — $message');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -86,12 +135,13 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     });
     try {
       await op();
-    } catch (e) {
-      AppLogger().warning('_BackupScreenState._run failed', error: e);
+    } catch (e, st) {
+      // CODE-H2: mapped safe Urdu only; raw error logged by boundary.
+      final message = ErrorBoundary.handleErrorSimple(e, st, tag: 'backup/run');
       if (!mounted) return;
-      setState(() => _status = 'خرابی ہوئی — دوبارہ کوشش کریں');
+      setState(() => _status = 'عمل مکمل نہیں ہو سکا — $message');
       if (mounted) {
-        showM360SnackBar(context, 'خرابی ہوئی — دوبارہ کوشش کریں',
+        showM360SnackBar(context, 'عمل مکمل نہیں ہو سکا — $message',
             isError: true);
       }
     } finally {
@@ -126,7 +176,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                   style: AppTypography.bodyMedium,
                 )
               : Text(
-                  'وجوہات:\n${v.reasons.join('\n')}',
+                  'وجوہات:\n${v.reasons.map(backupReasonUrdu).toSet().join('\n')}',
                   style: AppTypography.bodyMedium,
                 ),
           actions: [
@@ -184,10 +234,16 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           );
           // NOTE: no _refresh() here — the live connection was closed by
           // the restore; the app must be restarted before any DB access.
-        } on StateError catch (e) {
-          AppLogger().warning('_BackupScreenState._restore failed', error: e);
+        } on StateError catch (e, st) {
+          // CODE-H2: StateError messages from the backup service are
+          // English diagnostics with file paths — log raw, show only
+          // the honest Urdu failure. Existing data is untouched by a
+          // failed restore (pre-restore copy), and the user can retry.
+          ErrorBoundary.logOnly(e, st, tag: 'backup/restore');
           if (!mounted) return;
-          setState(() => _status = 'ریسٹور ناکام: ${e.message}');
+          setState(
+              () => _status = 'ریسٹور ناکام ہو گیا — موجودہ ڈیٹا محفوظ ہے۔ '
+                  'بیک اپ کی تصدیق کر کے دوبارہ کوشش کریں۔');
         }
       });
 
@@ -331,7 +387,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           ),
           if (b.note != null)
             Text(
-              b.note!,
+              backupNoteUrdu(b.note!),
               style: AppTypography.bodySmall
                   .copyWith(color: context.fg(AppColors.error)),
             ),

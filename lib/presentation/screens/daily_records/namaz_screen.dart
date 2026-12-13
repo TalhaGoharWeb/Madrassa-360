@@ -131,58 +131,91 @@ class _NamazScreenState extends ConsumerState<NamazScreen> {
       _edits = {};
     }
 
-    return ShellPageBody(
-      bottomNavigationBar: canRecord && _edits.isNotEmpty
-          ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(M360Spacing.md),
-                child: M360PrimaryButton(
-                  label: 'ریکارڈ محفوظ کریں (${_edits.length} طلبہ)',
-                  isLoading: _saving,
-                  fullWidth: true,
-                  onPressed: _save,
+    return M360DirtyGuard(
+        registryId: 'namaz',
+        isDirty: () => _edits.isNotEmpty,
+        onDiscard: () => setState(() => _edits = {}),
+        popOnDiscard: ModalRoute.of(context)?.canPop ?? false,
+        child: ShellPageBody(
+          bottomNavigationBar: canRecord && _edits.isNotEmpty
+              ? SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(M360Spacing.md),
+                    child: M360PrimaryButton(
+                      label: 'ریکارڈ محفوظ کریں (${_edits.length} طلبہ)',
+                      isLoading: _saving,
+                      fullWidth: true,
+                      onPressed: _save,
+                    ),
+                  ),
+                )
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: M360Spacing.md),
+                child: PageHeader(
+                  title: 'نماز',
+                  description: 'پانچ نمازوں کا روزانہ ریکارڈ',
                 ),
               ),
-            )
-          : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: M360Spacing.md),
-            child: PageHeader(
-              title: 'نماز',
-              description: 'پانچ نمازوں کا روزانہ ریکارڈ',
-            ),
+              if (!canSee)
+                const Expanded(
+                  child: M360EmptyState(
+                    icon: Icons.lock_outline,
+                    title: 'رسائی نہیں',
+                    description: 'آپ کو نماز کا ریکارڈ دیکھنے کی اجازت نہیں ہے',
+                  ),
+                )
+              else if (tenantId == null)
+                const Expanded(
+                  child: M360EmptyState(
+                    icon: Icons.school_outlined,
+                    title: 'کوئی مدرسہ منتخب نہیں',
+                    description: 'پہلے مدرسہ منتخب کریں',
+                  ),
+                )
+              else ...[
+                ClassDateBar(
+                  classId: _classId,
+                  date: _date,
+                  // UI-H4: switching class/date drops unsaved marks —
+                  // ask first instead of losing them silently.
+                  onClassChanged: (v) async {
+                    if (v == _classId) return;
+                    if (_edits.isNotEmpty &&
+                        !await showM360DiscardDialog(context)) {
+                      setState(() {});
+                      return;
+                    }
+                    if (mounted) {
+                      setState(() {
+                        _edits = {};
+                        _classId = v;
+                      });
+                    }
+                  },
+                  onDateChanged: (d) async {
+                    if (d == _date) return;
+                    if (_edits.isNotEmpty &&
+                        !await showM360DiscardDialog(context)) {
+                      setState(() {});
+                      return;
+                    }
+                    if (mounted) {
+                      setState(() {
+                        _edits = {};
+                        _date = d;
+                      });
+                    }
+                  },
+                ),
+                Expanded(child: _body(tenantId, canRecord)),
+              ],
+            ],
           ),
-          if (!canSee)
-            const Expanded(
-              child: M360EmptyState(
-                icon: Icons.lock_outline,
-                title: 'رسائی نہیں',
-                description: 'آپ کو نماز کا ریکارڈ دیکھنے کی اجازت نہیں ہے',
-              ),
-            )
-          else if (tenantId == null)
-            const Expanded(
-              child: M360EmptyState(
-                icon: Icons.school_outlined,
-                title: 'کوئی مدرسہ منتخب نہیں',
-                description: 'پہلے مدرسہ منتخب کریں',
-              ),
-            )
-          else ...[
-            ClassDateBar(
-              classId: _classId,
-              date: _date,
-              onClassChanged: (v) => setState(() => _classId = v),
-              onDateChanged: (d) => setState(() => _date = d),
-            ),
-            Expanded(child: _body(tenantId, canRecord)),
-          ],
-        ],
-      ),
-    );
+        ));
   }
 
   Widget _body(String tenantId, bool canRecord) {

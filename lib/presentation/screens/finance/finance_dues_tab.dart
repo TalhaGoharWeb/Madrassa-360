@@ -91,16 +91,14 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
       );
     }
     final total = filtered.fold<double>(0, (s, d) => s + d.remaining);
-    // Phase 5: pull-to-refresh reloads the dues from the server. The
-    // dues are derived from [allFeesProvider] (a plain Provider over
-    // the fee rows), so the reload invalidates the fee rows themselves;
-    // errors are swallowed here because the AsyncValue error state
-    // renders them.
+    // Pull-to-refresh reloads the unpaid rows (PERF-C1: dues derive
+    // from outstandingFeesProvider, not the full fee history).
     return RefreshIndicator(
       onRefresh: () async {
-        ref.invalidate(allFeesProvider);
+        ref.invalidate(outstandingFeesProvider);
+        ref.invalidate(feeAggregateProvider);
         try {
-          await ref.read(allFeesProvider.future);
+          await ref.read(outstandingFeesProvider.future);
         } catch (_) {}
       },
       child: ListView.builder(
@@ -262,10 +260,16 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
   /// installment progress reference — OutstandingBalanceView.totalPaid
   /// only covers unpaid rows, so it must not be used as baseline).
   double _totalPaidFor(String studentId) {
-    final fees = ref.read(allFeesProvider).valueOrNull ?? const <Fee>[];
-    return fees
-        .where((f) => f.studentId == studentId)
-        .fold(0.0, (s, f) => s + f.amountPaid);
+    // PERF-C1: paid totals only for students with active plans,
+    // fetched as (student_id, amount_paid) pairs — not full history.
+    final plans =
+        ref.watch(activeInstallmentPlansProvider).valueOrNull ?? const [];
+    final ids = plans.map((p) => p.studentId).toSet().toList()..sort();
+    if (!ids.contains(studentId)) ids.add(studentId);
+    final totals =
+        ref.watch(feePaidTotalsProvider(ids.join(','))).valueOrNull ??
+            const <String, double>{};
+    return totals[studentId] ?? 0;
   }
 
   FeeInstallmentPlan? _planFor(String studentId) {

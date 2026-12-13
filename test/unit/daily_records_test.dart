@@ -414,6 +414,11 @@ class _FakeFilter extends PostgrestFilterBuilder<PostgrestList> {
   }
 
   @override
+  PostgrestFilterBuilder<PostgrestList> isFilter(String column, bool? value) {
+    return this; // fake rows are never soft-deleted
+  }
+
+  @override
   PostgrestTransformBuilder<PostgrestList> order(
     String column, {
     bool ascending = false,
@@ -432,8 +437,16 @@ class _FakeFilter extends PostgrestFilterBuilder<PostgrestList> {
     return _FakeTransform(this);
   }
 
-  List<Map<String, dynamic>> _run() => _client.runSelect(
-      _table, _eq, _in, _state.orderColumn, _state.ascending, _state.limit);
+  List<Map<String, dynamic>> _run() {
+    final rows = _client.runSelect(
+        _table, _eq, _in, _state.orderColumn, _state.ascending, _state.limit);
+    final from = _state.rangeFrom;
+    final to = _state.rangeTo;
+    if (from == null || to == null || from >= rows.length) {
+      return from == null ? rows : const [];
+    }
+    return rows.sublist(from, to + 1 > rows.length ? rows.length : to + 1);
+  }
 
   @override
   Future<U> then<U>(
@@ -460,6 +473,24 @@ class _FakeTransform extends PostgrestTransformBuilder<PostgrestList> {
   }
 
   @override
+  PostgrestTransformBuilder<PostgrestList> order(
+    String column, {
+    bool ascending = false,
+    bool nullsFirst = false,
+    String? referencedTable,
+  }) {
+    return this;
+  }
+
+  @override
+  PostgrestTransformBuilder<PostgrestList> range(int from, int to,
+      {String? referencedTable}) {
+    _filter._state.rangeFrom = from;
+    _filter._state.rangeTo = to;
+    return this;
+  }
+
+  @override
   Future<U> then<U>(
     FutureOr<U> Function(PostgrestList value) onValue, {
     Function? onError,
@@ -472,4 +503,6 @@ class _FilterState {
   String? orderColumn;
   bool ascending = true;
   int? limit;
+  int? rangeFrom;
+  int? rangeTo;
 }

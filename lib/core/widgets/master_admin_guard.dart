@@ -16,9 +16,11 @@
 /// a platform admin can read their own row again.
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../presentation/screens/auth/login_screen.dart';
+import '../../presentation/screens/auth/logout_guard.dart';
+import '../../presentation/screens/auth/session_loss_navigator.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_typography.dart';
 import '../observability/app_logger.dart';
@@ -60,16 +62,16 @@ Future<String?> fetchPlatformAdminRole() async {
 
 /// Wraps the Master Admin section. Shows a loader, then either [child]
 /// (platform admin) or an access-denied panel with sign-out.
-class MasterAdminGuard extends StatefulWidget {
+class MasterAdminGuard extends ConsumerStatefulWidget {
   final Widget child;
 
   const MasterAdminGuard({super.key, required this.child});
 
   @override
-  State<MasterAdminGuard> createState() => _MasterAdminGuardState();
+  ConsumerState<MasterAdminGuard> createState() => _MasterAdminGuardState();
 }
 
-class _MasterAdminGuardState extends State<MasterAdminGuard> {
+class _MasterAdminGuardState extends ConsumerState<MasterAdminGuard> {
   late final Future<String?> _roleFuture;
 
   @override
@@ -78,13 +80,17 @@ class _MasterAdminGuardState extends State<MasterAdminGuard> {
     _roleFuture = fetchPlatformAdminRole();
   }
 
+  /// CODE-H1: sign-out goes through the same guarded flow as every
+  /// other screen. The previous raw `Supabase.auth.signOut()` left
+  /// `authProvider` still authenticated, skipped the SYNC-C1
+  /// unsynced-work warning and the explicit-logout wipe, and relied
+  /// on this one navigation to hide the stale session. One tap when
+  /// all synced; unsynced work still warns first.
   Future<void> _signOut(BuildContext context) async {
-    await Supabase.instance.client.auth.signOut();
-    if (!context.mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-      (_) => false,
-    );
+    final loggedOut =
+        await guardedLogout(context, ref, confirmWhenClean: false);
+    if (!loggedOut || !context.mounted) return;
+    navigateToLogin(context);
   }
 
   @override
@@ -101,7 +107,7 @@ class _MasterAdminGuardState extends State<MasterAdminGuard> {
         final role = snapshot.data;
         if (role == null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Platform Admin')),
+            appBar: AppBar(title: const Text('پلیٹ فارم ایڈمن')),
             body: Center(
               child: Padding(
                 padding: const EdgeInsets.all(32),
@@ -115,15 +121,14 @@ class _MasterAdminGuardState extends State<MasterAdminGuard> {
                     ),
                     const SizedBox(height: 20),
                     Text(
-                      'Access denied',
+                      'رسائی نہیں ہے',
                       style: AppTypography.headingMedium.copyWith(
                         color: context.fg(AppColors.error),
                       ),
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'یہ حصہ صرف پلیٹ فارم آپریٹرز کے لیے ہے۔\n'
-                      'This section is restricted to platform operators only.',
+                      'یہ حصہ صرف پلیٹ فارم آپریٹرز کے لیے ہے۔',
                       textAlign: TextAlign.center,
                       style: AppTypography.bodyMedium.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -133,7 +138,7 @@ class _MasterAdminGuardState extends State<MasterAdminGuard> {
                     ElevatedButton.icon(
                       onPressed: () => _signOut(context),
                       icon: const Icon(Icons.logout),
-                      label: const Text('Sign out'),
+                      label: const Text('لاگ آؤٹ'),
                     ),
                   ],
                 ),

@@ -25,6 +25,7 @@ import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
 import '../core/services/tenant_context.dart';
 import '../core/utils/network_timeout.dart';
+import '../core/utils/paged_query.dart';
 
 // ─────────────────────────────────────────────
 // Model
@@ -256,12 +257,16 @@ final tenantModulesProvider = FutureProvider<Set<String>>((ref) async {
     // module-gated tiles, so an indefinite pend reads as a greyed-out
     // dashboard section (owner report 13 Dec 2026). On timeout the
     // catch below fails closed with an empty set, like any read error.
-    final rows = await SupabaseService.client
-        .from('tenant_modules')
-        .select('module')
-        .eq('tenant_id', tenantId)
-        .eq('enabled', true)
-        .withNetworkTimeout();
+    final rows = await fetchAllPages(
+      (from, to) => SupabaseService.client
+          .from('tenant_modules')
+          .select('module')
+          .eq('tenant_id', tenantId)
+          .eq('enabled', true)
+          .order('module')
+          .range(from, to),
+      (r) => r,
+    );
     return <String>{
       for (final r in (rows as List))
         (r as Map<String, dynamic>)['module'] as String

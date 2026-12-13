@@ -221,6 +221,18 @@ class _TarbiyatStudentPageState extends ConsumerState<TarbiyatStudentPage> {
   final _goal = TextEditingController();
   final _notes = TextEditingController();
 
+  // UI-H4 dirty snapshot, captured after seeding in initState.
+  String _initialSnapshot = '';
+
+  String _snapshot() => [
+        _akhlaq,
+        _aadab,
+        _routine,
+        _activities.text,
+        _goal.text,
+        _notes.text,
+      ].join('|');
+
   @override
   void initState() {
     super.initState();
@@ -231,6 +243,7 @@ class _TarbiyatStudentPageState extends ConsumerState<TarbiyatStudentPage> {
     _activities.text = e?.activities ?? '';
     _goal.text = e?.goal ?? '';
     _notes.text = e?.notes ?? '';
+    _initialSnapshot = _snapshot();
   }
 
   @override
@@ -285,93 +298,96 @@ class _TarbiyatStudentPageState extends ConsumerState<TarbiyatStudentPage> {
   Widget build(BuildContext context) {
     final canRecord =
         ref.watch(hasPermissionProvider(AppPermissions.recordTarbiyat));
-    return ShellPageBody(
-      bottomNavigationBar: canRecord
-          ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(M360Spacing.md),
-                child: M360PrimaryButton(
-                  label: 'ریکارڈ محفوظ کریں',
-                  isLoading: _saving,
-                  fullWidth: true,
-                  onPressed: _save,
+    return M360DirtyGuard(
+        isDirty: () => _snapshot() != _initialSnapshot,
+        dirtyListenable: Listenable.merge([_activities, _goal, _notes]),
+        child: ShellPageBody(
+          bottomNavigationBar: canRecord
+              ? SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(M360Spacing.md),
+                    child: M360PrimaryButton(
+                      label: 'ریکارڈ محفوظ کریں',
+                      isLoading: _saving,
+                      fullWidth: true,
+                      onPressed: _save,
+                    ),
+                  ),
+                )
+              : null,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+                M360Spacing.md, 0, M360Spacing.md, M360Spacing.lg),
+            children: [
+              PageHeader(
+                title: widget.student.name.isEmpty
+                    ? 'تربیت کا ریکارڈ'
+                    : widget.student.name,
+                description: joinMeta([
+                  if (widget.student.rollNo.isNotEmpty)
+                    'رول نمبر ${widget.student.rollNo}',
+                  urduLongDate(widget.date),
+                ]),
+              ),
+              if (!canRecord)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: M360Spacing.sm),
+                  child: Text(
+                    'آپ صرف ریکارڈ دیکھ سکتے ہیں — درج کرنے کی اجازت نہیں ہے',
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: context.fg(AppColors.accentDark),
+                    ),
+                  ),
+                ),
+              M360Card(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ScoreSelector(
+                      label: 'اخلاق',
+                      value: _akhlaq,
+                      enabled: canRecord,
+                      onChanged: (v) => setState(() => _akhlaq = v),
+                    ),
+                    const SizedBox(height: M360Spacing.md),
+                    ScoreSelector(
+                      label: 'آداب',
+                      value: _aadab,
+                      enabled: canRecord,
+                      onChanged: (v) => setState(() => _aadab = v),
+                    ),
+                    const SizedBox(height: M360Spacing.md),
+                    ScoreSelector(
+                      label: 'روزمرہ معمول',
+                      value: _routine,
+                      enabled: canRecord,
+                      onChanged: (v) => setState(() => _routine = v),
+                    ),
+                    const SizedBox(height: M360Spacing.md),
+                    M360TextField(
+                      label: 'اسلامی سرگرمیاں',
+                      controller: _activities,
+                      enabled: canRecord,
+                      maxLines: 2,
+                    ),
+                    const SizedBox(height: M360Spacing.sm),
+                    M360TextField(
+                      label: 'طالب علم کا ہدف',
+                      controller: _goal,
+                      enabled: canRecord,
+                    ),
+                    const SizedBox(height: M360Spacing.sm),
+                    M360TextField(
+                      label: 'نوٹ',
+                      controller: _notes,
+                      enabled: canRecord,
+                      maxLines: 2,
+                    ),
+                  ],
                 ),
               ),
-            )
-          : null,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(
-            M360Spacing.md, 0, M360Spacing.md, M360Spacing.lg),
-        children: [
-          PageHeader(
-            title: widget.student.name.isEmpty
-                ? 'تربیت کا ریکارڈ'
-                : widget.student.name,
-            description: joinMeta([
-              if (widget.student.rollNo.isNotEmpty)
-                'رول نمبر ${widget.student.rollNo}',
-              urduLongDate(widget.date),
-            ]),
+            ],
           ),
-          if (!canRecord)
-            Padding(
-              padding: const EdgeInsets.only(bottom: M360Spacing.sm),
-              child: Text(
-                'آپ صرف ریکارڈ دیکھ سکتے ہیں — درج کرنے کی اجازت نہیں ہے',
-                style: AppTypography.bodyMedium.copyWith(
-                  color: context.fg(AppColors.accentDark),
-                ),
-              ),
-            ),
-          M360Card(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ScoreSelector(
-                  label: 'اخلاق',
-                  value: _akhlaq,
-                  enabled: canRecord,
-                  onChanged: (v) => setState(() => _akhlaq = v),
-                ),
-                const SizedBox(height: M360Spacing.md),
-                ScoreSelector(
-                  label: 'آداب',
-                  value: _aadab,
-                  enabled: canRecord,
-                  onChanged: (v) => setState(() => _aadab = v),
-                ),
-                const SizedBox(height: M360Spacing.md),
-                ScoreSelector(
-                  label: 'روزمرہ معمول',
-                  value: _routine,
-                  enabled: canRecord,
-                  onChanged: (v) => setState(() => _routine = v),
-                ),
-                const SizedBox(height: M360Spacing.md),
-                M360TextField(
-                  label: 'اسلامی سرگرمیاں',
-                  controller: _activities,
-                  enabled: canRecord,
-                  maxLines: 2,
-                ),
-                const SizedBox(height: M360Spacing.sm),
-                M360TextField(
-                  label: 'طالب علم کا ہدف',
-                  controller: _goal,
-                  enabled: canRecord,
-                ),
-                const SizedBox(height: M360Spacing.sm),
-                M360TextField(
-                  label: 'نوٹ',
-                  controller: _notes,
-                  enabled: canRecord,
-                  maxLines: 2,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+        ));
   }
 }

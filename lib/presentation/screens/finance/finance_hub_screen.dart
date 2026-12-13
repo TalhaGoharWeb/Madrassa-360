@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/design/m360.dart';
+import '../../../providers/finance_provider.dart';
 import '../../shell/shell_nav.dart';
 import '../../shell/shell_page_body.dart';
 import '../reports/reports_hub_screen.dart';
@@ -142,24 +143,39 @@ class FinanceHubScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // UI-H1: the PageHeader scrolls away with the section content;
+    // only the section-chip bar (the navigation between finance
+    // areas) stays pinned. Header + chips pinned inside the shell
+    // chrome ate ~half of a 360x780 phone before any finance row.
     return ShellPageBody(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Horizontal gutter matching the tab content below: without
-          // it the header text sat flush to the screen edge and the
-          // «مالی» eyebrow clipped (phase 11, user screenshot).
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
-            child: PageHeader(
-              title: section.labelUr,
-              breadcrumb: 'مالی',
-              description: _description,
-            ),
+      child: M360ScrollingHeaderPage(
+        // Horizontal gutter matching the tab content below: without
+        // it the header text sat flush to the screen edge and the
+        // «مالی» eyebrow clipped (phase 11, user screenshot). The
+        // tab bodies pad themselves, so the page gutter is 0 and
+        // the header carries the gutter.
+        gutter: 0,
+        header: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PageHeader(
+                title: section.labelUr,
+                breadcrumb: 'مالی',
+                description: _description,
+              ),
+              // PERF-C2 honesty banner (bounded window / partial
+              // totals). Lives in the scrolling header: the body is
+              // an unbounded-height scrollable, so a Column+Expanded
+              // wrapper there overflows.
+              _FinanceWindowBanner(section: section),
+            ],
           ),
-          _SectionChips(active: section),
-          Expanded(child: _sectionBody()),
-        ],
+        ),
+        sticky: _SectionChips(active: section),
+        stickyHeight: 56,
+        body: _sectionBody(),
       ),
     );
   }
@@ -208,6 +224,62 @@ class FinanceHubScreen extends ConsumerWidget {
       case FinanceSection.reports:
         return const ReportsHubScreen();
     }
+  }
+}
+
+/// PERF-C2 honesty banner: finance lists are bounded windows (newest
+/// 200) and totals come from the server aggregate. When older rows
+/// exist beyond the window — or the aggregate was unavailable and
+/// totals fold only the window — say so plainly instead of presenting
+/// a truncated list/partial total as complete.
+class _FinanceWindowBanner extends ConsumerWidget {
+  const _FinanceWindowBanner({required this.section});
+
+  final FinanceSection section;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Only sections whose tabs already watch financeProvider get the
+    // banner — watching it from the dashboard section would create
+    // the notifier (and its database dependency) where the overview
+    // provider alone sufficed.
+    final relevant = section == FinanceSection.ledger ||
+        section == FinanceSection.invoices ||
+        section == FinanceSection.payments ||
+        section == FinanceSection.expenses;
+    if (!relevant) return const SizedBox.shrink();
+    final state = ref.watch(financeProvider);
+    final hasMore = switch (section) {
+      FinanceSection.ledger => state.ledgerHasMore,
+      FinanceSection.invoices => state.invoicesHasMore,
+      FinanceSection.payments => state.paymentsHasMore,
+      FinanceSection.expenses => state.expensesHasMore,
+      _ => false,
+    };
+    final partialTotals =
+        state.totalsUnavailable && section == FinanceSection.ledger;
+    if (!hasMore && !partialTotals) return const SizedBox.shrink();
+    final message = partialTotals
+        ? 'مجموعی حساب اس وقت دستیاب نہیں — دکھائے گئے اعداد تازہ ترین ریکارڈ پر مبنی ہیں اور نامکمل ہو سکتے ہیں۔'
+        : 'مزید پرانے ریکارڈ موجود ہیں — یہاں تازہ ترین 200 دکھائے جا رہے ہیں۔ مجموعی حساب مکمل ریکارڈ پر مبنی ہے۔';
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: M360Spacing.xs),
+      padding: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.sm, vertical: M360Spacing.xs),
+      decoration: BoxDecoration(
+        color: context.fg(AppColors.warning).withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.info_outline,
+              size: 18, color: context.fg(AppColors.warning)),
+          const SizedBox(width: 8),
+          Expanded(child: Text(message)),
+        ],
+      ),
+    );
   }
 }
 

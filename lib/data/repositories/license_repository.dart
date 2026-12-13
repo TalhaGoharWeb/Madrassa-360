@@ -15,6 +15,7 @@
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/observability/app_logger.dart';
+import '../../core/utils/paged_query.dart';
 
 /// The exact CHECK vocabulary from 011_licensing.sql — the ONLY statuses a
 /// license row can hold. UI filters and tests must consume this list, never
@@ -113,9 +114,16 @@ class LicenseRecord {
 }
 
 /// Thrown when a license write does not persist or the audit entry fails.
+///
+/// CODE-H2: [message] is a SAFE Urdu string and is the only part ever
+/// shown in the UI. The raw failure rides in [cause] for the log
+/// (ErrorBoundary/AppLogger) — it must never be interpolated into
+/// [message], where it previously leaked raw Postgrest/SQL text to
+/// the licenses screen.
 class LicenseOperationException implements Exception {
   final String message;
-  const LicenseOperationException(this.message);
+  final Object? cause;
+  const LicenseOperationException(this.message, {this.cause});
 
   @override
   String toString() => 'LicenseOperationException: $message';
@@ -137,19 +145,23 @@ class LicenseRepository {
         !licenseStatusVocabulary.contains(status)) {
       throw ArgumentError('Invalid license status filter: $status');
     }
-    var q = _client.from('licenses').select('''
+    // PERF-H3: paged-complete — an unbounded select silently
+    // truncated at PostgREST's 1,000-row cap.
+    return fetchAllPages(
+      (from, to) {
+        var q = _client.from('licenses').select('''
         id, tenant_id, plan_id, status, issued_at, expires_at,
         max_users, max_students, enabled_modules,
         tenants ( name, tenant_code ),
         license_plans ( name )
       ''');
-    if (status != null && status != 'all') q = q.eq('status', status);
-    final rows =
-        await q.order('expires_at', ascending: true, nullsFirst: false);
-    return [
-      for (final r in rows)
-        LicenseRecord.fromJson(Map<String, dynamic>.from(r as Map)),
-    ];
+        if (status != null && status != 'all') q = q.eq('status', status);
+        return q
+            .order('expires_at', ascending: true, nullsFirst: false)
+            .range(from, to);
+      },
+      LicenseRecord.fromJson,
+    );
   }
 
   /// Real revoke: UPDATE status='cancelled' + log_audit('license.revoked').
@@ -166,7 +178,10 @@ class LicenseRepository {
           .update({'status': 'cancelled'}).eq('id', license.id);
     } catch (e) {
       AppLogger().warning('LicenseRepository.revokeLicense failed', error: e);
-      throw LicenseOperationException('لائسنس منسوخ نہیں ہو سکا: $e');
+      throw LicenseOperationException(
+        'لائسنس منسوخ نہیں ہو سکا — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+        cause: e,
+      );
     }
     final persisted = await _readStatus(license.id);
     if (persisted != 'cancelled') {
@@ -203,7 +218,10 @@ class LicenseRepository {
               'id', license.id);
     } catch (e) {
       AppLogger().warning('LicenseRepository.extendLicense failed', error: e);
-      throw LicenseOperationException('میعاد بڑھائی نہیں جا سکی: $e');
+      throw LicenseOperationException(
+        'میعاد بڑھائی نہیں جا سکی — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+        cause: e,
+      );
     }
     final persisted = await _readExpiry(license.id);
     if (persisted == null ||
@@ -268,7 +286,10 @@ class LicenseRepository {
       });
     } catch (e) {
       AppLogger().warning('LicenseRepository._logAudit failed', error: e);
-      throw LicenseOperationException('آڈٹ اندراج ناکام ہوا: $e');
+      throw LicenseOperationException(
+        'آڈٹ اندراج ناکام ہوا — عمل کی تصدیق نہیں ہو سکی، دوبارہ کوشش کریں۔',
+        cause: e,
+      );
     }
   }
 }

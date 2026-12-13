@@ -35,6 +35,7 @@ import 'package:madrasa_360/core/sync/sync_providers.dart';
 import 'package:madrasa_360/providers/auth_provider.dart';
 import 'package:madrasa_360/providers/tenant_branding_provider.dart';
 import 'package:madrasa_360/presentation/screens/auth/logout_guard.dart';
+import 'package:madrasa_360/presentation/screens/auth/session_loss_navigator.dart';
 import 'package:madrasa_360/presentation/screens/auth/tenant_picker_screen.dart'
     show TenantPickerScreen;
 
@@ -82,12 +83,16 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// Last palette-request counter value already acted on (REG-P4-006).
   int _lastPaletteRequest = 0;
 
-  void _select(String id) {
+  Future<void> _select(String id) async {
     if (id == kLogoutDestinationId) {
       _confirmLogout();
       return;
     }
     if (id == _selectedId) return;
+    // UI-H4: destination switch disposes the current screen — ask
+    // before dropping unsaved edits registered by attendance/namaz.
+    if (!await M360DirtyRegistry.confirmLeave(context)) return;
+    if (!mounted || id == _selectedId) return;
     setState(() {
       _history.add(_selectedId);
       if (_history.length > 20) _history.removeAt(0);
@@ -98,7 +103,10 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// Pops one in-shell history entry, skipping destinations the user
   /// can no longer see; falls back to the dashboard when the history
   /// is empty or holds nothing visible.
-  void _goBack(Set<String> visibleIds) {
+  Future<void> _goBack(Set<String> visibleIds) async {
+    // UI-H4: same dirty-edit guard as destination switching.
+    if (!await M360DirtyRegistry.confirmLeave(context)) return;
+    if (!mounted) return;
     setState(() {
       while (_history.isNotEmpty) {
         final id = _history.removeLast();
@@ -115,7 +123,15 @@ class _AppShellState extends ConsumerState<AppShell> {
     // SYNC-C1: plain confirm when everything is synced; Urdu warning
     // with the unsynced count (sync now / logout anyway / cancel)
     // when offline work would be destroyed by the logout wipe.
-    await guardedLogout(context, ref);
+    final loggedOut = await guardedLogout(context, ref);
+    // CODE-H1: logout ends the session, so the shell must leave the
+    // screen — SessionLossNavigator navigates to login when the auth
+    // state flips. This is only the fallback for the (defensive) case
+    // where logout reported success but the state never flipped; on
+    // cancel (loggedOut false) the user stays exactly where they are.
+    if (loggedOut && mounted && ref.read(authProvider).isAuthenticated) {
+      navigateToLogin(context);
+    }
   }
 
   void _openSearch(List<NavDestination> visible) {
@@ -159,10 +175,12 @@ class _AppShellState extends ConsumerState<AppShell> {
       // Failsafe: never a blank shell (mirrors role_home's "never blank"
       // contract). This path is unreachable in practice because the
       // dashboard destination has no permission requirements.
-      return Scaffold(
-          body: Center(
-              child:
-                  Text('رسائی دستیاب نہیں', style: AppTypography.titleSmall)));
+      return SessionLossNavigator(
+        child: Scaffold(
+            body: Center(
+                child: Text('رسائی دستیاب نہیں',
+                    style: AppTypography.titleSmall))),
+      );
     }
 
     final active = visible.any((d) => d.id == _selectedId)
@@ -181,104 +199,108 @@ class _AppShellState extends ConsumerState<AppShell> {
       });
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final isDesktop = width >= kDesktopBreakpoint;
-        final isMobile = width < kMobileBreakpoint;
+    // CODE-H1: session loss (logout/expiry) must leave this shell for
+    // the login screen — see SessionLossNavigator.
+    return SessionLossNavigator(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final isDesktop = width >= kDesktopBreakpoint;
+          final isMobile = width < kMobileBreakpoint;
 
-        final drawer = Drawer(
-          child: Builder(
-            builder: (drawerContext) => AppNavRail(
-              selectedId: active,
-              onSelect: _select,
-              inDrawer: true,
-              onCloseDrawer: () => Navigator.of(drawerContext).pop(),
-            ),
-          ),
-        );
-
-        final body = Row(
-          children: [
-            // RTL: the first child of a Row renders on the RIGHT in the
-            // app's forced-RTL Directionality — the rail sits on the right.
-            if (isDesktop) AppNavRail(selectedId: active, onSelect: _select),
-            Expanded(
-              child: Column(
-                children: [
-                  _ShellAppBar(
-                    groupLabel: group?.labelUr,
-                    destinationLabel: destination.labelUr,
-                    destinationId: active,
-                    onSelect: _select,
-                    onBack: _history.isNotEmpty
-                        ? () => _goBack(visible.map((d) => d.id).toSet())
-                        : null,
-                    backLabel: _history.isEmpty
-                        ? null
-                        : findDestination(_history.last)?.labelUr,
-                    onOpenSearch: () => _openSearch(visible),
-                  ),
-                  // REG-P1-004 / REG-P2-035: sync pause banners (re-login /
-                  // server maintenance) sit above every destination so a
-                  // paused queue is never silent.
-                  const _SyncPauseBanners(),
-                  Expanded(
-                    child: PageStorage(
-                      bucket: _bucket,
-                      child: KeyedSubtree(
-                        key: PageStorageKey<String>('dest-$active'),
-                        child: destination.builder(context),
-                      ),
-                    ),
-                  ),
-                ],
+          final drawer = Drawer(
+            child: Builder(
+              builder: (drawerContext) => AppNavRail(
+                selectedId: active,
+                onSelect: _select,
+                inDrawer: true,
+                onCloseDrawer: () => Navigator.of(drawerContext).pop(),
               ),
             ),
-          ],
-        );
+          );
 
-        return CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
-                _openSearch(visible),
-            const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
-                _openSearch(visible),
-          },
-          child: PopScope(
-            canPop: false,
-            // Phase 5: system back asks before closing the app. The
-            // in-shell history (REG-P3-016) pops first; the dialog only
-            // appears at the shell root, with nothing left to go back
-            // to. Confirming exits via SystemNavigator.pop().
-            onPopInvokedWithResult: (didPop, result) async {
-              if (didPop) return;
-              if (_history.isNotEmpty) {
-                _goBack(visible.map((d) => d.id).toSet());
-                return;
-              }
-              // Shared with the Windows window-close path (phase 12):
-              // one latch, so dialogs never stack and confirming here
-              // does not re-ask when the platform exit request arrives.
-              final confirmed = await ExitConfirmation.confirm(context);
-              if (confirmed && context.mounted) SystemNavigator.pop();
-            },
-            child: Scaffold(
-              key: _scaffoldKey,
-              // Desktop uses the persistent rail; smaller screens use the drawer.
-              drawer: isDesktop ? null : drawer,
-              body: SafeArea(child: body),
-              bottomNavigationBar: isMobile
-                  ? MobileNavBar(
-                      selectedId: active,
+          final body = Row(
+            children: [
+              // RTL: the first child of a Row renders on the RIGHT in the
+              // app's forced-RTL Directionality — the rail sits on the right.
+              if (isDesktop) AppNavRail(selectedId: active, onSelect: _select),
+              Expanded(
+                child: Column(
+                  children: [
+                    _ShellAppBar(
+                      groupLabel: group?.labelUr,
+                      destinationLabel: destination.labelUr,
+                      destinationId: active,
                       onSelect: _select,
-                      onMore: () => _scaffoldKey.currentState?.openDrawer(),
-                    )
-                  : null,
+                      onBack: _history.isNotEmpty
+                          ? () => _goBack(visible.map((d) => d.id).toSet())
+                          : null,
+                      backLabel: _history.isEmpty
+                          ? null
+                          : findDestination(_history.last)?.labelUr,
+                      onOpenSearch: () => _openSearch(visible),
+                    ),
+                    // REG-P1-004 / REG-P2-035: sync pause banners (re-login /
+                    // server maintenance) sit above every destination so a
+                    // paused queue is never silent.
+                    const _SyncPauseBanners(),
+                    Expanded(
+                      child: PageStorage(
+                        bucket: _bucket,
+                        child: KeyedSubtree(
+                          key: PageStorageKey<String>('dest-$active'),
+                          child: destination.builder(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+
+          return CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+                  () => _openSearch(visible),
+              const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
+                  _openSearch(visible),
+            },
+            child: PopScope(
+              canPop: false,
+              // Phase 5: system back asks before closing the app. The
+              // in-shell history (REG-P3-016) pops first; the dialog only
+              // appears at the shell root, with nothing left to go back
+              // to. Confirming exits via SystemNavigator.pop().
+              onPopInvokedWithResult: (didPop, result) async {
+                if (didPop) return;
+                if (_history.isNotEmpty) {
+                  _goBack(visible.map((d) => d.id).toSet());
+                  return;
+                }
+                // Shared with the Windows window-close path (phase 12):
+                // one latch, so dialogs never stack and confirming here
+                // does not re-ask when the platform exit request arrives.
+                final confirmed = await ExitConfirmation.confirm(context);
+                if (confirmed && context.mounted) SystemNavigator.pop();
+              },
+              child: Scaffold(
+                key: _scaffoldKey,
+                // Desktop uses the persistent rail; smaller screens use the drawer.
+                drawer: isDesktop ? null : drawer,
+                body: SafeArea(child: body),
+                bottomNavigationBar: isMobile
+                    ? MobileNavBar(
+                        selectedId: active,
+                        onSelect: _select,
+                        onMore: () => _scaffoldKey.currentState?.openDrawer(),
+                      )
+                    : null,
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -708,7 +730,7 @@ class _SyncPauseBanners extends ConsumerWidget {
             message: 'سیشن ختم ہو گیا — سنک رکا ہوا ہے۔ دوبارہ لاگ ان کریں '
                 'تاکہ سنک دوبارہ شروع ہو۔',
             actionLabel: 'دوبارہ لاگ ان کریں',
-            onAction: () => _reauth(ref),
+            onAction: () => _reauth(context, ref),
           ),
         if (serverOutdated)
           _SyncBanner(
@@ -727,7 +749,7 @@ class _SyncPauseBanners extends ConsumerWidget {
   /// common case — a transient 401); if the refresh token is dead, sign
   /// out so the user lands on the login screen, where a fresh sign-in
   /// recreates the engine with a live session.
-  Future<void> _reauth(WidgetRef ref) async {
+  Future<void> _reauth(BuildContext context, WidgetRef ref) async {
     final engine = ref.read(syncEngineProvider);
     final auth = ref.read(authProvider.notifier);
     final repo = ref.read(authRepositoryProvider);
@@ -739,6 +761,11 @@ class _SyncPauseBanners extends ConsumerWidget {
       // explicit logout — land on the login screen WITHOUT wiping
       // the local database or its unsynced queue.
       await auth.signOutWithoutWipe();
+      // CODE-H1: SessionLossNavigator reacts to the auth-state flip;
+      // fallback only if the state somehow never flipped.
+      if (context.mounted && ref.read(authProvider).isAuthenticated) {
+        navigateToLogin(context);
+      }
       return;
     }
     engine?.clearAuthPaused();

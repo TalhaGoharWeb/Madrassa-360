@@ -15,9 +15,10 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/services/supabase_service.dart';
 import '../core/services/tenant_context.dart';
+import '../core/utils/paged_query.dart';
 import '../data/models/darja.dart';
-import '../data/models/finance.dart';
 import '../data/models/result.dart';
 import '../data/models/student.dart';
 import 'admin_dashboard_provider.dart';
@@ -30,27 +31,17 @@ import 'result_provider.dart';
 import 'student_provider.dart';
 import 'teacher_portal_provider.dart';
 
-String _todayStr() {
-  final now = DateTime.now();
-  return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-}
-
-/// Total fee amount collected today (Rs), from real fee rows whose
-/// `paid_date` is today. 0 when logged out; query errors propagate as
-/// AsyncError so the UI can distinguish failure from an empty day.
-///
-/// A [FutureProvider] (not `Provider<AsyncValue<…>>`) so downstream async
-/// consumers can `await ref.watch(todayCollectionProvider.future)`.
-/// The fetch is shared with every other [allFeesProvider] watcher, so the
-/// O(fees) fold runs once per fee-data change — not per keystroke.
+/// Total amount collected today (Rs), from POSTED payments whose
+/// payment_date is today — the server aggregate (082), shared with
+/// every other dashboard. (Previously folded fee rows by paid_date
+/// over the full fee history; posted payments are the money truth,
+/// REG-P3-039.) 0 when logged out; errors propagate as AsyncError
+/// so the UI can distinguish failure from an empty day.
 final todayCollectionProvider = FutureProvider<double>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return 0.0;
-  final today = _todayStr();
-  final fees = await ref.watch(allFeesProvider.future);
-  return fees
-      .where((f) => f.paidDate == today)
-      .fold<double>(0.0, (sum, f) => sum + f.amountPaid);
+  final agg = await ref.watch(feeAggregateProvider.future);
+  return agg?.todayCollected ?? 0.0;
 });
 
 /// Exams that have no results entered yet (drives the "نتائج باقی" alert).
@@ -110,11 +101,6 @@ final newAdmissionsProvider = FutureProvider<List<Student>>((ref) async {
   }).toList();
 });
 
-bool _isSameDay(DateTime d) {
-  final now = DateTime.now();
-  return d.year == now.year && d.month == now.month && d.day == now.day;
-}
-
 /// Accountant's finance overview (Phase 7b, §§10–11).
 ///
 /// * [todayExpenses] — posted ledger expenses with entry_date = today.
@@ -143,40 +129,17 @@ class FinanceOverview {
 final financeOverviewProvider = FutureProvider<FinanceOverview>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return const FinanceOverview.zero();
-  await ref.watch(financeProvider.notifier).load();
-  final state = ref.read(financeProvider);
-
-  // Ledger amounts are integer paisa (REG-P2-022); FinanceOverview
-  // stays display rupees (double), so convert at this boundary.
-  var expenses = 0;
-  var income = 0;
-  for (final t in state.ledger) {
-    if (t.status != DocStatus.posted) continue;
-    if (!_isSameDay(t.entryDate)) continue;
-    if (t.isIncome) {
-      income += t.amount;
-    } else {
-      expenses += t.amount;
-    }
-  }
-
-  var cash = 0;
-  for (final a in state.accounts) {
-    if (!a.isActive || a.id == null) continue;
-    final name = '${a.nameUrdu ?? ''} ${a.name}'.toLowerCase();
-    if (!name.contains('نقد') && !name.contains('cash')) continue;
-    var balance = a.openingBalance;
-    for (final t in state.ledger) {
-      if (t.status != DocStatus.posted || t.accountId != a.id) continue;
-      balance += t.isIncome ? t.amount : -t.amount;
-    }
-    cash += balance;
-  }
-
+  // PERF-C2: one totals RPC — previously this triggered a full
+  // five-table finance load and folded the bounded ledger slice,
+  // under-reporting cash/today figures past 200 posted rows.
+  final totals = await ref
+      .watch(financeRepositoryProvider)
+      .getFinanceTotals(tenantId: tenantId);
+  // Paisa -> display rupees at this boundary.
   return FinanceOverview(
-    todayExpenses: expenses / 100,
-    todayIncome: income / 100,
-    cashBalance: cash / 100,
+    todayExpenses: totals.todayExpense / 100,
+    todayIncome: totals.todayIncome / 100,
+    cashBalance: totals.cashBalance / 100,
   );
 });
 
@@ -203,15 +166,35 @@ class LibraryOverview {
 final libraryOverviewProvider = FutureProvider<LibraryOverview>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return const LibraryOverview.zero();
-  await ref.watch(libraryProvider.notifier).load();
-  final state = ref.read(libraryProvider);
-  final now = DateTime.now();
-  final active = state.issues.where((i) => !i.isReturned).toList();
-  final overdue = active.where((i) => i.dueAt.isBefore(now)).length;
+  // PERF-C3: exact head-counts — previously this loaded every book
+  // and issue row just to count them (and silently capped at 1,000).
+  final client =
+      ref.watch(librarySupabaseClientProvider) ?? SupabaseService.client;
+  final nowIso = DateTime.now().toUtc().toIso8601String();
+  final counts = await Future.wait([
+    exactCount(client
+        .from('library_books')
+        .select('id')
+        .eq('tenant_id', tenantId)
+        .isFilter('deleted_at', null)),
+    exactCount(client
+        .from('book_issues')
+        .select('id')
+        .eq('tenant_id', tenantId)
+        .eq('is_returned', false)
+        .isFilter('deleted_at', null)),
+    exactCount(client
+        .from('book_issues')
+        .select('id')
+        .eq('tenant_id', tenantId)
+        .eq('is_returned', false)
+        .lt('due_at', nowIso)
+        .isFilter('deleted_at', null)),
+  ]);
   return LibraryOverview(
-    totalBooks: state.books.length,
-    issued: active.length,
-    overdue: overdue,
+    totalBooks: counts[0],
+    issued: counts[1],
+    overdue: counts[2],
   );
 });
 

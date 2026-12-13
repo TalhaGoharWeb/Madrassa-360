@@ -109,10 +109,17 @@ class SyncEngine {
     required String tenantId,
     SyncTransport? transport,
     Future<bool> Function()? isOnlineOverride,
+    Duration periodicInterval = const Duration(minutes: 5),
   })  : _db = db,
         _tenantId = tenantId,
         _transport = transport ?? SupabaseSyncTransport(),
-        _isOnlineOverride = isOnlineOverride;
+        _isOnlineOverride = isOnlineOverride,
+        _periodicInterval = periodicInterval;
+
+  /// PERF-H2: how often [start] re-runs a sync cycle even without
+  /// connectivity changes, local writes or app-resume. Injectable
+  /// so tests can use milliseconds.
+  final Duration _periodicInterval;
 
   final AppDatabase _db;
   final String _tenantId;
@@ -160,8 +167,14 @@ class SyncEngine {
   bool? get isOnlineValue => _isOnlineValue;
 
   StreamSubscription<dynamic>? _connectivitySub;
+  Timer? _periodicTimer;
+  Timer? _wakeTimer;
   bool _started = false;
   bool _syncRunning = false;
+
+  /// A sync was requested while one was already running — run one
+  /// more cycle right after (bounded: never a queue of cycles).
+  bool _syncQueued = false;
   bool _disposed = false;
 
   /// d6: set when the server returns 401/403. While true, push/pull are
@@ -218,14 +231,26 @@ class SyncEngine {
     }));
   }
 
-  /// Subscribe to connectivity changes and reclaim stale claims.
+  /// Subscribe to connectivity changes, reclaim stale claims, and
+  /// (PERF-H2) actually trigger sync: an initial cycle on start, a
+  /// periodic cycle every [_periodicInterval], and a wake timer at
+  /// the next backoff expiry. Previously nothing ran until a
+  /// connectivity CHANGE, a local write, or an app-resume — a queue
+  /// left over from a previous session (or a failed row whose
+  /// backoff expired while the app sat open) could wait forever.
   /// Idempotent. Called by [syncEngineProvider] on creation.
   void start() {
     if (_started || _disposed) return;
     _started = true;
-    // Crash safety: rows left 'in_progress' by a dead process (lease
-    // expired) go back to 'pending'.
-    _fireAndForget(_reclaimStaleClaims(), 'reclaimStaleClaims');
+    // Crash safety first, then the initial cycle so reclaimed rows
+    // push immediately instead of waiting for the periodic tick.
+    _fireAndForget(
+      _reclaimStaleClaims().then((_) => syncNow()),
+      'initialSync',
+    );
+    _periodicTimer = Timer.periodic(_periodicInterval, (_) {
+      _fireAndForget(syncNow(), 'periodicSync');
+    });
     // Phase 7: seed the public connectivity state (the listener below
     // only fires on CHANGES, so without this the badge would not know
     // the state at launch).
@@ -264,6 +289,8 @@ class SyncEngine {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _periodicTimer?.cancel();
+    _wakeTimer?.cancel();
     _connectivitySub?.cancel();
     _events.close();
     _lastSyncAt.close();
@@ -315,9 +342,16 @@ class SyncEngine {
   /// uncaught async error (crash screen). Failures are logged to the
   /// file log with the tenant id and retried on the next trigger.
   Future<void> syncNow() async {
-    if (_syncRunning || _disposed) return;
+    if (_disposed) return;
+    if (_syncRunning) {
+      _syncQueued = true; // one bounded re-run after this cycle
+      return;
+    }
     if (_authPaused) return; // d6: session dead — wait for re-login
-    if (!await _isOnline()) return;
+    if (!await _isOnline()) {
+      _scheduleBackoffWake();
+      return;
+    }
     _syncRunning = true;
     try {
       await pushOnce();
@@ -335,6 +369,61 @@ class SyncEngine {
       ErrorBoundary.logOnly(e, st, tag: 'sync/syncNow');
     } finally {
       _syncRunning = false;
+      // PERF-H2: wake exactly when the next failed row's backoff
+      // expires instead of waiting for the periodic tick.
+      _scheduleBackoffWake();
+      if (_syncQueued && !_disposed) {
+        _syncQueued = false;
+        _fireAndForget(syncNow(), 'queuedSync');
+      }
+    }
+  }
+
+  /// Arm [_wakeTimer] for the earliest future `next_retry_at` among
+  /// failed rows (capped at the periodic interval — the periodic
+  /// timer is the backstop). No-op before [start] / after dispose.
+  void _scheduleBackoffWake() {
+    if (!_started || _disposed) return;
+    _wakeTimer?.cancel();
+    _fireAndForget(_armBackoffWake(), 'backoffWake');
+  }
+
+  Future<void> _armBackoffWake() async {
+    try {
+      final rows = await _db.customSelect(
+        'SELECT MIN(next_retry_at) AS next_at, '
+        "SUM(CASE WHEN sync_status = 'pending' AND "
+        '(next_retry_at IS NULL OR next_retry_at <= ?) '
+        'THEN 1 ELSE 0 END) AS due_pending '
+        'FROM sync_queue '
+        "WHERE tenant_id = ? AND sync_status IN ('failed','pending')",
+        variables: [
+          Variable.withInt(_nowMs()),
+          Variable.withString(_tenantId),
+        ],
+      ).get();
+      if (_disposed || rows.isEmpty) return;
+      // Due work remains (cycle batch cap hit): continue promptly.
+      final duePending = (rows.first.data['due_pending'] as num?)?.toInt() ?? 0;
+      if (duePending > 0) {
+        _wakeTimer?.cancel();
+        _wakeTimer = Timer(const Duration(seconds: 1), () {
+          _fireAndForget(syncNow(), 'backlogWakeSync');
+        });
+        return;
+      }
+      final nextAt = (rows.first.data['next_at'] as num?)?.toInt();
+      if (nextAt == null) return;
+      var delayMs = nextAt - _nowMs() + 50;
+      if (delayMs < 0) delayMs = 0;
+      final capMs = _periodicInterval.inMilliseconds;
+      if (delayMs > capMs) delayMs = capMs;
+      _wakeTimer?.cancel();
+      _wakeTimer = Timer(Duration(milliseconds: delayMs), () {
+        _fireAndForget(syncNow(), 'backoffWakeSync');
+      });
+    } catch (e) {
+      AppLogger().warning('SyncEngine backoff wake failed', error: e);
     }
   }
 

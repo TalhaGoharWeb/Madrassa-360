@@ -199,12 +199,13 @@ final computedAlertsProvider = Provider<List<ComputedAlert>>((ref) {
   if (canViewFees) {
     final plans =
         ref.watch(activeInstallmentPlansProvider).valueOrNull ?? const [];
-    final fees = ref.watch(allFeesProvider).valueOrNull ?? const [];
-    final paidByStudent = <String, double>{};
-    for (final f in fees) {
-      paidByStudent[f.studentId] =
-          (paidByStudent[f.studentId] ?? 0) + f.amountPaid;
-    }
+    // PERF-C1: paid baseline for plan students only — previously
+    // this watched the entire fee history.
+    final idsKey =
+        (plans.map((p) => p.studentId).toSet().toList()..sort()).join(',');
+    final paidByStudent =
+        ref.watch(feePaidTotalsProvider(idsKey)).valueOrNull ??
+            const <String, double>{};
     final now = DateTime.now();
     for (final plan in plans) {
       final next = plan.nextDue(paidByStudent[plan.studentId] ?? 0, now);

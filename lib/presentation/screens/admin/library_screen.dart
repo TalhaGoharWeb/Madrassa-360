@@ -81,73 +81,72 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                 (b.shelf ?? '').contains(q))
             .toList();
 
-    return PageContainer(
-      scrollable: false,
-      header: PageHeader(
-        title: 'کتب خانہ',
-        breadcrumb: 'منتظم',
-        description: 'کتابیں، اجراء اور واپسی کا ریکارڈ',
-        actions: _withBack(context, [
-          if (canManage)
-            M360PrimaryButton(
-              label: 'نئی کتاب',
-              icon: Icons.add,
-              onPressed: () => _showAddBookDialog(context),
+    // UI-H1: header + search scroll away with the list; only the
+    // TabBar stays pinned. The old pinned stack (PageHeader +
+    // search + TabBar inside the shell chrome) left ~280dp of a
+    // 360x780 phone for the books themselves.
+    return M360ScrollingHeaderPage(
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageHeader(
+            title: 'کتب خانہ',
+            breadcrumb: 'منتظم',
+            description: 'کتابیں، اجراء اور واپسی کا ریکارڈ',
+            actions: _withBack(context, [
+              if (canManage)
+                M360PrimaryButton(
+                  label: 'نئی کتاب',
+                  icon: Icons.add,
+                  onPressed: () => _showAddBookDialog(context),
+                ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+                M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.sm),
+            child: TextField(
+              decoration: const InputDecoration(
+                hintText: 'کتاب، مصنف، مضمون یا الماری تلاش کریں',
+                prefixIcon: Icon(Icons.search),
+              ),
+              onChanged: (v) => setState(() => _query = v),
             ),
-        ]),
+          ),
+        ],
       ),
-      child: state.isLoading
+      sticky: TabBar(
+        controller: _tabs,
+        labelColor: context.fg(AppColors.primaryDark),
+        unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
+        tabs: const [
+          Tab(text: 'تمام کتابیں'),
+          Tab(text: 'جاری'),
+          Tab(text: 'واجبُ الواپسی'),
+        ],
+      ),
+      body: state.isLoading
           ? const M360LoadingState()
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          : TabBarView(
+              controller: _tabs,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                      M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
-                  child: TextField(
-                    decoration: const InputDecoration(
-                      hintText: 'کتاب، مصنف، مضمون یا الماری تلاش کریں',
-                      prefixIcon: Icon(Icons.search),
-                    ),
-                    onChanged: (v) => setState(() => _query = v),
-                  ),
+                _BooksList(
+                  books: visibleBooks,
+                  issues: state.issues,
+                  canManage: canManage,
+                  canIssue: canIssue,
+                  madrasaId: widget.madrasaId,
                 ),
-                TabBar(
-                  controller: _tabs,
-                  labelColor: context.fg(AppColors.primaryDark),
-                  unselectedLabelColor:
-                      Theme.of(context).colorScheme.onSurfaceVariant,
-                  tabs: const [
-                    Tab(text: 'تمام کتابیں'),
-                    Tab(text: 'جاری'),
-                    Tab(text: 'واجبُ الواپسی'),
-                  ],
+                _IssuesList(
+                  issues: state.issues.where((i) => !i.isReturned).toList(),
+                  allIssues: state.issues,
+                  canIssue: canIssue,
                 ),
-                Expanded(
-                  child: TabBarView(
-                    controller: _tabs,
-                    children: [
-                      _BooksList(
-                        books: visibleBooks,
-                        issues: state.issues,
-                        canManage: canManage,
-                        canIssue: canIssue,
-                        madrasaId: widget.madrasaId,
-                      ),
-                      _IssuesList(
-                        issues:
-                            state.issues.where((i) => !i.isReturned).toList(),
-                        allIssues: state.issues,
-                        canIssue: canIssue,
-                      ),
-                      _IssuesList(
-                        issues: state.issues.where((i) => i.isOverdue).toList(),
-                        allIssues: state.issues,
-                        canIssue: canIssue,
-                        isOverdue: true,
-                      ),
-                    ],
-                  ),
+                _IssuesList(
+                  issues: state.issues.where((i) => i.isOverdue).toList(),
+                  allIssues: state.issues,
+                  canIssue: canIssue,
+                  isOverdue: true,
                 ),
               ],
             ),
@@ -487,7 +486,18 @@ class _BookForm extends ConsumerStatefulWidget {
   ConsumerState<_BookForm> createState() => _BookFormState();
 }
 
-class _BookFormState extends ConsumerState<_BookForm> {
+class _BookFormState extends ConsumerState<_BookForm> with M360DirtyFormMixin {
+  // UI-H4: unsaved dialog edits ask before discarding.
+  @override
+  List<TextEditingController> get dirtyControllers => [
+        _titleCtrl,
+        _authorCtrl,
+        _subjectCtrl,
+        _isbnCtrl,
+        _shelfCtrl,
+        _copiesCtrl
+      ];
+
   final _formKey = GlobalKey<FormState>();
   final _titleCtrl = TextEditingController();
   final _authorCtrl = TextEditingController();
@@ -536,7 +546,7 @@ class _BookFormState extends ConsumerState<_BookForm> {
 
   @override
   Widget build(BuildContext context) {
-    return Form(
+    return guardForm(Form(
       key: _formKey,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -575,7 +585,8 @@ class _BookFormState extends ConsumerState<_BookForm> {
               Expanded(
                 child: M360TertiaryButton(
                   label: 'منسوخ کریں',
-                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                  onPressed:
+                      _saving ? null : () => Navigator.of(context).maybePop(),
                 ),
               ),
               const SizedBox(width: 12),
@@ -591,7 +602,7 @@ class _BookFormState extends ConsumerState<_BookForm> {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -609,7 +620,15 @@ class _IssueForm extends ConsumerStatefulWidget {
   ConsumerState<_IssueForm> createState() => _IssueFormState();
 }
 
-class _IssueFormState extends ConsumerState<_IssueForm> {
+class _IssueFormState extends ConsumerState<_IssueForm>
+    with M360DirtyFormMixin {
+  // UI-H4: unsaved dialog edits ask before discarding.
+  @override
+  List<TextEditingController> get dirtyControllers => [_nameCtrl, _idCtrl];
+
+  @override
+  String get dirtySnapshotExtra => '$_borrowerType|$_studentId';
+
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
   final _idCtrl = TextEditingController();
@@ -666,7 +685,7 @@ class _IssueFormState extends ConsumerState<_IssueForm> {
 
   @override
   Widget build(BuildContext context) {
-    return Form(
+    return guardForm(Form(
       key: _formKey,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -738,7 +757,8 @@ class _IssueFormState extends ConsumerState<_IssueForm> {
               Expanded(
                 child: M360TertiaryButton(
                   label: 'منسوخ کریں',
-                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                  onPressed:
+                      _saving ? null : () => Navigator.of(context).maybePop(),
                 ),
               ),
               const SizedBox(width: 12),
@@ -754,7 +774,7 @@ class _IssueFormState extends ConsumerState<_IssueForm> {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -771,7 +791,12 @@ class _ReturnForm extends ConsumerStatefulWidget {
   ConsumerState<_ReturnForm> createState() => _ReturnFormState();
 }
 
-class _ReturnFormState extends ConsumerState<_ReturnForm> {
+class _ReturnFormState extends ConsumerState<_ReturnForm>
+    with M360DirtyFormMixin {
+  // UI-H4: unsaved dialog edits ask before discarding.
+  @override
+  List<TextEditingController> get dirtyControllers => [_fineCtrl];
+
   late final _fineCtrl = TextEditingController(
       text: suggestedFine(widget.issue, DateTime.now()).round().toString());
   bool _saving = false;
@@ -802,7 +827,7 @@ class _ReturnFormState extends ConsumerState<_ReturnForm> {
   @override
   Widget build(BuildContext context) {
     final issue = widget.issue;
-    return Column(
+    return guardForm(Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -833,7 +858,8 @@ class _ReturnFormState extends ConsumerState<_ReturnForm> {
             Expanded(
               child: M360TertiaryButton(
                 label: 'منسوخ کریں',
-                onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                onPressed:
+                    _saving ? null : () => Navigator.of(context).maybePop(),
               ),
             ),
             const SizedBox(width: 12),
@@ -848,7 +874,7 @@ class _ReturnFormState extends ConsumerState<_ReturnForm> {
           ],
         ),
       ],
-    );
+    ));
   }
 }
 

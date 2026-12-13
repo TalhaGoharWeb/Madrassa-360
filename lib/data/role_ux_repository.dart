@@ -19,6 +19,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/constants/app_permissions.dart';
 import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
+import '../core/utils/paged_query.dart';
 part 'role_ux_models.dart';
 
 // ─────────────────────────────────────────────────────────────
@@ -179,13 +180,18 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
 
   @override
   Future<List<TenantRoleInfo>> listRoles(String tenantId) async {
-    final rows = await _client
-        .from('tenant_roles')
-        .select('id, key, display_name, display_urdu, description, '
-            'is_template_default')
-        .eq('tenant_id', tenantId)
-        .eq('is_active', true)
-        .order('display_urdu');
+    final rows = await fetchAllPages(
+      (from, to) => _client
+          .from('tenant_roles')
+          .select('id, key, display_name, display_urdu, description, '
+              'is_template_default')
+          .eq('tenant_id', tenantId)
+          .eq('is_active', true)
+          .order('display_urdu')
+          .order('id')
+          .range(from, to),
+      (r) => r,
+    );
     final roles = (rows as List).map((r) {
       final m = r as Map<String, dynamic>;
       return TenantRoleInfo(
@@ -204,10 +210,16 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
     if (ids.isNotEmpty) {
       final catalog = await permissionCatalog();
       final codeById = {for (final p in catalog) p.id: p.code};
-      final trp = await _client
-          .from('tenant_role_permissions')
-          .select('tenant_role_id, permission_id')
-          .inFilter('tenant_role_id', ids);
+      final trp = await fetchAllPages(
+        (from, to) => _client
+            .from('tenant_role_permissions')
+            .select('tenant_role_id, permission_id')
+            .inFilter('tenant_role_id', ids)
+            .order('tenant_role_id')
+            .order('permission_id')
+            .range(from, to),
+        (r) => r,
+      );
       for (final row in (trp as List)) {
         final m = row as Map<String, dynamic>;
         final rid = m['tenant_role_id'];
@@ -267,11 +279,16 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
   @override
   Future<Map<String, int>> roleMemberCounts(String tenantId) async {
     try {
-      final rows = await _client
-          .from('tenant_memberships')
-          .select('role')
-          .eq('tenant_id', tenantId)
-          .eq('is_active', true);
+      final rows = await fetchAllPages(
+        (from, to) => _client
+            .from('tenant_memberships')
+            .select('role')
+            .eq('tenant_id', tenantId)
+            .eq('is_active', true)
+            .order('id')
+            .range(from, to),
+        (r) => r,
+      );
       final counts = <String, int>{};
       for (final row in (rows as List)) {
         final role = (row as Map<String, dynamic>)['role'] as String?;
@@ -291,11 +308,16 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
 
   @override
   Future<List<PermissionInfo>> permissionCatalog() async {
-    final rows = await _client
-        .from('permissions')
-        .select('id, code, label_urdu, category_urdu, sort_order')
-        .order('sort_order')
-        .order('code');
+    final rows = await fetchAllPages(
+      (from, to) => _client
+          .from('permissions')
+          .select('id, code, label_urdu, category_urdu, sort_order')
+          .order('sort_order')
+          .order('code')
+          .order('id')
+          .range(from, to),
+      (r) => r,
+    );
     return (rows as List).map((r) {
       final m = r as Map<String, dynamic>;
       final code = (m['code'] as String?) ?? '';
@@ -469,11 +491,16 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
   }) async {
     final catalog = await permissionCatalog();
     final codeById = {for (final p in catalog) p.id: p.code};
-    final rows = await _client
-        .from('user_permissions')
-        .select('permission_id, effect')
-        .eq('tenant_id', tenantId)
-        .eq('user_id', userId);
+    final rows = await fetchAllPages(
+      (from, to) => _client
+          .from('user_permissions')
+          .select('permission_id, effect')
+          .eq('tenant_id', tenantId)
+          .eq('user_id', userId)
+          .order('id')
+          .range(from, to),
+      (r) => r,
+    );
     final out = <String, String>{};
     for (final row in (rows as List)) {
       final m = row as Map<String, dynamic>;
@@ -491,11 +518,16 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
   }) async {
     final catalog = await permissionCatalog();
     final codeById = {for (final p in catalog) p.id: p.code};
-    final rows = await _client
-        .from('permission_scopes')
-        .select('permission_id, scope_type, scope_ref')
-        .eq('tenant_id', tenantId)
-        .eq('user_id', userId);
+    final rows = await fetchAllPages(
+      (from, to) => _client
+          .from('permission_scopes')
+          .select('permission_id, scope_type, scope_ref')
+          .eq('tenant_id', tenantId)
+          .eq('user_id', userId)
+          .order('id')
+          .range(from, to),
+      (r) => r,
+    );
     final out = <String, ScopeSelection>{};
     for (final row in (rows as List)) {
       final m = row as Map<String, dynamic>;
@@ -522,11 +554,16 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
 
   @override
   Future<List<ClassRef>> listClasses(String tenantId) async {
-    final rows = await _client
-        .from('classes')
-        .select('id, name')
-        .eq('tenant_id', tenantId)
-        .order('name');
+    final rows = await fetchAllPages(
+      (from, to) => _client
+          .from('classes')
+          .select('id, name')
+          .eq('tenant_id', tenantId)
+          .order('name')
+          .order('id')
+          .range(from, to),
+      (r) => r,
+    );
     return (rows as List)
         .map((r) {
           final m = r as Map<String, dynamic>;
@@ -572,12 +609,17 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
     required String userId,
   }) async {
     try {
-      final rows = await _client
-          .from('teacher_class_assignments')
-          .select('class_id, classes(name)')
-          .eq('tenant_id', tenantId)
-          .eq('teacher_user_id', userId)
-          .eq('is_active', true);
+      final rows = await fetchAllPages(
+        (from, to) => _client
+            .from('teacher_class_assignments')
+            .select('class_id, classes(name)')
+            .eq('tenant_id', tenantId)
+            .eq('teacher_user_id', userId)
+            .eq('is_active', true)
+            .order('id')
+            .range(from, to),
+        (r) => r,
+      );
       return (rows as List)
           .map((r) {
             final m = r as Map<String, dynamic>;

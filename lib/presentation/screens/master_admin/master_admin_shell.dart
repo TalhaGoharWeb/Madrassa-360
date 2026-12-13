@@ -8,13 +8,17 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/platform/exit_confirmation.dart';
 import '../../../core/widgets/master_admin_guard.dart';
+import '../../../providers/auth_provider.dart';
 import '../../shell/app_shell.dart' show AppShell, kDesktopBreakpoint;
+import '../auth/logout_guard.dart';
+import '../auth/session_loss_navigator.dart';
 import '../common/dashboard_guide_screen.dart';
 import 'audit_logs_screen.dart';
 import 'console_profile_screen.dart';
@@ -29,14 +33,14 @@ import 'plans_screen.dart';
 import 'platform_users_screen.dart';
 import 'subscriptions_screen.dart';
 
-class MasterAdminShell extends StatefulWidget {
+class MasterAdminShell extends ConsumerStatefulWidget {
   const MasterAdminShell({super.key});
 
   @override
-  State<MasterAdminShell> createState() => _MasterAdminShellState();
+  ConsumerState<MasterAdminShell> createState() => _MasterAdminShellState();
 }
 
-class _MasterAdminShellState extends State<MasterAdminShell> {
+class _MasterAdminShellState extends ConsumerState<MasterAdminShell> {
   String _selectedId = 'dashboard';
 
   /// Guards the exit dialog: a second system-back press while the dialog
@@ -129,6 +133,12 @@ class _MasterAdminShellState extends State<MasterAdminShell> {
   /// replacement with [AppShell]. Either way the operator is never
   /// stranded inside the console.
   void _backToApp() {
+    // CODE-H1: never fall back into the tenant shell on a dead
+    // session — cached tenant records must not become visible again.
+    if (!ref.read(authProvider).isAuthenticated) {
+      navigateToLogin(context);
+      return;
+    }
     final navigator = Navigator.of(context);
     if (navigator.canPop()) {
       navigator.pop();
@@ -136,6 +146,19 @@ class _MasterAdminShellState extends State<MasterAdminShell> {
       navigator.pushReplacement(
         MaterialPageRoute(builder: (_) => const AppShell()),
       );
+    }
+  }
+
+  /// CODE-H1: the console previously had NO logout at all — the only
+  /// exit was back-to-app, so a platform admin could not end the
+  /// session from here. Same guarded flow as the tenant shell
+  /// (SYNC-C1 unsynced-work warning); SessionLossNavigator performs
+  /// the navigation to login when the auth state flips, with the
+  /// same defensive fallback as AppShell.
+  Future<void> _confirmLogout() async {
+    final loggedOut = await guardedLogout(context, ref);
+    if (loggedOut && mounted && ref.read(authProvider).isAuthenticated) {
+      navigateToLogin(context);
     }
   }
 
@@ -157,67 +180,75 @@ class _MasterAdminShellState extends State<MasterAdminShell> {
     // Phase 5: system back at the console root asks before closing the
     // app. A pushed detail/profile/wizard route pops first (same as the
     // "Back to app" button); only the console root shows the dialog.
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) async {
-        if (didPop) return;
-        if (Navigator.of(context).canPop()) {
-          Navigator.of(context).pop();
-          return;
-        }
-        // Shared with the Windows window-close path (phase 12).
-        final confirmed = await ExitConfirmation.confirm(context);
-        if (confirmed && context.mounted) SystemNavigator.pop();
-      },
-      child: Scaffold(
-        appBar: M360AppBar(
-          // Section-aware title: the operator always knows where they are.
-          title: _currentDestination.urduLabel,
-          // The rail owns navigation here; a back arrow would wrongly
-          // imply this console is a pushed deep screen.
-          showBack: false,
-          actions: [
-            const DashboardGuideButton(roleKey: 'master'),
-            // Always-visible exit back to the tenant app — the rail footer
-            // now holds the profile button, so this is the way out.
-            M360IconButton(
-              icon: Icons.home_outlined,
-              tooltip: 'Back to app',
-              onPressed: _backToApp,
-            ),
-          ],
-        ),
-        drawer: isDesktop
-            ? null
-            : Drawer(
-                child: Builder(
-                  builder: (drawerContext) => MasterAdminNavRail(
-                    selectedId: _selectedId,
-                    onSelect: (id) {
-                      Navigator.of(drawerContext).pop();
-                      _handleSelect(id);
-                    },
-                    inDrawer: true,
-                    onCloseDrawer: () => Navigator.of(drawerContext).pop(),
-                    role: _role,
-                    operatorEmail: _operatorEmail,
-                    onOpenProfile: () {
-                      Navigator.of(drawerContext).pop();
-                      _openProfile();
-                    },
+    // CODE-H1: session loss leaves the console for login.
+    return SessionLossNavigator(
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, result) async {
+          if (didPop) return;
+          if (Navigator.of(context).canPop()) {
+            Navigator.of(context).pop();
+            return;
+          }
+          // Shared with the Windows window-close path (phase 12).
+          final confirmed = await ExitConfirmation.confirm(context);
+          if (confirmed && context.mounted) SystemNavigator.pop();
+        },
+        child: Scaffold(
+          appBar: M360AppBar(
+            // Section-aware title: the operator always knows where they are.
+            title: _currentDestination.urduLabel,
+            // The rail owns navigation here; a back arrow would wrongly
+            // imply this console is a pushed deep screen.
+            showBack: false,
+            actions: [
+              const DashboardGuideButton(roleKey: 'master'),
+              // Always-visible exit back to the tenant app — the rail footer
+              // now holds the profile button, so this is the way out.
+              M360IconButton(
+                icon: Icons.home_outlined,
+                tooltip: 'ایپ پر واپس',
+                onPressed: _backToApp,
+              ),
+              M360IconButton(
+                icon: Icons.logout,
+                tooltip: 'لاگ آؤٹ',
+                onPressed: _confirmLogout,
+              ),
+            ],
+          ),
+          drawer: isDesktop
+              ? null
+              : Drawer(
+                  child: Builder(
+                    builder: (drawerContext) => MasterAdminNavRail(
+                      selectedId: _selectedId,
+                      onSelect: (id) {
+                        Navigator.of(drawerContext).pop();
+                        _handleSelect(id);
+                      },
+                      inDrawer: true,
+                      onCloseDrawer: () => Navigator.of(drawerContext).pop(),
+                      role: _role,
+                      operatorEmail: _operatorEmail,
+                      onOpenProfile: () {
+                        Navigator.of(drawerContext).pop();
+                        _openProfile();
+                      },
+                    ),
                   ),
                 ),
-              ),
-        body: isDesktop
-            ? Row(
-                children: [
-                  // First child in forced-RTL renders on the RIGHT.
-                  rail,
-                  const VerticalDivider(width: 1),
-                  Expanded(child: _screen),
-                ],
-              )
-            : _screen,
+          body: isDesktop
+              ? Row(
+                  children: [
+                    // First child in forced-RTL renders on the RIGHT.
+                    rail,
+                    const VerticalDivider(width: 1),
+                    Expanded(child: _screen),
+                  ],
+                )
+              : _screen,
+        ),
       ),
     );
   }

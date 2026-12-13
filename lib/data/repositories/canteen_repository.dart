@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
+import '../../core/utils/paged_query.dart';
 import '../models/canteen.dart';
 import '../models/masjid.dart' show masjidDateStr;
 
@@ -40,16 +41,17 @@ class CanteenRepository implements ICanteenRepository {
 
   @override
   Future<List<CanteenItem>> listItems({required String tenantId}) async {
-    final rows = await _client
-        .from('canteen_items')
-        .select()
-        .eq('tenant_id', tenantId)
-        .eq('is_active', true)
-        .order('name')
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => CanteenItem.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('canteen_items')
+          .select()
+          .eq('tenant_id', tenantId)
+          .eq('is_active', true)
+          .order('name')
+          .order('id')
+          .range(from, to),
+      CanteenItem.fromJson,
+    );
   }
 
   @override
@@ -107,16 +109,17 @@ class CanteenRepository implements ICanteenRepository {
     required String tenantId,
     required DateTime date,
   }) async {
-    final rows = await _client
-        .from('canteen_sales')
-        .select('*, canteen_items(name), students(name)')
-        .eq('tenant_id', tenantId)
-        .eq('sold_on', masjidDateStr(date))
-        .order('created_at', ascending: false)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => CanteenSale.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('canteen_sales')
+          .select('*, canteen_items(name), students(name)')
+          .eq('tenant_id', tenantId)
+          .eq('sold_on', masjidDateStr(date))
+          .order('created_at', ascending: false)
+          .order('id')
+          .range(from, to),
+      CanteenSale.fromJson,
+    );
   }
 }
 

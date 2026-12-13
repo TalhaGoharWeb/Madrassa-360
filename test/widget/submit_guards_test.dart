@@ -72,6 +72,28 @@ class _SlowFeeRepository implements IFeeRepository {
   Future<List<Fee>> getAllFees({required String tenantId}) async => [];
 
   @override
+  Future<FeeAggregates> getFeeAggregates({required String tenantId}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<Fee>> getOutstandingFees({required String tenantId}) async => [];
+
+  @override
+  Future<List<Fee>> getRecentFees(
+          {required String tenantId, int limit = 200}) async =>
+      [];
+
+  @override
+  Future<Map<String, double>> getPaidTotalsByStudent(List<String> studentIds,
+          {required String tenantId}) async =>
+      const {};
+
+  @override
+  Future<Map<String, FeeStatus>> getFeeStatusByStudent(
+          {required String tenantId}) async =>
+      const {};
+
+  @override
   Future<List<Fee>> getFeesByStudent(String studentId,
           {required String tenantId}) async =>
       [];

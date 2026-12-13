@@ -63,7 +63,7 @@ class FakeDonationsRepository implements IDonationsRepository {
   @override
   Future<List<Donation>> listDonations({
     required String tenantId,
-    int limit = 500,
+    int? limit,
   }) async =>
       donations;
 

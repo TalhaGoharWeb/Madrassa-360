@@ -28,6 +28,7 @@ import '../core/services/storage_service.dart';
 import '../core/services/supabase_service.dart';
 import '../core/utils/audit_urdu.dart';
 import 'role_ux_repository.dart';
+import '../core/utils/paged_query.dart';
 
 // ─────────────────────────────────────────────────────────────
 // Models (plain data — no mock values anywhere)
@@ -201,12 +202,17 @@ class SupabaseScopeManagerRepository implements ScopeManagerRepository {
   }) async {
     final uid = userId ?? currentUserId;
     try {
-      final rows = await _client
-          .from('permission_scopes')
-          .select('id, tenant_id, user_id, permission_id, scope_type, '
-              'scope_ref, created_at, permissions!inner(code)')
-          .eq('tenant_id', tenantId)
-          .order('created_at', ascending: false);
+      final rows = await fetchAllPages(
+        (from, to) => _client
+            .from('permission_scopes')
+            .select('id, tenant_id, user_id, permission_id, scope_type, '
+                'scope_ref, created_at, permissions!inner(code)')
+            .eq('tenant_id', tenantId)
+            .order('created_at', ascending: false)
+            .order('id')
+            .range(from, to),
+        (r) => r,
+      );
 
       final raw = [
         for (final r in (rows as List)) _asMap(r),
@@ -316,10 +322,15 @@ class SupabaseScopeManagerRepository implements ScopeManagerRepository {
   Future<Map<String, String>> _profileNames(Set<String> userIds) async {
     if (userIds.isEmpty) return const {};
     try {
-      final rows = await _client
-          .from('profiles')
-          .select('id, name')
-          .inFilter('id', userIds.toList());
+      final rows = await fetchAllPages(
+        (from, to) => _client
+            .from('profiles')
+            .select('id, name')
+            .inFilter('id', userIds.toList())
+            .order('id')
+            .range(from, to),
+        (r) => r,
+      );
       return {
         for (final r in (rows as List))
           if ('${(r as Map)['id']}'.isNotEmpty)
@@ -338,11 +349,16 @@ class SupabaseScopeManagerRepository implements ScopeManagerRepository {
       String tenantId, Set<String> userIds) async {
     if (userIds.isEmpty) return const {};
     try {
-      final rows = await _client
-          .from('tenant_memberships')
-          .select('user_id, role')
-          .eq('tenant_id', tenantId)
-          .inFilter('user_id', userIds.toList());
+      final rows = await fetchAllPages(
+        (from, to) => _client
+            .from('tenant_memberships')
+            .select('user_id, role')
+            .eq('tenant_id', tenantId)
+            .inFilter('user_id', userIds.toList())
+            .order('id')
+            .range(from, to),
+        (r) => r,
+      );
       return {
         for (final r in (rows as List))
           if ('${(r as Map)['user_id']}'.isNotEmpty)
@@ -362,11 +378,16 @@ class SupabaseScopeManagerRepository implements ScopeManagerRepository {
       String tenantId, Set<String> ids) async {
     if (ids.isEmpty) return const {};
     try {
-      final rows = await _client
-          .from('students')
-          .select('id, name')
-          .eq('tenant_id', tenantId)
-          .inFilter('id', ids.toList());
+      final rows = await fetchAllPages(
+        (from, to) => _client
+            .from('students')
+            .select('id, name')
+            .eq('tenant_id', tenantId)
+            .inFilter('id', ids.toList())
+            .order('id')
+            .range(from, to),
+        (r) => r,
+      );
       return {
         for (final r in (rows as List))
           if ('${(r as Map)['id']}'.isNotEmpty && '${r['name']}'.isNotEmpty)
@@ -385,11 +406,16 @@ class SupabaseScopeManagerRepository implements ScopeManagerRepository {
       String tenantId, Set<String> studentIds) async {
     if (studentIds.isEmpty) return const {};
     try {
-      final rows = await _client
-          .from('students')
-          .select('id, class_id')
-          .eq('tenant_id', tenantId)
-          .inFilter('id', studentIds.toList());
+      final rows = await fetchAllPages(
+        (from, to) => _client
+            .from('students')
+            .select('id, class_id')
+            .eq('tenant_id', tenantId)
+            .inFilter('id', studentIds.toList())
+            .order('id')
+            .range(from, to),
+        (r) => r,
+      );
       return {
         for (final r in (rows as List))
           if ('${(r as Map)['id']}'.isNotEmpty && '${r['class_id']}'.isNotEmpty)

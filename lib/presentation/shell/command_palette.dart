@@ -230,7 +230,8 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
       ));
     }
 
-    final fees = ref.watch(allFeesProvider).valueOrNull ?? [];
+    // PERF-C1: newest-200 search window, not the full fee history.
+    final fees = ref.watch(recentFeesProvider).valueOrNull ?? [];
     for (final f in fees
         .where(
           (f) => _matches(q, [f.studentName, f.month, f.studentClass]),

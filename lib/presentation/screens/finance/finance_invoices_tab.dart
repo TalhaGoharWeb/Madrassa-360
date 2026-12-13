@@ -392,7 +392,19 @@ class _ItemRow {
   }
 }
 
-class _InvoiceFormState extends ConsumerState<_InvoiceForm> {
+class _InvoiceFormState extends ConsumerState<_InvoiceForm>
+    with M360DirtyFormMixin {
+  // UI-H4: unsaved dialog edits ask before discarding.
+  @override
+  List<TextEditingController> get dirtyControllers => [
+        _notesController,
+        for (final r in _items) ...[r.desc, r.amount]
+      ];
+
+  @override
+  String get dirtySnapshotExtra =>
+      '$_studentId|$_issueDate|$_dueDate|$_billingMonth|${_items.map((r) => '${r.desc.text}:${r.amount.text}').join(',')}';
+
   String? _studentId;
   DateTime _issueDate = DateTime.now();
   DateTime _dueDate = DateTime.now().add(const Duration(days: 30));
@@ -420,7 +432,7 @@ class _InvoiceFormState extends ConsumerState<_InvoiceForm> {
       return '${d.year}-${d.month.toString().padLeft(2, '0')}';
     });
 
-    return Column(
+    return guardForm(Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -520,7 +532,7 @@ class _InvoiceFormState extends ConsumerState<_InvoiceForm> {
               Expanded(
                 child: M360TertiaryButton(
                   label: 'منسوخ کریں',
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () => Navigator.of(context).maybePop(),
                 ),
               ),
               const SizedBox(width: 12),
@@ -535,7 +547,7 @@ class _InvoiceFormState extends ConsumerState<_InvoiceForm> {
           ),
         ],
       ],
-    );
+    ));
   }
 
   Widget _dateField(

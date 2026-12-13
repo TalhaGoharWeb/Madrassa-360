@@ -23,6 +23,7 @@ import '../core/observability/app_logger.dart';
 import '../core/services/storage_service.dart';
 import '../core/services/supabase_service.dart';
 import 'role_ux_repository.dart';
+import '../core/utils/paged_query.dart';
 
 // ─────────────────────────────────────────────────────────────
 // Models (plain data, no mock values anywhere)
@@ -219,13 +220,18 @@ class SupabaseDelegationRepository implements DelegationRepository {
   }) async {
     final uid = userId ?? currentUserId;
     try {
-      final rows = await _client
-          .from('permission_delegations')
-          .select('id, tenant_id, delegator_id, delegatee_id, permission_id, '
-              'scope_type, scope_ref, starts_at, expires_at, created_at, '
-              'permissions(code)')
-          .eq('tenant_id', tenantId)
-          .order('created_at', ascending: false);
+      final rows = await fetchAllPages(
+        (from, to) => _client
+            .from('permission_delegations')
+            .select('id, tenant_id, delegator_id, delegatee_id, permission_id, '
+                'scope_type, scope_ref, starts_at, expires_at, created_at, '
+                'permissions(code)')
+            .eq('tenant_id', tenantId)
+            .order('created_at', ascending: false)
+            .order('id')
+            .range(from, to),
+        (r) => r,
+      );
       final items = (rows as List)
           .map((r) => _fromRow(r as Map<String, dynamic>))
           // Defensive: the query is already tenant-filtered; never accept

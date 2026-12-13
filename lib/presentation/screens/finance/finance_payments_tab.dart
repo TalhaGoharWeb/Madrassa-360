@@ -374,7 +374,16 @@ class _PaymentForm extends ConsumerStatefulWidget {
   ConsumerState<_PaymentForm> createState() => _PaymentFormState();
 }
 
-class _PaymentFormState extends ConsumerState<_PaymentForm> {
+class _PaymentFormState extends ConsumerState<_PaymentForm>
+    with M360DirtyFormMixin {
+  // UI-H4: unsaved dialog edits ask before discarding.
+  @override
+  List<TextEditingController> get dirtyControllers =>
+      [_amountController, _notesController];
+
+  @override
+  String get dirtySnapshotExtra => '$_studentId|$_invoiceId|$_method';
+
   String? _studentId;
   String? _invoiceId;
   PaymentMethod _method = PaymentMethod.cash;
@@ -407,7 +416,7 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
                     i.status == InvoiceStatus.overdue))
             .toList();
 
-    return Column(
+    return guardForm(Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -478,7 +487,7 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
               Expanded(
                 child: M360TertiaryButton(
                   label: 'منسوخ کریں',
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () => Navigator.of(context).maybePop(),
                 ),
               ),
               const SizedBox(width: 12),
@@ -494,7 +503,7 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
           ),
         ],
       ],
-    );
+    ));
   }
 
   Future<void> _record() async {

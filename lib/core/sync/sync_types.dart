@@ -186,6 +186,10 @@ const Set<String> _conflictReasons = {
 };
 
 const int _claimBatchSize = 25;
+
+/// PERF-H2 bound: at most this many 25-row claim batches per entity
+/// per sync cycle (500 rows); the next cycle continues the backlog.
+const int _maxClaimBatchesPerCycle = 20;
 const int _maxRetries = 5;
 const int _baseBackoffMs = 5000;
 const int _claimLeaseMs = 10 * 60 * 1000;

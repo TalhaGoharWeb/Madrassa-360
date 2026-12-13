@@ -17,6 +17,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
+import '../../core/utils/paged_query.dart';
 import '../models/finance.dart';
 import '../models/salary.dart';
 
@@ -70,17 +71,18 @@ class SalaryRepository implements ISalaryRepository {
     required String tenantId,
     required String salaryMonth,
   }) async {
-    final rows = await _client
-        .from('salary_payments')
-        .select(_columns)
-        .eq('tenant_id', tenantId)
-        .eq('salary_month', salaryMonth)
-        .order('paid_on', ascending: false)
-        .order('created_at', ascending: false)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => SalaryPayment.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('salary_payments')
+          .select(_columns)
+          .eq('tenant_id', tenantId)
+          .eq('salary_month', salaryMonth)
+          .order('paid_on', ascending: false)
+          .order('created_at', ascending: false)
+          .order('id')
+          .range(from, to),
+      SalaryPayment.fromJson,
+    );
   }
 
   @override
@@ -88,17 +90,18 @@ class SalaryRepository implements ISalaryRepository {
     required String tenantId,
     required String staffId,
   }) async {
-    final rows = await _client
-        .from('salary_payments')
-        .select(_columns)
-        .eq('tenant_id', tenantId)
-        .eq('staff_id', staffId)
-        .order('salary_month', ascending: false)
-        .limit(60)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => SalaryPayment.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('salary_payments')
+          .select(_columns)
+          .eq('tenant_id', tenantId)
+          .eq('staff_id', staffId)
+          .order('salary_month', ascending: false)
+          .order('id')
+          .range(from, to),
+      SalaryPayment.fromJson,
+      maxRows: 60,
+    );
   }
 
   @override

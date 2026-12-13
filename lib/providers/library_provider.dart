@@ -18,6 +18,7 @@ import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
 import '../core/services/tenant_context.dart';
 import '../core/utils/network_timeout.dart';
+import '../core/utils/paged_query.dart';
 import '../core/sync/sync_engine.dart';
 import '../core/sync/sync_providers.dart';
 import '../data/models/library.dart';
@@ -48,12 +49,16 @@ class LibraryState {
       );
 }
 
+/// Test seam for library reads/counts. Null in production.
+final librarySupabaseClientProvider = Provider<SupabaseClient?>((ref) => null);
+
 class LibraryNotifier extends StateNotifier<LibraryState> {
   LibraryNotifier(this._ref) : super(const LibraryState());
   final Ref _ref;
   // Lazy: constructing the notifier must not require Supabase
   // initialization (widget tests override state directly).
-  SupabaseClient get _c => SupabaseService.client;
+  SupabaseClient get _c =>
+      _ref.read(librarySupabaseClientProvider) ?? SupabaseService.client;
 
   /// [madrasaId] is DEPRECATED (kept for signature compatibility; Phase 8
   /// removes it). Tenant scoping is mandatory via [currentTenantIdProvider].
@@ -66,20 +71,37 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     }
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final bq = _c.from('library_books').select().eq('tenant_id', tenantId)
-          as dynamic;
-      final bquery = bq.order('title') as Future;
-      final brows = await bquery.withNetworkTimeout();
-
-      final iq =
-          _c.from('book_issues').select().eq('tenant_id', tenantId) as dynamic;
-      final iquery = iq.order('issued_at', ascending: false) as Future;
-      final irows = await iquery.withNetworkTimeout();
-
+      // PERF-H3: paged past the 1,000-row cap (a library catalogue
+      // and its issue history both grow past it), in parallel,
+      // tombstones excluded.
+      final results = await Future.wait([
+        fetchAllPages(
+          (from, to) => _c
+              .from('library_books')
+              .select()
+              .eq('tenant_id', tenantId)
+              .isFilter('deleted_at', null)
+              .order('title')
+              .order('id')
+              .range(from, to),
+          LibraryBook.fromJson,
+        ),
+        fetchAllPages(
+          (from, to) => _c
+              .from('book_issues')
+              .select()
+              .eq('tenant_id', tenantId)
+              .isFilter('deleted_at', null)
+              .order('issued_at', ascending: false)
+              .order('id')
+              .range(from, to),
+          BookIssue.fromJson,
+        ),
+      ]);
       state = state.copyWith(
         isLoading: false,
-        books: brows.map<LibraryBook>((r) => LibraryBook.fromJson(r)).toList(),
-        issues: irows.map<BookIssue>((r) => BookIssue.fromJson(r)).toList(),
+        books: results[0] as List<LibraryBook>,
+        issues: results[1] as List<BookIssue>,
       );
     } catch (e) {
       AppLogger().warning('LibraryNotifier.load failed', error: e);

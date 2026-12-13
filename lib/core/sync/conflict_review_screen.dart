@@ -22,9 +22,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants/app_colors.dart';
 import '../constants/app_typography.dart';
+import '../errors/error_boundary.dart';
 import '../../presentation/widgets/common/app_widgets.dart';
 import '../../presentation/screens/finance/finance_hub_screen.dart';
-import '../observability/app_logger.dart';
 import 'sync_engine.dart';
 import 'sync_providers.dart';
 
@@ -191,13 +191,15 @@ class _DeadLettersTab extends ConsumerWidget {
           const SnackBar(content: Text('سب ناکام بھیج دوبارہ قطار میں')),
         );
       }
-    } catch (e) {
+    } catch (e, st) {
       // e.g. rows parked for conflict review were skipped — say so
-      // instead of reporting a blanket success.
-      AppLogger().warning('_DeadLettersTab._retryAll failed', error: e);
+      // instead of reporting a blanket success. CODE-H2: raw error
+      // logged via ErrorBoundary; snackbar gets only safe Urdu.
+      final message = ErrorBoundary.handleErrorSimple(e, st,
+          tag: 'sync/dead-letter-retry-all');
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('دوبارہ بھیجنا مکمل نہیں ہوا: $e')),
+          SnackBar(content: Text('دوبارہ بھیجنا مکمل نہیں ہوا — $message')),
         );
       }
     }
@@ -341,11 +343,12 @@ class _DeadLetterCardState extends ConsumerState<_DeadLetterCard> {
           const SnackBar(content: Text('دوبارہ قطار میں — سنک جاری ہے')),
         );
       }
-    } catch (e) {
-      AppLogger().warning('_DeadLetterCardState._retry failed', error: e);
+    } catch (e, st) {
+      final message =
+          ErrorBoundary.handleErrorSimple(e, st, tag: 'sync/dead-letter-retry');
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('دوبارہ نہیں بھیجا جا سکا: $e')),
+          SnackBar(content: Text('دوبارہ نہیں بھیجا جا سکا — $message')),
         );
       }
     } finally {
@@ -386,11 +389,12 @@ class _DeadLetterCardState extends ConsumerState<_DeadLetterCard> {
           const SnackBar(content: Text('ناکام بھیج خارج کر دیا گیا')),
         );
       }
-    } catch (e) {
-      AppLogger().warning('_DeadLetterCardState._discard failed', error: e);
+    } catch (e, st) {
+      final message = ErrorBoundary.handleErrorSimple(e, st,
+          tag: 'sync/dead-letter-discard');
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('خارج نہیں ہو سکا: $e')),
+          SnackBar(content: Text('خارج نہیں ہو سکا — $message')),
         );
       }
     } finally {
@@ -686,11 +690,12 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
           const SnackBar(content: Text('تنازع حل ہو گیا')),
         );
       }
-    } catch (e) {
-      AppLogger().warning('_ConflictCardState._resolve failed', error: e);
+    } catch (e, st) {
+      final message =
+          ErrorBoundary.handleErrorSimple(e, st, tag: 'sync/conflict-resolve');
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('حل ناکام: $e')),
+          SnackBar(content: Text('تنازع حل نہیں ہو سکا — $message')),
         );
       }
     } finally {

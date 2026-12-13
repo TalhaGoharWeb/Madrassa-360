@@ -30,10 +30,20 @@ extension SyncEnginePush on SyncEngine {
     if (!await _isOnline()) return;
     final entities = await _pendingEntities();
     for (final entity in entities) {
-      if (!await _isOnline()) return; // went offline mid-push
-      await _claimBatch(entity);
-      final rows = await _claimedRows(entity);
-      await _pushRowsBatched(rows);
+      // PERF-H2: claim batch after batch until the entity drains —
+      // previously one 25-row claim per cycle meant a 500-row
+      // backlog needed 20 triggers. Bounded per cycle so one huge
+      // backlog cannot monopolise the engine; the wake timer (via
+      // _scheduleBackoffWake's cap / periodic tick) continues it.
+      for (var batch = 0; batch < _maxClaimBatchesPerCycle; batch++) {
+        if (!await _isOnline()) return; // went offline mid-push
+        await _claimBatch(entity);
+        final rows = await _claimedRows(entity);
+        if (rows.isEmpty) break;
+        await _pushRowsBatched(rows);
+        if (_authPaused || _serverOutdated) return;
+        if (rows.length < _claimBatchSize) break;
+      }
     }
     if (!_disposed) _events.add(SyncEvent.pushCompleted);
   }

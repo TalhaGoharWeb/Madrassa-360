@@ -12,7 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/observability/app_logger.dart';
 import '../core/services/supabase_service.dart';
 import '../core/services/tenant_context.dart';
-import '../core/utils/network_timeout.dart';
+import '../core/utils/paged_query.dart';
 import '../data/models/student.dart';
 import 'attendance_provider.dart';
 import 'auth_provider.dart';
@@ -92,16 +92,17 @@ final teacherAssignmentsProvider =
   if (userId == null || tenantId == null) return <TeacherClassAssignment>[];
 
   try {
-    final query = SupabaseService.client
-        .from('teacher_class_assignments')
-        .select('*, classes(name)')
-        .eq('teacher_user_id', userId)
-        .eq('tenant_id', tenantId)
-        .eq('is_active', true);
-    final rows = await query.withNetworkTimeout();
-    return (rows as List)
-        .map((r) => TeacherClassAssignment.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return await fetchAllPages(
+      (from, to) => SupabaseService.client
+          .from('teacher_class_assignments')
+          .select('*, classes(name)')
+          .eq('teacher_user_id', userId)
+          .eq('tenant_id', tenantId)
+          .eq('is_active', true)
+          .order('id')
+          .range(from, to),
+      TeacherClassAssignment.fromJson,
+    );
   } catch (e) {
     AppLogger().warning('teacherAssignmentsProvider failed', error: e);
     return <TeacherClassAssignment>[];
@@ -123,16 +124,17 @@ final teacherAssignedClassesProvider =
   if (tenantId == null || classIds.isEmpty) return <AssignedClass>[];
 
   try {
-    final query = SupabaseService.client
-        .from('classes')
-        .select('id, name, darja_id')
-        .eq('tenant_id', tenantId)
-        .inFilter('id', classIds)
-        .order('name');
-    final rows = await query.withNetworkTimeout();
-    return (rows as List)
-        .map((r) => AssignedClass.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return await fetchAllPages(
+      (from, to) => SupabaseService.client
+          .from('classes')
+          .select('id, name, darja_id')
+          .eq('tenant_id', tenantId)
+          .inFilter('id', classIds)
+          .order('name')
+          .order('id')
+          .range(from, to),
+      AssignedClass.fromJson,
+    );
   } catch (e) {
     AppLogger().warning('teacherAssignedClassesProvider failed', error: e);
     return <AssignedClass>[];
@@ -153,17 +155,19 @@ final teacherClassStudentsProvider =
   if (tenantId == null || !assigned.contains(classId)) return <Student>[];
 
   try {
-    final query = SupabaseService.client
-        .from('students')
-        .select()
-        .eq('tenant_id', tenantId)
-        .eq('class_id', classId)
-        .eq('is_active', true)
-        .order('roll_no');
-    final rows = await query.withNetworkTimeout();
-    return (rows as List)
-        .map((r) => Student.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return await fetchAllPages(
+      (from, to) => SupabaseService.client
+          .from('students')
+          .select()
+          .eq('tenant_id', tenantId)
+          .eq('class_id', classId)
+          .eq('is_active', true)
+          .isFilter('deleted_at', null)
+          .order('roll_no')
+          .order('id')
+          .range(from, to),
+      Student.fromJson,
+    );
   } catch (e) {
     AppLogger().warning('teacherClassStudentsProvider failed', error: e);
     return <Student>[];
@@ -172,13 +176,18 @@ final teacherClassStudentsProvider =
 
 /// Total student headcount across all of the teacher's assigned classes.
 final teacherStudentCountProvider = FutureProvider<int>((ref) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
   final classIds = ref.watch(teacherAssignedClassIdsProvider);
-  var total = 0;
-  for (final id in classIds) {
-    final students = await ref.watch(teacherClassStudentsProvider(id).future);
-    total += students.length;
-  }
-  return total;
+  if (tenantId == null || classIds.isEmpty) return 0;
+  // PERF-C3: one exact head-count, zero rows — previously this
+  // downloaded every assigned class's full student list to count.
+  return exactCount(SupabaseService.client
+      .from('students')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .inFilter('class_id', classIds)
+      .eq('is_active', true)
+      .isFilter('deleted_at', null));
 });
 
 /// Present headcount TODAY across the teacher's assigned classes.

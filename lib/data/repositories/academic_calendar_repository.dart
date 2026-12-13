@@ -29,6 +29,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
+import '../../core/utils/paged_query.dart';
 import '../local/app_database.dart' hide SyncQueue;
 import '../models/academic_calendar.dart';
 
@@ -314,32 +315,41 @@ class AcademicCalendarRepository implements IAcademicCalendarRepository {
   Future<List<CalendarClassRef>> listClasses({
     required String tenantId,
   }) async {
-    final classRows = await _client
-        .from('classes')
-        .select('id, name, darjas(name)')
-        .eq('tenant_id', tenantId)
-        .order('name')
-        .withNetworkTimeout();
-    // Active student counts per class (one light query).
+    final classRows = await fetchAllPages(
+      (from, to) => _client
+          .from('classes')
+          .select('id, name, darjas(name)')
+          .eq('tenant_id', tenantId)
+          .order('name')
+          .order('id')
+          .range(from, to),
+      (r) => r,
+    );
+    // Active student counts per class: exact head-counts in
+    // parallel (PERF-C3 — the old read downloaded every student's
+    // class_id and silently capped at 1,000, under-counting).
     final counts = <String, int>{};
     try {
-      final studentRows = await _client
-          .from('students')
-          .select('class_id')
-          .eq('tenant_id', tenantId)
-          .eq('is_active', true)
-          .withNetworkTimeout();
-      for (final r in studentRows as List) {
-        final classId = (r as Map<String, dynamic>)['class_id'] as String?;
-        if (classId != null) counts[classId] = (counts[classId] ?? 0) + 1;
+      final perClass = await Future.wait([
+        for (final r in classRows)
+          exactCount(_client
+              .from('students')
+              .select('id')
+              .eq('tenant_id', tenantId)
+              .eq('class_id', r['id'] as String)
+              .eq('is_active', true)
+              .isFilter('deleted_at', null)),
+      ]);
+      for (var i = 0; i < classRows.length; i++) {
+        counts[classRows[i]['id'] as String] = perClass[i];
       }
     } catch (_) {
       // Counts are display-only; the grid works without them.
     }
     return [
-      for (final r in classRows as List)
+      for (final r in classRows)
         CalendarClassRef(
-          id: (r as Map<String, dynamic>)['id'] as String,
+          id: r['id'] as String,
           name: r['name'] as String? ?? '',
           darjaName: (r['darjas'] as Map<String, dynamic>?)?['name'] as String?,
           studentCount: counts[r['id']] ?? 0,
@@ -352,15 +362,18 @@ class AcademicCalendarRepository implements IAcademicCalendarRepository {
     final ids = userIds.where((id) => id.isNotEmpty).toSet().toList();
     if (ids.isEmpty) return const {};
     try {
-      final rows = await _client
-          .from('profiles')
-          .select('id, name')
-          .inFilter('id', ids)
-          .withNetworkTimeout();
+      final rows = await fetchAllPages(
+        (from, to) => _client
+            .from('profiles')
+            .select('id, name')
+            .inFilter('id', ids)
+            .order('id')
+            .range(from, to),
+        (r) => r,
+      );
       return {
-        for (final r in rows as List)
-          if ((r as Map<String, dynamic>)['name'] is String &&
-              (r['name'] as String).trim().isNotEmpty)
+        for (final r in rows)
+          if (r['name'] is String && (r['name'] as String).trim().isNotEmpty)
             r['id'] as String: (r['name'] as String).trim(),
       };
     } catch (_) {

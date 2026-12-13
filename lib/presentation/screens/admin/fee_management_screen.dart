@@ -478,7 +478,15 @@ class _VoucherForm extends ConsumerStatefulWidget {
   ConsumerState<_VoucherForm> createState() => _VoucherFormState();
 }
 
-class _VoucherFormState extends ConsumerState<_VoucherForm> {
+class _VoucherFormState extends ConsumerState<_VoucherForm>
+    with M360DirtyFormMixin {
+  // UI-H4: unsaved dialog edits ask before discarding.
+  @override
+  List<TextEditingController> get dirtyControllers => [_amountController];
+
+  @override
+  String get dirtySnapshotExtra => '$_selectedMonth|$_selectedStudentId';
+
   final _amountController = TextEditingController();
   late final List<String> _monthValues;
   late String _selectedMonth;
@@ -517,7 +525,7 @@ class _VoucherFormState extends ConsumerState<_VoucherForm> {
         onRetry: () => ref.invalidate(allStudentsProvider),
       );
     }
-    return Column(
+    return guardForm(Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         // REG-P4-003: keyboard/focus traversal for the voucher form —
@@ -565,7 +573,7 @@ class _VoucherFormState extends ConsumerState<_VoucherForm> {
             Expanded(
               child: M360TertiaryButton(
                 label: 'منسوخ کریں',
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () => Navigator.of(context).maybePop(),
               ),
             ),
             const SizedBox(width: 12),
@@ -579,7 +587,7 @@ class _VoucherFormState extends ConsumerState<_VoucherForm> {
           ],
         ),
       ],
-    );
+    ));
   }
 
   /// Best-effort fee list for the REG-P3-053 duplicate check when the

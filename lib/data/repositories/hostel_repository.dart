@@ -17,6 +17,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
+import '../../core/utils/paged_query.dart';
 import '../models/hostel.dart';
 
 abstract class IHostelRepository {
@@ -59,15 +60,16 @@ class HostelRepository implements IHostelRepository {
 
   @override
   Future<List<HostelRoom>> listRooms({required String tenantId}) async {
-    final rows = await _client
-        .from('hostel_rooms')
-        .select()
-        .eq('tenant_id', tenantId)
-        .order('name')
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => HostelRoom.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('hostel_rooms')
+          .select()
+          .eq('tenant_id', tenantId)
+          .order('name')
+          .order('id')
+          .range(from, to),
+      HostelRoom.fromJson,
+    );
   }
 
   @override
@@ -105,16 +107,17 @@ class HostelRepository implements IHostelRepository {
   @override
   Future<List<HostelAllocation>> activeAllocations(
       {required String tenantId}) async {
-    final rows = await _client
-        .from('hostel_allocations')
-        .select('*, students(name)')
-        .eq('tenant_id', tenantId)
-        .isFilter('vacated_on', null)
-        .order('allocated_on')
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => HostelAllocation.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('hostel_allocations')
+          .select('*, students(name)')
+          .eq('tenant_id', tenantId)
+          .isFilter('vacated_on', null)
+          .order('allocated_on')
+          .order('id')
+          .range(from, to),
+      HostelAllocation.fromJson,
+    );
   }
 
   @override
@@ -166,16 +169,19 @@ class HostelRepository implements IHostelRepository {
     required String roomId,
     required DateTime date,
   }) async {
-    final rows = await _client
-        .from('hostel_roll_calls')
-        .select()
-        .eq('tenant_id', tenantId)
-        .eq('room_id', roomId)
-        .eq('roll_date', hostelDateStr(date))
-        .withNetworkTimeout();
+    final marks = await fetchAllPages(
+      (from, to) => _client
+          .from('hostel_roll_calls')
+          .select()
+          .eq('tenant_id', tenantId)
+          .eq('room_id', roomId)
+          .eq('roll_date', hostelDateStr(date))
+          .order('id')
+          .range(from, to),
+      HostelRollCall.fromJson,
+    );
     final out = <String, HostelRollCall>{};
-    for (final r in rows as List) {
-      final m = HostelRollCall.fromJson(r as Map<String, dynamic>);
+    for (final m in marks) {
       out[m.studentId] = m;
     }
     return out;

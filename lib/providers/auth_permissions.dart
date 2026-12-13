@@ -68,21 +68,25 @@ extension AuthNotifierPermissions on AuthNotifier {
   /// the previous value instead of demoting offline users (SEC-L34).
   Future<bool?> _checkPlatformAdminTriState(String userId) async {
     try {
-      final adminRow = await SupabaseService.client
-          .from('platform_admins')
-          .select('role')
-          .eq('user_id', userId)
-          .maybeSingle();
-      if (adminRow != null) return true;
+      // PERF-H1: both checks in parallel with timeouts — previously
+      // sequential with none, on the splash critical path.
       // Super admins (public.super_admins, migration 023) are platform
-      // admins even without a platform_admins row — the old query missed
-      // them, so a super admin silently landed on a tenant dashboard.
-      final superRow = await SupabaseService.client
-          .from('super_admins')
-          .select('user_id')
-          .eq('user_id', userId)
-          .maybeSingle();
-      return superRow != null;
+      // admins even without a platform_admins row.
+      final rows = await Future.wait([
+        SupabaseService.client
+            .from('platform_admins')
+            .select('role')
+            .eq('user_id', userId)
+            .maybeSingle()
+            .timeout(const Duration(seconds: 8)),
+        SupabaseService.client
+            .from('super_admins')
+            .select('user_id')
+            .eq('user_id', userId)
+            .maybeSingle()
+            .timeout(const Duration(seconds: 8)),
+      ]);
+      return rows[0] != null || rows[1] != null;
     } catch (e, st) {
       ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/platform-admin-check');
       return null;
@@ -99,7 +103,8 @@ extension AuthNotifierPermissions on AuthNotifier {
           .from('user_accounts')
           .select('is_active')
           .eq('id', userId)
-          .maybeSingle();
+          .maybeSingle()
+          .timeout(const Duration(seconds: 8));
       if (row == null) return null; // no row yet — not our call to judge
       return (row['is_active'] as bool?) ?? true;
     } catch (e, st) {

@@ -16,7 +16,6 @@ import 'package:madrasa_360/core/errors/error_boundary.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
-import '../../../core/observability/app_logger.dart';
 import '../../../core/utils/money_format.dart';
 
 class PlansScreen extends StatefulWidget {
@@ -48,9 +47,10 @@ class _PlansScreenState extends State<PlansScreen> {
       final rows =
           await _client.from('license_plans').select().order('price_monthly');
       _plans = List<Map<String, dynamic>>.from(rows);
-    } catch (e) {
-      AppLogger().warning('_PlansScreenState._load failed', error: e);
-      _error = e.toString();
+    } catch (e, st) {
+      // CODE-H2: raw error logged via ErrorBoundary; UI gets only the
+      // safe Urdu message (retry action stays on the error state).
+      _error = ErrorBoundary.handleErrorSimple(e, st, tag: 'master/plans');
     }
     if (mounted) setState(() => _loading = false);
   }

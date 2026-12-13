@@ -31,7 +31,8 @@ Future<bool> mustChangePassword({
         .select('must_change_password')
         .eq('tenant_id', tenantId)
         .eq('user_id', userId)
-        .maybeSingle();
+        .maybeSingle()
+        .timeout(const Duration(seconds: 8));
     return row?['must_change_password'] == true;
   } catch (e) {
     AppLogger().warning('mustChangePassword failed', error: e);

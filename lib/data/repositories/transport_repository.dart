@@ -13,6 +13,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
+import '../../core/utils/paged_query.dart';
 import '../models/transport.dart';
 
 abstract class ITransportRepository {
@@ -47,15 +48,16 @@ class TransportRepository implements ITransportRepository {
 
   @override
   Future<List<TransportRoute>> listRoutes({required String tenantId}) async {
-    final rows = await _client
-        .from('transport_routes')
-        .select()
-        .eq('tenant_id', tenantId)
-        .order('name')
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => TransportRoute.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('transport_routes')
+          .select()
+          .eq('tenant_id', tenantId)
+          .order('name')
+          .order('id')
+          .range(from, to),
+      TransportRoute.fromJson,
+    );
   }
 
   @override
@@ -93,16 +95,17 @@ class TransportRepository implements ITransportRepository {
   @override
   Future<List<TransportStudent>> activeRiders(
       {required String tenantId}) async {
-    final rows = await _client
-        .from('transport_students')
-        .select('*, students(name)')
-        .eq('tenant_id', tenantId)
-        .eq('is_active', true)
-        .order('created_at')
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => TransportStudent.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('transport_students')
+          .select('*, students(name)')
+          .eq('tenant_id', tenantId)
+          .eq('is_active', true)
+          .order('created_at')
+          .order('id')
+          .range(from, to),
+      TransportStudent.fromJson,
+    );
   }
 
   @override

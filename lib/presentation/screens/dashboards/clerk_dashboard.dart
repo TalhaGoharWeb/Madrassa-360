@@ -46,6 +46,7 @@ class _ClerkDashboardScreenState extends ConsumerState<ClerkDashboardScreen> {
   /// swallowed here because the dashboard renders its own AsyncValue
   /// error states.
   Future<void> _refresh() async {
+    ref.invalidate(feeAggregateProvider);
     ref.invalidate(feeSummaryProvider);
     ref.invalidate(newAdmissionsProvider);
     ref.invalidate(todayCollectionProvider);

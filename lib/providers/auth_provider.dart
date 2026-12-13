@@ -113,11 +113,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
       if (_repo.isSignedIn) {
         // The SIGNED_IN event may also fire for the restored session;
-        // _handleSignedIn is idempotent.
-        await _handleSignedIn();
+        // _handleSignedIn is idempotent. PERF-H1: hard deadline —
+        // the splash must never hang forever on a stalled chain;
+        // on timeout the user lands on login with an honest error
+        // (and a late-completing wiring still recovers the route).
+        await _handleSignedIn().timeout(const Duration(seconds: 30));
       } else {
         await _handleSignedOut();
       }
+    } on TimeoutException catch (e, st) {
+      ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/restore-timeout');
+      state = AuthState.error(
+          'جواب میں تاخیر ہوئی — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں');
     } catch (e, st) {
       ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/restore-session');
       await _handleSignedOut();
@@ -148,7 +155,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       await _repo.signIn(email: email, password: password);
       await _recordLoginSuccess();
       // The SIGNED_IN event will also fire; _handleSignedIn is idempotent.
-      await _handleSignedIn();
+      await _handleSignedIn().timeout(const Duration(seconds: 30));
       return state.isAuthenticated;
     } on AppException catch (e, st) {
       // Phase 7: classify (already typed) + log + health counter via the
@@ -459,11 +466,30 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
       await StorageService.saveString(kLastUserIdKey, user.id);
 
+      // PERF-H1: account-active check and tenant wiring are
+      // independent — run them concurrently instead of serially on
+      // the splash path. Both are internally time-bounded.
+      final activeFuture = _checkAccountActive(user.id);
+      final wiringFuture = () async {
+        List<TenantMembership> ms = <TenantMembership>[];
+        var admin = false;
+        var ok = true;
+        try {
+          _ref.invalidate(tenantMembershipsProvider);
+          await _ref.read(activeTenantIdProvider.notifier).init();
+          ms = await _ref.read(tenantMembershipsProvider.future);
+          admin = await _checkPlatformAdmin(user.id);
+        } catch (e, st) {
+          ok = false;
+          ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/tenant-wiring');
+        }
+        return (memberships: ms, isPlatformAdmin: admin, tenantLoadOk: ok);
+      }();
       // SEC-M26: proactively refuse deactivated accounts on session
       // establish (restore or fresh login). Best-effort: on network/RLS
       // failure we keep the session (offline tolerance) — a server-side
       // ban still kills the session at the next token refresh.
-      final active = await _checkAccountActive(user.id);
+      final active = await activeFuture;
       if (active == false) {
         // Local-only sign-out: the server session is already dead for
         // banned users (or dies at the next refresh). Going through the
@@ -471,6 +497,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
         // the error message below, so the persisted session is removed
         // directly and _handleSignedOut() runs exactly once here.
         await SupabaseService.authStorage?.removePersistedSession();
+        // Concurrent wiring may have set an active tenant already.
+        await _ref.read(activeTenantIdProvider.notifier).clear();
         await _handleSignedOut();
         state = AuthState.error(
           'آپ کا اکاؤنٹ غیر فعال کر دیا گیا ہے — براہ کرم منتظم سے رابطہ کریں',
@@ -478,25 +506,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
         return;
       }
 
-      // Phase 3 wiring: restore/pick the active tenant, then load memberships.
-      List<TenantMembership> memberships = <TenantMembership>[];
-      bool isPlatformAdmin = false;
-      bool tenantLoadOk = true;
-      try {
-        // Drop any cached membership list (e.g. the empty list cached while
-        // signed out) so the reads below use the just-established session.
-        // Without this, a stale [] survived into the routing decision and
-        // every tenant user landed on NoAccessScreen.
-        _ref.invalidate(tenantMembershipsProvider);
-        await _ref.read(activeTenantIdProvider.notifier).init();
-        memberships = await _ref.read(tenantMembershipsProvider.future);
-        isPlatformAdmin = await _checkPlatformAdmin(user.id);
-      } catch (e, st) {
-        // Tenant wiring must not fail the login itself (e.g. flaky network):
-        // fall back to any previously restored active tenant below.
-        tenantLoadOk = false;
-        ErrorBoundary.handleErrorSimple(e, st, tag: 'auth/tenant-wiring');
-      }
+      // Phase 3 wiring (started concurrently above): memberships
+      // were re-read after invalidating any stale signed-out cache,
+      // so the routing decision never sees a cached empty list.
+      // Tenant wiring failure must not fail the login itself (e.g.
+      // flaky network): fall back to any previously restored tenant.
+      final wiring = await wiringFuture;
+      final memberships = wiring.memberships;
+      final isPlatformAdmin = wiring.isPlatformAdmin;
+      final tenantLoadOk = wiring.tenantLoadOk;
 
       final tenantId = _ref.read(activeTenantIdProvider);
       final perms = await _loadPermissionsForActiveTenant(

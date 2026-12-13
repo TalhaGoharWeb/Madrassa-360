@@ -29,6 +29,7 @@ import '../../data/local/app_database.dart' hide SyncQueue;
 import '../../core/sync/sync_engine.dart';
 import '../models/staff.dart';
 import '../../core/services/supabase_service.dart';
+import '../../core/utils/paged_query.dart';
 
 // ─────────────────────────────────────────────
 // Interface (reads + upsert/delete)
@@ -61,15 +62,20 @@ class LocalStaffRepository implements IStaffRepository {
 
   @override
   Future<List<Staff>> getStaff({required String tenantId}) async {
-    final response = await _client
-        .from('staff')
-        .select()
-        .eq('tenant_id', tenantId)
-        .eq('is_active', true)
-        .order('name');
-    return (response as List)
-        .map((row) => Staff.fromJson(row as Map<String, dynamic>))
-        .toList();
+    // PERF-H3: paged past the 1,000-row cap, tombstones excluded,
+    // per-page timeout (previously no timeout at all).
+    return fetchAllPages(
+      (from, to) => _client
+          .from('staff')
+          .select()
+          .eq('tenant_id', tenantId)
+          .eq('is_active', true)
+          .isFilter('deleted_at', null)
+          .order('name')
+          .order('id')
+          .range(from, to),
+      Staff.fromJson,
+    );
   }
 
   @override

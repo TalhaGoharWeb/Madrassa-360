@@ -231,6 +231,9 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
       }
       // Invalidate fee lists so the new balance shows everywhere.
       ref.invalidate(allFeesProvider);
+      ref.invalidate(outstandingFeesProvider);
+      ref.invalidate(feeAggregateProvider);
+      ref.invalidate(feeStatusMapProvider);
       ref.invalidate(feesByStudentProvider(widget.fee.studentId));
     } on PostgrestException catch (e) {
       AppLogger()

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/observability/app_logger.dart';
@@ -45,6 +47,12 @@ class AuthGate extends ConsumerStatefulWidget {
 class _AuthGateState extends ConsumerState<AuthGate> {
   bool _restoreDone = false;
 
+  /// PERF-H1: restore deadline — past this the splash shows an
+  /// honest error + retry instead of spinning forever.
+  Timer? _deadline;
+  bool _timedOut = false;
+  static const _restoreDeadline = Duration(seconds: 25);
+
   /// True once the forced-change check has settled (checked or skipped).
   bool _gateCheckDone = false;
 
@@ -58,15 +66,32 @@ class _AuthGateState extends ConsumerState<AuthGate> {
   @override
   void initState() {
     super.initState();
+    _startRestore();
+  }
+
+  @override
+  void dispose() {
+    _deadline?.cancel();
+    super.dispose();
+  }
+
+  void _startRestore() {
+    _deadline?.cancel();
+    _timedOut = false;
+    _deadline = Timer(_restoreDeadline, () {
+      if (mounted && !_restoreDone) setState(() => _timedOut = true);
+    });
     // restoreSession() catches its own errors, but guard anyway: the gate
     // must never strand the user on the splash.
     ref.read(authProvider.notifier).restoreSession().then((_) async {
+      _deadline?.cancel();
       if (!mounted) return;
       setState(() => _restoreDone = true);
       await _checkForceChange();
       if (!mounted) return;
       setState(() => _gateCheckDone = true);
     }).catchError((e) {
+      _deadline?.cancel();
       AppLogger()
           .warning('AuthGate.initState: restoreSession failed', error: e);
       if (mounted) {
@@ -121,7 +146,20 @@ class _AuthGateState extends ConsumerState<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_restoreDone || !_gateCheckDone) return const SplashScreen();
+    if (!_restoreDone || !_gateCheckDone) {
+      return SplashScreen(
+        errorMessage: _timedOut
+            ? 'جواب میں تاخیر ہوئی — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں'
+            : null,
+        onRetry: _timedOut
+            ? () => setState(() {
+                  _restoreDone = false;
+                  _gateCheckDone = false;
+                  _startRestore();
+                })
+            : null,
+      );
+    }
 
     // SEC-H13: password-recovery mode takes precedence over every other
     // route — the user must set a new password before entering the app.

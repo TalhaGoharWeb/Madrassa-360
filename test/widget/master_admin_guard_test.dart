@@ -15,6 +15,7 @@
 /// without a live backend or a production refactor.
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:madrasa_360/core/widgets/master_admin_guard.dart';
@@ -30,10 +31,15 @@ void main() {
   });
 
   Future<void> pumpGuard(WidgetTester tester) async {
+    // CODE-H1: the guard's sign-out now runs through the guarded
+    // logout flow (Riverpod), so it needs a ProviderScope like every
+    // production mount point.
     await tester.pumpWidget(
-      const MaterialApp(
-        home: MasterAdminGuard(
-          child: Text('SECRET-ADMIN-CHILD'),
+      const ProviderScope(
+        child: MaterialApp(
+          home: MasterAdminGuard(
+            child: Text('SECRET-ADMIN-CHILD'),
+          ),
         ),
       ),
     );
@@ -47,10 +53,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // Deny panel content.
-      expect(find.text('Access denied'), findsOneWidget);
-      expect(find.textContaining('restricted to platform operators'),
-          findsOneWidget);
-      expect(find.widgetWithText(ElevatedButton, 'Sign out'), findsOneWidget);
+      expect(find.text('رسائی نہیں ہے'), findsOneWidget);
+      expect(find.textContaining('صرف پلیٹ فارم آپریٹرز'), findsOneWidget);
+      expect(find.widgetWithText(ElevatedButton, 'لاگ آؤٹ'), findsOneWidget);
 
       // Fails closed: the protected child must not exist in the tree.
       expect(find.text('SECRET-ADMIN-CHILD'), findsNothing);

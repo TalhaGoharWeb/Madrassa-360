@@ -235,6 +235,41 @@ class _HifzStudentPageState extends ConsumerState<HifzStudentPage> {
   final _listener = TextEditingController();
   final _notes = TextEditingController();
 
+  // UI-H4 dirty snapshots: entry form captured after seeding in
+  // initState; progress form captured when its async seed lands.
+  String _initialSnapshot = '';
+  String? _progressSnapshot;
+
+  String _snapshot() => [
+        _track,
+        _sabaqGrade,
+        _sabqiGrade,
+        _manzilGrade,
+        _sabaqPara.text,
+        _sabaqSurah.text,
+        _sabaqFrom.text,
+        _sabaqTo.text,
+        _sabaqMistakes.text,
+        _sabqiPara.text,
+        _sabqiMistakes.text,
+        _manzilPara.text,
+        _manzilMistakes.text,
+        _listener.text,
+        _notes.text,
+      ].join('|');
+
+  String _progressSnapshotNow() => [
+        _completedParas.text,
+        _currentPara.text,
+        _startedOn,
+        _targetDate,
+      ].join('|');
+
+  bool get _isDirty =>
+      _snapshot() != _initialSnapshot ||
+      (_progressSnapshot != null &&
+          _progressSnapshotNow() != _progressSnapshot);
+
   // Progress editing state, seeded once detail data arrives.
   bool _progressSeeded = false;
   final _completedParas = TextEditingController();
@@ -265,6 +300,7 @@ class _HifzStudentPageState extends ConsumerState<HifzStudentPage> {
     set(_manzilMistakes, e?.manzilMistakes);
     _listener.text = e?.listenerName ?? '';
     _notes.text = e?.notes ?? '';
+    _initialSnapshot = _snapshot();
   }
 
   @override
@@ -381,6 +417,7 @@ class _HifzStudentPageState extends ConsumerState<HifzStudentPage> {
             ),
           );
       ref.invalidate(hifzStudentDetailProvider(widget.student.id));
+      _progressSnapshot = _progressSnapshotNow();
       if (mounted) showM360SnackBar(context, 'پیش رفت محفوظ ہو گئی');
     } catch (e) {
       if (mounted) {
@@ -401,65 +438,82 @@ class _HifzStudentPageState extends ConsumerState<HifzStudentPage> {
         ref.watch(hasPermissionProvider(AppPermissions.recordHifz));
     final detailAsync = ref.watch(hifzStudentDetailProvider(widget.student.id));
 
-    return ShellPageBody(
-      bottomNavigationBar: canRecord
-          ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(M360Spacing.md),
-                child: M360PrimaryButton(
-                  label: 'ریکارڈ محفوظ کریں',
-                  isLoading: _saving,
-                  fullWidth: true,
-                  onPressed: () => _save(canRecord),
+    return M360DirtyGuard(
+        isDirty: () => _isDirty,
+        dirtyListenable: Listenable.merge([
+          _sabaqPara,
+          _sabaqSurah,
+          _sabaqFrom,
+          _sabaqTo,
+          _sabaqMistakes,
+          _sabqiPara,
+          _sabqiMistakes,
+          _manzilPara,
+          _manzilMistakes,
+          _listener,
+          _notes,
+          _completedParas,
+          _currentPara,
+        ]),
+        child: ShellPageBody(
+          bottomNavigationBar: canRecord
+              ? SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(M360Spacing.md),
+                    child: M360PrimaryButton(
+                      label: 'ریکارڈ محفوظ کریں',
+                      isLoading: _saving,
+                      fullWidth: true,
+                      onPressed: () => _save(canRecord),
+                    ),
+                  ),
+                )
+              : null,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+                M360Spacing.md, 0, M360Spacing.md, M360Spacing.lg),
+            children: [
+              PageHeader(
+                title: widget.student.name.isEmpty
+                    ? 'حفظ کا ریکارڈ'
+                    : widget.student.name,
+                description: joinMeta([
+                  if (widget.student.rollNo.isNotEmpty)
+                    'رول نمبر ${widget.student.rollNo}',
+                  urduLongDate(widget.date),
+                ]),
+              ),
+              if (!canRecord)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: M360Spacing.sm),
+                  child: Text(
+                    'آپ صرف ریکارڈ دیکھ سکتے ہیں — درج کرنے کی اجازت نہیں ہے',
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: context.fg(AppColors.accentDark),
+                    ),
+                  ),
+                ),
+              _entryCard(canRecord),
+              const SizedBox(height: M360Spacing.md),
+              detailAsync.when(
+                loading: () => const M360LoadingState(itemCount: 3),
+                error: (e, _) => M360ErrorState(
+                  message: 'پیش رفت اور پچھلا ریکارڈ لوڈ نہیں ہو سکا',
+                  onRetry: () => ref
+                      .invalidate(hifzStudentDetailProvider(widget.student.id)),
+                ),
+                data: (detail) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _trackerCard(detail.progress, canRecord),
+                    const SizedBox(height: M360Spacing.md),
+                    _historyCard(detail.history),
+                  ],
                 ),
               ),
-            )
-          : null,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(
-            M360Spacing.md, 0, M360Spacing.md, M360Spacing.lg),
-        children: [
-          PageHeader(
-            title: widget.student.name.isEmpty
-                ? 'حفظ کا ریکارڈ'
-                : widget.student.name,
-            description: joinMeta([
-              if (widget.student.rollNo.isNotEmpty)
-                'رول نمبر ${widget.student.rollNo}',
-              urduLongDate(widget.date),
-            ]),
+            ],
           ),
-          if (!canRecord)
-            Padding(
-              padding: const EdgeInsets.only(bottom: M360Spacing.sm),
-              child: Text(
-                'آپ صرف ریکارڈ دیکھ سکتے ہیں — درج کرنے کی اجازت نہیں ہے',
-                style: AppTypography.bodyMedium.copyWith(
-                  color: context.fg(AppColors.accentDark),
-                ),
-              ),
-            ),
-          _entryCard(canRecord),
-          const SizedBox(height: M360Spacing.md),
-          detailAsync.when(
-            loading: () => const M360LoadingState(itemCount: 3),
-            error: (e, _) => M360ErrorState(
-              message: 'پیش رفت اور پچھلا ریکارڈ لوڈ نہیں ہو سکا',
-              onRetry: () =>
-                  ref.invalidate(hifzStudentDetailProvider(widget.student.id)),
-            ),
-            data: (detail) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _trackerCard(detail.progress, canRecord),
-                const SizedBox(height: M360Spacing.md),
-                _historyCard(detail.history),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+        ));
   }
 
   Widget _entryCard(bool canRecord) {
@@ -579,6 +633,7 @@ class _HifzStudentPageState extends ConsumerState<HifzStudentPage> {
       }
       _startedOn = progress?.startedOn;
       _targetDate = progress?.targetDate;
+      _progressSnapshot = _progressSnapshotNow();
     }
     final completed = progress?.completedParas ?? 0;
     final projected = progress?.projectedCompletion();

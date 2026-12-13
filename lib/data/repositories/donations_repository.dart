@@ -17,6 +17,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/network_timeout.dart';
+import '../../core/utils/paged_query.dart';
 import '../models/donations.dart';
 import '../models/finance.dart';
 
@@ -27,9 +28,12 @@ abstract class IDonationsRepository {
   /// Donation-fund income rows, newest first. Draft/void rows are
   /// included so the register can show their honest status; totals
   /// count posted only (see FundTotals).
+  /// [limit] null (default) = complete register, paged past the
+  /// 1,000-row cap — fund totals fold this list, so a silent window
+  /// would under-report money (PERF-H3).
   Future<List<Donation>> listDonations({
     required String tenantId,
-    int limit = 500,
+    int? limit,
   });
 
   /// Record one donation atomically via the RPC. [idempotencyKey]
@@ -73,35 +77,38 @@ class DonationsRepository implements IDonationsRepository {
 
   @override
   Future<List<Donor>> listDonors({required String tenantId}) async {
-    final rows = await _client
-        .from('donors')
-        .select('id, tenant_id, name, phone, address, notes')
-        .eq('tenant_id', tenantId)
-        .order('name')
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => Donor.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('donors')
+          .select('id, tenant_id, name, phone, address, notes')
+          .eq('tenant_id', tenantId)
+          .order('name')
+          .order('id')
+          .range(from, to),
+      Donor.fromJson,
+    );
   }
 
   @override
   Future<List<Donation>> listDonations({
     required String tenantId,
-    int limit = 500,
+    int? limit,
   }) async {
-    final rows = await _client
-        .from('income')
-        .select('id, tenant_id, source_type, donor_id, donor_name, amount, '
-            'method, received_date, receipt_number, description, status')
-        .eq('tenant_id', tenantId)
-        .inFilter('source_type', _fundValues)
-        .order('received_date', ascending: false)
-        .order('created_at', ascending: false)
-        .limit(limit)
-        .withNetworkTimeout();
-    return (rows as List)
-        .map((r) => Donation.fromJson(r as Map<String, dynamic>))
-        .toList();
+    return fetchAllPages(
+      (from, to) => _client
+          .from('income')
+          .select('id, tenant_id, source_type, donor_id, donor_name, amount, '
+              'method, received_date, receipt_number, description, status')
+          .eq('tenant_id', tenantId)
+          .inFilter('source_type', _fundValues)
+          .isFilter('deleted_at', null)
+          .order('received_date', ascending: false)
+          .order('created_at', ascending: false)
+          .order('id')
+          .range(from, to),
+      Donation.fromJson,
+      maxRows: limit,
+    );
   }
 
   @override

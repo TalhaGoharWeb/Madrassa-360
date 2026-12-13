@@ -191,3 +191,104 @@ class PageContainer extends StatelessWidget {
     return RefreshIndicator(onRefresh: onRefresh!, child: scrollView);
   }
 }
+
+/// Page whose [header] scrolls away with the content while one
+/// essential bar ([sticky] — a TabBar, a section-chip row) stays
+/// pinned, and [body] (usually a TabBarView or a list) gets every
+/// remaining pixel (deep audit 2026-12-13, UI-H1).
+///
+/// The old pattern pinned PageHeader + search + TabBar above the
+/// list inside the shell's own header/bottom-nav, leaving ~280dp of
+/// a 360×780 phone for the actual list on library/finance/results/
+/// reports. Attendance/staff/students were fixed earlier by letting
+/// controls scroll with content; this is that pattern as a shared
+/// component: header (and any search field folded into it) scrolls
+/// off, only [sticky] remains, so the body viewport grows to the
+/// full height minus the sticky bar as soon as the user scrolls.
+class M360ScrollingHeaderPage extends StatelessWidget {
+  /// Creates a scrolling-header page.
+  const M360ScrollingHeaderPage({
+    super.key,
+    required this.header,
+    required this.body,
+    this.sticky,
+    this.stickyHeight = kTextTabBarHeight,
+    this.maxWidth,
+    this.gutter = M360Spacing.md,
+  });
+
+  /// Scrolls away with the content (PageHeader, search field, …).
+  final Widget header;
+
+  /// The one essential bar that stays pinned (TabBar / chip row).
+  final Widget? sticky;
+
+  /// Exact height of [sticky]; the pinned sliver reserves this much.
+  final double stickyHeight;
+
+  /// Content below the sticky bar; manages its own scroll
+  /// (TabBarView of lists, a ListView, …).
+  final Widget body;
+
+  /// Max content width override; defaults to the desktop layout max.
+  final double? maxWidth;
+
+  /// Horizontal gutter around the whole page. Screens whose body
+  /// already pads itself (finance tabs, results, reports) pass 0 so
+  /// the body does not gain a second gutter; their header then
+  /// carries its own horizontal padding.
+  final double gutter;
+
+  @override
+  Widget build(BuildContext context) {
+    return M360ConstrainedWidth(
+        maxWidth: maxWidth,
+        gutter: gutter,
+        child: NestedScrollView(
+          headerSliverBuilder: (context, innerBoxIsScrolled) => [
+            SliverToBoxAdapter(child: header),
+            if (sticky != null)
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _StickyBarDelegate(
+                  height: stickyHeight,
+                  // Opaque: list content must not show through the
+                  // pinned bar while it slides underneath. Body-top
+                  // controls (a tab's search/filter row) slide under
+                  // the bar while the list is scrolled and reappear
+                  // when it returns to the top and the header
+                  // re-expands — the standard pinned-bar behaviour.
+                  child: ColoredBox(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    child: sticky!,
+                  ),
+                ),
+              ),
+          ],
+          body: body,
+        ));
+  }
+}
+
+class _StickyBarDelegate extends SliverPersistentHeaderDelegate {
+  const _StickyBarDelegate({required this.height, required this.child});
+
+  final double height;
+  final Widget child;
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(
+      BuildContext context, double shrinkOffset, bool overlapsContent) {
+    return SizedBox(height: height, child: child);
+  }
+
+  @override
+  bool shouldRebuild(_StickyBarDelegate oldDelegate) =>
+      oldDelegate.height != height || oldDelegate.child != child;
+}
