@@ -480,3 +480,478 @@ fnTest(
     assertError(r, 409, "last_platform_owner");
   },
 );
+
+// ── N-5 (Wave E): peer equal-rank takeover ───────────────────────
+// Strictly-lower only: equal-rank peers cannot reset/delete/
+// deactivate/remove/re-role each other or mint peers. Owner may mint
+// a co-owner but cannot mutate a peer owner. Platform owner free.
+
+function legacyStub(
+  callerRole: string,
+  targetRole: string,
+  extra: Record<string, unknown> = {},
+) {
+  return {
+    users: { [MEMBER_TOKEN]: { id: MEMBER_ID, email: "caller@test.local" } },
+    memberships: [
+      { tenant_id: TENANT_ID, user_id: MEMBER_ID, role: callerRole },
+      { tenant_id: TENANT_ID, user_id: TARGET_ID, role: targetRole },
+      // Second owner so last-owner protection is never what blocks.
+      {
+        tenant_id: TENANT_ID,
+        user_id: "99999999-9999-4999-8999-999999999999",
+        role: "tenant_owner",
+      },
+    ],
+    tenants: { [TENANT_ID]: { id: TENANT_ID, status: "active" } },
+    ...extra,
+  };
+}
+
+function roleRows(...keys: string[]) {
+  return {
+    tableRows: {
+      tenant_roles: keys.map((key, i) => ({
+        id: `role-${i}`,
+        tenant_id: TENANT_ID,
+        key,
+        is_active: true,
+      })),
+    },
+  };
+}
+
+for (
+  const [label, caller, target] of [
+    ["tenant_admin", "tenant_admin", "tenant_admin"],
+    ["mohtamim", "mohtamim", "mohtamim"],
+    ["tenant_owner", "tenant_owner", "tenant_owner"],
+  ] as const
+) {
+  fnTest(
+    `N-5: ${label} cannot reset peer ${label} password`,
+    "manage-users",
+    legacyStub(caller, target, { authAdmin: {} }),
+    async ({ base, requests }) => {
+      const r = await postJson(
+        base,
+        { action: "update_user", user_id: TARGET_ID, password: "secret123456" },
+        MEMBER_TOKEN,
+      );
+      assertError(r, 403, "forbidden");
+      assert(
+        !requests.some((q) => q.startsWith("PUT /auth/v1/admin/users")),
+        `peer reset reached GoTrue admin: ${requests.join(" | ")}`,
+      );
+    },
+  );
+  fnTest(
+    `N-5: ${label} cannot delete peer ${label}`,
+    "manage-users",
+    legacyStub(caller, target, { authAdmin: {} }),
+    async ({ base }) => {
+      const r = await postJson(
+        base,
+        { action: "delete_user", user_id: TARGET_ID },
+        MEMBER_TOKEN,
+      );
+      assertError(r, 403, "forbidden");
+    },
+  );
+  fnTest(
+    `N-5: ${label} cannot deactivate peer ${label}`,
+    "manage-users",
+    legacyStub(caller, target, { authAdmin: {} }),
+    async ({ base }) => {
+      const r = await postJson(
+        base,
+        { action: "set_active", user_id: TARGET_ID, active: false },
+        MEMBER_TOKEN,
+      );
+      assertError(r, 403, "forbidden");
+    },
+  );
+  fnTest(
+    `N-5: ${label} cannot remove peer ${label} membership`,
+    "manage-users",
+    legacyStub(caller, target),
+    async ({ base }) => {
+      const r = await postJson(
+        base,
+        {
+          action: "remove_membership",
+          user_id: TARGET_ID,
+          tenant_id: TENANT_ID,
+        },
+        MEMBER_TOKEN,
+      );
+      assertError(r, 403, "forbidden");
+    },
+  );
+}
+
+fnTest(
+  "N-5: tenant_admin cannot mint a peer tenant_admin (create_user)",
+  "manage-users",
+  legacyStub("tenant_admin", "teacher", {
+    ...roleRows("tenant_admin"),
+    authAdmin: {},
+  }),
+  async ({ base, requests }) => {
+    const r = await postJson(
+      base,
+      {
+        action: "create_user",
+        email: "peer@test.local",
+        password: "secret123456",
+        tenant_id: TENANT_ID,
+        role: "tenant_admin",
+      },
+      MEMBER_TOKEN,
+    );
+    assertError(r, 403, "forbidden");
+    assert(
+      !requests.some((q) => q.startsWith("POST /auth/v1/admin/users")),
+      "peer mint reached GoTrue admin",
+    );
+  },
+);
+
+fnTest(
+  "N-5: mohtamim cannot assign mohtamim (promote to peer)",
+  "manage-users",
+  legacyStub("mohtamim", "teacher", roleRows("mohtamim")),
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      {
+        action: "assign_membership",
+        user_id: TARGET_ID,
+        tenant_id: TENANT_ID,
+        role: "mohtamim",
+      },
+      MEMBER_TOKEN,
+    );
+    assertError(r, 403, "forbidden");
+  },
+);
+
+fnTest(
+  "N-5: tenant_admin can still reset a teacher (lower rank) + reflag",
+  "manage-users",
+  legacyStub("tenant_admin", "teacher", { authAdmin: {} }),
+  async ({ base, bodies }) => {
+    const r = await postJson(
+      base,
+      { action: "update_user", user_id: TARGET_ID, password: "secret123456" },
+      MEMBER_TOKEN,
+    );
+    assertEq(r.status, 200, r.text);
+    assertEq(
+      (r.body as Record<string, unknown>)["must_change_flagged"],
+      true,
+      r.text,
+    );
+    const reflag = bodies.find((x) =>
+      x.method === "PATCH" && x.path === "/rest/v1/tenant_memberships"
+    );
+    assert(reflag, "expected must-change reflag PATCH");
+    assertEq(
+      (reflag!.body as Record<string, unknown>)["must_change_password"],
+      true,
+    );
+  },
+);
+
+fnTest(
+  "N-5: mohtamim can still reset tenant_admin (95 > 90)",
+  "manage-users",
+  legacyStub("mohtamim", "tenant_admin", { authAdmin: {} }),
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      { action: "update_user", user_id: TARGET_ID, password: "secret123456" },
+      MEMBER_TOKEN,
+    );
+    assertEq(r.status, 200, r.text);
+  },
+);
+
+fnTest(
+  "N-5: tenant_admin can delete a teacher (lower rank)",
+  "manage-users",
+  legacyStub("tenant_admin", "teacher", { authAdmin: {} }),
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      { action: "delete_user", user_id: TARGET_ID },
+      MEMBER_TOKEN,
+    );
+    assertEq(r.status, 200, r.text);
+  },
+);
+
+fnTest(
+  "N-5: tenant_owner may assign tenant_owner (co-owner) to a teacher",
+  "manage-users",
+  legacyStub("tenant_owner", "teacher", roleRows("tenant_owner")),
+  async ({ base, bodies }) => {
+    const r = await postJson(
+      base,
+      {
+        action: "assign_membership",
+        user_id: TARGET_ID,
+        tenant_id: TENANT_ID,
+        role: "tenant_owner",
+      },
+      MEMBER_TOKEN,
+    );
+    assertEq(r.status, 200, r.text);
+    // Existing member: role change must NOT re-flag must-change.
+    const upsert = bodies.find((x) =>
+      x.method === "POST" && x.path === "/rest/v1/tenant_memberships"
+    );
+    assert(upsert, "expected membership upsert");
+    assert(
+      !("must_change_password" in (upsert!.body as Record<string, unknown>)),
+      `role change re-flagged must-change: ${JSON.stringify(upsert!.body)}`,
+    );
+  },
+);
+
+fnTest(
+  "N-5: tenant_admin cannot assign tenant_owner",
+  "manage-users",
+  legacyStub("tenant_admin", "teacher", roleRows("tenant_owner")),
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      {
+        action: "assign_membership",
+        user_id: TARGET_ID,
+        tenant_id: TENANT_ID,
+        role: "tenant_owner",
+      },
+      MEMBER_TOKEN,
+    );
+    assertError(r, 403, "forbidden");
+  },
+);
+
+fnTest(
+  "N-5: platform owner can reset a tenant_owner (unrestricted)",
+  "manage-users",
+  adminStub({
+    memberships: [
+      { tenant_id: TENANT_ID, user_id: TARGET_ID, role: "tenant_owner" },
+    ],
+    authAdmin: {},
+  }),
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      { action: "update_user", user_id: TARGET_ID, password: "secret123456" },
+      ADMIN_TOKEN,
+    );
+    assertEq(r.status, 200, r.text);
+  },
+);
+
+fnTest(
+  "N-5: tenant_admin cannot reset unknown-rank managerial role holder",
+  "manage-users",
+  legacyStub("tenant_admin", "vice_principal", {
+    authAdmin: {},
+    rpc: {
+      user_effective_permission: (p: Record<string, unknown>) =>
+        p["p_user_id"] === TARGET_ID,
+    },
+  }),
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      { action: "update_user", user_id: TARGET_ID, password: "secret123456" },
+      MEMBER_TOKEN,
+    );
+    assertError(r, 403, "forbidden");
+  },
+);
+
+fnTest(
+  "N-5: tenant_admin cannot assign unknown-rank managerial role",
+  "manage-users",
+  legacyStub("tenant_admin", "teacher", {
+    tableRows: {
+      tenant_roles: [{
+        id: "role-vp",
+        tenant_id: TENANT_ID,
+        key: "vice_principal",
+        is_active: true,
+      }],
+      tenant_role_permissions: [{
+        tenant_role_id: "role-vp",
+        permission_id: "perm-1",
+      }],
+      permissions: [{ id: "perm-1", code: "roles.assign" }],
+    },
+  }),
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      {
+        action: "assign_membership",
+        user_id: TARGET_ID,
+        tenant_id: TENANT_ID,
+        role: "vice_principal",
+      },
+      MEMBER_TOKEN,
+    );
+    assertError(r, 403, "forbidden");
+  },
+);
+
+// ── SEC-M2 (Wave E): must-change flag on creation ────────────────
+
+fnTest(
+  "SEC-M2: create_user with membership sets must_change_password",
+  "manage-users",
+  legacyStub("tenant_admin", "teacher", {
+    ...roleRows("teacher"),
+    authAdmin: {},
+  }),
+  async ({ base, bodies }) => {
+    const r = await postJson(
+      base,
+      {
+        action: "create_user",
+        email: "new@test.local",
+        password: "secret123456",
+        tenant_id: TENANT_ID,
+        role: "teacher",
+      },
+      MEMBER_TOKEN,
+    );
+    assertEq(r.status, 200, r.text);
+    const insert = bodies.find((x) =>
+      x.method === "POST" && x.path === "/rest/v1/tenant_memberships"
+    );
+    assert(insert, "expected membership insert");
+    assertEq(
+      (insert!.body as Record<string, unknown>)["must_change_password"],
+      true,
+      JSON.stringify(insert!.body),
+    );
+  },
+);
+
+fnTest(
+  "SEC-M2: platform assign of brand-new user sets must_change_password",
+  "manage-users",
+  adminStub({ ...roleRows("teacher"), authAdmin: {} }),
+  async ({ base, bodies }) => {
+    const r = await postJson(
+      base,
+      {
+        action: "assign_membership",
+        user_id: TARGET_ID,
+        tenant_id: TENANT_ID,
+        role: "teacher",
+      },
+      ADMIN_TOKEN,
+    );
+    assertEq(r.status, 200, r.text);
+    const upsert = bodies.find((x) =>
+      x.method === "POST" && x.path === "/rest/v1/tenant_memberships"
+    );
+    assert(upsert, "expected membership upsert");
+    assertEq(
+      (upsert!.body as Record<string, unknown>)["must_change_password"],
+      true,
+      JSON.stringify(upsert!.body),
+    );
+  },
+);
+
+// ── list_users Low (Wave E): batched auth lookup + truncated ─────
+
+fnTest(
+  "list_users: one batched auth sweep, truncated=false",
+  "manage-users",
+  legacyStub("tenant_admin", "teacher", {
+    authAdmin: {
+      users: [
+        { id: TARGET_ID, email: "teacher@test.local" },
+        { id: MEMBER_ID, email: "caller@test.local" },
+        {
+          id: "99999999-9999-4999-8999-999999999999",
+          email: "owner@test.local",
+        },
+      ],
+    },
+  }),
+  async ({ base, requests }) => {
+    const r = await postJson(
+      base,
+      { action: "list_users", tenant_id: TENANT_ID },
+      MEMBER_TOKEN,
+    );
+    assertEq(r.status, 200, r.text);
+    const b = r.body as Record<string, unknown>;
+    assertEq(b["total"], 3, r.text);
+    assertEq(b["truncated"], false, r.text);
+    const authGets = requests.filter((q) =>
+      q.startsWith("GET /auth/v1/admin/users")
+    );
+    assertEq(authGets.length, 1, `expected 1 batched list call: ${authGets}`);
+    assert(
+      authGets[0].includes("per_page=1000"),
+      `expected paged listUsers, got ${authGets[0]}`,
+    );
+  },
+);
+
+fnTest(
+  "list_users: membership cap reports truncated=true",
+  "manage-users",
+  adminStub({
+    tenants: { [TENANT_ID]: { id: TENANT_ID, status: "active" } },
+    memberships: Array.from({ length: 10001 }, (_, i) => ({
+      tenant_id: TENANT_ID,
+      user_id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      role: "teacher",
+    })),
+    authAdmin: { users: [] },
+  }),
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      { action: "list_users", tenant_id: TENANT_ID },
+      ADMIN_TOKEN,
+    );
+    assertEq(r.status, 200, r.text);
+    assertEq(
+      (r.body as Record<string, unknown>)["truncated"],
+      true,
+      r.text,
+    );
+  },
+);
+
+fnTest(
+  "N-5: tenant_owner cannot demote peer tenant_owner via assign",
+  "manage-users",
+  legacyStub("tenant_owner", "tenant_owner", roleRows("teacher")),
+  async ({ base }) => {
+    const r = await postJson(
+      base,
+      {
+        action: "assign_membership",
+        user_id: TARGET_ID,
+        tenant_id: TENANT_ID,
+        role: "teacher",
+      },
+      MEMBER_TOKEN,
+    );
+    assertError(r, 403, "forbidden");
+  },
+);

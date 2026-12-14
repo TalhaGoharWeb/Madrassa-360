@@ -102,13 +102,31 @@ export interface StubOptions {
   tableErrors?: Record<string, { message: string }>;
   /** Storage uploads fail instead of succeeding. */
   storageUploadError?: boolean;
+  /**
+   * Opt-in GoTrue admin mock (Wave E): when present, /auth/v1/admin/*
+   * answers create/list/get/update/delete user instead of 404.
+   * `users` seeds listUsers/getUserById; created users are appended
+   * with a deterministic id (CREATED_USER_ID, then -2, -3, ...).
+   */
+  authAdmin?: {
+    users?: Array<{
+      id: string;
+      email: string;
+      user_metadata?: Record<string, unknown>;
+      [k: string]: unknown;
+    }>;
+  };
 }
+
+export const CREATED_USER_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 export interface RunningFunction {
   /** e.g. http://127.0.0.1:8000 — the spawned function. */
   base: string;
   /** "METHOD /path?query" log of every request the stub received. */
   requests: string[];
+  /** Parsed JSON bodies of write requests the stub received. */
+  bodies: Array<{ method: string; path: string; body: unknown }>;
   stop: () => Promise<void>;
 }
 
@@ -196,6 +214,11 @@ export async function startFunction(
     tables[k] = [...v];
   }
   const requests: string[] = [];
+  const bodies: RunningFunction["bodies"] = [];
+  const authAdminUsers: Array<Record<string, unknown>> = [
+    ...((opts.authAdmin?.users ?? []) as Array<Record<string, unknown>>),
+  ];
+  let createdCount = 0;
 
   const builtInRows = (table: string): Row[] | null => {
     if (table === "platform_admins") {
@@ -224,6 +247,16 @@ export async function startFunction(
   const stub = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     const url = new URL(req.url);
     requests.push(`${req.method} ${url.pathname}${url.search}`);
+    if (["POST", "PATCH", "PUT"].includes(req.method)) {
+      const text = await req.clone().text().catch(() => "");
+      let body: unknown = null;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = text;
+      }
+      bodies.push({ method: req.method, path: url.pathname, body });
+    }
 
     // ── GoTrue ──────────────────────────────────────────────────
     if (url.pathname === "/auth/v1/user") {
@@ -246,6 +279,68 @@ export async function startFunction(
       });
     }
     if (url.pathname.startsWith("/auth/v1/admin/")) {
+      if (!opts.authAdmin) {
+        return jsonResponse({ code: 404, msg: "not mocked" }, 404);
+      }
+      const rest = url.pathname.slice("/auth/v1/admin/users".length);
+      const userShape = (u: Record<string, unknown>) => ({
+        aud: "authenticated",
+        role: "authenticated",
+        email_confirmed_at: "2026-01-01T00:00:00Z",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+        last_sign_in_at: null,
+        user_metadata: {},
+        app_metadata: {},
+        ...u,
+      });
+      if (rest === "" && req.method === "POST") {
+        const body = await req.json().catch(() => ({})) as Row;
+        createdCount++;
+        const id = createdCount === 1
+          ? CREATED_USER_ID
+          : `aaaaaaaa-aaaa-4aaa-8aaa-${String(createdCount).padStart(12, "0")}`;
+        const user = userShape({
+          id,
+          email: body.email,
+          user_metadata: body.user_metadata ?? {},
+          app_metadata: body.app_metadata ?? {},
+        });
+        authAdminUsers.push(user);
+        return jsonResponse(user, 200);
+      }
+      if (rest === "" && req.method === "GET") {
+        const page = Math.max(Number(url.searchParams.get("page")) || 1, 1);
+        const perPage = Math.max(
+          Number(url.searchParams.get("per_page")) || 50,
+          1,
+        );
+        const slice = authAdminUsers.slice(
+          (page - 1) * perPage,
+          page * perPage,
+        );
+        return jsonResponse({ users: slice.map(userShape) });
+      }
+      const targetId = decodeURIComponent(rest.replace(/^\//, ""));
+      const idx = authAdminUsers.findIndex((u) => u.id === targetId);
+      if (req.method === "GET") {
+        if (idx === -1) {
+          return jsonResponse({ code: 404, msg: "User not found" }, 404);
+        }
+        return jsonResponse(userShape(authAdminUsers[idx]));
+      }
+      if (req.method === "PUT") {
+        const body = await req.json().catch(() => ({})) as Row;
+        const base = idx === -1 ? { id: targetId } : authAdminUsers[idx];
+        const updated = userShape({ ...base, ...body, id: targetId });
+        if (idx === -1) authAdminUsers.push(updated);
+        else authAdminUsers[idx] = updated;
+        return jsonResponse(updated);
+      }
+      if (req.method === "DELETE") {
+        if (idx !== -1) authAdminUsers.splice(idx, 1);
+        return jsonResponse({});
+      }
       return jsonResponse({ code: 404, msg: "not mocked" }, 404);
     }
 
@@ -336,6 +431,9 @@ export async function startFunction(
       }
 
       const source = builtInRows(table) ?? tables[table] ?? [];
+      const wantsObject = (req.headers.get("accept") ?? "").includes(
+        "application/vnd.pgrst.object+json",
+      );
       if (req.method === "GET" || req.method === "HEAD") {
         const filtered = applyFilters(source, url);
         const headers = {
@@ -346,7 +444,23 @@ export async function startFunction(
         if (req.method === "HEAD") {
           return new Response(null, { status: 200, headers });
         }
-        return jsonResponse(applyRange(filtered, req), 200, headers);
+        const ranged = applyRange(filtered, req);
+        if (wantsObject) {
+          // PostgREST .single(): object, or 406 PGRST116 on zero rows.
+          if (ranged.length === 0) {
+            return jsonResponse(
+              {
+                code: "PGRST116",
+                message:
+                  "JSON object requested, multiple (or no) rows returned",
+              },
+              406,
+              headers,
+            );
+          }
+          return jsonResponse(ranged[0], 200, headers);
+        }
+        return jsonResponse(ranged, 200, headers);
       }
       if (req.method === "POST") {
         const body = await req.json().catch(() => ({})) as Row | Row[];
@@ -363,6 +477,14 @@ export async function startFunction(
           )
           : rows;
         tables[table] = [...existing, ...kept];
+        if (wantsObject && kept.length > 0) {
+          // .insert(...).select().single(): PostgREST returns the row
+          // object, with DB-generated columns (id) filled in.
+          return jsonResponse(
+            { id: crypto.randomUUID(), ...kept[0] },
+            201,
+          );
+        }
         return jsonResponse(kept, 201);
       }
       if (req.method === "PATCH") {
@@ -420,6 +542,7 @@ export async function startFunction(
   return {
     base,
     requests,
+    bodies,
     stop: async () => {
       try {
         child.kill("SIGTERM");
@@ -443,7 +566,13 @@ export function fnTest(
   name: string,
   fnDir: string,
   stub: StubOptions,
-  run: (ctx: { base: string; requests: string[] }) => Promise<void>,
+  run: (
+    ctx: {
+      base: string;
+      requests: string[];
+      bodies: RunningFunction["bodies"];
+    },
+  ) => Promise<void>,
   extraEnv: Record<string, string> = {},
 ): void {
   Deno.test(
@@ -451,7 +580,7 @@ export function fnTest(
     async () => {
       const fn = await startFunction(fnDir, stub, extraEnv);
       try {
-        await run({ base: fn.base, requests: fn.requests });
+        await run({ base: fn.base, requests: fn.requests, bodies: fn.bodies });
       } finally {
         await fn.stop();
       }

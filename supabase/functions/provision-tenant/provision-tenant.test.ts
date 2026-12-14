@@ -16,6 +16,7 @@ import {
   assert,
   assertEq,
   assertError,
+  CREATED_USER_ID,
   fnTest,
   getReq,
   MEMBER_ID,
@@ -223,5 +224,44 @@ fnTest(
   async ({ base }) => {
     const r = await postJson(base, VALID_BODY, ADMIN_TOKEN);
     assertError(r, 403, "forbidden");
+  },
+);
+
+// ── SEC-M2 (Wave E): provisioned owner must change password ──────
+fnTest(
+  "SEC-M2: provision happy path flags owner must_change_password",
+  "provision-tenant",
+  adminStub({
+    authAdmin: {},
+    tableRows: {
+      license_plans: [{
+        id: PLAN_ID,
+        name: "Basic",
+        description: null,
+        max_students: 500,
+        max_users: 50,
+        max_teachers: 50,
+        enabled_modules: ["students"],
+        price_monthly: 0,
+        is_active: true,
+      }],
+      modules_catalog: [{ module: "students" }, { module: "teachers" }],
+    },
+  }),
+  async ({ base, bodies }) => {
+    const r = await postJson(base, VALID_BODY, ADMIN_TOKEN);
+    assertEq(r.status, 200, r.text);
+    assertEq(
+      (r.body as Record<string, unknown>)["admin_user_id"],
+      CREATED_USER_ID,
+      r.text,
+    );
+    const insert = bodies.find((x) =>
+      x.method === "POST" && x.path === "/rest/v1/tenant_memberships"
+    );
+    assert(insert, "expected owner membership insert");
+    const row = insert!.body as Record<string, unknown>;
+    assertEq(row["role"], "tenant_owner", JSON.stringify(row));
+    assertEq(row["must_change_password"], true, JSON.stringify(row));
   },
 );

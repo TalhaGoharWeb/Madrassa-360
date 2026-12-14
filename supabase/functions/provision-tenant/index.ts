@@ -121,7 +121,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // RED-TEAM RT-03: provisioning creates an auth user, license rows and
   // role templates — throttle so a compromised platform-admin session
   // cannot be scripted into a tenant-creation flood.
-  const rl = await rateLimit(supabase, `provision-tenant:${callerId}`, 10, 3600);
+  const rl = await rateLimit(
+    supabase,
+    `provision-tenant:${callerId}`,
+    10,
+    3600,
+  );
   const rlResp = rateLimitResponse(rl);
   if (rlResp) return rlResp;
 
@@ -198,8 +203,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
           return json(
             {
               error: "module_not_in_plan",
-              message:
-                `Plan "${plan.name}" does not include: ${outside.join(", ")}.`,
+              message: `Plan "${plan.name}" does not include: ${
+                outside.join(", ")
+              }.`,
             },
             400,
           );
@@ -324,8 +330,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     created.subscriptionId = sub.id;
 
     // ── 7. Create the tenant-owner auth user ─────────────────────────────
-    const { data: authData, error: authErr } =
-      await supabase.auth.admin.createUser({
+    const { data: authData, error: authErr } = await supabase.auth.admin
+      .createUser({
         email: b.admin.email,
         password: b.admin.password,
         email_confirm: true,
@@ -377,6 +383,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
         user_id: authData.user.id,
         role: "tenant_owner",
         is_active: true,
+        // SEC-M2: the initial password was chosen by the provisioning
+        // platform owner, not the tenant owner — first login must
+        // change it. Explicit rather than relying on the column
+        // default (059: DEFAULT true); the 083 stamp trigger records
+        // must_change_password_set_at, and clear_must_change_password
+        // only clears after a real post-flag password change.
+        must_change_password: true,
       })
       .select("id")
       .single();
@@ -424,7 +437,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
       {
         error: "provision_failed",
         step: s.step ?? "unknown",
-        message: "Tenant provisioning failed; partial changes were rolled back.",
+        message:
+          "Tenant provisioning failed; partial changes were rolled back.",
         ref: cid,
         cleanup_errors: cleanupErrors.map((c) => ({ step: c.step })),
       },
@@ -469,7 +483,9 @@ function validate(
     }
     if (!isEmail(ae)) problems.push("admin.email: must be a valid email");
     if (ap.length < 10) problems.push("admin.password: minimum 10 characters");
-    if (problems.length === 0) adminOut = { name: an!, email: ae, password: ap };
+    if (problems.length === 0) {
+      adminOut = { name: an!, email: ae, password: ap };
+    }
   }
 
   let modules: string[] | undefined;
@@ -560,6 +576,14 @@ async function cleanup(
     try {
       await fn();
     } catch (e) {
+      // Loud server-side: the caller only gets step names, but a
+      // failed cleanup leaves partial tenant/auth rows behind and
+      // must be visible in logs with the reason.
+      console.error(
+        `[provision-tenant] CLEANUP FAILED step=${s}: ${
+          e instanceof Error ? e.message : String(e)
+        }`,
+      );
       cleanupErrors.push({ step: s, message: String(e) });
     }
   };
