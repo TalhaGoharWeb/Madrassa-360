@@ -250,13 +250,13 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
         children: [
           M360StatCard(
             value: agg == null ? '—' : formatPK(agg.monthCollected),
-            label: 'اس ماہ وصول شدہ (روپے)',
+            label: 'اس ماہ وصولی',
             icon: Icons.check_circle_outline,
             valueColor: context.fg(AppColors.success),
           ),
           M360StatCard(
             value: agg == null ? '—' : formatPK(agg.outstanding),
-            label: 'کل بقایا (روپے)',
+            label: 'کل بقایا',
             icon: Icons.pending_outlined,
             valueColor: context.fg(AppColors.warning),
           ),

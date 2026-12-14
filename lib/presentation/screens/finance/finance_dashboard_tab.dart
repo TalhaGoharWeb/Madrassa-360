@@ -86,13 +86,13 @@ class FinanceDashboardTab extends ConsumerWidget {
         color: AppColors.primary,
       ),
       _Stat(
-        label: 'کل بقایا (روپے)',
+        label: 'کل بقایا',
         value: formatPK(o.totalOutstanding / 100),
         icon: Icons.pending_actions_outlined,
         color: AppColors.warning,
       ),
       _Stat(
-        label: 'اس ماہ وصول شدہ (روپے)',
+        label: 'اس ماہ وصولی',
         value: formatPK(o.monthCollected / 100),
         icon: Icons.calendar_month_outlined,
         color: AppColors.primary,

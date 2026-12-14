@@ -34,6 +34,8 @@ import 'package:madrasa_360/core/notifications/notification_providers.dart';
 import 'package:madrasa_360/core/services/storage_service.dart';
 import 'package:madrasa_360/core/services/tenant_context.dart';
 import 'package:madrasa_360/core/sync/sync_providers.dart';
+import 'package:madrasa_360/core/utils/paged_query.dart';
+import 'package:madrasa_360/data/repositories/fee_repository.dart';
 import 'package:madrasa_360/data/local/app_database.dart';
 import 'package:madrasa_360/data/models/attendance_record.dart';
 import 'package:madrasa_360/data/models/fee.dart';
@@ -230,6 +232,30 @@ Future<void> _pumpShell(WidgetTester tester) async {
       syncAuthRequiredProvider.overrideWith((ref) => Stream.value(false)),
       syncServerOutdatedProvider.overrideWith((ref) => Stream.value(false)),
       allFeesProvider.overrideWith((ref) async => _fees),
+      // Wave G: register reads the bounded window + server
+      // aggregate, not allFeesProvider.
+      feeRegisterProvider.overrideWith(
+        (ref, query) async => const BoundedList(_fees, hasMore: false),
+      ),
+      feeAggregateProvider.overrideWith(
+        (ref) async => const FeeAggregates(
+          pending: 500,
+          pendingCount: 1,
+          monthTarget: 18800,
+          monthCollected: 18300,
+          todayCollected: 0,
+          outstanding: 500,
+          outstandingRecords: 1,
+          overdueRecords: 1,
+          summaryStudents: 2,
+          summaryPaidCount: 1,
+          summaryPendingCount: 1,
+          summaryTotalCollected: 18300,
+          summaryTotalDue: 500,
+          topPending: [],
+          recentPaid: [],
+        ),
+      ),
       allStudentsProvider.overrideWith((ref) async => const <Student>[]),
       studentRegisterViewProvider.overrideWith(
         (ref, filter) async => const StudentRegisterView(
@@ -375,17 +401,19 @@ void main() {
       await _pumpShell(tester);
       await _goToTab(tester, 'فیس');
 
+      // Wave G: summary cards read the server aggregate — labels
+      // say so («اس ماہ وصول شدہ» = posted payments this month,
+      // «کل بقایا» = full-record outstanding), never a window fold.
       for (final label in [
-        'وصول شدہ (روپے)',
-        'بقایا (روپے)',
+        'اس ماہ وصولی',
+        'کل بقایا',
         'واجب الادا ریکارڈ',
       ]) {
         _assertWhole(tester, label, lineHeight: 32);
       }
-      _assertWhole(tester, '18,300 روپے', lineHeight: 39);
       // The second card must sit fully on screen — the old scroller
       // left it cut at the left edge ("رو!" / "بقایا)").
-      final dueRect = tester.getRect(find.text('بقایا (روپے)'));
+      final dueRect = tester.getRect(find.text('کل بقایا'));
       expect(dueRect.left, greaterThanOrEqualTo(0),
           reason: 'بقایا card is cut at the left edge');
       expect(dueRect.right, lessThanOrEqualTo(360),
