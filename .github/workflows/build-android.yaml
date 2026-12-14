@@ -37,6 +37,7 @@ jobs:
   build-android:
     name: Build Android APK (+ AAB on release)
     runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
 
@@ -52,6 +53,15 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
 
       - name: Resolve build type
         id: build_type
