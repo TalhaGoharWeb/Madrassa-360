@@ -76,10 +76,11 @@ extension SyncEngineDeadLetters on SyncEngine {
   }
 
   /// Permanently discard one dead letter (explicit user action only —
-  /// dead letters are never auto-purged). The local envelope row is left
-  /// untouched; only the queued op is dropped. The review UI warns
-  /// explicitly that this leaves local and server permanently
-  /// diverged for that record (Wave F) — discarding is never silent.
+  /// dead letters are never auto-purged). Only the queued op is
+  /// dropped; the entity pull watermarks reset so the next pull
+  /// reconverges the local envelope from the server (sweep W2 #9)
+  /// instead of leaving it diverged forever. Discarding is never
+  /// silent — the review UI confirms first.
   Future<void> discardDeadLetter(String operationId) async {
     final row = await _deadLetterRow(operationId);
     await _db.transaction(() async {
@@ -105,6 +106,21 @@ extension SyncEngineDeadLetters on SyncEngine {
             Variable.withString(row.entityId),
           ],
         );
+        // Sweep W2 (#9): discarding leaves the local envelope
+        // diverged, and the pull watermark had already advanced
+        // past the server row (it was skipped while protected), so
+        // nothing ever reconverged the record. Reset both entity
+        // watermarks: the next pull re-reads the entity (bounded
+        // pages + backlog wake; protected rows still skipped) and
+        // the server state overwrites the discarded local edit.
+        // A discarded CREATE whose row never reached the server
+        // has no server row to pull — that local record remains,
+        // by the discard contract above.
+        if (_pullEntities.contains(row.entity)) {
+          await _setWatermark(row.entity, 0);
+          await _setWatermark(
+              SyncEnginePull._tombstoneWatermarkKey(row.entity), 0);
+        }
       }
     });
     notifyLocalChange();

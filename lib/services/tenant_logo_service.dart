@@ -112,9 +112,13 @@ class TenantLogoService {
   /// offline report cache.
   Future<void> removeLogo(String tenantId) async {
     try {
-      await _client.storage
-          .from(kTenantLogosBucket)
-          .remove([_logoPath(tenantId)]);
+      // Sweep W2 (#21): the upload-image function stores the logo
+      // under the sniffed extension (logo.png/jpg/webp) — removing
+      // only logo.png left a jpg/webp logo publicly reachable after
+      // "removal". Delete every variant (missing ones are no-ops).
+      await _client.storage.from(kTenantLogosBucket).remove([
+        for (final ext in const ['png', 'jpg', 'webp']) '$tenantId/logo.$ext',
+      ]);
     } catch (e) {
       // Best effort — the DB row is the source of truth.
       AppLogger().warning('Logo storage delete failed (continuing)', error: e);

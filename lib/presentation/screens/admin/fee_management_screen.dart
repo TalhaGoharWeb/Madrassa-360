@@ -22,6 +22,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
@@ -658,13 +659,13 @@ class _VoucherFormState extends ConsumerState<_VoucherForm>
       return;
     }
     final student = matches.first;
-    // REG-P3-053: one voucher per student+month. A second voucher for
-    // the same pair used to silently overwrite the first: Fee(id: '')
-    // enqueues with an empty entity id, so the engine's already_exists
-    // → update path rebased onto the existing row. Reject the duplicate
+    // REG-P3-053: one voucher per student+month. Reject the duplicate
     // here with an honest error. This is a client-side guard only — the
     // airtight backstop is a server-side unique index on
     // (tenant_id, student_id, month) (follow-up, needs a migration).
+    // Sweep W2: the voucher mints a real UUID below — Fee(id: '')
+    // enqueued an empty entity id that the server rejects as 22P02
+    // (and, pre-uuid-column, rebased onto an unrelated row).
     final existingFees = await _feesForStudent(student.id);
     if (!mounted) return;
     final isDuplicate = existingFees.any(
@@ -685,7 +686,7 @@ class _VoucherFormState extends ConsumerState<_VoucherForm>
     setState(() => _saving = true);
     try {
       await ref.read(feeNotifierProvider.notifier).save(Fee(
-            id: '',
+            id: const Uuid().v4(),
             tenantId: tenantId,
             studentId: student.id,
             studentName: student.name,

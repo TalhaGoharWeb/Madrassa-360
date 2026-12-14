@@ -292,6 +292,7 @@ void main() {
         'discounts',
         'scholarships',
         'invoice_items',
+        'fees',
       ]) {
         expect(financialEntities.contains(e), isTrue, reason: e);
       }

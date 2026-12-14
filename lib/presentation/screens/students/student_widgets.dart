@@ -1,8 +1,8 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/services/photo_url.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../data/models/attendance_status.dart';
 import '../../../data/models/fee.dart';
@@ -26,22 +26,20 @@ class StudentAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final letter = student.name.isNotEmpty ? student.name.substring(0, 1) : '؟';
-    return CircleAvatar(
+    // Sweep W2 (#4): photo_url is a private-bucket storage path —
+    // resolve to a signed URL (legacy public URLs heal too).
+    return PrivatePhotoAvatar(
+      photoRef: student.photoUrl,
+      kind: PhotoKind.student,
       radius: radius,
       backgroundColor: context.fg(AppColors.primary.withValues(alpha: 0.12)),
-      backgroundImage: student.photoUrl != null
-          ? CachedNetworkImageProvider(student.photoUrl!,
-              maxWidth: 128, maxHeight: 128) as ImageProvider
-          : null,
-      child: student.photoUrl == null
-          ? Text(
-              letter,
-              style: AppTypography.labelNastaliq.copyWith(
-                fontSize: radius * 0.85,
-                color: context.fg(AppColors.primaryDark),
-              ),
-            )
-          : null,
+      fallback: Text(
+        letter,
+        style: AppTypography.labelNastaliq.copyWith(
+          fontSize: radius * 0.85,
+          color: context.fg(AppColors.primaryDark),
+        ),
+      ),
     );
   }
 }

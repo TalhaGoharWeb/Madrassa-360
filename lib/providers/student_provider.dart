@@ -12,7 +12,9 @@ import '../data/repositories/student_repository.dart';
 import '../data/repositories/storage_repository.dart';
 import '../core/sync/sync_engine.dart';
 import '../core/sync/sync_providers.dart';
+import '../core/services/photo_url.dart';
 import '../core/services/tenant_context.dart';
+import '../services/photo_upload_service.dart';
 
 // ─────────────────────────────────────────────
 // Repository Provider
@@ -228,39 +230,58 @@ class StudentNotifier extends AsyncNotifier<void> {
     }
   }
 
-  /// Stage a profile photo for upload and point the student record at its
-  /// future public URL (offline-first): the bytes are staged locally and
-  /// queued in `pending_uploads`; the local 'students' row is updated via
-  /// writeLocalRow + a queued 'update' whose payload carries
-  /// '_pending_upload_id', so the engine uploads the bytes BEFORE pushing
-  /// the row. Returns the (future) public URL.
+  /// Upload a profile photo and point the student record at its
+  /// storage PATH (sweep W2 #4 — the bucket is private, so the old
+  /// public URL never rendered; display signs the path).
+  ///
+  /// Online: the upload-image Edge Function validates and stores
+  /// the bytes and writes photo_url server-side; the local row +
+  /// queued update carry the same path. Offline / not-yet-synced
+  /// record: bytes are staged in `pending_uploads` and the queued
+  /// update carries '_pending_upload_id', so the engine uploads
+  /// the bytes BEFORE pushing the row. Returns the storage path.
   Future<String?> uploadPhoto(String studentId, XFile photo) async {
     final tenantId = ref.read(currentTenantIdProvider);
     if (tenantId == null) return null;
     try {
-      final ext = photo.name.split('.').last.toLowerCase();
-      const bucket = 'student-photos';
-      // Tenant-prefixed destination aligns with the {tenant_id}/ storage
-      // policy (the old path lacked the tenant prefix).
-      final destPath = '$tenantId/students/$studentId.$ext';
-      final File staged = await PendingUploadQueue.stageFile(
-          tenantId, photo, '$studentId.$ext');
       final db = ref.read(appDatabaseProvider);
-      final uploadId = await PendingUploadQueue.enqueueUpload(
-        db,
-        tenantId: tenantId,
-        stagedFile: staged,
-        bucket: bucket,
-        destPath: destPath,
-      );
-      final url = PendingUploadQueue.publicUrl(bucket, destPath);
-      final engine = ref.read(syncEngineProvider);
       final row = await LocalRows.byId(db, 'students', tenantId, studentId);
       if (row == null) return null;
+
+      final edge = await tryEdgePhotoUpload(
+        tenantId: tenantId,
+        kind: PhotoKind.student,
+        entityId: studentId,
+        photo: photo,
+      );
+      final String path;
+      String? uploadId;
+      switch (edge) {
+        case PhotoEdgeDenied(:final reason):
+          AppLogger().warning('StudentNotifier.uploadPhoto denied: $reason');
+          return null;
+        case PhotoEdgeStored(path: final storedPath):
+          path = storedPath;
+        case PhotoEdgeUnavailable():
+          final ext = photo.name.split('.').last.toLowerCase();
+          path = photoStoragePath(PhotoKind.student,
+              tenantId: tenantId, entityId: studentId, extension: ext);
+          final File staged = await PendingUploadQueue.stageFile(
+              tenantId, photo, '$studentId.$ext');
+          uploadId = await PendingUploadQueue.enqueueUpload(
+            db,
+            tenantId: tenantId,
+            stagedFile: staged,
+            bucket: PhotoKind.student.bucket,
+            destPath: path,
+          );
+      }
+
+      final engine = ref.read(syncEngineProvider);
       final nowIso = DateTime.now().toUtc().toIso8601String();
       final data = <String, dynamic>{
         ...(row['_data'] as Map<String, dynamic>),
-        'photo_url': url,
+        'photo_url': path,
       };
       final baseRev =
           await SyncQueue.currentRevision(db, 'students', tenantId, studentId);
@@ -288,7 +309,7 @@ class StudentNotifier extends AsyncNotifier<void> {
             'id': studentId,
             'tenant_id': tenantId,
             'updated_at': nowIso,
-            '_pending_upload_id': uploadId,
+            if (uploadId != null) '_pending_upload_id': uploadId,
           },
           baseRevision: baseRev,
         );
@@ -297,7 +318,7 @@ class StudentNotifier extends AsyncNotifier<void> {
       unawaited(engine?.syncNow() ?? Future.value());
       ref.invalidate(allStudentsProvider);
       ref.invalidate(studentRegisterViewProvider);
-      return url;
+      return path;
     } catch (e) {
       AppLogger().warning('StudentNotifier.uploadPhoto failed', error: e);
       return null;

@@ -184,10 +184,20 @@ extension SyncEnginePush on SyncEngine {
   /// with the same reason (this build still cannot apply it);
   /// discarding is the user's explicit decision.
   Future<void> _quarantineLegacyOps() async {
+    // Sweep W2 (#19): include in_progress rows whose claim lease
+    // has expired (or was never stamped — legacy rows). Reclaim
+    // normally resets expired leases to pending first, but a NULL
+    // lease is never reclaimed, so such a legacy op stranded in
+    // in_progress forever, invisible to quarantine and push alike.
+    // A live lease (actively pushing) is never parked.
+    final now = _nowMs();
+    const dueClause = "(sync_status IN ('pending','failed') OR "
+        "(sync_status = 'in_progress' AND "
+        '(next_retry_at IS NULL OR next_retry_at < ?)))';
     final rows = await _db.customSelect(
       'SELECT DISTINCT entity FROM sync_queue '
-      "WHERE tenant_id = ? AND sync_status IN ('pending','failed')",
-      variables: [Variable.withString(_tenantId)],
+      'WHERE tenant_id = ? AND $dueClause',
+      variables: [Variable.withString(_tenantId), Variable.withInt(now)],
     ).get();
     for (final r in rows) {
       final entity = (r.data['entity'] ?? '') as String;
@@ -197,7 +207,7 @@ extension SyncEnginePush on SyncEngine {
         'UPDATE sync_queue SET sync_status = \'dead_letter\', '
         'last_error = ?, next_retry_at = NULL '
         'WHERE tenant_id = ? AND entity = ? '
-        'AND sync_status IN (\'pending\',\'failed\')',
+        'AND $dueClause',
         variables: [
           Variable.withString(
             legacy
@@ -211,6 +221,7 @@ extension SyncEnginePush on SyncEngine {
           ),
           Variable.withString(_tenantId),
           Variable.withString(entity),
+          Variable.withInt(now),
         ],
       );
       AppLogger().warning(
@@ -459,19 +470,69 @@ extension SyncEnginePush on SyncEngine {
       'unauthorized',
       'not_authenticated',
       'permission_denied',
-      'forbidden',
     }.contains(reason)) {
-      // Wave F (N3): an auth/permission outcome returned as a
-      // result (not thrown) is still a session state — pause,
-      // burn nothing, surface re-login.
+      // Wave F (N3): an auth outcome returned as a result (not
+      // thrown) is still a session state — pause, burn nothing,
+      // surface re-login.
       await _releaseClaim(row);
       _onAuthExpired();
       return;
     }
-    if (reason == 'not_found' || reason == 'already_deleted') {
-      // Row is gone remotely (deleted, or an update/delete for a missing
-      // or already-tombstoned row): converge by dropping the local row
-      // and completing the op.
+    if (isForbiddenReason(reason)) {
+      // Sweep W2 (#6): forbidden:* (not_member, missing_permission,
+      // scope, manual-ledger guards) is THIS op's permission /
+      // validation state. It used to fall through to _recordFailure
+      // and burn all 10 retries (exact 'forbidden' paused the whole
+      // queue as if the session died). Park it immediately as a
+      // dead letter with an honest Urdu reason; the rest of the
+      // queue keeps syncing, and the user can retry after the
+      // permission is granted.
+      await _parkQueueRow(
+        row.operationId,
+        'اجازت نہیں ہے — یہ تبدیلی سرور نے قبول نہیں کی ($reason)۔ '
+        'منتظم سے اجازت لے کر دوبارہ بھیجیں، یا اسے خارج کریں',
+      );
+      return;
+    }
+    if (isInvalidInputReason(reason)) {
+      // Sweep W2 (#1): malformed payload (22P02, e.g. '' as UUID) —
+      // non-retryable by construction; park visibly at once.
+      await _parkQueueRow(
+        row.operationId,
+        'ریکارڈ کی معلومات درست نہیں ہیں ($reason) — یہ تبدیلی اسی '
+        'صورت میں نہیں بھیجی جا سکتی۔ ریکارڈ درست کر کے دوبارہ '
+        'محفوظ کریں، یا اسے خارج کریں',
+      );
+      return;
+    }
+    if (reason == 'already_deleted') {
+      // Explicit server statement: the row is tombstoned. Converge.
+      await _convergeRowDeleted(row);
+      return;
+    }
+    if (reason == 'not_found') {
+      // Sweep W2 (#7): not_found conflates "row absent" with
+      // "caller is not a member of the row's tenant" (085
+      // anti-enumeration). Converge-deleting blindly destroyed the
+      // local envelope of every queued op after a membership
+      // removal. Verify membership first (cached 5 min):
+      //   member     → row truly absent → converge as before;
+      //   not member → release the claim and pause the queue
+      //                (re-login / membership surface), local
+      //                data untouched;
+      //   unknown    → backoff and retry; never delete on a guess.
+      // No probe available (fake transport in tests) keeps the
+      // historical converge behaviour.
+      final member = await _isTenantMember();
+      if (member == false) {
+        await _releaseClaim(row);
+        _onAuthExpired();
+        return;
+      }
+      if (member == null && _hasMembershipProbe) {
+        await _recordFailure(row, 'not_found — membership unverified');
+        return;
+      }
       await _convergeRowDeleted(row);
       return;
     }
@@ -492,6 +553,15 @@ extension SyncEnginePush on SyncEngine {
         await _deferForParent(row);
         return;
       }
+      // No queued parent can explain it: the referenced record is
+      // genuinely missing on the server. Say so plainly (the old
+      // 'server: fk_parent_missing' read as a transient glitch).
+      await _recordFailure(
+        row,
+        'منسلک ریکارڈ سرور پر موجود نہیں ہے ($reason) — پہلے وہ '
+        'ریکارڈ بنائیں/ہم آہنگ کریں، پھر دوبارہ بھیجیں',
+      );
+      return;
     }
     await _recordFailure(row, 'server: $reason');
   }
@@ -524,30 +594,65 @@ extension SyncEnginePush on SyncEngine {
     });
   }
 
+  /// Sweep W2 (#7): whether a membership probe is available at all
+  /// (injected, or the production transport). Without one, the
+  /// not_found path cannot distinguish absence from membership
+  /// loss and keeps its historical behaviour.
+  bool get _hasMembershipProbe =>
+      _membershipCheckOverride != null || _transport is SupabaseSyncTransport;
+
+  /// Tri-state membership, cached 5 minutes so a queue full of
+  /// not_found outcomes probes once, not per row.
+  Future<bool?> _isTenantMember() async {
+    final now = _nowMs();
+    if (_membershipCache != null &&
+        now - _membershipCacheAtMs < 5 * 60 * 1000) {
+      return _membershipCache;
+    }
+    bool? result;
+    try {
+      if (_membershipCheckOverride != null) {
+        result = await _membershipCheckOverride();
+      } else if (_transport is SupabaseSyncTransport) {
+        result = await _transport.checkMembership(_tenantId);
+      }
+    } catch (e) {
+      AppLogger().warning('sync: membership probe failed', error: e);
+      result = null;
+    }
+    if (result != null) {
+      _membershipCache = result;
+      _membershipCacheAtMs = now;
+    }
+    return result;
+  }
+
   /// SYNC-H3: is any FK parent of [row] still in the local queue?
-  /// Payload values that look like ids (strings) are matched against
-  /// queued entity_ids for this tenant, excluding the row itself and
-  /// `done` rows. A `dead_letter` parent counts: it is awaiting
+  /// Sweep W2 (#12): only values under a KNOWN FK column count, and
+  /// only against queued rows of the matching parent entity
+  /// ([fkColumnParentEntity]) — the old any-string-value match let
+  /// an unrelated queued id (or a phone/roll number that happened
+  /// to equal one) mask a genuinely broken reference as "waiting
+  /// for parent". A `dead_letter` parent counts: it is awaiting
   /// explicit review, and the dependent must wait for that decision
   /// rather than dead-lettering on its own.
   Future<bool> _hasQueuedParent(_QueueRow row) async {
-    final candidateIds = <String>{
-      for (final e in row.payload.entries)
-        if (e.key != 'id' &&
-            e.key != 'tenant_id' &&
-            e.value is String &&
-            (e.value as String).isNotEmpty)
-          e.value as String,
-    }..remove(row.entityId);
-    if (candidateIds.isEmpty) return false;
+    final refs =
+        fkParentRefs(row.payload).where((r) => r.$2 != row.entityId).toList();
+    if (refs.isEmpty) return false;
+    final clauses =
+        List.filled(refs.length, '(entity = ? AND entity_id = ?)').join(' OR ');
     final rows = await _db.customSelect(
       'SELECT COUNT(*) AS n FROM sync_queue WHERE tenant_id = ? '
       "AND sync_status <> 'done' AND operation_id <> ? "
-      'AND entity_id IN (${List.filled(candidateIds.length, '?').join(',')})',
+      'AND ($clauses)',
       variables: [
         Variable.withString(_tenantId),
         Variable.withString(row.operationId),
-        for (final id in candidateIds) Variable.withString(id),
+        for (final r in refs) ...[
+          Variable.withString(r.$1),
+          Variable.withString(r.$2),
+        ],
       ],
     ).get();
     return ((rows.first.data['n'] as num?)?.toInt() ?? 0) > 0;

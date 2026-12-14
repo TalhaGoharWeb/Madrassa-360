@@ -144,7 +144,12 @@ extension SyncEnginePull on SyncEngine {
       await _withPullDb(() => _db.transaction(() async {
             for (final r in rows) {
               final id = '${r['id']}';
-              if (!protected.contains(id)) {
+              // Sweep W2 (#17): re-check protection at apply time.
+              // The protected set is a snapshot from entity init; a
+              // local edit queued while pages were fetching must
+              // not be clobbered by this page.
+              if (!protected.contains(id) &&
+                  !await _isProtectedNow(entity, id)) {
                 // SYNC-H4: per-row quarantine. One unappliable row (type
                 // skew, NOT NULL indexed column, corrupt payload) used to
                 // throw out of the page transaction, roll the whole page
@@ -202,7 +207,8 @@ extension SyncEnginePull on SyncEngine {
       await _withPullDb(() => _db.transaction(() async {
             for (final t in tombs) {
               final id = '${t['id']}';
-              if (!protected.contains(id)) {
+              if (!protected.contains(id) &&
+                  !await _isProtectedNow(entity, id)) {
                 try {
                   // customStatement takes raw values, not Variables.
                   await _db.customStatement(
@@ -213,9 +219,13 @@ extension SyncEnginePull on SyncEngine {
                 } catch (e, st) {
                   // SYNC-H4: same quarantine rule as live rows — one bad
                   // tombstone must not pin the entity watermark.
+                  // Sweep W2 (#8): stamp _tombstone so replay can
+                  // never mistake the payload for a live row (the
+                  // page select also carries deleted_at now; the
+                  // stamp covers transports that omit it).
                   ErrorBoundary.logOnly(e, st,
                       tag: 'sync/pullQuarantine:$entity');
-                  await _quarantineRow(entity, t, e);
+                  await _quarantineRow(entity, {...t, '_tombstone': true}, e);
                 }
               }
               pageMax = max(pageMax, _serverVersionOf(t));
@@ -296,6 +306,27 @@ extension SyncEnginePull on SyncEngine {
       ],
     ).get();
     return rows.map((r) => '${r.data['entity_id']}').toSet();
+  }
+
+  /// Sweep W2 (#17): single-row protection re-check, run inside
+  /// the page transaction at apply time (see [_pullEntity]).
+  Future<bool> _isProtectedNow(String entity, String id) async {
+    final rows = await _db.customSelect(
+      'SELECT 1 FROM sync_queue WHERE tenant_id = ? AND entity = ? '
+      "AND entity_id = ? AND sync_status <> 'done' "
+      'UNION '
+      'SELECT 1 FROM sync_conflicts WHERE tenant_id = ? AND entity = ? '
+      'AND entity_id = ? AND resolved = 0 LIMIT 1',
+      variables: [
+        Variable.withString(_tenantId),
+        Variable.withString(entity),
+        Variable.withString(id),
+        Variable.withString(_tenantId),
+        Variable.withString(entity),
+        Variable.withString(id),
+      ],
+    ).get();
+    return rows.isNotEmpty;
   }
 
   /// Stored watermark for [key] (entity, or entity#tomb), or null
@@ -626,7 +657,7 @@ extension SyncEnginePull on SyncEngine {
       }
       try {
         await _db.transaction(() async {
-          if (entry.payload['deleted_at'] != null) {
+          if (entry.isTombstone) {
             // Tombstone payload: replay the delete.
             final table = _localTables[entry.entity];
             if (table == null) {
@@ -774,7 +805,17 @@ class PullQuarantineEntry {
     required this.lastAttemptAtMs,
   });
 
-  bool get isTombstone => payload['deleted_at'] != null;
+  /// Sweep W2 (#8): a quarantined tombstone is recognised by its
+  /// deleted_at, by the explicit _tombstone stamp, or — for rows
+  /// quarantined by older builds, whose tombstone page selected
+  /// only id + server_version — by a payload carrying nothing
+  /// else. A live server row always carries tenant_id and real
+  /// columns, so the legacy shape cannot be a live row; replaying
+  /// it as one resurrected a zombie envelope.
+  bool get isTombstone =>
+      payload['deleted_at'] != null ||
+      payload['_tombstone'] == true ||
+      payload.keys.every((k) => k == 'id' || k == 'server_version');
 
   DateTime get createdAt =>
       DateTime.fromMillisecondsSinceEpoch(createdAtMs, isUtc: true).toLocal();

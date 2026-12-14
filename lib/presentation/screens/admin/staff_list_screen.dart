@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -15,6 +14,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/services/image_pick.dart';
+import '../../../core/services/photo_url.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../data/models/custom_field.dart';
@@ -766,21 +766,26 @@ class _StaffFormState extends ConsumerState<_StaffForm>
               onTap: _pickPhoto,
               child: Stack(
                 children: [
-                  CircleAvatar(
-                    radius: 40,
-                    backgroundColor:
-                        context.fg(AppColors.primary.withValues(alpha: 0.1)),
-                    backgroundImage: _pickedPhoto != null
-                        ? FileImage(File(_pickedPhoto!.path))
-                        : (existing?.photoUrl != null
-                            ? CachedNetworkImageProvider(existing!.photoUrl!,
-                                maxWidth: 256, maxHeight: 256) as ImageProvider
-                            : null),
-                    child: (_pickedPhoto == null && existing?.photoUrl == null)
-                        ? Icon(Icons.add_a_photo,
-                            color: context.fg(AppColors.primary), size: 30)
-                        : null,
-                  ),
+                  // Sweep W2 (#4): photoUrl is a private-bucket
+                  // storage path — PrivatePhotoAvatar signs it.
+                  if (_pickedPhoto != null)
+                    CircleAvatar(
+                      radius: 40,
+                      backgroundColor:
+                          context.fg(AppColors.primary.withValues(alpha: 0.1)),
+                      backgroundImage: FileImage(File(_pickedPhoto!.path)),
+                    )
+                  else
+                    PrivatePhotoAvatar(
+                      photoRef: existing?.photoUrl,
+                      kind: PhotoKind.staff,
+                      radius: 40,
+                      maxSize: 256,
+                      backgroundColor:
+                          context.fg(AppColors.primary.withValues(alpha: 0.1)),
+                      fallback: Icon(Icons.add_a_photo,
+                          color: context.fg(AppColors.primary), size: 30),
+                    ),
                   const Positioned(
                     bottom: 0,
                     right: 0,

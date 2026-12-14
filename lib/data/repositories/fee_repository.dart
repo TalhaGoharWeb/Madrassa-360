@@ -14,19 +14,19 @@
 /// / `deleted_at` columns) and this repository becomes fully local-first
 /// with no signature changes.
 ///
-/// Conflict policy for `fees`: the mission §23 financial list names
-/// invoices/payments/transactions/refunds. `fees` is NOT in that list, so it
-/// follows the NORMAL rule (latest valid revision wins, rebase-and-retry
-/// once). If the product team wants fee rows under the financial
-/// never-overwrite rule, add `'fees'` to `financialEntities` in
-/// sync_engine.dart — one line, no other changes.
+/// Conflict policy for `fees`: FINANCIAL (sweep W2 — 'fees' joined
+/// `financialEntities` client-side and the server list in migration
+/// 090). A true revision conflict parks for review and never
+/// overwrites server data.
 ///
 /// Op classification: with no local `fees` table the repo cannot tell a new
 /// fee from an existing one, so every upsert enqueues `create` (mapped to
 /// `insert` by the engine). If the row already exists the RPC returns
-/// `already_exists`, and the engine's normal-entity conflict path rebases
-/// onto the fresh base_revision and retries as an update — exactly once.
-/// `sync_apply` ignores `base_revision` on insert, so this is safe.
+/// `already_exists`, and the engine rebases onto the fresh base_revision
+/// and retries as a revision-predicated update — exactly once. That
+/// already_exists path is the upsert mechanism, not a conflict; only a
+/// retry that still conflicts parks. `sync_apply` ignores
+/// `base_revision` on insert, so this is safe.
 ///
 /// Public method signatures are IDENTICAL to the previous implementation.
 

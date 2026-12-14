@@ -10,7 +10,9 @@ import '../data/models/staff.dart';
 import '../data/repositories/staff_repository.dart';
 import '../data/repositories/storage_repository.dart';
 import '../core/sync/sync_providers.dart';
+import '../core/services/photo_url.dart';
 import '../core/services/tenant_context.dart';
+import '../services/photo_upload_service.dart';
 
 // ─────────────────────────────────────────────
 // Repository Provider
@@ -71,39 +73,53 @@ class StaffNotifier extends AsyncNotifier<void> {
     ref.invalidate(allStaffProvider);
   }
 
-  /// Stage a profile photo for upload and point the staff record at its
-  /// future public URL (offline-first): the bytes are staged locally and
-  /// queued in `pending_uploads`; the local 'staff' row is updated via the
-  /// repository with `_pending_upload_id` so the engine uploads the bytes
-  /// BEFORE pushing the row. Returns the (future) public URL.
+  /// Upload a profile photo and point the staff record at its
+  /// storage PATH (sweep W2 #4 — private bucket; the old public
+  /// URL never rendered, display signs the path). Online via the
+  /// upload-image Edge Function; offline / not-yet-synced via the
+  /// staged `pending_uploads` queue ('_pending_upload_id' holds
+  /// the row push until the bytes land). Returns the storage path.
   Future<String?> uploadPhoto(String staffId, XFile photo) async {
     final tenantId = ref.read(currentTenantIdProvider);
     if (tenantId == null) return null;
     try {
-      final ext = photo.name.split('.').last.toLowerCase();
-      const bucket = 'staff-photos';
-      // Tenant-prefixed destination aligns with the {tenant_id}/ storage
-      // policy (the old path lacked the tenant prefix).
-      final destPath = '$tenantId/staff/$staffId.$ext';
-      final File staged =
-          await PendingUploadQueue.stageFile(tenantId, photo, '$staffId.$ext');
-      final db = ref.read(appDatabaseProvider);
-      final uploadId = await PendingUploadQueue.enqueueUpload(
-        db,
-        tenantId: tenantId,
-        stagedFile: staged,
-        bucket: bucket,
-        destPath: destPath,
-      );
-      final url = PendingUploadQueue.publicUrl(bucket, destPath);
       final repo = ref.read(staffRepositoryProvider);
       final existing = await repo.getStaffById(staffId, tenantId: tenantId);
-      if (existing != null) {
-        await repo.upsertStaff(existing.copyWith(photoUrl: url),
-            tenantId: tenantId, pendingUploadId: uploadId);
-        ref.invalidate(allStaffProvider);
+      if (existing == null) return null;
+
+      final edge = await tryEdgePhotoUpload(
+        tenantId: tenantId,
+        kind: PhotoKind.staff,
+        entityId: staffId,
+        photo: photo,
+      );
+      final String path;
+      String? uploadId;
+      switch (edge) {
+        case PhotoEdgeDenied(:final reason):
+          AppLogger().warning('StaffNotifier.uploadPhoto denied: $reason');
+          return null;
+        case PhotoEdgeStored(path: final storedPath):
+          path = storedPath;
+        case PhotoEdgeUnavailable():
+          final ext = photo.name.split('.').last.toLowerCase();
+          path = photoStoragePath(PhotoKind.staff,
+              tenantId: tenantId, entityId: staffId, extension: ext);
+          final File staged = await PendingUploadQueue.stageFile(
+              tenantId, photo, '$staffId.$ext');
+          final db = ref.read(appDatabaseProvider);
+          uploadId = await PendingUploadQueue.enqueueUpload(
+            db,
+            tenantId: tenantId,
+            stagedFile: staged,
+            bucket: PhotoKind.staff.bucket,
+            destPath: path,
+          );
       }
-      return url;
+      await repo.upsertStaff(existing.copyWith(photoUrl: path),
+          tenantId: tenantId, pendingUploadId: uploadId);
+      ref.invalidate(allStaffProvider);
+      return path;
     } catch (e) {
       AppLogger().warning('StaffNotifier.uploadPhoto failed', error: e);
       return null;

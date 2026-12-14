@@ -1,8 +1,8 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/services/photo_url.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/utils/date_utils.dart' as du;
@@ -231,23 +231,20 @@ class _ChildAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final photo = child.photoUrl;
-    final hasPhoto = photo != null && photo.isNotEmpty;
-    return CircleAvatar(
+    // Sweep W2 (#4): photo_url is a private-bucket storage path —
+    // resolve to a signed URL (legacy public URLs heal too). If
+    // storage RLS does not let a guardian sign, the letter shows.
+    return PrivatePhotoAvatar(
+      photoRef: child.photoUrl,
+      kind: PhotoKind.student,
       radius: radius,
       backgroundColor: context.fg(AppColors.primary).withValues(alpha: 0.12),
-      // Cached like every other avatar (PERF-Low: raw NetworkImage
-      // re-downloaded the photo on every portal visit).
-      backgroundImage: hasPhoto ? CachedNetworkImageProvider(photo) : null,
-      onBackgroundImageError: hasPhoto ? (_, __) {} : null,
-      child: hasPhoto
-          ? null
-          : Text(
-              child.name.isEmpty ? '؟' : child.name.characters.first,
-              style: AppTypography.titleMedium.copyWith(
-                color: context.fg(AppColors.primary),
-              ),
-            ),
+      fallback: Text(
+        child.name.isEmpty ? '؟' : child.name.characters.first,
+        style: AppTypography.titleMedium.copyWith(
+          color: context.fg(AppColors.primary),
+        ),
+      ),
     );
   }
 }
