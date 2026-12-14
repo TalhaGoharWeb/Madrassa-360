@@ -183,6 +183,7 @@ class _ChildCard extends StatelessWidget {
       if (!child.isActive) child.statusLabel,
     ]);
     return AppCard(
+      semanticLabel: meta.isEmpty ? child.name : '${child.name}، $meta',
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => ParentChildScreen(childId: child.id),

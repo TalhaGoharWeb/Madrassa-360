@@ -169,48 +169,52 @@ class _HomeworkDetailScreenState extends ConsumerState<HomeworkDetailScreen> {
                   ),
                 )
               : null,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
-                child: PageHeader(
-                  title: '${h.subject} — ${h.title}',
-                  description: joinMeta([
-                    'دیا گیا: ${urduLongDate(DateTime.parse(h.assignedOn))}',
-                    'مکمل کرنا ہے: ${urduLongDate(DateTime.parse(h.dueOn))}',
-                  ]),
-                ),
-              ),
-              if (h.description != null && h.description!.trim().isNotEmpty)
+          // Wave H (UI-H1 leftover): header scrolls away.
+          child: M360ScrollingHeaderPage(
+            gutter: 0,
+            header: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                      M360Spacing.md, 0, M360Spacing.md, M360Spacing.xs),
-                  child: Text(h.description!, style: AppTypography.bodyMedium),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: M360Spacing.md),
+                  child: PageHeader(
+                    title: '${h.subject} — ${h.title}',
+                    description: joinMeta([
+                      'دیا گیا: ${urduLongDate(DateTime.parse(h.assignedOn))}',
+                      'مکمل کرنا ہے: ${urduLongDate(DateTime.parse(h.dueOn))}',
+                    ]),
+                  ),
                 ),
-              if (!canMark)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                      M360Spacing.md, 0, M360Spacing.md, M360Spacing.xs),
-                  child: Text(
-                    'آپ صرف دیکھ سکتے ہیں — جانچ کی اجازت نہیں ہے',
-                    style: AppTypography.bodySmall.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                if (h.description != null && h.description!.trim().isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                        M360Spacing.md, 0, M360Spacing.md, M360Spacing.xs),
+                    child:
+                        Text(h.description!, style: AppTypography.bodyMedium),
+                  ),
+                if (!canMark)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                        M360Spacing.md, 0, M360Spacing.md, M360Spacing.xs),
+                    child: Text(
+                      'آپ صرف دیکھ سکتے ہیں — جانچ کی اجازت نہیں ہے',
+                      style: AppTypography.bodySmall.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ),
-              Expanded(
-                child: async.when(
-                  loading: () => const M360LoadingState(),
-                  error: (e, _) => M360ErrorState(
-                    message: 'فہرست لوڈ نہیں ہو سکی',
-                    onRetry: () => ref.invalidate(homeworkDetailProvider(h)),
-                  ),
-                  data: (detail) =>
-                      _roster(detail.students, detail.completions, canMark),
-                ),
+              ],
+            ),
+            body: async.when(
+              loading: () => const M360LoadingState(),
+              error: (e, _) => M360ErrorState(
+                message: 'فہرست لوڈ نہیں ہو سکی',
+                onRetry: () => ref.invalidate(homeworkDetailProvider(h)),
               ),
-            ],
+              data: (detail) =>
+                  _roster(detail.students, detail.completions, canMark),
+            ),
           ),
         ));
   }

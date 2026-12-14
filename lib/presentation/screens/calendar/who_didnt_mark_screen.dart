@@ -70,51 +70,53 @@ class _WhoDidntMarkScreenState extends ConsumerState<WhoDidntMarkScreen> {
             onPressed: _refresh,
           ),
       ],
-      child: Column(
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(
-                M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
-            child: PageHeader(
-              title: 'کس نے حاضری نہیں لگائی',
-              description: 'ہر جماعت اور ہر وقت کی حاضری کی حالت',
+      // Wave H (UI-H1): header scrolls away; list gets full height.
+      child: M360ScrollingHeaderPage(
+        gutter: 0,
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(
+                  M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
+              child: PageHeader(
+                title: 'کس نے حاضری نہیں لگائی',
+                description: 'ہر جماعت اور ہر وقت کی حاضری کی حالت',
+              ),
             ),
-          ),
-          if (!canView)
-            const Expanded(
-              child: M360EmptyState(
+            if (canView)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
+                child: M360TappableCard(
+                  onTap: _pickDate,
+                  child: Row(
+                    children: [
+                      Icon(Icons.calendar_today,
+                          color: context.fg(AppColors.primary), size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          DateFormat('EEEE، d MMMM yyyy', 'ur').format(_date),
+                          style: AppTypography.labelNastaliq,
+                        ),
+                      ),
+                      Icon(Icons.edit_calendar,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          size: 18),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        body: !canView
+            ? const M360EmptyState(
                 icon: Icons.lock_outline,
                 title: 'رسائی نہیں',
                 description: 'آپ کو حاضری دیکھنے کی اجازت نہیں ہے',
-              ),
-            )
-          else ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
-              child: M360TappableCard(
-                onTap: _pickDate,
-                child: Row(
-                  children: [
-                    Icon(Icons.calendar_today,
-                        color: context.fg(AppColors.primary), size: 20),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        DateFormat('EEEE، d MMMM yyyy', 'ur').format(_date),
-                        style: AppTypography.labelNastaliq,
-                      ),
-                    ),
-                    Icon(Icons.edit_calendar,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        size: 18),
-                  ],
-                ),
-              ),
-            ),
-            Expanded(child: _body()),
-          ],
-        ],
+              )
+            : _body(),
       ),
     );
   }

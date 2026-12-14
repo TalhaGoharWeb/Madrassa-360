@@ -346,7 +346,7 @@ class _NotificationCard extends StatelessWidget {
                   size: 22,
                   color: read
                       ? Theme.of(context).colorScheme.onSurfaceVariant
-                      : AppColors.primary,
+                      : context.fg(AppColors.primary),
                 ),
               ),
               if (!read)

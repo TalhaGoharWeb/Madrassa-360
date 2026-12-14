@@ -12,6 +12,11 @@ class AppCard extends StatelessWidget {
   final double? elevation;
   final double borderRadius;
   final VoidCallback? onTap;
+
+  /// TalkBack label for tappable cards. When set, the card is one
+  /// button node with this label (inner text excluded); without it
+  /// the card is still a button node merging its inner text.
+  final String? semanticLabel;
   final Border? border;
   final Gradient? gradient;
 
@@ -24,6 +29,7 @@ class AppCard extends StatelessWidget {
     this.elevation,
     this.borderRadius = 16,
     this.onTap,
+    this.semanticLabel,
     this.border,
     this.gradient,
   });
@@ -57,7 +63,7 @@ class AppCard extends StatelessWidget {
     );
 
     if (onTap != null) {
-      return Material(
+      final tappable = Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
@@ -65,6 +71,17 @@ class AppCard extends StatelessWidget {
           child: cardWidget,
         ),
       );
+      // Button role (deep audit Wave H): a bare InkWell announces
+      // only "tap", never that the card is a button.
+      if (semanticLabel != null) {
+        return Semantics(
+          button: true,
+          label: semanticLabel,
+          onTap: onTap,
+          child: ExcludeSemantics(child: tappable),
+        );
+      }
+      return Semantics(button: true, child: tappable);
     }
 
     return cardWidget;

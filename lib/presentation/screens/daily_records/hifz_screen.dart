@@ -50,42 +50,42 @@ class _HifzScreenState extends ConsumerState<HifzScreen> {
     }
 
     return ShellPageBody(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: M360Spacing.md),
-            child: PageHeader(
-              title: 'حفظ و ناظرہ',
-              description: 'سبق، سبقی اور منزل کا روزانہ ریکارڈ',
+      // Wave H (UI-H1): header + controls scroll away; the list
+      // gets the full height instead of a pinned-header fraction.
+      child: M360ScrollingHeaderPage(
+        gutter: 0,
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: M360Spacing.md),
+              child: PageHeader(
+                title: 'حفظ و ناظرہ',
+                description: 'سبق، سبقی اور منزل کا روزانہ ریکارڈ',
+              ),
             ),
-          ),
-          if (!canSee)
-            const Expanded(
-              child: M360EmptyState(
+            if (canSee && tenantId != null)
+              ClassDateBar(
+                classId: _classId,
+                date: _date,
+                onClassChanged: (v) => setState(() => _classId = v),
+                onDateChanged: (d) => setState(() => _date = d),
+              ),
+          ],
+        ),
+        body: !canSee
+            ? const M360EmptyState(
                 icon: Icons.lock_outline,
                 title: 'رسائی نہیں',
                 description: 'آپ کو حفظ کا ریکارڈ دیکھنے کی اجازت نہیں ہے',
-              ),
-            )
-          else if (tenantId == null)
-            const Expanded(
-              child: M360EmptyState(
-                icon: Icons.school_outlined,
-                title: 'کوئی مدرسہ منتخب نہیں',
-                description: 'پہلے مدرسہ منتخب کریں',
-              ),
-            )
-          else ...[
-            ClassDateBar(
-              classId: _classId,
-              date: _date,
-              onClassChanged: (v) => setState(() => _classId = v),
-              onDateChanged: (d) => setState(() => _date = d),
-            ),
-            Expanded(child: _roster(tenantId)),
-          ],
-        ],
+              )
+            : tenantId == null
+                ? const M360EmptyState(
+                    icon: Icons.school_outlined,
+                    title: 'کوئی مدرسہ منتخب نہیں',
+                    description: 'پہلے مدرسہ منتخب کریں',
+                  )
+                : _roster(tenantId),
       ),
     );
   }

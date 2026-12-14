@@ -71,14 +71,16 @@ class ConflictReviewScreen extends ConsumerWidget {
             // dark green on green, barely readable (owner
             // screenshot 13 Dec). Pin on-primary colours here.
             labelColor: Colors.white,
-            unselectedLabelColor: Colors.white70,
+            // Full white (was white70 = 4.01:1 on primary, AA fail);
+            // selected state is carried by weight + indicator.
+            unselectedLabelColor: Colors.white,
             indicatorColor: Colors.white,
             labelStyle: AppTypography.labelNastaliq.copyWith(
               color: Colors.white,
               fontWeight: FontWeight.w600,
             ),
             unselectedLabelStyle:
-                AppTypography.labelNastaliq.copyWith(color: Colors.white70),
+                AppTypography.labelNastaliq.copyWith(color: Colors.white),
           ),
         ),
         body: const TabBarView(
@@ -693,6 +695,7 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // fg-guard: ok both callers pass context.fg(...) colours
         Text(title, style: AppTypography.labelLarge.copyWith(color: accent)),
         const SizedBox(height: 4),
         if (entries.isEmpty) Text('—', style: AppTypography.bodySmall),

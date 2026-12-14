@@ -59,69 +59,67 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     }
 
     return ShellPageBody(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
-            child: PageHeader(
-              title: 'نظام الاوقات',
-              description: 'جماعتوں کا روزانہ نظام',
-              actions: [
-                if (canManage && tenantId != null)
-                  M360SecondaryButton(
-                    label: 'پیریڈ ترتیب',
-                    icon: Icons.schedule_outlined,
-                    onPressed: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              TimetablePeriodsScreen(tenantId: tenantId),
-                        ),
-                      );
-                      if (mounted) _invalidateAll();
-                    },
-                  ),
-              ],
+      // Wave H (UI-H1): header + controls scroll away; the list
+      // gets the full height instead of a pinned-header fraction.
+      child: M360ScrollingHeaderPage(
+        gutter: 0,
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
+              child: PageHeader(
+                title: 'نظام الاوقات',
+                description: 'جماعتوں کا روزانہ نظام',
+                actions: [
+                  if (canManage && tenantId != null)
+                    M360SecondaryButton(
+                      label: 'پیریڈ ترتیب',
+                      icon: Icons.schedule_outlined,
+                      onPressed: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                TimetablePeriodsScreen(tenantId: tenantId),
+                          ),
+                        );
+                        if (mounted) _invalidateAll();
+                      },
+                    ),
+                ],
+              ),
             ),
-          ),
-          if (!canSee)
-            const Expanded(
-              child: M360EmptyState(
+            if (canSee && tenantId != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
+                child: SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('جماعت کا نظام')),
+                    ButtonSegment(value: true, label: Text('میرا شیڈول')),
+                  ],
+                  selected: {_mySchedule},
+                  onSelectionChanged: (s) =>
+                      setState(() => _mySchedule = s.first),
+                ),
+              ),
+          ],
+        ),
+        body: !canSee
+            ? const M360EmptyState(
                 icon: Icons.lock_outline,
                 title: 'رسائی نہیں',
                 description: 'آپ کو نظام الاوقات دیکھنے کی اجازت نہیں ہے',
-              ),
-            )
-          else if (tenantId == null)
-            const Expanded(
-              child: M360EmptyState(
-                icon: Icons.school_outlined,
-                title: 'کوئی مدرسہ منتخب نہیں',
-                description: 'پہلے مدرسہ منتخب کریں',
-              ),
-            )
-          else ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
-              child: SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('جماعت کا نظام')),
-                  ButtonSegment(value: true, label: Text('میرا شیڈول')),
-                ],
-                selected: {_mySchedule},
-                onSelectionChanged: (s) =>
-                    setState(() => _mySchedule = s.first),
-              ),
-            ),
-            Expanded(
-              child: _mySchedule
-                  ? _myScheduleBody()
-                  : _classBody(tenantId, canManage),
-            ),
-          ],
-        ],
+              )
+            : tenantId == null
+                ? const M360EmptyState(
+                    icon: Icons.school_outlined,
+                    title: 'کوئی مدرسہ منتخب نہیں',
+                    description: 'پہلے مدرسہ منتخب کریں',
+                  )
+                : _mySchedule
+                    ? _myScheduleBody()
+                    : _classBody(tenantId, canManage),
       ),
     );
   }

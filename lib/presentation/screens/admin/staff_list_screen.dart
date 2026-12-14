@@ -219,7 +219,7 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
                 checkmarkColor: context.fg(AppColors.primary),
                 labelStyle: AppTypography.labelMedium.copyWith(
                   color: isSelected
-                      ? AppColors.primary
+                      ? context.fg(AppColors.primary)
                       : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               );

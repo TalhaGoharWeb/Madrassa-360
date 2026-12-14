@@ -44,76 +44,75 @@ class _CustomFieldsScreenState extends ConsumerState<CustomFieldsScreen> {
     final tenantId = ref.watch(currentTenantIdProvider);
     final definitions = ref.watch(customFieldDefinitionsProvider(_entity));
 
+    // Wave H (UI-H1 leftover): header + entity chips scroll away;
+    // the definitions list gets the full height.
     return ShellPageBody(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
-            child: PageHeader(
-              title: 'اپنے خانے',
-              description:
-                  'طالب علم اور عملے کے فارم میں اپنے اضافی خانے شامل کریں',
-              actions: [
-                if (canManage && tenantId != null)
-                  M360PrimaryButton(
-                    label: 'نیا خانہ',
-                    icon: Icons.add,
-                    onPressed: _busy ? null : () => _openForm(tenantId, null),
-                  ),
-              ],
-            ),
-          ),
-          if (!canManage)
-            const Expanded(
-              child: M360EmptyState(
-                icon: Icons.lock_outline,
-                title: 'رسائی نہیں',
-                description: 'آپ کو خانے بنانے کی اجازت نہیں ہے',
-              ),
-            )
-          else if (tenantId == null)
-            const Expanded(
-              child: M360EmptyState(
-                icon: Icons.school_outlined,
-                title: 'کوئی مدرسہ منتخب نہیں',
-                description: 'پہلے مدرسہ منتخب کریں',
-              ),
-            )
-          else ...[
+      child: M360ScrollingHeaderPage(
+        gutter: 0,
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: M360Spacing.md,
-                vertical: M360Spacing.sm,
-              ),
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  for (final e in CustomFieldEntity.values)
-                    ChoiceChip(
-                      label: Text('${e.labelUrdu} کے خانے'),
-                      selected: _entity == e,
-                      onSelected: (_) => setState(() => _entity = e),
+              padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
+              child: PageHeader(
+                title: 'اپنے خانے',
+                description:
+                    'طالب علم اور عملے کے فارم میں اپنے اضافی خانے شامل کریں',
+                actions: [
+                  if (canManage && tenantId != null)
+                    M360PrimaryButton(
+                      label: 'نیا خانہ',
+                      icon: Icons.add,
+                      onPressed: _busy ? null : () => _openForm(tenantId, null),
                     ),
                 ],
               ),
             ),
-            Expanded(
-              child: definitions.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (_, __) => M360EmptyState(
-                  icon: Icons.cloud_off_outlined,
-                  title: 'خانے لوڈ نہیں ہو سکے',
-                  description: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں',
-                  actionLabel: 'دوبارہ کوشش',
-                  onAction: () =>
-                      ref.invalidate(customFieldDefinitionsProvider(_entity)),
+            if (canManage && tenantId != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: M360Spacing.md,
+                  vertical: M360Spacing.sm,
                 ),
-                data: (list) => _list(tenantId, list),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final e in CustomFieldEntity.values)
+                      ChoiceChip(
+                        label: Text('${e.labelUrdu} کے خانے'),
+                        selected: _entity == e,
+                        onSelected: (_) => setState(() => _entity = e),
+                      ),
+                  ],
+                ),
               ),
-            ),
           ],
-        ],
+        ),
+        body: !canManage
+            ? const M360EmptyState(
+                icon: Icons.lock_outline,
+                title: 'رسائی نہیں',
+                description: 'آپ کو خانے بنانے کی اجازت نہیں ہے',
+              )
+            : tenantId == null
+                ? const M360EmptyState(
+                    icon: Icons.school_outlined,
+                    title: 'کوئی مدرسہ منتخب نہیں',
+                    description: 'پہلے مدرسہ منتخب کریں',
+                  )
+                : definitions.when(
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
+                    error: (_, __) => M360EmptyState(
+                      icon: Icons.cloud_off_outlined,
+                      title: 'خانے لوڈ نہیں ہو سکے',
+                      description: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں',
+                      actionLabel: 'دوبارہ کوشش',
+                      onAction: () => ref
+                          .invalidate(customFieldDefinitionsProvider(_entity)),
+                    ),
+                    data: (list) => _list(tenantId, list),
+                  ),
       ),
     );
   }

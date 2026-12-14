@@ -150,70 +150,70 @@ class _NamazScreenState extends ConsumerState<NamazScreen> {
                   ),
                 )
               : null,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: M360Spacing.md),
-                child: PageHeader(
-                  title: 'نماز',
-                  description: 'پانچ نمازوں کا روزانہ ریکارڈ',
+          // Wave H (UI-H1): header + controls scroll away; the
+          // roster gets the full height.
+          child: M360ScrollingHeaderPage(
+            gutter: 0,
+            header: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: M360Spacing.md),
+                  child: PageHeader(
+                    title: 'نماز',
+                    description: 'پانچ نمازوں کا روزانہ ریکارڈ',
+                  ),
                 ),
-              ),
-              if (!canSee)
-                const Expanded(
-                  child: M360EmptyState(
+                if (canSee && tenantId != null)
+                  ClassDateBar(
+                    classId: _classId,
+                    date: _date,
+                    // UI-H4: switching class/date drops unsaved marks —
+                    // ask first instead of losing them silently.
+                    onClassChanged: (v) async {
+                      if (v == _classId) return;
+                      if (_edits.isNotEmpty &&
+                          !await showM360DiscardDialog(context)) {
+                        if (mounted) setState(() {});
+                        return;
+                      }
+                      if (mounted) {
+                        setState(() {
+                          _edits = {};
+                          _classId = v;
+                        });
+                      }
+                    },
+                    onDateChanged: (d) async {
+                      if (d == _date) return;
+                      if (_edits.isNotEmpty &&
+                          !await showM360DiscardDialog(context)) {
+                        if (mounted) setState(() {});
+                        return;
+                      }
+                      if (mounted) {
+                        setState(() {
+                          _edits = {};
+                          _date = d;
+                        });
+                      }
+                    },
+                  ),
+              ],
+            ),
+            body: !canSee
+                ? const M360EmptyState(
                     icon: Icons.lock_outline,
                     title: 'رسائی نہیں',
                     description: 'آپ کو نماز کا ریکارڈ دیکھنے کی اجازت نہیں ہے',
-                  ),
-                )
-              else if (tenantId == null)
-                const Expanded(
-                  child: M360EmptyState(
-                    icon: Icons.school_outlined,
-                    title: 'کوئی مدرسہ منتخب نہیں',
-                    description: 'پہلے مدرسہ منتخب کریں',
-                  ),
-                )
-              else ...[
-                ClassDateBar(
-                  classId: _classId,
-                  date: _date,
-                  // UI-H4: switching class/date drops unsaved marks —
-                  // ask first instead of losing them silently.
-                  onClassChanged: (v) async {
-                    if (v == _classId) return;
-                    if (_edits.isNotEmpty &&
-                        !await showM360DiscardDialog(context)) {
-                      if (mounted) setState(() {});
-                      return;
-                    }
-                    if (mounted) {
-                      setState(() {
-                        _edits = {};
-                        _classId = v;
-                      });
-                    }
-                  },
-                  onDateChanged: (d) async {
-                    if (d == _date) return;
-                    if (_edits.isNotEmpty &&
-                        !await showM360DiscardDialog(context)) {
-                      if (mounted) setState(() {});
-                      return;
-                    }
-                    if (mounted) {
-                      setState(() {
-                        _edits = {};
-                        _date = d;
-                      });
-                    }
-                  },
-                ),
-                Expanded(child: _body(tenantId, canRecord)),
-              ],
-            ],
+                  )
+                : tenantId == null
+                    ? const M360EmptyState(
+                        icon: Icons.school_outlined,
+                        title: 'کوئی مدرسہ منتخب نہیں',
+                        description: 'پہلے مدرسہ منتخب کریں',
+                      )
+                    : _body(tenantId, canRecord),
           ),
         ));
   }

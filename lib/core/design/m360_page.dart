@@ -165,30 +165,42 @@ class PageContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return M360ConstrainedWidth(
-      maxWidth: maxWidth,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          header,
-          Expanded(
-            child: scrollable ? _buildScrollable(context) : child,
-          ),
+    // Wave H (UI-H1 residual): the header scrolls away with the
+    // content instead of staying pinned above the list. The old
+    // Column pinned PageHeader inside the shell chrome, leaving a
+    // fraction of a 360x780 phone for the actual rows on every
+    // PageContainer screen (students, fees, staff, backup, darja,
+    // master-admin lists/plans/users/dashboard).
+    final Widget body;
+    if (scrollable) {
+      // One scroll for header + content.
+      final scrollView = SingleChildScrollView(
+        physics:
+            onRefresh != null ? const AlwaysScrollableScrollPhysics() : null,
+        padding: const EdgeInsets.only(bottom: M360Spacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [header, child],
+        ),
+      );
+      body = onRefresh == null
+          ? scrollView
+          : RefreshIndicator(onRefresh: onRefresh!, child: scrollView);
+    } else {
+      // Child manages its own scroll (list/table): NestedScrollView
+      // collapses the header sliver as the inner list scrolls, so
+      // the list viewport grows to the full height.
+      final nested = NestedScrollView(
+        headerSliverBuilder: (context, innerBoxIsScrolled) => [
+          SliverToBoxAdapter(child: header),
         ],
-      ),
-    );
-  }
-
-  Widget _buildScrollable(BuildContext context) {
-    final scrollView = SingleChildScrollView(
-      physics: onRefresh != null ? const AlwaysScrollableScrollPhysics() : null,
-      padding: const EdgeInsets.only(
-        bottom: M360Spacing.lg,
-      ),
-      child: child,
-    );
-    if (onRefresh == null) return scrollView;
-    return RefreshIndicator(onRefresh: onRefresh!, child: scrollView);
+        body: child,
+      );
+      body = onRefresh == null
+          ? nested
+          : RefreshIndicator(onRefresh: onRefresh!, child: nested);
+    }
+    return M360ConstrainedWidth(maxWidth: maxWidth, child: body);
   }
 }
 
@@ -239,6 +251,17 @@ class M360ScrollingHeaderPage extends StatelessWidget {
   /// carries its own horizontal padding.
   final double gutter;
 
+  /// Sticky-bar height at the current text scale. [stickyHeight]
+  /// is the scale-1.0 height; a Nastaleeq label line is ~27dp
+  /// (16sp x 1.7) at scale 1 and 54dp at scale 2, so the fixed
+  /// 46dp tab bar clipped its labels at scale 2.0 (deep audit
+  /// Wave H). Grow by one label line per unit of extra scale.
+  double _effectiveStickyHeight(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    if (scale <= 1) return stickyHeight;
+    return stickyHeight + (scale - 1) * 27;
+  }
+
   @override
   Widget build(BuildContext context) {
     return M360ConstrainedWidth(
@@ -251,7 +274,7 @@ class M360ScrollingHeaderPage extends StatelessWidget {
               SliverPersistentHeader(
                 pinned: true,
                 delegate: _StickyBarDelegate(
-                  height: stickyHeight,
+                  height: _effectiveStickyHeight(context),
                   // Opaque: list content must not show through the
                   // pinned bar while it slides underneath. Body-top
                   // controls (a tab's search/filter row) slide under

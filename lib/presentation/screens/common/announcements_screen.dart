@@ -74,87 +74,82 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
               onPressed: () => _showCreateDialog(context, user),
             )
           : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
-                M360Spacing.md, M360Spacing.xxs),
-            child: PageHeader(
-              title: 'اعلانات',
-              description: 'مدرسے کے تازہ اعلانات اور اہم اطلاعات',
-            ),
-          ),
-          if (state.announcements.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  M360Spacing.md, 0, M360Spacing.md, M360Spacing.xs),
-              child: M360SearchField(
-                hint: 'اعلان تلاش کریں...',
-                onChanged: (v) => setState(() => _search = v),
+      // Wave H (UI-H1): header scrolls away; list gets full height.
+      child: M360ScrollingHeaderPage(
+        gutter: 0,
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
+                  M360Spacing.md, M360Spacing.xxs),
+              child: PageHeader(
+                title: 'اعلانات',
+                description: 'مدرسے کے تازہ اعلانات اور اہم اطلاعات',
               ),
             ),
-          Expanded(
-            child: state.isLoading
-                ? const M360LoadingState()
-                // REG-P2-006: a failed load used to render as the empty
-                // state («کوئی اعلان نہیں») as if there were none. Show
-                // the real error with a retry that re-calls load() — but
-                // only when the list is empty: a failed delete/pin sets
-                // state.error too, and must not wipe a loaded list.
-                : state.error != null && state.announcements.isEmpty
-                    ? M360ErrorState(
-                        message: state.error!,
-                        onRetry: () => ref
-                            .read(announcementProvider.notifier)
-                            .load(madrasaId: widget.madrasaId),
+            if (state.announcements.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    M360Spacing.md, 0, M360Spacing.md, M360Spacing.xs),
+                child: M360SearchField(
+                  hint: 'اعلان تلاش کریں...',
+                  onChanged: (v) => setState(() => _search = v),
+                ),
+              ),
+          ],
+        ),
+        body: state.isLoading
+            ? const M360LoadingState()
+            : state.error != null && state.announcements.isEmpty
+                ? M360ErrorState(
+                    message: state.error!,
+                    onRetry: () => ref
+                        .read(announcementProvider.notifier)
+                        .load(madrasaId: widget.madrasaId),
+                  )
+                : state.announcements.isEmpty
+                    ? M360EmptyState(
+                        icon: Icons.campaign_outlined,
+                        title: 'کوئی اعلان نہیں',
+                        description: 'ابھی تک کوئی اعلان شائع نہیں ہوا۔',
+                        actionLabel: isAdmin ? 'نیا اعلان' : null,
+                        onAction: isAdmin
+                            ? () => _showCreateDialog(context, user)
+                            : null,
                       )
-                    : state.announcements.isEmpty
-                        ? M360EmptyState(
-                            icon: Icons.campaign_outlined,
-                            title: 'کوئی اعلان نہیں',
-                            description: 'ابھی تک کوئی اعلان شائع نہیں ہوا۔',
-                            actionLabel: isAdmin ? 'نیا اعلان' : null,
-                            onAction: isAdmin
-                                ? () => _showCreateDialog(context, user)
-                                : null,
+                    : visible.isEmpty
+                        ? const M360EmptyState(
+                            icon: Icons.search_off_outlined,
+                            title: 'تلاش سے کوئی اعلان نہیں ملا',
+                            description: 'لفظ بدل کر دوبارہ تلاش کریں',
                           )
-                        : visible.isEmpty
-                            ? const M360EmptyState(
-                                icon: Icons.search_off_outlined,
-                                title: 'تلاش سے کوئی اعلان نہیں ملا',
-                                description: 'لفظ بدل کر دوبارہ تلاش کریں',
-                              )
-                            : ListView(
-                                padding: const EdgeInsets.fromLTRB(
-                                    M360Spacing.md,
-                                    M360Spacing.xxs,
-                                    M360Spacing.md,
-                                    M360Spacing.lg),
-                                children: [
-                                  if (pinned.isNotEmpty) ...[
-                                    const M360SectionHeader(
-                                        title: 'اہم اعلانات'),
-                                    ...pinned.map((a) => _AnnouncementCard(
-                                          announcement: a,
-                                          isAdmin: isAdmin,
-                                          ref: ref,
-                                        )),
-                                    const SizedBox(height: 8),
-                                  ],
-                                  if (rest.isNotEmpty) ...[
-                                    const M360SectionHeader(
-                                        title: 'تمام اعلانات'),
-                                    ...rest.map((a) => _AnnouncementCard(
-                                          announcement: a,
-                                          isAdmin: isAdmin,
-                                          ref: ref,
-                                        )),
-                                  ],
-                                ],
-                              ),
-          ),
-        ],
+                        : ListView(
+                            padding: const EdgeInsets.fromLTRB(
+                                M360Spacing.md,
+                                M360Spacing.xxs,
+                                M360Spacing.md,
+                                M360Spacing.lg),
+                            children: [
+                              if (pinned.isNotEmpty) ...[
+                                const M360SectionHeader(title: 'اہم اعلانات'),
+                                ...pinned.map((a) => _AnnouncementCard(
+                                      announcement: a,
+                                      isAdmin: isAdmin,
+                                      ref: ref,
+                                    )),
+                                const SizedBox(height: 8),
+                              ],
+                              if (rest.isNotEmpty) ...[
+                                const M360SectionHeader(title: 'تمام اعلانات'),
+                                ...rest.map((a) => _AnnouncementCard(
+                                      announcement: a,
+                                      isAdmin: isAdmin,
+                                      ref: ref,
+                                    )),
+                              ],
+                            ],
+                          ),
       ),
     );
   }

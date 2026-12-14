@@ -610,7 +610,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
                 checkmarkColor: context.fg(AppColors.primary),
                 labelStyle: AppTypography.labelMedium.copyWith(
                   color: isSelected
-                      ? AppColors.primary
+                      ? context.fg(AppColors.primary)
                       : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               );

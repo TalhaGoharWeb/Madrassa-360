@@ -457,7 +457,7 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.labelSmall.copyWith(
                       color: current
-                          ? AppColors.primary
+                          ? context.fg(AppColors.primary)
                           : Theme.of(context).colorScheme.onSurfaceVariant,
                       fontWeight:
                           current ? FontWeight.bold : FontWeight.normal),

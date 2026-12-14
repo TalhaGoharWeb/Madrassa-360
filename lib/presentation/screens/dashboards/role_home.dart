@@ -352,71 +352,86 @@ class _ParentChildCard extends ConsumerWidget {
 
     // Phase 14a: tapping the card opens the child's full portal
     // detail (attendance / fees / results / hifz-namaz).
-    return GestureDetector(
+    // Button semantics (Wave H): bare GestureDetector announced
+    // no role/label to TalkBack.
+    return Semantics(
+      button: true,
+      label: subtitle.isEmpty ? child.name : '${child.name}، $subtitle',
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => ParentChildScreen(childId: child.id),
         ),
       ),
-      child: M360Card(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(child.name,
-                style: AppTypography.titleSmall
-                    .copyWith(fontWeight: FontWeight.w600)),
-            if (subtitle.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(subtitle,
-                  style: AppTypography.bodySmall.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            ],
-            const SizedBox(height: 8),
-            attendanceAsync.when(
-              loading: () => const Text('حاضری لوڈ ہو رہی ہے…'),
-              error: (_, __) => const Text('حاضری لوڈ نہیں ہو سکی۔'),
-              data: (records) {
-                var present = 0;
-                var absent = 0;
-                var leave = 0;
-                var late = 0;
-                for (final r in records) {
-                  switch (r.status) {
-                    case AttendanceStatus.present:
-                      present++;
-                    case AttendanceStatus.absent:
-                      absent++;
-                    case AttendanceStatus.leave:
-                      leave++;
-                    case AttendanceStatus.late:
-                      late++;
-                  }
-                }
-                return Text(
-                  'حاضری (۳۰ دن): حاضر $present  •  تاخیر $late  •  '
-                  'غیر حاضر $absent  •  چھٹی $leave',
-                  style: AppTypography.bodyMedium,
-                );
-              },
+      child: ExcludeSemantics(
+        child: GestureDetector(
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ParentChildScreen(childId: child.id),
             ),
-            const SizedBox(height: 6),
-            if (resultsAsync.isLoading)
-              const Text('نتائج لوڈ ہو رہے ہیں…')
-            else if (results.isEmpty)
-              Text('ابھی کوئی نتیجہ درج نہیں ہوا۔',
-                  style: AppTypography.bodySmall.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant))
-            else
-              for (final r in results.take(3))
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    '${r.subject}: ${r.marksObtained.toStringAsFixed(0)} / '
-                    '${r.totalMarks.toStringAsFixed(0)} (${r.grade})',
-                    style: AppTypography.bodyMedium,
-                  ),
+          ),
+          child: M360Card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(child.name,
+                    style: AppTypography.titleSmall
+                        .copyWith(fontWeight: FontWeight.w600)),
+                if (subtitle.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(subtitle,
+                      style: AppTypography.bodySmall.copyWith(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant)),
+                ],
+                const SizedBox(height: 8),
+                attendanceAsync.when(
+                  loading: () => const Text('حاضری لوڈ ہو رہی ہے…'),
+                  error: (_, __) => const Text('حاضری لوڈ نہیں ہو سکی۔'),
+                  data: (records) {
+                    var present = 0;
+                    var absent = 0;
+                    var leave = 0;
+                    var late = 0;
+                    for (final r in records) {
+                      switch (r.status) {
+                        case AttendanceStatus.present:
+                          present++;
+                        case AttendanceStatus.absent:
+                          absent++;
+                        case AttendanceStatus.leave:
+                          leave++;
+                        case AttendanceStatus.late:
+                          late++;
+                      }
+                    }
+                    return Text(
+                      'حاضری (۳۰ دن): حاضر $present  •  تاخیر $late  •  '
+                      'غیر حاضر $absent  •  چھٹی $leave',
+                      style: AppTypography.bodyMedium,
+                    );
+                  },
                 ),
-          ],
+                const SizedBox(height: 6),
+                if (resultsAsync.isLoading)
+                  const Text('نتائج لوڈ ہو رہے ہیں…')
+                else if (results.isEmpty)
+                  Text('ابھی کوئی نتیجہ درج نہیں ہوا۔',
+                      style: AppTypography.bodySmall.copyWith(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant))
+                else
+                  for (final r in results.take(3))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        '${r.subject}: ${r.marksObtained.toStringAsFixed(0)} / '
+                        '${r.totalMarks.toStringAsFixed(0)} (${r.grade})',
+                        style: AppTypography.bodyMedium,
+                      ),
+                    ),
+              ],
+            ),
+          ),
         ),
       ),
     );

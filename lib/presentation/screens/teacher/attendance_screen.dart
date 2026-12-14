@@ -889,40 +889,53 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       flex: flex,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: Material(
-          color: selected ? _fillFor(option) : color.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(10),
-          child: InkWell(
-            onTap: readOnly ? null : () => _setStatus(record, option),
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              height: 48,
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    _iconFor(option),
-                    size: 16,
-                    color: labelColor,
-                  ),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      option.urduLabel,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.labelCentered.copyWith(
-                        fontSize: 15,
+        // Selected state for TalkBack (was colour-only).
+        child: Semantics(
+          button: true,
+          selected: selected,
+          enabled: !readOnly,
+          label: option.urduLabel,
+          onTap: readOnly ? null : () => _setStatus(record, option),
+          child: ExcludeSemantics(
+            child: Material(
+              color:
+                  selected ? _fillFor(option) : color.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(10),
+              child: InkWell(
+                onTap: readOnly ? null : () => _setStatus(record, option),
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  // Min-height, not fixed 48: at text-scale 2.0 the
+                  // 15sp Nastaleeq line is 51dp and clipped inside 48.
+                  constraints: const BoxConstraints(minHeight: 48),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _iconFor(option),
+                        size: 16,
                         color: labelColor,
-                        fontWeight: FontWeight.w600,
                       ),
-                    ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          option.urduLabel,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.labelCentered.copyWith(
+                            fontSize: 15,
+                            color: labelColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -957,33 +970,47 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
 
   Widget _timingChip(AttendanceTiming timing, bool isSelected) {
     final fg = context.fg(AppColors.primary);
-    return InkWell(
-      borderRadius: BorderRadius.circular(M360Radius.pill),
-      onTap: () async {
-        if (isSelected) return;
-        if (!await _confirmLeaveEdits() || !mounted) return;
-        setState(() => _timingId = timing.id);
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: M360Spacing.sm,
-          vertical: M360Spacing.xxs,
-        ),
-        decoration: BoxDecoration(
-          color: isSelected ? fg : Colors.transparent,
+    Future<void> select() async {
+      if (isSelected) return;
+      if (!await _confirmLeaveEdits() || !mounted) return;
+      setState(() => _timingId = timing.id);
+    }
+
+    // ≥44dp + selected semantics (was ~33.5dp, colour-only state).
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: timing.label,
+      onTap: select,
+      child: ExcludeSemantics(
+        child: InkWell(
           borderRadius: BorderRadius.circular(M360Radius.pill),
-          border: Border.all(
-            color:
-                isSelected ? fg : Theme.of(context).colorScheme.outlineVariant,
-            width: isSelected ? 1.6 : 1,
-          ),
-        ),
-        child: Text(
-          timing.label,
-          style: AppTypography.labelCenteredSmall.copyWith(
-            color: isSelected
-                ? Theme.of(context).colorScheme.onPrimary
-                : Theme.of(context).colorScheme.onSurface,
+          onTap: select,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(
+              horizontal: M360Spacing.sm,
+              vertical: M360Spacing.xxs,
+            ),
+            decoration: BoxDecoration(
+              color: isSelected ? fg : Colors.transparent,
+              borderRadius: BorderRadius.circular(M360Radius.pill),
+              border: Border.all(
+                color: isSelected
+                    ? fg
+                    : Theme.of(context).colorScheme.outlineVariant,
+                width: isSelected ? 1.6 : 1,
+              ),
+            ),
+            child: Text(
+              timing.label,
+              style: AppTypography.labelCenteredSmall.copyWith(
+                color: isSelected
+                    ? Theme.of(context).colorScheme.onPrimary
+                    : Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
           ),
         ),
       ),

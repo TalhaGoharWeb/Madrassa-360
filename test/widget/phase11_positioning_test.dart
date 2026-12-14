@@ -12,10 +12,8 @@
 /// * Status chip does not stretch full-width inside a Wrap.
 /// * Fee tile: student name shows; missing name falls back to
 ///   «نام درج نہیں»; meta line has no dangling dash.
-/// * Static guard: no raw light-failing status colour as an
-///   icon/text foreground outside the allow-list.
-import 'dart:io';
-
+/// * (Static colour guard: merged into dark_mode_phase10_test.dart
+///   in Wave H — see note at the end of this file.)
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -283,36 +281,8 @@ void main() {
     });
   });
 
-  group('static guard — no raw light-failing foreground shapes', () {
-    test('icon/text colours resolve via context.fg', () {
-      const fail =
-          r'(warning|pending|leave|accent|gold|success|present|paid|info|late)';
-      final shapes = [
-        RegExp('Icon\\([^)]*color: AppColors\\.$fail[,)]'),
-        RegExp('copyWith\\(color: AppColors\\.$fail[,)]'),
-      ];
-      const allow = {
-        'lib/core/theme/app_theme.dart',
-        'lib/core/constants/app_colors.dart',
-        'lib/presentation/screens/auth/splash_screen.dart',
-      };
-      final violations = <String>[];
-      for (final entity
-          in Directory('lib').listSync(recursive: true).whereType<File>()) {
-        final path = entity.path.replaceAll('\\', '/');
-        if (!path.endsWith('.dart') || allow.contains(path)) continue;
-        final lines = entity.readAsLinesSync();
-        for (var i = 0; i < lines.length; i++) {
-          final line = lines[i];
-          if (line.contains('.fg(')) continue;
-          for (final shape in shapes) {
-            if (shape.hasMatch(line)) {
-              violations.add('$path:${i + 1}: ${line.trim()}');
-            }
-          }
-        }
-      }
-      expect(violations, isEmpty, reason: violations.join('\n'));
-    });
-  });
+  // Wave H (Code N1): the duplicate static colour guard that lived
+  // here (a weaker subset of the phase-10 scanner) is removed —
+  // test/widget/dark_mode_phase10_test.dart holds the single
+  // merged foreground-colour guard.
 }

@@ -156,6 +156,7 @@ class _DarjaScreenState extends ConsumerState<DarjaScreen> {
                           children: [
                             _LevelBadge(
                               label: _levelLabel(level),
+                              // fg-guard: ok _LevelBadge resolves via context.fg
                               color: _levelColors[level] ?? AppColors.primary,
                             ),
                             const SizedBox(width: 8),
@@ -171,6 +172,7 @@ class _DarjaScreenState extends ConsumerState<DarjaScreen> {
                           padding: const EdgeInsets.only(bottom: 10),
                           child: _DarjaCard(
                             darja: darja,
+                            // fg-guard: ok _DarjaCard resolves via context.fg
                             color: _levelColors[level] ?? AppColors.primary,
                             madrasaId: widget.madrasaId,
                           ),

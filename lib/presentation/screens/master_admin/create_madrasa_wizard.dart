@@ -377,7 +377,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
                         titles[i],
                         style: AppTypography.labelSmall.copyWith(
                           color: current
-                              ? AppColors.primary
+                              ? context.fg(AppColors.primary)
                               : Theme.of(context).colorScheme.onSurfaceVariant,
                           fontWeight:
                               current ? FontWeight.bold : FontWeight.normal,

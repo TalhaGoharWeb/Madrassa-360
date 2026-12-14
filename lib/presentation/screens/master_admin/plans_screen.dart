@@ -166,7 +166,7 @@ class _PlansScreenState extends State<PlansScreen> {
                         ),
                         child: Icon(Icons.card_membership,
                             color: active
-                                ? AppColors.success
+                                ? context.fg(AppColors.success)
                                 : Theme.of(context)
                                     .colorScheme
                                     .onSurfaceVariant),

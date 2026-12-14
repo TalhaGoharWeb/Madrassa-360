@@ -58,45 +58,44 @@ class _HomeworkScreenState extends ConsumerState<HomeworkScreen> {
     }
 
     return ShellPageBody(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
-            child: PageHeader(
-              title: 'گھر کا کام',
-              description: 'جماعت کو کام دیں اور تکمیل جانچیں',
-              actions: [
-                if (canAssign && tenantId != null && _classId != null)
-                  M360PrimaryButton(
-                    label: 'نیا کام دیں',
-                    icon: Icons.add,
-                    onPressed: () => _openForm(tenantId),
-                  ),
-              ],
+      // Wave H (UI-H1): header + controls scroll away; the list
+      // gets the full height instead of a pinned-header fraction.
+      child: M360ScrollingHeaderPage(
+        gutter: 0,
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
+              child: PageHeader(
+                title: 'گھر کا کام',
+                description: 'جماعت کو کام دیں اور تکمیل جانچیں',
+                actions: [
+                  if (canAssign && tenantId != null && _classId != null)
+                    M360PrimaryButton(
+                      label: 'نیا کام دیں',
+                      icon: Icons.add,
+                      onPressed: () => _openForm(tenantId),
+                    ),
+                ],
+              ),
             ),
-          ),
-          if (!canSee)
-            const Expanded(
-              child: M360EmptyState(
+            if (canSee && tenantId != null) _classDateBar(),
+          ],
+        ),
+        body: !canSee
+            ? const M360EmptyState(
                 icon: Icons.lock_outline,
                 title: 'رسائی نہیں',
                 description: 'آپ کو گھر کا کام دیکھنے کی اجازت نہیں ہے',
-              ),
-            )
-          else if (tenantId == null)
-            const Expanded(
-              child: M360EmptyState(
-                icon: Icons.school_outlined,
-                title: 'کوئی مدرسہ منتخب نہیں',
-                description: 'پہلے مدرسہ منتخب کریں',
-              ),
-            )
-          else ...[
-            _classDateBar(),
-            Expanded(child: _body(tenantId)),
-          ],
-        ],
+              )
+            : tenantId == null
+                ? const M360EmptyState(
+                    icon: Icons.school_outlined,
+                    title: 'کوئی مدرسہ منتخب نہیں',
+                    description: 'پہلے مدرسہ منتخب کریں',
+                  )
+                : _body(tenantId),
       ),
     );
   }

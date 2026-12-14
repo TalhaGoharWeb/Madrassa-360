@@ -28,6 +28,7 @@ import '../observability/app_logger.dart';
 import '../services/supabase_service.dart';
 import 'app_version.dart';
 import 'update_installer.dart';
+import '../constants/app_colors.dart';
 import '../constants/app_typography.dart';
 
 // ─────────────────────────────────────────────
@@ -757,8 +758,8 @@ class ForcedUpdateScreen extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Icon(Icons.system_update,
-                          size: 72, color: Colors.deepOrange),
+                      Icon(Icons.system_update,
+                          size: 72, color: context.fg(AppColors.accent)),
                       const SizedBox(height: 24),
                       Text(
                         'اپ ڈیٹ ضروری ہے',

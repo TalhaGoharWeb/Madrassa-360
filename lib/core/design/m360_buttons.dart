@@ -439,7 +439,12 @@ class _ButtonContent extends StatelessWidget {
               label,
               textDirection: TextDirection.rtl,
               style: AppTypography.labelCentered
-                  .copyWith(color: spinnerColor.withValues(alpha: 0.85)),
+                  // Full-strength label while loading: dimming to
+                  // 0.85 measured 4.08:1 on accentDark / 4.43:1 on
+                  // error (AA fail); the spinner already signals busy.
+                  .copyWith(
+                      color:
+                          spinnerColor), // fg-guard: ok callers pass surface/on-fill or context.fg colour
               // Truncation chrome (UI medium): a button label is the
               // action's meaning — wrap to two lines, never ellipsis
               // it away. minimumSize keeps the touch target; the

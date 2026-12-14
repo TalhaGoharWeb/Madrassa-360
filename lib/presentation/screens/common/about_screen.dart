@@ -381,26 +381,38 @@ class _Tab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: GestureDetector(
+      // Segment semantics: button + selected (was a bare
+      // GestureDetector — invisible to TalkBack as a control).
+      child: Semantics(
+        button: true,
+        selected: active,
+        label: label,
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: active ? accent : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: (AppTypography.isUrduText(label)
-                    ? AppTypography.labelNastaliq
-                    : AppTypography.labelLarge)
-                .copyWith(
-              color: active
-                  ? AppColors.surface
-                  : Theme.of(context).colorScheme.onSurfaceVariant,
-              fontWeight: active ? FontWeight.bold : FontWeight.normal,
+        child: ExcludeSemantics(
+          child: GestureDetector(
+            onTap: onTap,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              constraints: const BoxConstraints(minHeight: 44),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(
+                color: active ? accent : Colors.transparent,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: (AppTypography.isUrduText(label)
+                        ? AppTypography.labelNastaliq
+                        : AppTypography.labelLarge)
+                    .copyWith(
+                  color: active
+                      ? AppColors.surface
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontWeight: active ? FontWeight.bold : FontWeight.normal,
+                ),
+              ),
             ),
           ),
         ),
