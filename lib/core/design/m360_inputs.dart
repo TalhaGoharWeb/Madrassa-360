@@ -39,6 +39,15 @@ class M360TextField extends StatelessWidget {
     this.onTap,
     this.latinData = false,
     this.autofillHints,
+    this.prefixIconWidget,
+    this.suffixIconWidget,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
+    this.textCapitalization = TextCapitalization.none,
+    this.maxLength,
+    this.initialValue,
+    this.errorText,
+    this.onEditingComplete,
   });
 
   /// Urdu field label (Nastaleeq), e.g. «طالب علم کا نام».
@@ -101,22 +110,66 @@ class M360TextField extends StatelessWidget {
   /// Latin-script data (email, phone, vehicle/roll number, URL):
   /// the field edits LTR with left alignment instead of forcing RTL
   /// cursor/bidi behaviour on Latin text (UI medium, audit
-  /// 2026-12-13). Inferred automatically for email/phone/url
-  /// keyboard types when not set explicitly.
+  /// 2026-12-13). Inferred automatically for email/phone/url/
+  /// number/password keyboard types when not set explicitly.
   final bool latinData;
 
   /// Autofill hints (email, telephone, name…); inferred from
   /// [keyboardType] for email/phone when not supplied.
   final List<String>? autofillHints;
 
+  /// Custom prefix widget (e.g. a coloured icon); wins over [prefixIcon].
+  final Widget? prefixIconWidget;
+
+  /// Custom suffix widget (e.g. a password visibility toggle);
+  /// wins over [suffixIcon]. This slot is what auth/password fields
+  /// were missing — they rebuilt raw TextFormFields to get it.
+  final Widget? suffixIconWidget;
+
+  /// Autocorrect; off for email/password/code fields.
+  final bool autocorrect;
+
+  /// Keyboard suggestions; off for passwords/codes.
+  final bool enableSuggestions;
+
+  /// Capitalisation behaviour (codes/serials use characters).
+  final TextCapitalization textCapitalization;
+
+  /// Hard length cap (e.g. 6-digit MFA code), counter hidden by the
+  /// shared decoration.
+  final int? maxLength;
+
+  /// Initial value when no [controller] is supplied (marks entry).
+  final String? initialValue;
+
+  /// Inline error shown without a Form validator (marks entry
+  /// validates on every keystroke and must not store bad values).
+  final String? errorText;
+
+  /// Editing-complete hook (autofill context finish on login).
+  final VoidCallback? onEditingComplete;
+
   @override
   Widget build(BuildContext context) {
+    // Latin/digit data edits LTR. Inference is by keyboard INDEX so
+    // numberWithOptions(decimal: true) amounts and CNICs count too —
+    // equality against TextInputType.number missed decimal variants,
+    // leaving every amount field editing RTL (Wave H3 sweep).
+    final kbIndex = keyboardType?.index;
     final latin = latinData ||
-        keyboardType == TextInputType.emailAddress ||
-        keyboardType == TextInputType.phone ||
-        keyboardType == TextInputType.url;
+        kbIndex == TextInputType.emailAddress.index ||
+        kbIndex == TextInputType.phone.index ||
+        kbIndex == TextInputType.url.index ||
+        kbIndex == TextInputType.number.index ||
+        kbIndex == TextInputType.visiblePassword.index;
     return TextFormField(
       controller: controller,
+      initialValue: initialValue,
+      autocorrect: autocorrect,
+      enableSuggestions: enableSuggestions,
+      textCapitalization: textCapitalization,
+      maxLength: maxLength,
+      onEditingComplete: onEditingComplete,
       validator: validator,
       onChanged: onChanged,
       onSaved: onSaved,
@@ -152,9 +205,11 @@ class M360TextField extends StatelessWidget {
         context,
         label: label,
         hint: hint,
-        prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: 22),
-        suffixIcon: suffixIcon == null ? null : Icon(suffixIcon, size: 22),
-      ),
+        prefixIcon: prefixIconWidget ??
+            (prefixIcon == null ? null : Icon(prefixIcon, size: 22)),
+        suffixIcon: suffixIconWidget ??
+            (suffixIcon == null ? null : Icon(suffixIcon, size: 22)),
+      ).copyWith(errorText: errorText, counterText: ''),
     );
   }
 }

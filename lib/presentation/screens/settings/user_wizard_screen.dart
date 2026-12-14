@@ -548,30 +548,25 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
             },
           ),
           const SizedBox(height: 12),
-          // Password field with a show/hide toggle. M360TextField has no
-          // suffix-widget slot, so this uses the shared
-          // [m360FieldDecoration] — the same decoration every
-          // design-system field uses — instead of an ad-hoc
-          // InputDecoration.
-          TextFormField(
+          // Password field with a show/hide toggle via the shared
+          // field's suffix-widget slot (Wave H3); LTR Latin editing.
+          M360TextField(
             controller: _password,
+            label: 'پاس ورڈ *',
+            hint: 'کم از کم 10 حروف',
+            latinData: true,
             obscureText: !_passwordVisible,
+            keyboardType: TextInputType.visiblePassword,
+            autocorrect: false,
+            enableSuggestions: false,
             textInputAction: TextInputAction.done,
-            textDirection: TextDirection.rtl,
-            textAlign: TextAlign.right,
-            style: AppTypography.bodyLarge,
-            decoration: m360FieldDecoration(
-              context,
-              label: 'پاس ورڈ *',
-              hint: 'کم از کم 10 حروف',
-              suffixIcon: IconButton(
-                tooltip:
-                    _passwordVisible ? 'پاس ورڈ چھپائیں' : 'پاس ورڈ دکھائیں',
-                icon: Icon(
-                    _passwordVisible ? Icons.visibility_off : Icons.visibility),
-                onPressed: () =>
-                    setState(() => _passwordVisible = !_passwordVisible),
+            suffixIconWidget: IconButton(
+              tooltip: _passwordVisible ? 'پاس ورڈ چھپائیں' : 'پاس ورڈ دکھائیں',
+              icon: Icon(
+                _passwordVisible ? Icons.visibility_off : Icons.visibility,
               ),
+              onPressed: () =>
+                  setState(() => _passwordVisible = !_passwordVisible),
             ),
             validator: (v) => (v == null || v.length < 10)
                 ? 'پاس ورڈ کم از کم 10 حروف کا ہو۔'

@@ -255,7 +255,7 @@ class _RoleInfoCard extends ConsumerWidget {
                   ? Future.value('مہمان')
                   : roleService.roleUrduLabel(roleKeys.first),
               builder: (context, snap) => Text(
-                'آپ کا کردار: ${snap.data ?? '…'}',
+                'آپ کا کردار: ${isolateLatin(snap.data ?? '…')}',
                 style: AppTypography.labelNastaliq.copyWith(
                   fontSize: 17,
                   fontWeight: FontWeight.normal,
@@ -347,29 +347,33 @@ class _ParentChildCard extends ConsumerWidget {
 
     final subtitle = [
       if (child.className.isNotEmpty) child.className,
-      if (child.rollNo.isNotEmpty) 'رول نمبر ${child.rollNo}',
+      if (child.rollNo.isNotEmpty) 'رول نمبر ${isolateLatin(child.rollNo)}',
     ].join(' — ');
 
     // Phase 14a: tapping the card opens the child's full portal
     // detail (attendance / fees / results / hifz-namaz).
     return GestureDetector(
       onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => ParentChildScreen(childId: child.id),
-        ),
+        MaterialPageRoute(builder: (_) => ParentChildScreen(childId: child.id)),
       ),
       child: M360Card(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(child.name,
-                style: AppTypography.titleSmall
-                    .copyWith(fontWeight: FontWeight.w600)),
+            Text(
+              child.name,
+              style: AppTypography.titleSmall.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             if (subtitle.isNotEmpty) ...[
               const SizedBox(height: 2),
-              Text(subtitle,
-                  style: AppTypography.bodySmall.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              Text(
+                subtitle,
+                style: AppTypography.bodySmall.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
             ],
             const SizedBox(height: 8),
             attendanceAsync.when(

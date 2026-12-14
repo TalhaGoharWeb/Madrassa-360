@@ -248,7 +248,7 @@ class _FinanceInvoicesTabState extends ConsumerState<FinanceInvoicesTab> {
     final view = InvoiceView(invoice);
     showM360Dialog(
       context,
-      title: 'انوائس ${view.numberLabel}',
+      title: 'انوائس ${isolateLatin(view.numberLabel)}',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/design/m360.dart';
 
 /// عام کارڈ ویجٹ
 /// Reusable App Card Widget with consistent styling
@@ -220,10 +222,7 @@ class EmptyState extends StatelessWidget {
             ],
             if (buttonText != null && onButtonPressed != null) ...[
               const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: onButtonPressed,
-                child: Text(buttonText!),
-              ),
+              M360PrimaryButton(label: buttonText!, onPressed: onButtonPressed),
             ],
           ],
         ),
@@ -250,42 +249,15 @@ class SearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: TextField(
+    // Wave H3: delegate to the canonical search field (clear button,
+    // RTL Urdu editing) instead of a raw TextField clone.
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: M360SearchField(
         controller: controller,
+        hint: hintText,
         onChanged: onChanged,
-        style: AppTypography.bodyMedium,
-        decoration: InputDecoration(
-          hintText: hintText,
-          hintStyle: AppTypography.labelNastaliq.copyWith(
-            fontSize: 15,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-          prefixIcon: Icon(Icons.search,
-              color: Theme.of(context).colorScheme.onSurfaceVariant),
-          suffixIcon: onFilterTap != null
-              ? IconButton(
-                  tooltip: 'فلٹر',
-                  icon: Icon(Icons.tune, color: context.fg(AppColors.primary)),
-                  onPressed: onFilterTap,
-                )
-              : null,
-          border: InputBorder.none,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        ),
+        onFilterTap: onFilterTap,
       ),
     );
   }
@@ -418,24 +390,10 @@ class SectionHeader extends StatelessWidget {
             ),
           ),
           if (actionText != null || onActionTap != null)
-            TextButton(
+            M360TertiaryButton(
+              label: actionText ?? 'مزید',
+              icon: actionIcon,
               onPressed: onActionTap,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    actionText ?? 'مزید',
-                    style: AppTypography.labelNastaliq.copyWith(
-                      color: context.fg(AppColors.primary),
-                    ),
-                  ),
-                  if (actionIcon != null) ...[
-                    SizedBox(width: 4),
-                    Icon(actionIcon,
-                        color: context.fg(AppColors.primary), size: 18),
-                  ],
-                ],
-              ),
             ),
         ],
       ),

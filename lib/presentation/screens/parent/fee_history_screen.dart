@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/design/m360.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../core/utils/meta_join.dart';
 import '../../../data/models/daily_records.dart';
@@ -391,14 +393,10 @@ class FeeHistoryScreen extends StatelessWidget {
                   ),
                 ),
               const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text('بند کریں',
-                      style: AppTypography.labelNastaliq
-                          .copyWith(color: context.fg(AppColors.primary))),
-                ),
+              M360SecondaryButton(
+                label: 'بند کریں',
+                fullWidth: true,
+                onPressed: () => Navigator.pop(context),
               ),
             ],
           ),

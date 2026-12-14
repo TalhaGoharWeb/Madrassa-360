@@ -407,15 +407,17 @@ class _TodayTasks extends ConsumerWidget {
     if (can(AppPermissions.viewResults) || can(AppPermissions.enterResults)) {
       final pending = ref.watch(examsWithoutResultsProvider).valueOrNull;
       if (pending != null && pending.isNotEmpty) {
-        tasks.add(AlertCard(
-          icon: Icons.assessment_outlined,
-          message: pending.length == 1
-              ? '«${pending.first.name}» کے نتائج درج نہیں ہوئے'
-              : '${pending.length} امتحانات کے نتائج درج نہیں ہوئے',
-          actionLabel: 'درج کریں',
-          onAction: () => go(const ResultsScreen()),
-          severity: AlertSeverity.info,
-        ));
+        tasks.add(
+          AlertCard(
+            icon: Icons.assessment_outlined,
+            message: pending.length == 1
+                ? '«${isolateLatin(pending.first.name)}» کے نتائج درج نہیں ہوئے'
+                : '${pending.length} امتحانات کے نتائج درج نہیں ہوئے',
+            actionLabel: 'درج کریں',
+            onAction: () => go(const ResultsScreen()),
+            severity: AlertSeverity.info,
+          ),
+        );
       }
     }
 
@@ -905,7 +907,8 @@ class _RecentAdmissionsSection extends ConsumerWidget {
                   subtitle: Text(
                     joinMeta([
                       s.darjaName,
-                      if (s.rollNo.isNotEmpty) 'رول نمبر ${s.rollNo}',
+                      if (s.rollNo.isNotEmpty)
+                        'رول نمبر ${isolateLatin(s.rollNo)}',
                     ]),
                     style: AppTypography.labelSmall,
                   ),

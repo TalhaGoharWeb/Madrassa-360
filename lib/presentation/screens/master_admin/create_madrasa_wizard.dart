@@ -464,10 +464,8 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
     );
   }
 
-  /// Password field with a show/hide toggle. [M360TextField] has no suffix
-  /// widget slot, so this uses the shared [m360FieldDecoration] — the same
-  /// decoration every design-system field uses — instead of building its
-  /// own InputDecoration.
+  /// Password field with a show/hide toggle via the shared field's
+  /// suffix-widget slot (Wave H3); LTR Latin editing.
   Widget _passwordField({
     required TextEditingController controller,
     required String label,
@@ -478,21 +476,20 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: M360Spacing.sm),
-      child: TextFormField(
+      child: M360TextField(
         controller: controller,
+        label: label,
+        latinData: true,
         obscureText: obscure,
+        keyboardType: TextInputType.visiblePassword,
+        autocorrect: false,
+        enableSuggestions: false,
+        textInputAction: TextInputAction.next,
         onChanged: onChanged,
-        textDirection: TextDirection.rtl,
-        textAlign: TextAlign.right,
-        style: AppTypography.bodyLarge,
-        decoration: m360FieldDecoration(
-          context,
-          label: label,
-          suffixIcon: IconButton(
-            tooltip: obscure ? 'پاس ورڈ دکھائیں' : 'پاس ورڈ چھپائیں',
-            icon: Icon(obscure ? Icons.visibility : Icons.visibility_off),
-            onPressed: onToggleVisibility,
-          ),
+        suffixIconWidget: IconButton(
+          tooltip: obscure ? 'پاس ورڈ دکھائیں' : 'پاس ورڈ چھپائیں',
+          icon: Icon(obscure ? Icons.visibility : Icons.visibility_off),
+          onPressed: onToggleVisibility,
         ),
         validator: validator,
       ),
@@ -520,14 +517,18 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
           ],
         ),
         _field(_phone, 'فون / Phone', keyboard: TextInputType.phone),
-        _field(_email, 'ای میل / Email', keyboard: TextInputType.emailAddress,
-            validator: (v) {
-          if (v == null || v.trim().isEmpty) return null;
-          return RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(v.trim())
-              ? null
-              : 'درست ای میل لکھیں';
-        }),
-        _field(_website, 'ویب سائٹ / Website'),
+        _field(
+          _email,
+          'ای میل / Email',
+          keyboard: TextInputType.emailAddress,
+          validator: (v) {
+            if (v == null || v.trim().isEmpty) return null;
+            return RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(v.trim())
+                ? null
+                : 'درست ای میل لکھیں';
+          },
+        ),
+        _field(_website, 'ویب سائٹ / Website', keyboard: TextInputType.url),
         _field(_principal, 'پرنسپل کا نام / Principal'),
         _field(_regNumber, 'رجسٹریشن نمبر'),
       ],

@@ -21,7 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants/app_colors.dart';
-import '../design/m360_feedback.dart';
+import '../design/m360.dart';
 import '../constants/app_typography.dart';
 import '../errors/error_boundary.dart';
 import '../../presentation/widgets/common/app_widgets.dart';
@@ -159,11 +159,12 @@ class _DeadLettersTab extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
               child: SizedBox(
                 width: double.infinity,
-                child: ElevatedButton.icon(
+                child: M360PrimaryButton(
+                  label:
+                      'سب دوبارہ بھیجیں (${isolateLatin('${letters.length}')})',
+                  icon: Icons.refresh,
+                  fullWidth: true,
                   onPressed: () => _retryAll(context, ref),
-                  icon: const Icon(Icons.refresh),
-                  label: Text('سب دوبارہ بھیجیں (${letters.length})',
-                      style: AppTypography.labelNastaliq),
                 ),
               ),
             ),
@@ -298,11 +299,13 @@ class _PullQuarantineTabState extends ConsumerState<_PullQuarantineTab> {
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
           child: SizedBox(
             width: double.infinity,
-            child: ElevatedButton.icon(
+            child: M360PrimaryButton(
+              label:
+                  '$pullQuarantineReplayUrdu (${isolateLatin('${entries.length}')})',
+              icon: Icons.refresh,
+              fullWidth: true,
+              isLoading: _busy,
               onPressed: _busy ? null : () => _replay(),
-              icon: const Icon(Icons.refresh),
-              label: Text('$pullQuarantineReplayUrdu (${entries.length})',
-                  style: AppTypography.labelNastaliq),
             ),
           ),
         ),
@@ -331,16 +334,19 @@ class _PullQuarantineTabState extends ConsumerState<_PullQuarantineTab> {
                         style: AppTypography.bodyMedium,
                       ),
                       if (e.attempts > 0)
-                        Text('کوششیں: ${e.attempts}',
-                            style: AppTypography.bodySmall),
+                        Text(
+                          'کوششیں: ${e.attempts}',
+                          style: AppTypography.bodySmall,
+                        ),
                       const SizedBox(height: 8),
                       Align(
                         alignment: AlignmentDirectional.centerEnd,
-                        child: OutlinedButton.icon(
+                        child: M360SecondaryButton(
+                          label: pullQuarantineReplayUrdu,
+                          icon: Icons.refresh,
+                          compact: true,
+                          isLoading: _busy,
                           onPressed: _busy ? null : () => _replay(entry: e),
-                          icon: const Icon(Icons.refresh, size: 18),
-                          label: Text(pullQuarantineReplayUrdu,
-                              style: AppTypography.labelNastaliq),
                         ),
                       ),
                     ],
@@ -448,20 +454,19 @@ class _DeadLetterCardState extends ConsumerState<_DeadLetterCard> {
               Row(
                 children: [
                   Expanded(
-                    child: ElevatedButton.icon(
+                    child: M360PrimaryButton(
+                      label: 'دوبارہ بھیجیں',
+                      icon: Icons.refresh,
+                      compact: true,
                       onPressed: () => _retry(context),
-                      icon: const Icon(Icons.refresh),
-                      label: Text('دوبارہ بھیجیں',
-                          style: AppTypography.labelNastaliq),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: OutlinedButton.icon(
+                    child: M360DangerButton(
+                      label: 'خارج کریں',
+                      icon: Icons.delete_outline,
                       onPressed: () => _discard(context),
-                      icon: const Icon(Icons.delete_outline),
-                      label:
-                          Text('خارج کریں', style: AppTypography.labelNastaliq),
                     ),
                   ),
                 ],
@@ -525,13 +530,13 @@ class _DeadLetterCardState extends ConsumerState<_DeadLetterCard> {
           style: AppTypography.bodyMedium,
         ),
         actions: [
-          TextButton(
+          M360TertiaryButton(
+            label: 'منسوخ',
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text('منسوخ', style: AppTypography.labelNastaliq),
           ),
-          ElevatedButton(
+          M360DangerButton(
+            label: 'خارج کریں',
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text('خارج کریں', style: AppTypography.labelNastaliq),
           ),
         ],
       ),
@@ -649,12 +654,10 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
               ),
             ],
             // ── local vs server summary ──
-            TextButton.icon(
+            M360TertiaryButton(
+              label: _expanded ? 'تفصیل چھپائیں' : 'مقامی بمقابلہ سرور دیکھیں',
+              icon: _expanded ? Icons.expand_less : Icons.expand_more,
               onPressed: () => setState(() => _expanded = !_expanded),
-              icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
-              label: Text(
-                  _expanded ? 'تفصیل چھپائیں' : 'مقامی بمقابلہ سرور دیکھیں',
-                  style: AppTypography.labelNastaliq),
             ),
             if (_expanded) _buildComparison(),
             const SizedBox(height: 8),
@@ -744,19 +747,20 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
     return Row(
       children: [
         Expanded(
-          child: OutlinedButton.icon(
+          child: M360SecondaryButton(
+            label: 'سرور رکھیں',
+            icon: Icons.cloud_download,
+            compact: true,
             onPressed: () => _resolve(context, keepServer: true),
-            icon: const Icon(Icons.cloud_download),
-            label: Text('سرور رکھیں', style: AppTypography.labelNastaliq),
           ),
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: ElevatedButton.icon(
+          child: M360PrimaryButton(
+            label: 'مقامی دوبارہ بھیجیں',
+            icon: Icons.cloud_upload,
+            compact: true,
             onPressed: () => _resolve(context, keepServer: false),
-            icon: const Icon(Icons.cloud_upload),
-            label:
-                Text('مقامی دوبارہ بھیجیں', style: AppTypography.labelNastaliq),
           ),
         ),
       ],
@@ -798,27 +802,28 @@ class _ConflictCardState extends ConsumerState<_ConflictCard> {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
+                child: M360SecondaryButton(
+                  label: 'سرور رکھیں (مقامی حذف کریں)',
+                  icon: Icons.cloud_download,
+                  compact: true,
                   onPressed: () => _resolve(context, keepServer: true),
-                  icon: const Icon(Icons.cloud_download),
-                  label: Text('سرور رکھیں (مقامی حذف کریں)',
-                      style: AppTypography.labelNastaliq),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: ElevatedButton.icon(
+                child: M360PrimaryButton(
+                  label: 'فنانس کھولیں',
+                  icon: Icons.account_balance,
+                  compact: true,
                   onPressed: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => const FinanceHubScreen(
-                            section: FinanceSection.ledger),
+                          section: FinanceSection.ledger,
+                        ),
                       ),
                     );
                   },
-                  icon: const Icon(Icons.account_balance),
-                  label:
-                      Text('فنانس کھولیں', style: AppTypography.labelNastaliq),
                 ),
               ),
             ],

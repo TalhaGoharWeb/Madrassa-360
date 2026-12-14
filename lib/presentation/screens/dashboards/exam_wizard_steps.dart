@@ -261,16 +261,12 @@ extension _ExamWizardSteps on _ExamWizardScreenState {
           ),
         if (isDraft && _approved && canPublish) ...[
           const SizedBox(height: 4),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _busy ? null : _publishExam,
-              icon: const Icon(Icons.publish_outlined),
-              label: Text('نتائج شائع کریں',
-                  style: AppTypography.labelNastaliq.copyWith(
-                    color: AppColors.surface,
-                  )),
-            ),
+          M360PrimaryButton(
+            label: 'نتائج شائع کریں',
+            icon: Icons.publish_outlined,
+            fullWidth: true,
+            isLoading: _busy,
+            onPressed: _busy ? null : _publishExam,
           ),
         ],
         if (isPublished) ...[
@@ -282,16 +278,12 @@ extension _ExamWizardSteps on _ExamWizardScreenState {
             ),
           ),
           const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _busy || !canPublish ? null : _lockExam,
-              icon: const Icon(Icons.lock_outlined),
-              label: Text('نتائج لاک کریں',
-                  style: AppTypography.labelNastaliq.copyWith(
-                    color: AppColors.surface,
-                  )),
-            ),
+          M360PrimaryButton(
+            label: 'نتائج لاک کریں',
+            icon: Icons.lock_outlined,
+            fullWidth: true,
+            isLoading: _busy,
+            onPressed: _busy || !canPublish ? null : _lockExam,
           ),
           if (!canPublish) ...[
             const SizedBox(height: 8),
@@ -304,20 +296,16 @@ extension _ExamWizardSteps on _ExamWizardScreenState {
           ],
         ],
         const SizedBox(height: 16),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ResultsScreen()),
-              );
-            },
-            icon: const Icon(Icons.assessment_outlined),
-            label: Text('نتائج دیکھیں',
-                style: AppTypography.labelNastaliq.copyWith(
-                  color: AppColors.surface,
-                )),
-          ),
+        // Wave H3: shared secondary — the raw outlined button's
+        // label was surface-white on a light background.
+        M360SecondaryButton(
+          label: 'نتائج دیکھیں',
+          icon: Icons.assessment_outlined,
+          fullWidth: true,
+          onPressed: () {
+            Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const ResultsScreen()));
+          },
         ),
       ],
     );

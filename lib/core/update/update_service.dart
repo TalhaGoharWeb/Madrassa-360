@@ -21,7 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../design/m360_feedback.dart';
+import '../design/m360.dart';
 import '../observability/app_logger.dart';
 import '../services/supabase_service.dart';
 import 'app_version.dart';
@@ -532,10 +532,10 @@ class _UpdateActionAreaState extends ConsumerState<UpdateActionArea> {
     }
     switch (_state) {
       case _UpdateActionState.idle:
-        return FilledButton.icon(
-          icon: const Icon(Icons.download),
-          label:
-              Text('اپ ڈیٹ کریں / Update', style: AppTypography.labelNastaliq),
+        return M360PrimaryButton(
+          label: 'اپ ڈیٹ کریں / Update',
+          icon: Icons.download,
+          fullWidth: true,
           onPressed: _startUpdate,
         );
       case _UpdateActionState.downloading:
@@ -551,13 +551,13 @@ class _UpdateActionAreaState extends ConsumerState<UpdateActionArea> {
             Text(
               pct == null
                   ? 'اپ ڈیٹ ڈاؤن لوڈ ہو رہی ہے…'
-                  : 'اپ ڈیٹ ڈاؤن لوڈ ہو رہی ہے… $pct',
+                  : 'اپ ڈیٹ ڈاؤن لوڈ ہو رہی ہے… ${isolateLatin(pct)}',
               textAlign: TextAlign.center,
               style: AppTypography.labelNastaliq,
             ),
-            TextButton(
+            M360TertiaryButton(
+              label: 'منسوخ کریں',
               onPressed: () => _cancellation?.cancel(),
-              child: Text('منسوخ کریں', style: AppTypography.labelNastaliq),
             ),
           ],
         );
@@ -573,24 +573,24 @@ class _UpdateActionAreaState extends ConsumerState<UpdateActionArea> {
               style: AppTypography.bodyMedium,
             ),
             const SizedBox(height: 12),
-            FilledButton.icon(
-              icon: const Icon(Icons.settings_outlined),
-              label: Text('اجازت کی ترتیبات کھولیں',
-                  style: AppTypography.labelNastaliq),
+            M360PrimaryButton(
+              label: 'اجازت کی ترتیبات کھولیں',
+              icon: Icons.settings_outlined,
+              fullWidth: true,
               onPressed: () => ref
                   .read(updateInstallerProvider)
                   .openInstallPermissionSettings(),
             ),
             const SizedBox(height: 8),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.install_mobile_outlined),
-              label: Text('انسٹال کریں', style: AppTypography.labelNastaliq),
+            M360SecondaryButton(
+              label: 'انسٹال کریں',
+              icon: Icons.install_mobile_outlined,
+              fullWidth: true,
               onPressed: _installDownloaded,
             ),
-            TextButton(
+            M360TertiaryButton(
+              label: 'براؤزر میں ڈاؤن لوڈ کریں',
               onPressed: _openBrowser,
-              child: Text('براؤزر میں ڈاؤن لوڈ کریں',
-                  style: AppTypography.labelNastaliq),
             ),
           ],
         );
@@ -606,16 +606,15 @@ class _UpdateActionAreaState extends ConsumerState<UpdateActionArea> {
               style: AppTypography.bodyMedium,
             ),
             const SizedBox(height: 12),
-            FilledButton.icon(
-              icon: const Icon(Icons.refresh),
-              label:
-                  Text('دوبارہ کوشش کریں', style: AppTypography.labelNastaliq),
+            M360PrimaryButton(
+              label: 'دوبارہ کوشش کریں',
+              icon: Icons.refresh,
+              fullWidth: true,
               onPressed: _startUpdate,
             ),
-            TextButton(
+            M360TertiaryButton(
+              label: 'براؤزر میں ڈاؤن لوڈ کریں',
               onPressed: _openBrowser,
-              child: Text('براؤزر میں ڈاؤن لوڈ کریں',
-                  style: AppTypography.labelNastaliq),
             ),
           ],
         );
@@ -630,10 +629,10 @@ class _UpdateActionAreaState extends ConsumerState<UpdateActionArea> {
               style: AppTypography.bodyMedium,
             ),
             const SizedBox(height: 12),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.install_mobile_outlined),
-              label: Text('انسٹالر دوبارہ کھولیں',
-                  style: AppTypography.labelNastaliq),
+            M360SecondaryButton(
+              label: 'انسٹالر دوبارہ کھولیں',
+              icon: Icons.install_mobile_outlined,
+              fullWidth: true,
               onPressed: _installDownloaded,
             ),
           ],
@@ -714,9 +713,9 @@ class _OptionalUpdateDialog extends ConsumerWidget {
           ),
         ),
         actions: [
-          TextButton(
+          M360TertiaryButton(
+            label: 'بعد میں / Later',
             onPressed: () => Navigator.of(context).pop(),
-            child: Text('بعد میں / Later', style: AppTypography.labelNastaliq),
           ),
         ],
       ),

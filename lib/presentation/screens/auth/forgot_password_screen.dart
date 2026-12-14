@@ -101,26 +101,24 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 32),
-            // m360 field language (Nastaleeq label + hint, teal focus ring)
-            // while keeping keyboard type, direction and validator identical.
-            TextFormField(
+            // Wave H3 (N-H3): shared field, LTR Latin email editing,
+            // email keyboard + autofill, done submits.
+            M360TextField(
               controller: _emailController,
+              label: 'ای میل',
+              hint: 'اپنا ای میل درج کریں',
+              latinData: true,
               keyboardType: TextInputType.emailAddress,
-              textAlign: TextAlign.right,
-              textDirection: TextDirection.rtl,
-              autocorrect: false,
               textInputAction: TextInputAction.done,
-              // Enter submits the form (desktop keyboard, phase 12).
+              autofillHints: const [AutofillHints.email],
+              autocorrect: false,
+              enableSuggestions: false,
               onFieldSubmitted: (_) {
                 if (!_isLoading) _sendResetLink();
               },
-              style: AppTypography.bodyLarge,
-              decoration: m360FieldDecoration(
-                context,
-                label: 'ای میل',
-                hint: 'اپنا ای میل درج کریں',
-                prefixIcon: Icon(Icons.email_outlined,
-                    color: context.fg(AppColors.primary)),
+              prefixIconWidget: Icon(
+                Icons.email_outlined,
+                color: context.fg(AppColors.primary),
               ),
               validator: Validators.email,
             ),

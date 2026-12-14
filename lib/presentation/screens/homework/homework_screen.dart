@@ -222,15 +222,28 @@ class _HomeworkScreenState extends ConsumerState<HomeworkScreen> {
       ),
       data: (day) {
         if (day.items.isEmpty) {
-          return const M360EmptyState(
+          // Wave H3 first-run CTA: assigners get the create action
+          // right here; viewers keep the honest explanation only.
+          final canAssign = ref.watch(
+            hasPermissionProvider(AppPermissions.assignHomework),
+          );
+          return M360EmptyState(
             icon: Icons.assignment_outlined,
             title: 'اس دن کوئی کام نہیں دیا گیا',
-            description: 'تاریخ بدلیں یا نیا کام دیں',
+            description: canAssign
+                ? 'پہلا کام دے کر آغاز کریں، یا تاریخ بدل کر دیکھیں۔'
+                : 'تاریخ بدل کر دیکھیں — نیا کام دینے کی اجازت آپ کے پاس نہیں ہے۔',
+            actionLabel: canAssign ? 'نیا کام دیں' : null,
+            onAction: canAssign ? () => _openForm(tenantId) : null,
           );
         }
         return ListView(
           padding: const EdgeInsets.fromLTRB(
-              M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.lg),
+            M360Spacing.md,
+            M360Spacing.sm,
+            M360Spacing.md,
+            M360Spacing.lg,
+          ),
           children: [
             for (final item in day.items) _assignmentCard(tenantId, item),
           ],

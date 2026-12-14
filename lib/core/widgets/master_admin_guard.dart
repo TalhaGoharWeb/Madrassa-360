@@ -22,6 +22,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../presentation/screens/auth/logout_guard.dart';
 import '../../presentation/screens/auth/session_loss_navigator.dart';
 import '../constants/app_colors.dart';
+import '../design/m360_buttons.dart';
 import '../constants/app_typography.dart';
 import '../observability/app_logger.dart';
 import 'loading_widget.dart';
@@ -135,10 +136,10 @@ class _MasterAdminGuardState extends ConsumerState<MasterAdminGuard> {
                       ),
                     ),
                     const SizedBox(height: 28),
-                    ElevatedButton.icon(
+                    M360PrimaryButton(
+                      label: 'لاگ آؤٹ',
+                      icon: Icons.logout,
                       onPressed: () => _signOut(context),
-                      icon: const Icon(Icons.logout),
-                      label: const Text('لاگ آؤٹ'),
                     ),
                   ],
                 ),

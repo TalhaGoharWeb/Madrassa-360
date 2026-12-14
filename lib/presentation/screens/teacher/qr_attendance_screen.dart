@@ -239,12 +239,18 @@ class _QrAttendanceScreenState extends ConsumerState<QrAttendanceScreen> {
           Row(
             children: [
               Expanded(
-                child: TextField(
+                child: M360TextField(
                   controller: _manual,
-                  decoration: const InputDecoration(
-                    labelText: 'کوڈ لکھیں (اختیاری)',
-                    hintText: 'M360QR1|…',
-                  ),
+                  label: 'کوڈ لکھیں (اختیاری)',
+                  hint: 'M360QR1|…',
+                  latinData: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) {
+                    final v = _manual.text.trim();
+                    if (v.isNotEmpty && !_busy) _onCode(v);
+                  },
                 ),
               ),
               const SizedBox(width: M360Spacing.sm),

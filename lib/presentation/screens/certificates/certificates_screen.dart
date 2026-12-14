@@ -460,7 +460,8 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
       setState(() {
         _serial.text = issuance.serial;
         _mintedSerial = issuance.serial;
-        _notice = 'سند نمبر سرور پر درج ہو گیا: ${issuance.serial}';
+        _notice =
+            'سند نمبر سرور پر درج ہو گیا: ${isolateLatin(issuance.serial)}';
         _noticeIsError = false;
       });
     } catch (e) {
@@ -548,7 +549,7 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
       // hunting through Documents/AppData for the file.
       if (mounted) {
         setState(() {
-          _notice = 'محفوظ ہو گئی: ${file.path}';
+          _notice = 'محفوظ ہو گئی: ${isolateLatin(file.path)}';
           _noticeIsError = false;
         });
       }
@@ -655,18 +656,18 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm> {
                         Text(
                           _student!.name,
                           textDirection: TextDirection.rtl,
-                          style: AppTypography.titleSmall
-                              .copyWith(fontWeight: FontWeight.w600),
+                          style: AppTypography.titleSmall.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         if (_student!.rollNo != null)
                           M360LatinText(_student!.rollNo!),
                       ],
                     ),
                   ),
-                  TextButton(
+                  M360TertiaryButton(
+                    label: 'تبدیل کریں',
                     onPressed: () => setState(() => _student = null),
-                    child:
-                        Text('تبدیل کریں', style: AppTypography.labelNastaliq),
                   ),
                 ],
               ),

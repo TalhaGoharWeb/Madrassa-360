@@ -34,9 +34,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
-import '../../../core/design/design_tokens.dart';
-import '../../../core/design/m360_dirty_guard.dart';
-import '../../../core/design/m360_feedback.dart';
+import '../../../core/design/m360.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../data/models/result.dart';
@@ -518,19 +516,16 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('امتحان کی بنیادی معلومات درج کریں',
-            style: AppTypography.labelNastaliq),
+        Text(
+          'امتحان کی بنیادی معلومات درج کریں',
+          style: AppTypography.labelNastaliq,
+        ),
         const SizedBox(height: 16),
-        TextField(
+        M360TextField(
           controller: _nameCtrl,
-          decoration: InputDecoration(
-            labelText: 'امتحان کا نام',
-            labelStyle: AppTypography.labelNastaliq,
-            hintText: 'مثلاً: سہ ماہی امتحان',
-            hintStyle: AppTypography.labelNastaliq.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant),
-            border: const OutlineInputBorder(),
-          ),
+          label: 'امتحان کا نام',
+          hint: 'مثلاً: سہ ماہی امتحان',
+          textInputAction: TextInputAction.next,
         ),
         const SizedBox(height: 12),
         InkWell(
@@ -584,14 +579,12 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
           error: (_, __) => const SizedBox.shrink(),
         ),
         const SizedBox(height: 12),
-        TextField(
+        M360TextField(
           controller: _totalMarksCtrl,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            labelText: 'کل نمبر',
-            labelStyle: AppTypography.labelNastaliq,
-            border: const OutlineInputBorder(),
-          ),
+          label: 'کل نمبر',
+          latinData: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textInputAction: TextInputAction.done,
         ),
       ],
     );
@@ -615,26 +608,23 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
               children: [
                 Expanded(
                   flex: 3,
-                  child: TextField(
+                  child: M360TextField(
                     controller: row.name,
-                    decoration: InputDecoration(
-                      labelText: 'مضمون ${i + 1}',
-                      labelStyle: AppTypography.labelNastaliq,
-                      border: const OutlineInputBorder(),
-                    ),
+                    label: 'مضمون ${i + 1}',
+                    textInputAction: TextInputAction.next,
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   flex: 2,
-                  child: TextField(
+                  child: M360TextField(
                     controller: row.marks,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: 'کل نمبر',
-                      labelStyle: AppTypography.labelNastaliq,
-                      border: const OutlineInputBorder(),
+                    label: 'کل نمبر',
+                    latinData: true,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
                     ),
+                    textInputAction: TextInputAction.next,
                   ),
                 ),
                 IconButton(
@@ -654,13 +644,10 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
             ),
           );
         }),
-        TextButton.icon(
+        M360TertiaryButton(
+          label: 'مضمون شامل کریں',
+          icon: Icons.add,
           onPressed: () => setState(() => _subjects.add(_SubjectRow())),
-          icon: const Icon(Icons.add),
-          label: Text('مضمون شامل کریں',
-              style: AppTypography.labelNastaliq.copyWith(
-                color: context.fg(AppColors.primary),
-              )),
         ),
       ],
     );
@@ -699,38 +686,36 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
                     style: AppTypography.labelNastaliq,
                   ),
                 ),
-                TextButton(
-                  onPressed: () => setState(() => _selectedIds
-                    ..clear()
-                    ..addAll(active.map((s) => s.id))),
-                  child: Text('سب منتخب کریں',
-                      style: AppTypography.labelNastaliq.copyWith(
-                        color: context.fg(AppColors.primary),
-                      )),
+                M360TertiaryButton(
+                  label: 'سب منتخب کریں',
+                  onPressed: () => setState(
+                    () => _selectedIds
+                      ..clear()
+                      ..addAll(active.map((s) => s.id)),
+                  ),
                 ),
-                TextButton(
+                M360TertiaryButton(
+                  label: 'سب ختم کریں',
                   onPressed: () => setState(() => _selectedIds.clear()),
-                  child: Text('سب ختم کریں',
-                      style: AppTypography.labelNastaliq.copyWith(
-                        color: context.fg(AppColors.primary),
-                      )),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            ...active.map((s) => CheckboxListTile(
-                  value: _selectedIds.contains(s.id),
-                  onChanged: (v) => setState(() {
-                    if (v == true) {
-                      _selectedIds.add(s.id);
-                    } else {
-                      _selectedIds.remove(s.id);
-                    }
-                  }),
-                  title: Text(s.name),
-                  subtitle: s.className.isEmpty ? null : Text(s.className),
-                  controlAffinity: ListTileControlAffinity.leading,
-                )),
+            ...active.map(
+              (s) => CheckboxListTile(
+                value: _selectedIds.contains(s.id),
+                onChanged: (v) => setState(() {
+                  if (v == true) {
+                    _selectedIds.add(s.id);
+                  } else {
+                    _selectedIds.remove(s.id);
+                  }
+                }),
+                title: Text(s.name),
+                subtitle: s.className.isEmpty ? null : Text(s.className),
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+            ),
           ],
         );
       },
@@ -784,29 +769,30 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
               children: [
                 Expanded(
                   flex: 3,
-                  child: Text(s.name,
-                      style: AppTypography.labelNastaliq.copyWith(
-                        fontSize: 17,
-                        fontWeight: FontWeight.normal,
-                      )),
+                  child: Text(
+                    s.name,
+                    style: AppTypography.labelNastaliq.copyWith(
+                      fontSize: 17,
+                      fontWeight: FontWeight.normal,
+                    ),
+                  ),
                 ),
                 Expanded(
                   flex: 2,
-                  child: TextFormField(
+                  child: M360TextField(
                     key: ValueKey('${s.id}_${subject.name}'),
+                    label: 'نمبر',
+                    latinData: true,
                     initialValue: current == null
                         ? ''
                         : current.toStringAsFixed(current % 1 == 0 ? 0 : 1),
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText: 'نمبر',
-                      labelStyle: AppTypography.labelNastaliq,
-                      border: const OutlineInputBorder(),
-                      // REG-P2-005: the error is shown inline; a bad
-                      // value is never stored, clamped, or dropped.
-                      errorText: fieldError,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
                     ),
+                    textInputAction: TextInputAction.next,
+                    // REG-P2-005: the error is shown inline; a bad
+                    // value is never stored, clamped, or dropped.
+                    errorText: fieldError,
                     onChanged: (v) {
                       final error = validateExamMark(v, subject.total);
                       setState(() {
@@ -839,14 +825,12 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
           );
         }),
         const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton.icon(
-            onPressed: _busy ? null : _saveSubjectMarks,
-            icon: const Icon(Icons.save_outlined),
-            label: Text('«${subject.name}» کے نمبر محفوظ کریں',
-                style: AppTypography.labelNastaliq),
-          ),
+        M360PrimaryButton(
+          label: '«${isolateLatin(subject.name)}» کے نمبر محفوظ کریں',
+          icon: Icons.save_outlined,
+          fullWidth: true,
+          isLoading: _busy,
+          onPressed: _busy ? null : _saveSubjectMarks,
         ),
       ],
     );
@@ -886,16 +870,11 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
               ),
             if (canApprove) ...[
               const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: () => setState(() => _approved = true),
-                  icon: const Icon(Icons.verified_outlined),
-                  label: Text('منظور کریں',
-                      style: AppTypography.labelNastaliq.copyWith(
-                        color: AppColors.surface,
-                      )),
-                ),
+              M360PrimaryButton(
+                label: 'منظور کریں',
+                icon: Icons.verified_outlined,
+                fullWidth: true,
+                onPressed: () => setState(() => _approved = true),
               ),
             ],
           ],

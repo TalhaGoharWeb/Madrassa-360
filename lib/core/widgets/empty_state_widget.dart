@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../design/m360_buttons.dart';
+
 /// خالی حالت
 /// Empty State Widgets
 
@@ -53,16 +55,10 @@ class EmptyStateWidget extends StatelessWidget {
             ],
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: 32),
-              ElevatedButton.icon(
+              M360PrimaryButton(
+                label: actionLabel!,
+                icon: Icons.add,
                 onPressed: onAction,
-                icon: const Icon(Icons.add),
-                label: Text(actionLabel!),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 16,
-                  ),
-                ),
               ),
             ],
           ],

@@ -179,62 +179,61 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 32),
-            TextFormField(
+            // Wave H3 (N-H3): shared fields, LTR Latin password
+            // editing, new-password autofill, next -> done flow.
+            M360TextField(
               controller: _passwordController,
+              label: 'نیا پاس ورڈ',
+              hint: 'نیا پاس ورڈ درج کریں',
+              latinData: true,
               obscureText: _obscureNew,
-              textAlign: TextAlign.right,
-              textDirection: TextDirection.rtl,
+              keyboardType: TextInputType.visiblePassword,
+              autofillHints: const [AutofillHints.newPassword],
               autocorrect: false,
               enableSuggestions: false,
               textInputAction: TextInputAction.next,
-              style: AppTypography.bodyLarge,
-              decoration: m360FieldDecoration(
-                context,
-                label: 'نیا پاس ورڈ',
-                hint: 'نیا پاس ورڈ درج کریں',
-                prefixIcon: Icon(Icons.lock_outlined,
-                    color: context.fg(AppColors.primary)),
-                suffixIcon: IconButton(
-                  tooltip: _obscureNew ? 'پاس ورڈ دکھائیں' : 'پاس ورڈ چھپائیں',
-                  icon: Icon(
-                    _obscureNew ? Icons.visibility_off : Icons.visibility,
-                    color: context.fg(AppColors.primary),
-                  ),
-                  onPressed: () => setState(() => _obscureNew = !_obscureNew),
+              prefixIconWidget: Icon(
+                Icons.lock_outlined,
+                color: context.fg(AppColors.primary),
+              ),
+              suffixIconWidget: IconButton(
+                tooltip: _obscureNew ? 'پاس ورڈ دکھائیں' : 'پاس ورڈ چھپائیں',
+                icon: Icon(
+                  _obscureNew ? Icons.visibility_off : Icons.visibility,
+                  color: context.fg(AppColors.primary),
                 ),
+                onPressed: () => setState(() => _obscureNew = !_obscureNew),
               ),
               validator: Validators.password,
             ),
             const SizedBox(height: 16),
-            TextFormField(
+            M360TextField(
               controller: _confirmController,
+              label: 'پاس ورڈ کی تصدیق',
+              hint: 'نیا پاس ورڈ دوبارہ درج کریں',
+              latinData: true,
               obscureText: _obscureConfirm,
-              textAlign: TextAlign.right,
-              textDirection: TextDirection.rtl,
+              keyboardType: TextInputType.visiblePassword,
+              autofillHints: const [AutofillHints.newPassword],
               autocorrect: false,
               enableSuggestions: false,
               textInputAction: TextInputAction.done,
-              // Enter submits the form (desktop keyboard, phase 12).
               onFieldSubmitted: (_) {
                 if (!_isLoading) _changePassword();
               },
-              style: AppTypography.bodyLarge,
-              decoration: m360FieldDecoration(
-                context,
-                label: 'پاس ورڈ کی تصدیق',
-                hint: 'نیا پاس ورڈ دوبارہ درج کریں',
-                prefixIcon: Icon(Icons.lock_outlined,
-                    color: context.fg(AppColors.primary)),
-                suffixIcon: IconButton(
-                  tooltip:
-                      _obscureConfirm ? 'پاس ورڈ دکھائیں' : 'پاس ورڈ چھپائیں',
-                  icon: Icon(
-                    _obscureConfirm ? Icons.visibility_off : Icons.visibility,
-                    color: context.fg(AppColors.primary),
-                  ),
-                  onPressed: () =>
-                      setState(() => _obscureConfirm = !_obscureConfirm),
+              prefixIconWidget: Icon(
+                Icons.lock_outlined,
+                color: context.fg(AppColors.primary),
+              ),
+              suffixIconWidget: IconButton(
+                tooltip:
+                    _obscureConfirm ? 'پاس ورڈ دکھائیں' : 'پاس ورڈ چھپائیں',
+                icon: Icon(
+                  _obscureConfirm ? Icons.visibility_off : Icons.visibility,
+                  color: context.fg(AppColors.primary),
                 ),
+                onPressed: () =>
+                    setState(() => _obscureConfirm = !_obscureConfirm),
               ),
               validator: (v) {
                 if (v == null || v.isEmpty) return 'تصدیق ضروری ہے';

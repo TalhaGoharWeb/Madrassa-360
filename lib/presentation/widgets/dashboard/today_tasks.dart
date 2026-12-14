@@ -9,6 +9,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/design/m360_buttons.dart';
 import '../../../core/constants/app_typography.dart';
 
 /// One row of the today-tasks checklist.
@@ -137,15 +138,7 @@ class TodayTasks extends StatelessWidget {
                       ),
                     ),
                     if (action != null && !task.done)
-                      TextButton(
-                        onPressed: action,
-                        child: Text(
-                          'کریں',
-                          style: AppTypography.labelNastaliq.copyWith(
-                            color: context.fg(AppColors.primary),
-                          ),
-                        ),
-                      ),
+                      M360TertiaryButton(label: 'کریں', onPressed: action),
                   ],
                 ),
               ),

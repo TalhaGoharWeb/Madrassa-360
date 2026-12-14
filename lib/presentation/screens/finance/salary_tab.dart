@@ -172,7 +172,7 @@ class _FinanceSalaryTabState extends ConsumerState<FinanceSalaryTab> {
                 else
                   'تنخواہ درج نہیں',
                 if (payment?.payslipNumber != null)
-                  'پرچی: ${payment!.payslipNumber}',
+                  'پرچی: ${isolateLatin(payment!.payslipNumber ?? '')}',
               ]),
               textDirection: TextDirection.rtl,
             ),
@@ -214,7 +214,7 @@ class _FinanceSalaryTabState extends ConsumerState<FinanceSalaryTab> {
   void _showHistory(Staff staff) {
     showM360Dialog(
       context,
-      title: '${staff.name} — تنخواہ کا ریکارڈ',
+      title: '${isolateLatin(staff.name)} — تنخواہ کا ریکارڈ',
       content: Consumer(
         builder: (context, ref, _) {
           final history = ref.watch(salaryHistoryProvider(staff.id));
@@ -275,7 +275,7 @@ class _FinanceSalaryTabState extends ConsumerState<FinanceSalaryTab> {
   void _showPaySheet(StaffSalaryRow row) {
     showM360Dialog(
       context,
-      title: '${row.staff.name} — تنخواہ ادا کریں',
+      title: '${isolateLatin(row.staff.name)} — تنخواہ ادا کریں',
       content: _PaySalaryForm(
         row: row,
         salaryMonth: _month,
@@ -303,7 +303,7 @@ class _FinanceSalaryTabState extends ConsumerState<FinanceSalaryTab> {
               staff.name,
               monthLabelUrdu(payment.salaryMonth),
               formatPK(payment.netRupees),
-              if (payslipNo != null) 'پرچی نمبر: $payslipNo',
+              if (payslipNo != null) 'پرچی نمبر: ${isolateLatin(payslipNo)}',
             ]),
             textDirection: TextDirection.rtl,
           ),

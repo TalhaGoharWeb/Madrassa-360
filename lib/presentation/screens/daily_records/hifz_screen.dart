@@ -21,6 +21,7 @@ import '../../../data/models/daily_records.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/daily_records_provider.dart';
 import '../../shell/shell_page_body.dart';
+import '../students/student_dialogs.dart';
 import '../../widgets/teacher_pin_gate.dart';
 import 'daily_record_widgets.dart';
 
@@ -109,16 +110,31 @@ class _HifzScreenState extends ConsumerState<HifzScreen> {
       ),
       data: (day) {
         if (day.students.isEmpty) {
-          return const M360EmptyState(
+          // Wave H3 first-run CTA: who may admit students can add
+          // the first one from here; others get guidance only.
+          final canCreate = ref.watch(
+            hasPermissionProvider(AppPermissions.createStudents),
+          );
+          return M360EmptyState(
             icon: Icons.groups_outlined,
             title: 'اس جماعت میں کوئی طالب علم نہیں',
-            description: 'فعال طلبہ یہاں نظر آئیں گے',
+            description: canCreate
+                ? 'پہلا طالب علم شامل کریں — فعال طلبہ یہاں نظر آئیں گے۔'
+                : 'فعال طلبہ یہاں نظر آئیں گے۔ طالب علم شامل کرنے کی اجازت آپ کے پاس نہیں ہے۔',
+            actionLabel: canCreate ? 'نیا طالب علم شامل کریں' : null,
+            onAction: canCreate
+                ? () => StudentDialogs.showNewAdmission(context, ref)
+                : null,
           );
         }
         final recorded = day.records.length;
         return ListView(
           padding: const EdgeInsets.fromLTRB(
-              M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.lg),
+            M360Spacing.md,
+            M360Spacing.sm,
+            M360Spacing.md,
+            M360Spacing.lg,
+          ),
           children: [
             Text(
               'درج شدہ: $recorded از ${day.students.length}',

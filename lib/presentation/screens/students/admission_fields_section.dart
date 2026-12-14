@@ -416,35 +416,55 @@ class _AdmissionFieldsSectionState extends State<AdmissionFieldsSection> {
         if (_dob != null)
           Align(
             alignment: Alignment.centerRight,
-            child: TextButton(
+            child: M360TertiaryButton(
+              label: 'تاریخ پیدائش ختم کریں',
               onPressed: () {
                 setState(() => _dob = null);
                 _emit();
               },
-              child: Text('تاریخ پیدائش ختم کریں',
-                  style: AppTypography.labelNastaliq),
             ),
           ),
-        _field('present_address', 'موجودہ پتہ',
-            icon: Icons.location_on_outlined, maxLines: 2),
-        _field('permanent_address', 'مستقل پتہ',
-            icon: Icons.home_outlined, maxLines: 2),
+        _field(
+          'present_address',
+          'موجودہ پتہ',
+          icon: Icons.location_on_outlined,
+          maxLines: 2,
+        ),
+        _field(
+          'permanent_address',
+          'مستقل پتہ',
+          icon: Icons.home_outlined,
+          maxLines: 2,
+        ),
         _field('district', 'ضلع', icon: Icons.map_outlined),
-        _field('desired_class', 'مطلوبہ درجہ/جماعت',
-            icon: Icons.school_outlined, hint: 'جس درجے میں داخلہ مطلوب ہے'),
+        _field(
+          'desired_class',
+          'مطلوبہ درجہ/جماعت',
+          icon: Icons.school_outlined,
+          hint: 'جس درجے میں داخلہ مطلوب ہے',
+        ),
         // ── والدین و سرپرست ──
         _header('والدین و سرپرست'),
         _cnicField('father_cnic', 'والد کا شناختی کارڈ نمبر', st?.fatherCnic),
         _field('father_occupation', 'والد کا پیشہ', icon: Icons.work_outline),
         _field('mother_name', 'والدہ کا نام', icon: Icons.person_outline),
         _cnicField('mother_cnic', 'والدہ کا شناختی کارڈ نمبر', st?.motherCnic),
-        _field('guardian_name', 'سرپرست کا نام',
-            icon: Icons.family_restroom_outlined,
-            hint: 'والد کی عدم موجودگی میں'),
-        _field('guardian_relation', 'سرپرست کا طالب علم سے رشتہ',
-            icon: Icons.people_outline),
+        _field(
+          'guardian_name',
+          'سرپرست کا نام',
+          icon: Icons.family_restroom_outlined,
+          hint: 'والد کی عدم موجودگی میں',
+        ),
+        _field(
+          'guardian_relation',
+          'سرپرست کا طالب علم سے رشتہ',
+          icon: Icons.people_outline,
+        ),
         _cnicField(
-            'guardian_cnic', 'سرپرست کا شناختی کارڈ نمبر', st?.guardianCnic),
+          'guardian_cnic',
+          'سرپرست کا شناختی کارڈ نمبر',
+          st?.guardianCnic,
+        ),
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: M360TextField(

@@ -96,9 +96,9 @@ class _FinanceDonationsTabState extends ConsumerState<FinanceDonationsTab> {
             const FinanceSectionHeader(title: 'کل عطیات (اب تک)'),
             _fundGrid(FundTotals.of(d.donations)),
             const FinanceSectionHeader(title: 'حالیہ عطیات'),
-            ..._recentList(d.donations),
+            ..._recentList(d.donations, canRecord: canRecord, donors: d.donors),
             const FinanceSectionHeader(title: 'عطیہ دہندگان'),
-            ..._donorList(d.donors, d.donations),
+            ..._donorList(d.donors, d.donations, canRecord: canRecord),
           ],
         ),
       ),
@@ -120,21 +120,33 @@ class _FinanceDonationsTabState extends ConsumerState<FinanceDonationsTab> {
     );
   }
 
-  List<Widget> _recentList(List<Donation> all) {
+  List<Widget> _recentList(
+    List<Donation> all, {
+    required bool canRecord,
+    required List<Donor> donors,
+  }) {
     final q = _query.toLowerCase();
     final items = all
-        .where((d) =>
-            q.isEmpty ||
-            d.donorLabel.toLowerCase().contains(q) ||
-            (d.receiptNumber ?? '').toLowerCase().contains(q))
+        .where(
+          (d) =>
+              q.isEmpty ||
+              d.donorLabel.toLowerCase().contains(q) ||
+              (d.receiptNumber ?? '').toLowerCase().contains(q),
+        )
         .take(30)
         .toList();
     if (items.isEmpty) {
-      return const [
+      return [
         M360EmptyState(
           title: 'ابھی کوئی عطیہ درج نہیں',
-          description: 'نیا عطیہ درج کریں تو یہاں نظر آئے گا۔',
+          description: canRecord
+              ? 'پہلا عطیہ درج کر کے آغاز کریں۔'
+              : 'نیا عطیہ درج کریں تو یہاں نظر آئے گا۔',
           icon: Icons.volunteer_activism_outlined,
+          actionLabel: canRecord && _query.isEmpty ? 'نیا عطیہ درج کریں' : null,
+          onAction: canRecord && _query.isEmpty
+              ? () => _showRecordSheet(donors)
+              : null,
         ),
       ];
     }
@@ -151,7 +163,8 @@ class _FinanceDonationsTabState extends ConsumerState<FinanceDonationsTab> {
                 d.fund.urduLabel,
                 d.method.urduLabel,
                 app_date.DateUtils.formatDateUrdu(d.receivedOn),
-                if (d.receiptNumber != null) 'رسید: ${d.receiptNumber}',
+                if (d.receiptNumber != null)
+                  'رسید: ${isolateLatin(d.receiptNumber!)}',
               ]),
               textDirection: TextDirection.rtl,
             ),
@@ -161,20 +174,30 @@ class _FinanceDonationsTabState extends ConsumerState<FinanceDonationsTab> {
     ];
   }
 
-  List<Widget> _donorList(List<Donor> donors, List<Donation> donations) {
+  List<Widget> _donorList(
+    List<Donor> donors,
+    List<Donation> donations, {
+    required bool canRecord,
+  }) {
     final q = _query.toLowerCase();
     final items = donors
-        .where((d) =>
-            q.isEmpty ||
-            d.name.toLowerCase().contains(q) ||
-            (d.phone ?? '').contains(q))
+        .where(
+          (d) =>
+              q.isEmpty ||
+              d.name.toLowerCase().contains(q) ||
+              (d.phone ?? '').contains(q),
+        )
         .toList();
     if (items.isEmpty) {
-      return const [
+      return [
         M360EmptyState(
           title: 'ابھی کوئی عطیہ دہندہ درج نہیں',
           description: 'عطیہ درج کرتے وقت دہندہ خود شامل ہو جائے گا۔',
           icon: Icons.people_outline,
+          actionLabel: canRecord && _query.isEmpty ? 'نیا عطیہ درج کریں' : null,
+          onAction: canRecord && _query.isEmpty
+              ? () => _showRecordSheet(donors)
+              : null,
         ),
       ];
     }
@@ -275,7 +298,7 @@ class _FinanceDonationsTabState extends ConsumerState<FinanceDonationsTab> {
               donation.donorLabel,
               donation.fund.urduLabel,
               formatPK(donation.amountRupees),
-              if (receiptNo != null) 'رسید نمبر: $receiptNo',
+              if (receiptNo != null) 'رسید نمبر: ${isolateLatin(receiptNo)}',
             ]),
             textDirection: TextDirection.rtl,
           ),

@@ -17,7 +17,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:madrasa_360/core/design/m360_feedback.dart';
+import 'package:madrasa_360/core/design/m360.dart';
 import 'package:madrasa_360/core/errors/app_exceptions.dart';
 import 'package:madrasa_360/core/observability/app_logger.dart';
 import 'package:madrasa_360/core/observability/health_metrics.dart';
@@ -125,9 +125,9 @@ class ErrorBoundary {
         title: Text(dialogTitle),
         content: Text(message),
         actions: [
-          TextButton(
+          M360TertiaryButton(
+            label: okLabel,
             onPressed: () => Navigator.of(context).pop(),
-            child: Text(okLabel),
           ),
         ],
       ),

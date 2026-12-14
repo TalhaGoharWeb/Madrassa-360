@@ -77,26 +77,15 @@ class _BottomBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          TextButton(
+          M360TertiaryButton(
+            label: 'پیچھے',
             onPressed: step == 0 || busy ? null : onBack,
-            child: Text('پیچھے',
-                style: AppTypography.labelNastaliq.copyWith(
-                  color: context.fg(AppColors.primary),
-                )),
           ),
           const Spacer(),
-          ElevatedButton(
+          M360PrimaryButton(
+            label: step == _stepTitles.length - 1 ? 'مکمل کریں' : 'آگے',
+            isLoading: busy,
             onPressed: busy ? null : onNext,
-            child: busy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(step == _stepTitles.length - 1 ? 'مکمل کریں' : 'آگے',
-                    style: AppTypography.labelNastaliq.copyWith(
-                      color: AppColors.surface,
-                    )),
           ),
         ],
       ),

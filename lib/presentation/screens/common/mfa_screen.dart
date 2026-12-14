@@ -179,15 +179,23 @@ class _MfaScreenState extends ConsumerState<MfaScreen> {
               ),
             ),
             const SizedBox(height: M360Spacing.sm),
-            SelectableText('خفیہ کوڈ: ${_pending!.secret}',
-                textAlign: TextAlign.center),
+            SelectableText(
+              'خفیہ کوڈ: ${_pending!.secret}',
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: M360Spacing.md),
-            TextField(
+            M360TextField(
               controller: _code,
+              label: '6 ہندسوں کا کوڈ',
+              latinData: true,
               keyboardType: TextInputType.number,
               maxLength: 6,
+              autocorrect: false,
+              enableSuggestions: false,
+              autofillHints: const [AutofillHints.oneTimeCode],
+              textInputAction: TextInputAction.done,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: '6 ہندسوں کا کوڈ'),
+              onFieldSubmitted: (_) => _verifyPending(),
             ),
             M360PrimaryButton(
               label: 'تصدیق کریں',
@@ -264,21 +272,29 @@ class _MfaChallengeScreenState extends ConsumerState<MfaChallengeScreen> {
         padding: const EdgeInsets.all(M360Spacing.md),
         children: [
           const Text(
-              'Authenticator ایپ میں نظر آنے والا 6 ہندسوں کا کوڈ لکھیں:'),
+            'Authenticator ایپ میں نظر آنے والا 6 ہندسوں کا کوڈ لکھیں:',
+          ),
           const SizedBox(height: M360Spacing.md),
-          TextField(
+          M360TextField(
             controller: _code,
+            label: 'کوڈ',
+            latinData: true,
             keyboardType: TextInputType.number,
             maxLength: 6,
             autofocus: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            textInputAction: TextInputAction.done,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: const InputDecoration(labelText: 'کوڈ'),
-            onSubmitted: (_) => _verify(),
+            onFieldSubmitted: (_) => _verify(),
           ),
           if (_error != null) ...[
             const SizedBox(height: M360Spacing.sm),
-            Text(_error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ],
           const SizedBox(height: M360Spacing.md),
           M360PrimaryButton(

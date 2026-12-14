@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/design/m360.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/utils/date_utils.dart' as du;
 import '../../../core/utils/meta_join.dart';
@@ -52,9 +53,10 @@ class _SectionError extends StatelessWidget {
           Icon(Icons.error_outline, color: context.fg(AppColors.error)),
           const SizedBox(width: 8),
           Expanded(child: Text(message ?? 'معلومات لوڈ نہیں ہو سکیں۔')),
-          TextButton(
+          M360TertiaryButton(
+            label: 'دوبارہ کوشش کریں',
+            icon: Icons.refresh,
             onPressed: onRetry,
-            child: const Text('دوبارہ کوشش کریں'),
           ),
         ],
       ),
