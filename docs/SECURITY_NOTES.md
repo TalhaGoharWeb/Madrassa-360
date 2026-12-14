@@ -7,8 +7,10 @@ exact plan so a future wave does not re-derive them.
 
 **State:** RLS is row-level. Every `students.view` holder (and every
 guardian for their own child) can read the whole `students` row via the
-API, including `cnic`, `custom_values`, phone, address. Same class on
-`staff`. There are no column-level grants.
+API, including the family CNIC columns `father_cnic`, `mother_cnic`,
+`guardian_cnic` (there is no student `cnic` column), `custom_values`,
+phone, address. Same class on `staff`, whose CNIC column is `cnic`.
+There are no column-level grants.
 
 **Why not fixed in Wave D:** a column `REVOKE` breaks every
 `select(*)` / `select()` in the client (PostgREST returns 42501 for
@@ -17,11 +19,13 @@ into Drift. It needs a coordinated client wave:
 
 1. Inventory every column the client actually reads per role
    (student list vs detail vs guardian portal vs sync envelope).
-2. Split sensitive columns (`cnic`, `custom_values`, maybe `phone`,
-   `address`) behind a `student_sensitive` view/RPC gated on a new
+2. Split sensitive columns (`father_cnic`, `mother_cnic`,
+   `guardian_cnic`, `custom_values`, maybe `phone`, `address`; staff:
+   `cnic`) behind a `student_sensitive` view/RPC gated on a new
    permission (e.g. `students.sensitive`), OR column grants:
-   `REVOKE SELECT (cnic, custom_values) ON students FROM authenticated`
-   + explicit column lists everywhere in the client.
+   `REVOKE SELECT (father_cnic, mother_cnic, guardian_cnic, custom_values)
+   ON students FROM authenticated` (and `REVOKE SELECT (cnic) ON staff
+   FROM authenticated`) + explicit column lists everywhere in the client.
 3. Sync: the pull envelope must stop carrying revoked columns to
    devices whose user lacks the permission (server-side projection in
    the pull RPC, not client filtering).

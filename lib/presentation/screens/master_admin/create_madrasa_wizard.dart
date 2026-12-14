@@ -130,7 +130,6 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
           .select('module, name, name_urdu, description')
           .order('module');
       _catalog = List<Map<String, dynamic>>.from(catalog);
-      _modules.addAll(_catalog.map((m) => m['module'] as String));
     } catch (e) {
       AppLogger()
           .warning('_CreateMadrasaWizardState._loadCatalogs failed', error: e);
@@ -139,8 +138,8 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
     try {
       final plans = await _client
           .from('license_plans')
-          .select(
-              'id, name, description, max_students, max_users, price_monthly')
+          .select('id, name, description, max_students, max_users, '
+              'price_monthly, enabled_modules')
           .eq('is_active', true)
           .order('price_monthly');
       _plans = List<Map<String, dynamic>>.from(plans);
@@ -150,12 +149,38 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
           .warning('_CreateMadrasaWizardState._loadCatalogs failed', error: e);
       // plans table not provisioned yet — plan step shows a notice
     }
+    _applyPlanModuleDefaults();
     if (mounted) {
       setState(() {
         _catalogLoading = false;
         _plansLoading = false;
       });
     }
+  }
+
+  /// Sweep W2 (#13): modules the selected plan allows (its
+  /// `enabled_modules` ∩ catalog), or null when the plan lists none
+  /// — the server then applies its trigger defaults when `modules`
+  /// is omitted, and accepts any catalog module when sent.
+  Set<String>? get _planAllowedModules {
+    for (final p in _plans) {
+      if (p['id'] != _planId) continue;
+      final enabled = p['enabled_modules'];
+      if (enabled is! List || enabled.isEmpty) return null;
+      final catalog = _catalog.map((m) => m['module'] as String).toSet();
+      return enabled.map((e) => '$e').where(catalog.contains).toSet();
+    }
+    return null;
+  }
+
+  /// Default selection = plan allowance ∩ catalog. The old default
+  /// (whole catalog) exceeded most plans and provision-tenant
+  /// rejected it with module_not_in_plan. An empty default is
+  /// fine: _provision omits `modules` and the server defaults.
+  void _applyPlanModuleDefaults() {
+    _modules
+      ..clear()
+      ..addAll(_planAllowedModules ?? const <String>{});
   }
 
   // ── Password strength ───────────────────────────────────────────────
@@ -207,6 +232,13 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
     String? opt(TextEditingController c) =>
         c.text.trim().isEmpty ? null : c.text.trim();
 
+    // Sweep W2 (#13): intersect the selection with the plan
+    // allowance one last time, and OMIT `modules` when empty —
+    // provision-tenant rejects an empty array, while an omitted
+    // key means "plan allowance / trigger defaults".
+    final allowed = _planAllowedModules;
+    final modules =
+        _modules.where((m) => allowed == null || allowed.contains(m)).toList();
     final body = {
       'name': _name.text.trim(),
       'name_urdu': opt(_nameUrdu),
@@ -224,7 +256,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
       'timezone': _timezone.text.trim(),
       'currency': _currency,
       'plan_id': _planId,
-      'modules': _modules.toList(),
+      if (modules.isNotEmpty) 'modules': modules,
       'admin': {
         'name': _adminName.text.trim(),
         'email': _adminEmail.text.trim(),
@@ -601,7 +633,11 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
     }
     return RadioGroup<String>(
       groupValue: _planId,
-      onChanged: (v) => setState(() => _planId = v),
+      onChanged: (v) => setState(() {
+        _planId = v;
+        // Sweep W2 (#13): module defaults follow the plan.
+        _applyPlanModuleDefaults();
+      }),
       child: Column(
         children: [
           for (final p in _plans)
@@ -651,8 +687,10 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
           children: [
             M360TertiaryButton(
               label: 'سب منتخب کریں',
-              onPressed: () => setState(() =>
-                  _modules.addAll(_catalog.map((m) => m['module'] as String))),
+              // Sweep W2 (#13): "all" means all the PLAN allows.
+              onPressed: () => setState(() => _modules.addAll(
+                  _planAllowedModules ??
+                      _catalog.map((m) => m['module'] as String))),
             ),
             M360TertiaryButton(
               label: 'سب ہٹائیں',
@@ -663,13 +701,19 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
         for (final m in _catalog)
           CheckboxListTile(
             value: _modules.contains(m['module']),
-            onChanged: (v) => setState(() {
-              if (v == true) {
-                _modules.add(m['module'] as String);
-              } else {
-                _modules.remove(m['module'] as String);
-              }
-            }),
+            // Sweep W2 (#13): modules outside the plan allowance
+            // are disabled — selecting one only earns a server
+            // module_not_in_plan rejection at provision time.
+            onChanged: (_planAllowedModules != null &&
+                    !_planAllowedModules!.contains(m['module']))
+                ? null
+                : (v) => setState(() {
+                      if (v == true) {
+                        _modules.add(m['module'] as String);
+                      } else {
+                        _modules.remove(m['module'] as String);
+                      }
+                    }),
             title: Text((m['name'] as String?) ?? m['module'] as String),
             subtitle: (m['name_urdu'] as String?)?.isNotEmpty == true
                 ? Text(m['name_urdu'] as String,

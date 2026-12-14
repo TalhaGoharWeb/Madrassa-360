@@ -81,9 +81,9 @@ class EmailChannel extends NotificationChannel {
         return const ChannelDispatchResult.sent();
       }
       final status = '${email['status'] ?? 'unknown'}';
-      // Config states ('email_unconfigured', 'no_recipients') are not
-      // transient — skip instead of burning retries on them.
-      return ChannelDispatchResult.skipped('email_$status');
+      // Sweep W2 (#14): only config states skip; email_send_failed /
+      // email_error retry with backoff (see classifyChannelStatus).
+      return classifyChannelStatus('email', status);
     } catch (e) {
       AppLogger()
           .warning('EmailChannel._interpretFunctionResult failed', error: e);

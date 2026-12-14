@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart' hide DateUtils;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -11,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/observability/app_logger.dart';
+import '../../../core/services/photo_url.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/money_format.dart';
@@ -1011,12 +1011,30 @@ class _PhotoPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ImageProvider? image = pickedPhoto != null
-        ? FileImage(File(pickedPhoto!.path))
-        : (currentPhotoUrl != null
-            ? CachedNetworkImageProvider(currentPhotoUrl!,
-                maxWidth: 256, maxHeight: 256) as ImageProvider
-            : null);
+    // Sweep W2 (#4): currentPhotoUrl is a private-bucket storage
+    // path — PrivatePhotoAvatar signs it; a freshly picked file
+    // still previews directly.
+    final fallback = Text(
+      fallbackLetter.isEmpty ? '؟' : fallbackLetter,
+      style: AppTypography.headingMedium
+          .copyWith(color: context.fg(AppColors.primary)),
+    );
+    final Widget avatar = pickedPhoto != null
+        ? CircleAvatar(
+            radius: 40,
+            backgroundColor:
+                context.fg(AppColors.primary.withValues(alpha: 0.1)),
+            backgroundImage: FileImage(File(pickedPhoto!.path)),
+          )
+        : PrivatePhotoAvatar(
+            photoRef: currentPhotoUrl,
+            kind: PhotoKind.student,
+            radius: 40,
+            maxSize: 256,
+            backgroundColor:
+                context.fg(AppColors.primary.withValues(alpha: 0.1)),
+            fallback: fallback,
+          );
     return Center(
       child: GestureDetector(
         onTap: () async {
@@ -1027,19 +1045,7 @@ class _PhotoPicker extends StatelessWidget {
         },
         child: Stack(
           children: [
-            CircleAvatar(
-              radius: 40,
-              backgroundColor:
-                  context.fg(AppColors.primary.withValues(alpha: 0.1)),
-              backgroundImage: image,
-              child: image == null
-                  ? Text(
-                      fallbackLetter.isEmpty ? '؟' : fallbackLetter,
-                      style: AppTypography.headingMedium
-                          .copyWith(color: context.fg(AppColors.primary)),
-                    )
-                  : null,
-            ),
+            avatar,
             Positioned(
               bottom: 0,
               right: 0,

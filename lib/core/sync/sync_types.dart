@@ -14,6 +14,11 @@ const Set<String> financialEntities = {
   'payments',
   'transactions',
   'refunds',
+  // Sweep W2: fee vouchers move money exactly like invoices; the
+  // server list gains 'fees' in migration 090. The one exception is
+  // the already_exists upsert rebase (fee_repository enqueues every
+  // upsert as create) — see _handleConflict.
+  'fees',
   // Mirrors the server's v_financial list in 016_sync.sql (the server's
   // `financial` flag stays authoritative; this covers a missing flag).
   'accounts',
@@ -221,6 +226,54 @@ List<List<String>> pullEntityRankGroups() {
 @visibleForTesting
 bool isFkParentMissingReason(String reason) =>
     reason == 'fk_parent_missing' || reason == 'foreign_key_violation';
+
+/// Sweep W2: FK column → parent queue entity. The FK-defer check
+/// used to match ANY string payload value against queued entity_ids,
+/// so an unrelated queued row whose id happened to equal e.g. a
+/// phone number / roll number / free-text field kept a genuinely
+/// broken op deferring (and an honest failure was masked as
+/// "waiting for parent"). Only values under a known FK column, and
+/// only queued rows of the matching parent entity, count.
+const Map<String, String> fkColumnParentEntity = {
+  'student_id': 'students',
+  'class_id': 'classes',
+  'darja_id': 'darjas',
+  'section_id': 'darja_sections',
+  'darja_section_id': 'darja_sections',
+  'exam_id': 'exams',
+  'invoice_id': 'invoices',
+  'payment_id': 'payments',
+  'fee_id': 'fees',
+  'account_id': 'accounts',
+  'book_id': 'library_books',
+  'staff_id': 'staff',
+  'teacher_id': 'staff',
+};
+
+/// (parentEntity, parentId) pairs a payload references through known
+/// FK columns. Pure for testing.
+@visibleForTesting
+List<(String, String)> fkParentRefs(Map<String, dynamic> payload) => [
+      for (final e in payload.entries)
+        if (fkColumnParentEntity[e.key] != null &&
+            e.value is String &&
+            (e.value as String).isNotEmpty)
+          (fkColumnParentEntity[e.key]!, e.value as String),
+    ];
+
+/// Sweep W2: `forbidden:*` outcomes (not_member, missing_permission,
+/// scope, manual-ledger guards, …) are a permission/validation
+/// state of THIS op — retrying cannot change the answer, and it is
+/// not a dead session either. Push parks them immediately as dead
+/// letters with an Urdu permission reason instead of burning the
+/// retry budget or pausing the whole queue for re-login.
+@visibleForTesting
+bool isForbiddenReason(String reason) =>
+    reason == 'forbidden' || reason.startsWith('forbidden:');
+
+/// Sweep W2: non-retryable malformed-payload outcome (22P02).
+@visibleForTesting
+bool isInvalidInputReason(String reason) => reason.startsWith('invalid_input');
 
 /// SYNC-H5 (Wave D) pull merge: the server row wins for every key it
 /// carries (including explicit nulls — a cleared field stays
@@ -588,6 +641,15 @@ class SupabaseSyncTransport implements SyncTransport {
       if (isForeignKeyError(e)) {
         return {'ok': false, 'reason': 'fk_parent_missing'};
       }
+      // Sweep W2: 22P02 (invalid_text_representation — e.g. an empty
+      // string where a UUID belongs) can never succeed on retry; the
+      // payload itself is malformed. Surface a structured
+      // non-retryable reason so push parks it immediately with an
+      // honest message instead of burning 10 retries as a phantom
+      // "transport error".
+      if (isInvalidInputError(e)) {
+        return {'ok': false, 'reason': 'invalid_input:22P02'};
+      }
       return null;
     } catch (e) {
       AppLogger().warning('SupabaseSyncTransport.applyOp failed', error: e);
@@ -616,6 +678,17 @@ class SupabaseSyncTransport implements SyncTransport {
     return e.message.contains('violates foreign key constraint');
   }
 
+  /// True when [e] is Postgres SQLSTATE 22P02
+  /// (invalid_text_representation) — a malformed value in the
+  /// payload (classically `''` for a UUID column). Non-retryable:
+  /// the same payload fails identically forever. Pure for testing.
+  @visibleForTesting
+  static bool isInvalidInputError(Object e) {
+    if (e is! PostgrestException) return false;
+    if (e.code == '22P02') return true;
+    return e.message.contains('invalid input syntax');
+  }
+
   /// Wave F (N3): true when [e] is an auth/permission rejection —
   /// the session is expired/invalid or the caller lacks permission
   /// (PGRST301 JWT expired, HTTP 401/403, SQLSTATE 42501
@@ -636,6 +709,30 @@ class SupabaseSyncTransport implements SyncTransport {
         m.contains('not authenticated') ||
         m.contains('permission denied') ||
         m.contains('insufficient privilege');
+  }
+
+  /// Sweep W2 (#7): tri-state membership probe via
+  /// `check_tenant_access` (038/049). Non-members get
+  /// `{allowed:false, reason:'forbidden'}`; a missing tenant gives
+  /// reason 'not_found' — both mean "not a member here" (false).
+  /// Suspended/expired tenants still have members (true) — their
+  /// sync outcomes are not the not_found conflation. Any failure is
+  /// null (unknown), never a guess.
+  Future<bool?> checkMembership(String tenantId) async {
+    try {
+      final raw = await SupabaseService.client.rpc('check_tenant_access',
+          params: {'p_tenant_id': tenantId}).timeout(_timeout);
+      if (raw is! Map) return null;
+      final reason = '${raw['reason'] ?? ''}';
+      if (raw['allowed'] == true) return true;
+      if (reason == 'forbidden' || reason == 'not_found') return false;
+      if (reason == 'suspended' || reason == 'expired') return true;
+      return null;
+    } catch (e) {
+      AppLogger()
+          .warning('SupabaseSyncTransport.checkMembership failed', error: e);
+      return null;
+    }
   }
 
   @override
@@ -714,7 +811,10 @@ class SupabaseSyncTransport implements SyncTransport {
     try {
       final raw = await SupabaseService.client
           .from(table)
-          .select('id, server_version')
+          // Sweep W2: deleted_at must ride along — a quarantined
+          // tombstone payload without it replayed as a LIVE row and
+          // resurrected a zombie envelope (see sync_pull.dart).
+          .select('id, server_version, deleted_at')
           .eq('tenant_id', tenantId)
           .gt('server_version', afterVersion)
           .not('deleted_at', 'is', null)

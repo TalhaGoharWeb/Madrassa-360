@@ -515,14 +515,13 @@ class _DeadLetterCardState extends ConsumerState<_DeadLetterCard> {
     final confirm = await showM360ConfirmDialog(
       context,
       title: 'خارج کرنے کی تصدیق',
-      // Wave F: discarding is permanent divergence, and the
-      // dialog must say so plainly — the old copy only said
-      // the change would not be sent.
-      message: 'خبردار: یہ تبدیلی سرور کو کبھی نہیں بھیجی جائے گی۔ اس '
-          'ریکارڈ میں اس آلے کا ڈیٹا اور سرور کا ڈیٹا ہمیشہ کے لیے '
-          'مختلف رہیں گے — دوسرے آلات پر یہ تبدیلی نظر نہیں آئے گی، '
-          'اور آئندہ اس ریکارڈ کی ترمیم سرور کی پرانی حالت سے ٹکرا '
-          'سکتی ہے۔ مقامی ریکارڈ اس آلے پر برقرار رہے گا۔\n\n'
+      // Sweep W2 (#9): discarding now resets the entity pull
+      // watermark, so the next sync reconverges this record from
+      // the server — the dialog must say the local edit will be
+      // replaced by the server state, not kept diverged forever.
+      message: 'خبردار: یہ تبدیلی سرور کو کبھی نہیں بھیجی جائے گی۔ '
+          'اگلی ہم آہنگی پر اس ریکارڈ کی سرور والی حالت اس آلے پر '
+          'بھی لگ جائے گی اور یہ مقامی تبدیلی ختم ہو جائے گی۔\n\n'
           'اگر یقین نہیں تو «منسوخ» دبائیں اور پہلے «دوبارہ بھیجیں» '
           'آزمائیں۔ کیا آپ واقعی خارج کرنا چاہتے ہیں؟',
       confirmLabel: 'خارج کریں',

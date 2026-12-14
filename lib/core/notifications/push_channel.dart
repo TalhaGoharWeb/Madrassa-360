@@ -180,9 +180,9 @@ class PushChannel extends NotificationChannel {
         return const ChannelDispatchResult.sent();
       }
       final status = '${push['status'] ?? 'unknown'}';
-      // 'no_fcm_configured' / 'no_recipients' are config states, not
-      // transient errors — skip rather than burn retries on them.
-      return ChannelDispatchResult.skipped('push_$status');
+      // Sweep W2 (#14): only config states skip; fcm_send_failed /
+      // fcm_error retry with backoff (see classifyChannelStatus).
+      return classifyChannelStatus('push', status);
     } catch (e) {
       AppLogger()
           .warning('PushChannel._interpretFunctionResult failed', error: e);

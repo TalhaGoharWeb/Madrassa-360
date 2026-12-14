@@ -192,11 +192,11 @@ Fixing this needs a licensed true Nastaleeq bold, not code.
 3. Anything missing/corrupt → `ReportBranding.fallback()` (neutral
    product defaults, same values as `TenantBranding.fallback()`).
 
-> **Contract for the sync layer:** whoever writes `tenant_settings_cache`
-> should cache the `tenants` + `tenant_settings` rows in the shape above
-> and drop the logo bytes at the path above. Until then, reports render
-> with neutral branding — never another tenant's identity, never a
-> broken image.
+> **Writer:** `lib/providers/tenant_branding_cache.dart` caches the
+> `tenants` + `tenant_settings` rows in the shape above and drops the
+> logo bytes at the path above (logo upload/remove also syncs the
+> file). Missing/corrupt cache → neutral branding — never another
+> tenant's identity, never a broken image.
 
 Every PDF carries the branded header (logo/emblem, Urdu + English name,
 address, phone) and footer (page X of Y, generation timestamp) on each
@@ -310,10 +310,11 @@ Rules for new builders:
 
 - Urdu in PDFs is raster (not selectable). Revisit if `pdf` gains
   HarfBuzz shaping.
-- Branding cache (`tenant_settings_cache` + logo file) has no writer
-  yet — reports fall back to neutral branding until the sync layer (or
-  a sibling worker) populates it; the payload contract is specified
-  above.
+- Branding cache (`tenant_settings_cache` + logo file) is written by
+  `lib/providers/tenant_branding_cache.dart` (kept warm from app start;
+  logo upload/remove in `TenantLogoService` also syncs the file).
+  Reports fall back to neutral branding only when the cache is
+  missing/corrupt; the payload contract is specified above.
 - `printing`'s `PdfPreview` renders via the platform print pipeline;
   complex-script raster images preview fine.
 - Photo support (student photos on ID cards/admission forms): the DB

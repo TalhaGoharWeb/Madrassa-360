@@ -130,17 +130,31 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
 
   @override
   Future<List<TenantUser>> listUsers(String tenantId, {String? search}) async {
-    final res = await _client.functions.invoke(
-      'manage-users',
-      body: {
-        'action': 'list_users',
-        'tenant_id': tenantId,
-        if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
-        'limit': 200,
-      },
-    );
-    final data = _asMap(res.data);
-    final items = (data['users'] as List?) ?? const [];
+    // Sweep W2 (#15): page with offset until `total` is covered —
+    // a single limit:200 call silently truncated tenants with more
+    // than 200 users. Bounded pages; a short/empty page also stops
+    // (older function builds without total/offset).
+    const pageSize = 200;
+    final items = <dynamic>[];
+    for (var offset = 0; offset < pageSize * 50; offset += pageSize) {
+      final res = await _client.functions.invoke(
+        'manage-users',
+        body: {
+          'action': 'list_users',
+          'tenant_id': tenantId,
+          if (search != null && search.trim().isNotEmpty)
+            'search': search.trim(),
+          'limit': pageSize,
+          'offset': offset,
+        },
+      );
+      final data = _asMap(res.data);
+      final page = (data['users'] as List?) ?? const [];
+      items.addAll(page);
+      final total = (data['total'] as num?)?.toInt();
+      if (page.length < pageSize) break;
+      if (total != null && items.length >= total) break;
+    }
     final users = <TenantUser>[];
     for (final item in items) {
       final u = _asMap(item);
@@ -617,7 +631,8 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
       final rows = await fetchAllPages(
         (from, to) => _client
             .from('teacher_class_assignments')
-            .select('class_id, classes!teacher_class_assignments_class_id_fkey(name)')
+            .select(
+                'class_id, classes!teacher_class_assignments_class_id_fkey(name)')
             .eq('tenant_id', tenantId)
             .eq('teacher_user_id', userId)
             .eq('is_active', true)

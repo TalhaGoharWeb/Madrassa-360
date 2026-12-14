@@ -39,6 +39,65 @@ extension SyncEngineConflicts on SyncEngine {
     final serverRevision = (rpc['server_revision'] as num?)?.toInt() ?? 0;
 
     if (isFinancial) {
+      // Sweep W2 (#2/#3): already_exists on an INSERT is not a
+      // revision conflict — it is the upsert classification path
+      // (fee_repository enqueues every fee upsert as create; with
+      // 'fees' now financial, parking here would park EVERY fee
+      // edit). Rebase once as a revision-predicated UPDATE on the
+      // server's current revision: the predicate still protects
+      // against a concurrent edit landing between the two calls,
+      // and a retry that still conflicts parks for review below.
+      if (reason == 'already_exists' && row.operation == 'create') {
+        var rev = serverRevision;
+        if (rev <= 0) {
+          switch (await _fetchServerRow(row)) {
+            case ServerRowFound(row: final fetched):
+              serverRow = fetched;
+              rev = (fetched['revision'] as num?)?.toInt() ?? 0;
+            case ServerRowAbsent():
+            case ServerRowFetchFailed():
+              await _recordFailure(
+                  row, 'already_exists rebase: server row unverified');
+              return;
+          }
+        }
+        Map<String, dynamic>? retry;
+        try {
+          retry = await _callSyncApply(
+            operationId: '${row.operationId}:rebase:${_uuid.v4()}',
+            entity: row.entity,
+            entityId: row.entityId,
+            baseRevision: rev,
+            payload: SyncEngine._rpcPayload(row),
+            op: 'update',
+          );
+        } on SyncAuthException {
+          _onAuthExpired();
+          return;
+        }
+        if (retry != null && retry['ok'] == true) {
+          final newRev = (retry['new_revision'] as num?)?.toInt() ?? rev;
+          await _markDone(row, newRev);
+          return;
+        }
+        if (retry == null) {
+          await _recordFailure(row, 'already_exists rebase transport error');
+          return;
+        }
+        // Still rejected (a real concurrent edit) → park below with
+        // the freshest server row/revision the retry reported.
+        if (retry['server_row'] is Map) {
+          serverRow = Map<String, dynamic>.from(retry['server_row'] as Map);
+        }
+        final retryRev = (retry['server_revision'] as num?)?.toInt();
+        await _db.transaction(() async {
+          await _insertConflict(row, serverRow, retryRev ?? rev,
+              reason: reason, financial: true);
+          await _parkQueueRow(
+              row.operationId, 'financial conflict — held for review');
+        });
+        return;
+      }
       await _db.transaction(() async {
         await _insertConflict(row, serverRow, serverRevision,
             reason: reason, financial: true);
@@ -249,7 +308,12 @@ extension SyncEngineConflicts on SyncEngine {
         entityId: row.entityId,
         baseRevision: serverRevision,
         payload: SyncEngine._rpcPayload(row),
-        op: row.rpcOp,
+        // Sweep W2 (#2): an already_exists INSERT rebased as insert
+        // again could only already_exists again and park. The row
+        // exists — the rebase is an UPDATE on its revision.
+        op: reason == 'already_exists' && row.operation == 'create'
+            ? 'update'
+            : row.rpcOp,
       );
     } on SyncAuthException {
       _onAuthExpired();
@@ -470,14 +534,19 @@ extension SyncEngineConflicts on SyncEngine {
     var operation = conflict.operation;
     // Always re-base on the CURRENT server revision (the conflict may
     // have been parked long ago): "retry local" means apply this
-    // payload on top of what the server holds now.
-    if (operation != 'create') {
+    // payload on top of what the server holds now. Sweep W2 (#2):
+    // CREATE conflicts fetch too — re-enqueueing a create against a
+    // row that exists only already_exists-parks again; the user's
+    // explicit retry-local decision becomes an UPDATE on the fresh
+    // revision. A create whose row is truly absent stays a create.
+    {
       final serverTable = _serverTables[conflict.entity] ?? conflict.entity;
       try {
         switch (await _transport.fetchRow(
             serverTable, _tenantId, conflict.entityId)) {
           case ServerRowFound(:final row):
             freshBase = (row['revision'] as num?)?.toInt() ?? 0;
+            if (operation == 'create') operation = 'update';
           case ServerRowAbsent():
             // Server row is gone: re-applying an UPDATE would only
             // converge to "deleted" and destroy the local record the

@@ -96,6 +96,24 @@ class ChannelDispatchResult {
   String toString() => 'ChannelDispatchResult($outcome, $reason)';
 }
 
+/// Sweep W2 (#14): classify a `send-notification` per-channel status
+/// that did NOT send. Only genuine config states are `skipped`
+/// (never retried): `*_unconfigured`, `no_recipients`,
+/// `no_fcm_configured`. Everything else — `*_failed`, `*_error`,
+/// and any unknown status — is `failed` so the outbox retries with
+/// backoff. The channels used to map EVERY non-sent status to
+/// skipped, so a transient FCM/Resend failure silently dropped the
+/// notification forever. Pure for testing.
+ChannelDispatchResult classifyChannelStatus(String channel, String status) {
+  final s = status.trim().toLowerCase();
+  final isConfigState = s.endsWith('_unconfigured') ||
+      s == 'no_recipients' ||
+      s == 'no_fcm_configured';
+  return isConfigState
+      ? ChannelDispatchResult.skipped('${channel}_$s')
+      : ChannelDispatchResult.failed('${channel}_$s');
+}
+
 /// Convenience accessors on the generated Drift row.
 extension LocalNotificationRowX on LocalNotificationRow {
   /// `true` when this row is a tenant broadcast (visible to every member).

@@ -152,6 +152,7 @@ class SyncEngine {
     required String tenantId,
     SyncTransport? transport,
     Future<bool> Function()? isOnlineOverride,
+    Future<bool?> Function()? membershipCheckOverride,
     Duration periodicInterval = const Duration(minutes: 5),
     int pullPageSize = _pullPageSize,
     int pullMaxPages = _pullMaxPages,
@@ -162,6 +163,7 @@ class SyncEngine {
         _tenantId = tenantId,
         _transport = transport ?? SupabaseSyncTransport(),
         _isOnlineOverride = isOnlineOverride,
+        _membershipCheckOverride = membershipCheckOverride,
         _periodicInterval = periodicInterval,
         _pullPageSizeOverride = pullPageSize,
         _pullMaxPagesOverride = pullMaxPages,
@@ -208,6 +210,21 @@ class SyncEngine {
 
   /// Test seam for connectivity (defaults to the platform channel).
   final Future<bool> Function()? _isOnlineOverride;
+
+  /// Sweep W2 (#7): tri-state tenant-membership probe used before a
+  /// `not_found` outcome is allowed to delete the local envelope.
+  /// The server deliberately conflates "row absent" with "caller is
+  /// not a member of the row's tenant" (anti-enumeration), so a user
+  /// removed from the tenant would otherwise watch every queued
+  /// update converge-delete its local record. True = member,
+  /// false = definitively not a member, null = unknown (check
+  /// failed). Defaults to [SupabaseSyncTransport.checkMembership]
+  /// in production; null with a fake transport keeps the old
+  /// converge behaviour for tests that do not exercise this.
+  final Future<bool?> Function()? _membershipCheckOverride;
+
+  bool? _membershipCache;
+  int _membershipCacheAtMs = 0;
 
   String get tenantId => _tenantId;
 
