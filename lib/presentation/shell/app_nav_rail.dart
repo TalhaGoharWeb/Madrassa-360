@@ -458,17 +458,22 @@ class _NavItemState extends ConsumerState<_NavItem> {
                 Icon(d.icon, size: 22, color: fg),
                 const SizedBox(width: 12),
                 Expanded(
+                  // Wave H3: a nav label is the destination's name —
+                  // wrap to two lines at 360dp/scale 2.0 instead of
+                  // ellipsizing it away; the tile height is flexible.
                   child: Text(
                     d.labelUr,
                     style: AppTypography.navLabel.copyWith(color: fg),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: 2,
+                    softWrap: true,
                   ),
                 ),
                 if (badgeCount != null && badgeCount > 0)
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: M360Spacing.xs, vertical: 2),
+                      horizontal: M360Spacing.xs,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.error,
                       borderRadius: BorderRadius.circular(10),

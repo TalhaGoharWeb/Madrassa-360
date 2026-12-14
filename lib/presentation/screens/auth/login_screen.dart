@@ -447,23 +447,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   }
 
   Widget _buildEmailInput() {
-    // m360 field language (Nastaleeq label + hint, teal focus ring) while
-    // keeping autofillHints + validator identical.
-    return TextFormField(
+    // Wave H3 (N-H3): shared field, LTR editing for the Latin email
+    // (cursor/@ order), email keyboard + autofill, next action.
+    return M360TextField(
       controller: _emailController,
+      label: 'ای میل',
+      hint: 'اپنا ای میل درج کریں',
+      latinData: true,
       keyboardType: TextInputType.emailAddress,
-      textAlign: TextAlign.right,
-      textDirection: TextDirection.rtl,
-      autocorrect: false,
       textInputAction: TextInputAction.next,
       autofillHints: const [AutofillHints.email],
-      style: AppTypography.bodyLarge,
-      decoration: m360FieldDecoration(
-        context,
-        label: 'ای میل',
-        hint: 'اپنا ای میل درج کریں',
-        prefixIcon:
-            Icon(Icons.email_outlined, color: context.fg(AppColors.primary)),
+      autocorrect: false,
+      enableSuggestions: false,
+      prefixIconWidget: Icon(
+        Icons.email_outlined,
+        color: context.fg(AppColors.primary),
       ),
       validator: (value) => Validators.email(value),
     );
@@ -471,36 +469,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
   Widget _buildPasswordInput() {
     final tooltip = _obscurePassword ? 'پاس ورڈ دکھائیں' : 'پاس ورڈ چھپائیں';
-    return TextFormField(
+    // Wave H3 (N-H3): passwords are Latin data — LTR cursor/masking,
+    // password autofill, done action submits.
+    return M360TextField(
       controller: _passwordController,
+      label: 'پاس ورڈ',
+      hint: 'اپنا پاس ورڈ درج کریں',
+      latinData: true,
       obscureText: _obscurePassword,
-      textAlign: TextAlign.right,
-      textDirection: TextDirection.rtl,
+      keyboardType: TextInputType.visiblePassword,
       autofillHints: const [AutofillHints.password],
       textInputAction: TextInputAction.done,
+      autocorrect: false,
+      enableSuggestions: false,
       // Enter submits the form (desktop keyboard expectation, phase 12).
       onFieldSubmitted: (_) {
         if (!_isLoading) _handleLogin();
       },
       onEditingComplete: () => TextInput.finishAutofillContext(),
-      style: AppTypography.bodyLarge,
-      decoration: m360FieldDecoration(
-        context,
-        label: 'پاس ورڈ',
-        hint: 'اپنا پاس ورڈ درج کریں',
-        prefixIcon: Icon(Icons.lock, color: context.fg(AppColors.primary)),
-        // Show/hide toggle — passwords are long and typos are the
-        // most common login failure.
-        suffixIcon: IconButton(
-          tooltip: tooltip,
-          icon: Icon(
-            _obscurePassword
-                ? Icons.visibility_outlined
-                : Icons.visibility_off_outlined,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+      prefixIconWidget: Icon(Icons.lock, color: context.fg(AppColors.primary)),
+      // Show/hide toggle — passwords are long and typos are the
+      // most common login failure.
+      suffixIconWidget: IconButton(
+        tooltip: tooltip,
+        icon: Icon(
+          _obscurePassword
+              ? Icons.visibility_outlined
+              : Icons.visibility_off_outlined,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
+        onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
       ),
       validator: (value) => Validators.required(value, fieldName: 'پاس ورڈ'),
     );

@@ -1008,11 +1008,13 @@ class _ContactPill extends StatelessWidget {
           Icon(icon, color: AppColors.surface.withValues(alpha: 0.7), size: 14),
           const SizedBox(width: 5),
           Flexible(
-            child: Text(
+            child: M360LatinText(
               label,
               style: AppTypography.labelSmall.copyWith(
-                  fontSize: 15,
-                  color: AppColors.surface.withValues(alpha: 0.7)),
+                fontSize: 15,
+                color: AppColors.surface.withValues(alpha: 0.7),
+              ),
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import 'package:madrasa_360/core/constants/app_colors.dart';
 import 'package:madrasa_360/core/constants/app_typography.dart';
+
 import 'design_tokens.dart';
 import 'm360_buttons.dart';
+import 'm360_ltr.dart';
 
 /// مدرسہ 360 — کارڈز
 /// Card surfaces. Titles and body text in Nastaleeq.
@@ -233,22 +235,19 @@ class M360StatCard extends StatelessWidget {
         // Value/label are covered by the card's semanticLabel
         // (label: value); exclude them so TalkBack does not announce
         // the metric twice. Trend/action keep their own semantics.
+        // Wave H3: floor-bounded shrink — a long value at 360dp /
+        // scale 2.0 ellipsizes at a readable size instead of
+        // FittedBox-collapsing below the Nastaleeq floor.
         final valueText = ExcludeSemantics(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              value,
-              softWrap: false,
-              textDirection: TextDirection.rtl,
-              style: AppTypography.bodyLarge.copyWith(
-                fontSize: 28,
-                fontWeight: FontWeight.w700,
-                color: valueColor == null
-                    ? Theme.of(context).colorScheme.onSurface
-                    : context.fg(valueColor!),
-                height: 2.0,
-              ),
+          child: M360ScaleDownText(
+            value,
+            style: AppTypography.bodyLarge.copyWith(
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+              color: valueColor == null
+                  ? Theme.of(context).colorScheme.onSurface
+                  : context.fg(valueColor!),
+              height: 2.0,
             ),
           ),
         );

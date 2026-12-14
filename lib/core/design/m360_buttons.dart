@@ -282,6 +282,7 @@ class M360TertiaryButton extends StatelessWidget {
     required this.onPressed,
     this.isLoading = false,
     this.semanticLabel,
+    this.icon,
   });
 
   /// Urdu label, rendered in Nastaleeq.
@@ -295,6 +296,9 @@ class M360TertiaryButton extends StatelessWidget {
 
   /// Accessibility label; defaults to [label].
   final String? semanticLabel;
+
+  /// Optional leading icon.
+  final IconData? icon;
 
   bool get _disabled => onPressed == null || isLoading;
 
@@ -318,6 +322,7 @@ class M360TertiaryButton extends StatelessWidget {
       ),
       child: _ButtonContent(
         label: label,
+        icon: icon,
         isLoading: isLoading,
         spinnerColor: context.fg(AppColors.primary),
       ),

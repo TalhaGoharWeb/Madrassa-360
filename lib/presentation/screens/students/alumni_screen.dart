@@ -178,13 +178,14 @@ class _AlumniScreenState extends ConsumerState<AlumniScreen> {
               M360TextField(
                 label: 'فراغت کا سال',
                 controller: year,
+                latinData: true,
                 keyboardType: TextInputType.number,
               ),
               M360TextField(label: 'مکمل کیا گیا درجہ', controller: darja),
-              TextField(
-                  controller: occupation,
-                  decoration: const InputDecoration(
-                      labelText: 'موجودہ پیشہ / مصروفیت')),
+              M360TextField(
+                label: 'موجودہ پیشہ / مصروفیت',
+                controller: occupation,
+              ),
               M360TextField(
                 label: 'رابطہ نمبر',
                 controller: phone,

@@ -3,7 +3,12 @@
 ///
 /// All Urdu strings are rasterised through [UrduPdf] (see urdu_pdf.dart
 /// for why `pw.Text` can NOT be used for Urdu with the Nastaleeq font).
-/// Latin text uses the pdf engine's native text (searchable).
+/// Latin text uses the pdf engine's native text (searchable) with the
+/// bundled Noto Naskh Arabic (OFL) embedded as `fontFallback`
+/// (Wave H3): the pdf package THROWS on a rune no font covers, and
+/// Helvetica lacks em/en dashes and any Urdu that reaches the
+/// Latin route — those glyphs now come from the embedded Naskh
+/// instead of failing the document or printing tofu on Windows.
 ///
 /// Because `pw.MultiPage`'s header/footer/build callbacks are
 /// synchronous, every Urdu image is pre-rendered BEFORE the document is
@@ -51,6 +56,12 @@ class PdfBuildScope {
   final pw.Widget? _logo;
   final pw.Widget _titleUr;
   final pw.Widget? _subtitleUr;
+
+  /// Embedded Noto Naskh Arabic fallback for native Latin text
+  /// (regular + real bold). Null only if the bundled asset failed
+  /// to load — Latin then renders Helvetica-only as before.
+  final pw.Font? _latinFallback;
+  final pw.Font? _latinFallbackBold;
   final String _titleEn;
   final String? _subtitleEn;
   final bool _bare;
@@ -87,6 +98,8 @@ class PdfBuildScope {
     required pw.Widget? logo,
     required pw.Widget titleUr,
     required pw.Widget? subtitleUr,
+    required pw.Font? latinFallback,
+    required pw.Font? latinFallbackBold,
     required String titleEn,
     required String? subtitleEn,
     required bool bare,
@@ -97,6 +110,8 @@ class PdfBuildScope {
         _logo = logo,
         _titleUr = titleUr,
         _subtitleUr = subtitleUr,
+        _latinFallback = latinFallback,
+        _latinFallbackBold = latinFallbackBold,
         _titleEn = titleEn,
         _subtitleEn = subtitleEn,
         _bare = bare;
@@ -137,6 +152,20 @@ class PdfBuildScope {
         logoWidget = null; // buildHeader falls back to _emblem()
       }
     }
+    // Embedded Latin fallback (Wave H3): bundled Noto Naskh Arabic
+    // TTFs (OFL 1.1 — same files the UI uses as glyph fallback).
+    pw.Font? latinFallback;
+    pw.Font? latinFallbackBold;
+    try {
+      latinFallback = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf'),
+      );
+      latinFallbackBold = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoNaskhArabic-Bold.ttf'),
+      );
+    } catch (e) {
+      AppLogger().warning('PdfBuildScope Naskh fallback load failed', error: e);
+    }
     // Institution name: route by script so Urdu names don't render as tofu
     // with the default Helvetica font.
     final nameWidget = UrduPdf.isUrdu(branding.name)
@@ -148,7 +177,11 @@ class PdfBuildScope {
           )
         : pw.Text(
             branding.name,
-            style: pw.TextStyle(fontSize: 9, color: PdfBuildScope.muted),
+            style: pw.TextStyle(
+              fontSize: 9,
+              color: PdfBuildScope.muted,
+              fontFallback: [if (latinFallback != null) latinFallback],
+            ),
           );
     return PdfBuildScope._(
       branding: branding,
@@ -199,6 +232,23 @@ class PdfBuildScope {
       titleEn: titleEn,
       subtitleEn: subtitleEn,
       bare: bare,
+      latinFallback: latinFallback,
+      latinFallbackBold: latinFallbackBold,
+    );
+  }
+
+  /// Native-text style with the embedded Naskh fallback stack.
+  pw.TextStyle _latinStyle({
+    required double size,
+    PdfColor? color,
+    bool bold = false,
+  }) {
+    final fallback = bold ? _latinFallbackBold : _latinFallback;
+    return pw.TextStyle(
+      fontSize: size,
+      color: color ?? ink,
+      fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+      fontFallback: [if (fallback != null) fallback],
     );
   }
 
@@ -266,15 +316,12 @@ class PdfBuildScope {
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
                 _titleUr,
-                pw.Text(
-                  _titleEn,
-                  style: pw.TextStyle(fontSize: 9, color: muted),
-                ),
+                pw.Text(_titleEn, style: _latinStyle(size: 9, color: muted)),
                 if (_subtitleUr != null) _subtitleUr,
                 if (_subtitleEn != null)
                   pw.Text(
                     _subtitleEn,
-                    style: pw.TextStyle(fontSize: 8, color: muted),
+                    style: _latinStyle(size: 8, color: muted),
                   ),
               ],
             ),
@@ -302,12 +349,12 @@ class PdfBuildScope {
           children: [
             pw.Text(
               'Page ${context.pageNumber} of ${context.pagesCount}',
-              style: pw.TextStyle(fontSize: 8, color: muted),
+              style: _latinStyle(size: 8, color: muted),
             ),
             pw.Spacer(),
             pw.Text(
               'Generated: $stamp (offline)',
-              style: pw.TextStyle(fontSize: 8, color: muted),
+              style: _latinStyle(size: 8, color: muted),
             ),
           ],
         ),
@@ -317,12 +364,16 @@ class PdfBuildScope {
 
   // ── Text helpers ───────────────────────────────────────────────
 
-  /// Glyphs the bundled fonts lack (em/en dash render as tofu boxes
-  /// in both Helvetica and the Nastaleeq raster — owner receipt,
-  /// phase 14c). Normalised at this single rendering boundary so no
-  /// document can print a missing-glyph box.
-  static String sanitize(String text) =>
-      text.replaceAll('—', '-').replaceAll('–', '-');
+  /// Em/en dashes are normalised to '-' at this boundary (owner
+  /// receipt, phase 14c): Helvetica lacks them, and although the
+  /// embedded Naskh fallback now covers them, documents keep the
+  /// established dash rendering instead of mixing faces mid-line.
+  static String sanitize(String text) => text
+      .replaceAll('—', '-')
+      .replaceAll('–', '-')
+      // Neither Helvetica nor Naskh has ₹ (fontTools-verified);
+      // documents use Rs. so it can never print as a missing glyph.
+      .replaceAll('₹', 'Rs. ');
 
   /// Latin text via the pdf engine (searchable).
   pw.Widget e(
@@ -335,11 +386,7 @@ class PdfBuildScope {
       pw.Text(
         sanitize(text),
         textAlign: align,
-        style: pw.TextStyle(
-          fontSize: size,
-          color: color ?? ink,
-          fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-        ),
+        style: _latinStyle(size: size, color: color, bold: bold),
       );
 
   /// Urdu text — always rasterised (see urdu_pdf.dart).

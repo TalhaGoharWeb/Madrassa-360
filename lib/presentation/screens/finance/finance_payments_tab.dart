@@ -88,7 +88,7 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
           ),
         ),
         _filterChips(),
-        Expanded(child: _list(state.payments, canManage)),
+        Expanded(child: _list(state.payments, canManage, canRecord: canRecord)),
       ],
     );
   }
@@ -158,7 +158,7 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
     );
   }
 
-  Widget _list(List<Payment> all, bool canManage) {
+  Widget _list(List<Payment> all, bool canManage, {required bool canRecord}) {
     final filtered = _filtered(all);
     if (filtered.isEmpty) {
       return M360EmptyState(
@@ -167,6 +167,9 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
         description: all.isEmpty
             ? 'ادائیگی ریکارڈ ہوتے ہی یہاں نظر آئے گی — رسید نمبر خودکار بنتا ہے۔'
             : 'تلاش یا فلٹر تبدیل کر کے دوبارہ کوشش کریں۔',
+        actionLabel:
+            all.isEmpty && canRecord ? 'پہلی ادائیگی ریکارڈ کریں' : null,
+        onAction: all.isEmpty && canRecord ? _showRecordSheet : null,
       );
     }
     final total = filtered
@@ -268,13 +271,11 @@ class _FinancePaymentsTabState extends ConsumerState<FinancePaymentsTab> {
         : ref
             .read(financeProvider)
             .invoices
-            .where(
-              (i) => i.id == payment.invoiceId,
-            )
+            .where((i) => i.id == payment.invoiceId)
             .firstOrNull;
     showM360Dialog(
       context,
-      title: 'ادائیگی ${view.receiptLabel}',
+      title: 'ادائیگی ${isolateLatin(view.receiptLabel)}',
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

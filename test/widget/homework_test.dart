@@ -36,6 +36,7 @@ String _tomorrow() => DateTime.now()
 
 class FakeHomeworkRepository implements IHomeworkRepository {
   final List<Homework> created = [];
+  bool emptyDay = false;
   final List<HomeworkCompletion> saved = [];
 
   static const _students = [
@@ -70,7 +71,7 @@ class FakeHomeworkRepository implements IHomeworkRepository {
     required String classId,
     required DateTime assignedOn,
   }) async =>
-      [_seed, ...created];
+      emptyDay ? const [] : [_seed, ...created];
 
   @override
   Future<List<Homework>> recentHomeworkForClass({
@@ -208,6 +209,29 @@ void main() {
       );
       expect(find.text('فقہ — صفحہ 45 کے سوالات'), findsOneWidget);
       expect(find.text('نیا کام دیں'), findsNothing);
+    });
+
+    testWidgets('empty day: assigner gets first-record CTA (Wave H3)',
+        (tester) async {
+      fakeRepo.emptyDay = true;
+      await pump(tester, const HomeworkScreen());
+      expect(find.text('اس دن کوئی کام نہیں دیا گیا'), findsOneWidget);
+      // Header action + empty-state CTA.
+      expect(find.text('نیا کام دیں'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('empty day: view-only gets no CTA, honest guidance',
+        (tester) async {
+      fakeRepo.emptyDay = true;
+      await pump(
+        tester,
+        const HomeworkScreen(),
+        permissions: {AppPermissions.viewHomework},
+      );
+      expect(find.text('اس دن کوئی کام نہیں دیا گیا'), findsOneWidget);
+      expect(find.text('نیا کام دیں'), findsNothing);
+      expect(find.textContaining('اجازت آپ کے پاس نہیں'), findsOneWidget);
     });
 
     testWidgets('dark pump', (tester) async {

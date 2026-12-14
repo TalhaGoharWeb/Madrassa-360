@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:madrasa_360/core/design/m360.dart';
+
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/meta_join.dart';
 import '../../../data/models/models.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/darja_provider.dart';
 import '../../shell/shell_nav.dart';
 
@@ -87,6 +90,11 @@ class _DarjaScreenState extends ConsumerState<DarjaScreen> {
   Widget build(BuildContext context) {
     _consumeDeepLink();
     final state = ref.watch(darjaProvider);
+    // Wave H3: view-only roles must not be offered a create action
+    // the server will reject (header + empty-state CTA alike).
+    final canManage = ref.watch(
+      hasPermissionProvider(AppPermissions.manageDarjas),
+    );
     final darjas = _query.isEmpty
         ? state.darjas
         : state.darjas.where((d) {
@@ -108,11 +116,12 @@ class _DarjaScreenState extends ConsumerState<DarjaScreen> {
         breadcrumb: 'منتظم',
         description: 'جماعتیں اور ان کے سیکشنز',
         actions: _withBack(context, [
-          M360PrimaryButton(
-            label: 'نیا درجہ',
-            icon: Icons.add,
-            onPressed: () => _showAddDarjaDialog(context),
-          ),
+          if (canManage)
+            M360PrimaryButton(
+              label: 'نیا درجہ',
+              icon: Icons.add,
+              onPressed: () => _showAddDarjaDialog(context),
+            ),
         ]),
       ),
       // The search field stays mounted above the empty state: a query
@@ -139,10 +148,13 @@ class _DarjaScreenState extends ConsumerState<DarjaScreen> {
                         ? 'کوئی درجہ نہیں'
                         : 'کوئی درجہ نہیں ملا',
                     description: _query.isEmpty
-                        ? 'پہلا درجہ بنا کر جماعتوں کی تنظیم شروع کریں۔'
+                        ? (canManage
+                            ? 'پہلا درجہ بنا کر جماعتوں کی تنظیم شروع کریں۔'
+                            : 'ابھی کوئی درجہ درج نہیں — درجہ بنانے کی اجازت آپ کے پاس نہیں ہے۔')
                         : 'تلاش تبدیل کر کے دوبارہ کوشش کریں۔',
-                    actionLabel: _query.isEmpty ? 'نیا درجہ بنائیں' : null,
-                    onAction: _query.isEmpty
+                    actionLabel:
+                        _query.isEmpty && canManage ? 'نیا درجہ بنائیں' : null,
+                    onAction: _query.isEmpty && canManage
                         ? () => _showAddDarjaDialog(context)
                         : null,
                   )

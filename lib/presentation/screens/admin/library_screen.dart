@@ -123,14 +123,31 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         labelPadding: const EdgeInsets.symmetric(horizontal: 4),
         labelColor: context.fg(AppColors.primaryDark),
         unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
-        tabs: const [
+        // Wave H3: floor-bounded shrink (bare FittedBox went below
+        // the 15sp Nastaleeq floor at scale 2.0); past the floor a
+        // tab label ellipsizes at a readable size.
+        tabs: [
           Tab(
-              child:
-                  FittedBox(fit: BoxFit.scaleDown, child: Text('تمام کتابیں'))),
-          Tab(child: FittedBox(fit: BoxFit.scaleDown, child: Text('جاری'))),
+            child: M360ScaleDownText(
+              'تمام کتابیں',
+              style: AppTypography.labelCentered,
+              alignment: AlignmentDirectional.center,
+            ),
+          ),
           Tab(
-              child: FittedBox(
-                  fit: BoxFit.scaleDown, child: Text('واجبُ الواپسی'))),
+            child: M360ScaleDownText(
+              'جاری',
+              style: AppTypography.labelCentered,
+              alignment: AlignmentDirectional.center,
+            ),
+          ),
+          Tab(
+            child: M360ScaleDownText(
+              'واجبُ الواپسی',
+              style: AppTypography.labelCentered,
+              alignment: AlignmentDirectional.center,
+            ),
+          ),
         ],
       ),
       body: state.isLoading

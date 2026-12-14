@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:madrasa_360/core/constants/app_colors.dart';
 import 'package:madrasa_360/core/constants/app_typography.dart';
 
+import 'm360_ltr.dart';
+
 /// مدرسہ 360 — ڈیپ اسکرین ایپ بار
 /// App bar for deep screens pushed via [Navigator.push] (wizards, detail
 /// pages, dialogs-as-pages) that live OUTSIDE the shell's chrome.
@@ -59,22 +61,13 @@ class M360AppBar extends StatelessWidget implements PreferredSizeWidget {
               onPressed: onBack ?? () => Navigator.of(context).maybePop(),
             )
           : null,
-      // Truncation chrome (UI medium): the screen title must not
-      // ellipsis away at 360px / large text scale. Scale the single
-      // Nastaleeq line down to fit instead — full title, slightly
-      // smaller, never cut. (Two wrapped lines would clip in the
-      // fixed toolbar height.)
-      title: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: AlignmentDirectional.centerStart,
-        child: Text(
-          title,
-          textDirection: TextDirection.rtl,
-          style: AppTypography.titleMedium,
-          maxLines: 1,
-          softWrap: false,
-        ),
-      ),
+      // Truncation chrome (UI medium + Wave H3): scale the single
+      // Nastaleeq line down to fit at 360px, but never below the
+      // legibility floor — bare FittedBox collapsed long titles to
+      // a few sp at text scale 2.0. Past the floor the title
+      // ellipsizes at a readable size. (Two wrapped lines would
+      // clip in the fixed toolbar height.)
+      title: M360ScaleDownText(title, style: AppTypography.titleMedium),
       actions: actions,
       bottom: bottom,
     );

@@ -474,7 +474,7 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
       context,
       title: 'واؤچر حذف کریں',
       message:
-          '${record.studentName} کے ${FeeRecordView(record).monthLabel} کے واؤچر کو حذف کر دیا جائے گا۔ یہ عمل واپس نہیں ہو سکتا۔',
+          '${isolateLatin(record.studentName)} کے ${FeeRecordView(record).monthLabel} کے واؤچر کو حذف کر دیا جائے گا۔ یہ عمل واپس نہیں ہو سکتا۔',
       confirmLabel: 'حذف کریں',
       danger: true,
     );

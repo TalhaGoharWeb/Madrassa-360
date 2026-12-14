@@ -75,11 +75,17 @@ class _VerifyCertificateScreenState
             'سرور بتائے گا کہ یہ سند واقعی جاری ہوئی تھی یا نہیں۔',
           ),
           const SizedBox(height: M360Spacing.md),
-          TextField(
+          // Wave H3: serial is Latin data (M360-2026-…) — LTR.
+          M360TextField(
             controller: _serial,
+            label: 'سند نمبر',
+            hint: 'M360-2026-000123-AB12',
+            latinData: true,
             textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(labelText: 'سند نمبر'),
-            onSubmitted: (_) => _verify(),
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: TextInputAction.done,
+            onFieldSubmitted: (_) => _verify(),
           ),
           const SizedBox(height: M360Spacing.md),
           M360PrimaryButton(

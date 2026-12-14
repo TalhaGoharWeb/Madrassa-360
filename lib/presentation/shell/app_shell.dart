@@ -368,11 +368,14 @@ class _ShellAppBar extends ConsumerWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
+        // Wave H3: the destination name wraps to two lines rather
+        // than ellipsizing at 360dp/scale 2.0 (the bar grows; the
+        // group breadcrumb above stays single-line ellipsis).
         Text(
           destinationLabel,
           style: AppTypography.appBarTitle.copyWith(fontSize: 22),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          maxLines: 2,
+          softWrap: true,
         ),
       ],
     );

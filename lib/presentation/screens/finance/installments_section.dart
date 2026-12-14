@@ -199,7 +199,7 @@ class InstallmentsSection extends ConsumerWidget {
     final createKey = const Uuid().v4();
     final created = await showM360Dialog<bool>(
       context,
-      title: '$studentName — قسط منصوبہ',
+      title: '${isolateLatin(studentName)} — قسط منصوبہ',
       content: StatefulBuilder(
         builder: (context, setState) => M360GuardedForm(
           controllers: [totalController, countController],

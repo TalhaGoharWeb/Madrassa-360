@@ -142,6 +142,24 @@ on-screen UI the user already sees). Known trade-off: Urdu text in PDFs
 is raster, not selectable. If a future `pdf` release gains HarfBuzz
 shaping, `UrduPdf` is the single seam to replace.
 
+**Latin fallback (Wave H3).** Nafees Nastaleeq has no Latin letters
+(fontTools: cmap 140), so Latin runs inside a mixed Urdu string
+previously fell back to the platform font in the raster (Windows
+tofu/mismatch risk). The raster style now carries the bundled Noto
+Naskh Arabic (OFL 1.1, cmap 1551) as `fontFamilyFallback`, and
+native Latin `pw.Text` carries the same TTFs embedded as
+`fontFallback` (the `pdf` package throws on a rune no font covers;
+Helvetica lacks dashes/Urdu). A generated PDF that needs a
+fallback glyph embeds the Naskh face — covered by
+`test/widget/wave_h3_pdf_fallback_test.dart`.
+
+**Faux-bold limitation (honest).** Nafees Nastaleeq is single-weight
+(Regular only) and no licensed Nastaleeq bold is bundled (Jameel is
+never bundled — licence unverified), so bold Urdu headings are
+engine-synthesised faux-bold; Latin runs use Naskh's real Bold.
+Fixing this needs a licensed true Nastaleeq bold, not code.
+
+
 ### RTL rules applied
 
 - All Urdu runs are laid out `TextDirection.rtl`, right-aligned.

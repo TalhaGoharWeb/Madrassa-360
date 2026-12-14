@@ -224,13 +224,15 @@ class _IdentityHeader extends StatelessWidget {
                     children: [
                       Text(
                         student.name,
-                        style: AppTypography.titleLarge
-                            .copyWith(color: AppColors.surface),
+                        style: AppTypography.titleLarge.copyWith(
+                          color: AppColors.surface,
+                        ),
                       ),
                       Text(
-                        'بن ${student.fatherName}',
+                        'بن ${isolateLatin(student.fatherName)}',
                         style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.surface.withValues(alpha: 0.7)),
+                          color: AppColors.surface.withValues(alpha: 0.7),
+                        ),
                       ),
                       const SizedBox(height: 6),
                       Wrap(
@@ -239,11 +241,13 @@ class _IdentityHeader extends StatelessWidget {
                         children: [
                           _HeaderChip(
                             label:
-                                'رول: ${student.rollNo.isEmpty ? '—' : student.rollNo}',
+                                'رول: ${isolateLatin(student.rollNo.isEmpty ? '—' : student.rollNo)}',
                           ),
                           _HeaderChip(label: student.className),
                           if (student.section.isNotEmpty)
-                            _HeaderChip(label: 'سیکشن ${student.section}'),
+                            _HeaderChip(
+                              label: 'سیکشن ${isolateLatin(student.section)}',
+                            ),
                           studentStatusBadge(student.isActive),
                         ],
                       ),
@@ -1039,33 +1043,43 @@ class _ExamCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: M360Spacing.sm),
       child: ExpansionTile(
         tilePadding: EdgeInsets.zero,
-        title: Text(result.examName,
-            style: AppTypography.titleSmall.copyWith(fontSize: 15)),
+        title: Text(
+          result.examName,
+          style: AppTypography.titleSmall.copyWith(fontSize: 15),
+        ),
         subtitle: Text(
-          '${result.totalObtained.toStringAsFixed(0)} / ${result.totalMarks.toStringAsFixed(0)} • گریڈ: ${result.grade}',
+          '${isolateLatin('${result.totalObtained.toStringAsFixed(0)} / ${result.totalMarks.toStringAsFixed(0)}')} • گریڈ: ${isolateLatin(result.grade)}',
           style: AppTypography.bodySmall,
         ),
         trailing: Container(
           padding: const EdgeInsets.symmetric(
-              horizontal: M360Spacing.sm, vertical: 6),
+            horizontal: M360Spacing.sm,
+            vertical: 6,
+          ),
           decoration: BoxDecoration(
             color: context.fg(color).withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Text('${pct.toStringAsFixed(1)}٪',
-              style: AppTypography.labelNastaliq
-                  .copyWith(fontSize: 15, color: context.fg(color))),
+          child: Text(
+            '${pct.toStringAsFixed(1)}٪',
+            style: AppTypography.labelNastaliq.copyWith(
+              fontSize: 15,
+              color: context.fg(color),
+            ),
+          ),
         ),
         children: result.subjects
-            .map((s) => ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(s.subject, style: AppTypography.bodyMedium),
-                  trailing: Text(
-                    '${s.marksObtained.toStringAsFixed(0)}/${s.totalMarks.toStringAsFixed(0)} • ${s.grade}',
-                    style: AppTypography.bodySmall,
-                  ),
-                ))
+            .map(
+              (s) => ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.subject, style: AppTypography.bodyMedium),
+                trailing: Text(
+                  '${s.marksObtained.toStringAsFixed(0)}/${s.totalMarks.toStringAsFixed(0)} • ${s.grade}',
+                  style: AppTypography.bodySmall,
+                ),
+              ),
+            )
             .toList(),
       ),
     );

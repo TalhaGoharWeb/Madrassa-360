@@ -39,6 +39,26 @@
 /// Confidence: HIGH that glyphs are correct (same shaper as on-screen
 /// UI). Known trade-off: Urdu text in PDFs is raster, not selectable —
 /// documented in docs/REPORTING.md.
+///
+/// Latin fallback (Wave H3): Nafees Nastaleeq has NO Latin letters
+/// (fontTools: cmap 140 glyphs, A/a absent), so a mixed string
+/// («طالب علم Ahmad — رول D-2026-001») rasterised with Nafees alone
+/// fell back to the PLATFORM font for its Latin runs — on Windows
+/// that is an unbundled system face (tofu/mismatched metrics risk).
+/// The raster style therefore carries the bundled Noto Naskh Arabic
+/// (OFL 1.1, cmap 1551: full Latin + Urdu) as [fontFamilyFallback],
+/// exactly like the on-screen typography. No platform font is ever
+/// consulted for a glyph either bundled family covers.
+///
+/// Faux-bold limitation (honest, Wave H3): Nafees Nastaleeq is a
+/// single-weight family — the bundled TTF is Regular only, and no
+/// licensed Nastaleeq bold is bundled (Jameel is NEVER bundled:
+/// licence unverified). `bold: true` therefore renders engine-
+/// synthesised faux-bold (stroke thickening) for Urdu runs; Latin
+/// runs get Naskh's real Bold via the fallback. Headings still read
+/// heavier, but Nastaleeq nuqtas can thicken at small sizes — this
+/// is unfixable without licensing/bundling a true Nastaleeq bold,
+/// and is documented rather than hidden.
 
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -75,6 +95,10 @@ class UrduPdf {
 
   /// Must match the `family` declared in pubspec.yaml fonts.
   final String fontFamily;
+
+  /// Bundled glyph fallback for Latin/dash/& runs inside Urdu text
+  /// (see file header). Must match pubspec.yaml's Naskh family.
+  static const List<String> fontFamilyFallback = ['NotoNaskhArabic'];
 
   /// Nastaleeq is tall; generous line height avoids clipped nuqtas.
   final double lineHeight;
@@ -115,6 +139,7 @@ class UrduPdf {
         text: text,
         style: TextStyle(
           fontFamily: fontFamily,
+          fontFamilyFallback: fontFamilyFallback,
           fontSize: fontSize,
           color: color,
           fontWeight: bold ? FontWeight.bold : FontWeight.normal,
