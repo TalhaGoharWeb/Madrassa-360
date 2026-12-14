@@ -369,9 +369,15 @@ void main() {
       find.widgetWithText(TextFormField, 'اپنا پاس ورڈ درج کریں'),
       'secret123',
     );
-    await tester.tap(
-      find.widgetWithText(ElevatedButton, AppStrings.loginButton),
-    );
+    // The login column is taller than a short window (CI Linux
+    // 800x600): the button sits below the fold and a bare tap()
+    // silently misses it (hit-test warning only), so sign-in never
+    // fires. Scroll it into view first, as a user would.
+    final loginButton =
+        find.widgetWithText(ElevatedButton, AppStrings.loginButton);
+    await tester.ensureVisible(loginButton);
+    await tester.pumpAndSettle();
+    await tester.tap(loginButton);
     await tester.pumpAndSettle();
 
     expect(container.read(authProvider).isAuthenticated, isTrue);
