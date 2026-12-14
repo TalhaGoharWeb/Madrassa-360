@@ -52,8 +52,11 @@ class ReportData {
         return m;
       }).toList();
     } catch (e) {
+      // Sweep F4: never render an empty register as if there were
+      // no data — a printed report must fail loudly. The reports
+      // hub catches and shows an honest error notice.
       AppLogger().warning('ReportData._q failed', error: e);
-      return [];
+      rethrow;
     }
   }
 

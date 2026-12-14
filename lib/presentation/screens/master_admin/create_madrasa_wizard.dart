@@ -168,7 +168,7 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
       final enabled = p['enabled_modules'];
       if (enabled is! List || enabled.isEmpty) return null;
       final catalog = _catalog.map((m) => m['module'] as String).toSet();
-      return enabled.map((e) => '$e').where(catalog.contains).toSet();
+      return enabled.map((m) => m.toString()).where(catalog.contains).toSet();
     }
     return null;
   }

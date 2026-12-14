@@ -249,6 +249,12 @@ final tenantBrandingProvider = FutureProvider<TenantBranding>((ref) async {
 /// module) rather than leaking unlicensed UI — and a still-loading set
 /// (`valueOrNull == null`) fails closed the same way in
 /// [isModuleEnabledProvider] / [buildNavTabs] (REG-P2-009).
+/// Last successfully read module set per tenant (sweep F5): a
+/// transient read failure must not make every module tile vanish
+/// as if the modules were disabled. Fail-closed only when nothing
+/// was ever read for this tenant.
+final _lastKnownModules = <String, Set<String>>{};
+
 final tenantModulesProvider = FutureProvider<Set<String>>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return <String>{};
@@ -268,16 +274,18 @@ final tenantModulesProvider = FutureProvider<Set<String>>((ref) async {
           .range(from, to),
       (r) => r,
     );
-    return <String>{
+    final modules = <String>{
       for (final r in (rows as List))
         (r as Map<String, dynamic>)['module'] as String
     };
+    _lastKnownModules[tenantId] = modules;
+    return modules;
   } catch (e) {
     AppLogger().warning('tenantModulesProvider failed', error: e);
-    // Offline / RLS hiccup: fail closed for gating decisions made
-    // through buildNavTabs (which requires a non-null set), but do not
-    // crash the UI.
-    return <String>{};
+    // Offline / RLS hiccup: last-known set if we have one (tiles do
+    // not vanish on a blip); otherwise fail closed for gating
+    // decisions made through buildNavTabs (REG-P2-009).
+    return _lastKnownModules[tenantId] ?? <String>{};
   }
 });
 
