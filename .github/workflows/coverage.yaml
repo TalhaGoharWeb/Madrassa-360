@@ -1,11 +1,15 @@
 name: Coverage
 
 # Coverage gate (REG-P4-029): measures line coverage from `flutter test
-# --coverage` and fails only when it drops below the floor. The floor is
-# deliberately modest (30%) — the suite measured 35.6% when this job was
-# added (12,360 / 34,752 lines, 10 Dec 2026) — so the gate catches a
-# large coverage regression without flaking on small refactors. Raise the
-# floor in small steps as coverage grows; never lower it to pass a PR.
+# --coverage` and fails only when it drops below the floor. The suite
+# measured 35.6% when this job was added (12,360 / 34,752 lines,
+# 10 Dec 2026) with a 30% floor (5.6 points of slack). Wave H ratchet
+# (14 Dec 2026): floor 30 -> 32, reclaiming 2 of those 5.6 points and
+# keeping 3.6 points of slack for the ~5,800 LOC added since the
+# measurement (deep audit Area 5, N2) — current coverage was NOT
+# re-measured in that wave (full suite is the coordinator's run), so
+# 35% was deliberately NOT claimed. Raise again only from a fresh
+# measurement; never lower it to pass a PR.
 #
 # Runs weekly and on push/PR like CI. Independent of ci.yaml (owned by
 # another worker this wave) — it duplicates the small Flutter setup steps
@@ -32,7 +36,7 @@ concurrency:
 env:
   FLUTTER_VERSION: '3.47.5'
   # Line-coverage floor in percent. See the header comment before changing.
-  COVERAGE_FLOOR: '30'
+  COVERAGE_FLOOR: '32'
 
 jobs:
   coverage:

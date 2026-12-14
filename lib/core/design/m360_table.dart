@@ -51,7 +51,7 @@ class M360TableColumn<T> {
   final bool sortable;
 
   /// Comparable key used for sorting; required when [sortable] is true.
-  final Comparable Function(T row)? sortKey;
+  final Comparable<Object?> Function(T row)? sortKey;
 }
 
 /// One row action shown in the «کارروائی» column.

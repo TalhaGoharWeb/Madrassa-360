@@ -7,6 +7,7 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/observability/app_logger.dart';
 import '../core/services/tenant_context.dart';
 import '../data/models/daily_records.dart';
 import '../data/models/homework.dart';
@@ -129,7 +130,8 @@ final homeworkDueSoonCountProvider = FutureProvider<int>((ref) async {
     return await ref
         .watch(homeworkRepositoryProvider)
         .dueSoonCount(tenantId: tenantId);
-  } catch (_) {
+  } catch (e) {
+    AppLogger().warning('homework due-soon count failed', error: e);
     return 0;
   }
 });

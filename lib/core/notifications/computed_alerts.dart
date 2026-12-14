@@ -92,7 +92,7 @@ List<ComputedAlert> buildComputedAlerts({
     final overdue =
         balances.where((b) => b.overdueCount > 0).toList(growable: false);
     if (overdue.isNotEmpty) {
-      final total = overdue.fold<double>(0, (s, b) => s + b.remaining);
+      final total = overdue.fold<int>(0, (s, b) => s + b.remainingPaisa) / 100;
       final n = overdue.length;
       alerts.add(ComputedAlert(
         id: 'fee-due',

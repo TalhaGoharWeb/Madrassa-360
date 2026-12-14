@@ -229,7 +229,8 @@ final tenantBrandingProvider = FutureProvider<TenantBranding>((ref) async {
         .maybeSingle()
         .withNetworkTimeout();
     admissionRules = rulesRow?['admission_rules'] as String?;
-  } catch (_) {
+  } catch (e) {
+    AppLogger().debug('admission_rules unavailable (pre-071?): $e');
     admissionRules = null;
   }
   return TenantBranding.fromRows(tenantRow, {

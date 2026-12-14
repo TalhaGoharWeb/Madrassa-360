@@ -98,111 +98,118 @@ class FeePaymentResult {
 
 /// One top-pending row for the principal dashboard section.
 class PendingFeeRow {
-  const PendingFeeRow({
+  PendingFeeRow({
     required this.studentName,
     required this.month,
-    required this.remaining,
+    required double remaining,
     required this.status,
-  });
+  }) : remainingPaisa = (remaining * 100).round();
 
   final String studentName;
   final String month;
 
-  /// Rupees still owed (amount_due - amount_paid).
-  final double remaining;
+  /// Paisa still owed (amount_due - amount_paid); rupees getter is
+  /// display-only.
+  final int remainingPaisa;
+  double get remaining => remainingPaisa / 100;
   final FeeStatus status;
 
   factory PendingFeeRow.fromJson(Map<String, dynamic> j) => PendingFeeRow(
-        studentName: (j['student_name'] as String?) ?? 'طالب علم',
-        month: (j['month'] as String?) ?? '',
-        remaining: (j['remaining'] as num?)?.toDouble() ?? 0,
-        status: FeeStatusX.fromString(j['status'] as String?),
+        studentName: jsonString(j['student_name'], 'طالب علم'),
+        month: jsonString(j['month']),
+        remaining: jsonPaisa(j['remaining']) / 100,
+        status: FeeStatusX.fromString(jsonStringOrNull(j['status'])),
       );
 }
 
 /// One recently-paid fee row for the dashboard activity feed.
 class RecentPaidFeeRow {
-  const RecentPaidFeeRow({
+  RecentPaidFeeRow({
     required this.studentName,
-    required this.amountPaid,
+    required double amountPaid,
     required this.paidDate,
     required this.updatedAt,
-  });
+  }) : amountPaidPaisa = (amountPaid * 100).round();
 
   final String studentName;
-  final double amountPaid;
+  final int amountPaidPaisa;
+  double get amountPaid => amountPaidPaisa / 100;
   final String? paidDate;
   final String? updatedAt;
 
   factory RecentPaidFeeRow.fromJson(Map<String, dynamic> j) => RecentPaidFeeRow(
-        studentName: (j['student_name'] as String?) ?? 'طالب علم',
-        amountPaid: (j['amount_paid'] as num?)?.toDouble() ?? 0,
-        paidDate: j['paid_date'] as String?,
-        updatedAt: j['updated_at'] as String?,
+        studentName: jsonString(j['student_name'], 'طالب علم'),
+        amountPaid: jsonPaisa(j['amount_paid']) / 100,
+        paidDate: jsonStringOrNull(j['paid_date']),
+        updatedAt: jsonStringOrNull(j['updated_at']),
       );
 }
 
 /// Every fee number the dashboards/hub show, computed by the
 /// `dashboard_fee_totals` RPC (082) in ONE bounded response —
 /// replaces downloading the entire fee + payment history and
-/// folding it on the phone (PERF-C1). Amounts are rupees.
+/// folding it on the phone (PERF-C1). Wire amounts are rupees;
+/// stored as integer paisa (Wave H).
 ///
 /// Truth rules (server-side, see migration): dues are
 /// fees.amount_due - fees.amount_paid; collected amounts come only
 /// from POSTED payments; soft-deleted rows never count.
 class FeeAggregates {
-  const FeeAggregates({
-    required this.pending,
+  FeeAggregates({
+    required double pending,
     required this.pendingCount,
-    required this.monthTarget,
-    required this.monthCollected,
-    required this.todayCollected,
-    required this.outstanding,
+    required double monthTarget,
+    required double monthCollected,
+    required double todayCollected,
+    required double outstanding,
     required this.outstandingRecords,
     required this.overdueRecords,
     required this.summaryStudents,
     required this.summaryPaidCount,
     required this.summaryPendingCount,
-    required this.summaryTotalCollected,
-    required this.summaryTotalDue,
+    required double summaryTotalCollected,
+    required double summaryTotalDue,
     required this.topPending,
     required this.recentPaid,
-  });
+  })  : pendingPaisa = (pending * 100).round(),
+        monthTargetPaisa = (monthTarget * 100).round(),
+        monthCollectedPaisa = (monthCollected * 100).round(),
+        todayCollectedPaisa = (todayCollected * 100).round(),
+        outstandingPaisa = (outstanding * 100).round(),
+        summaryTotalCollectedPaisa = (summaryTotalCollected * 100).round(),
+        summaryTotalDuePaisa = (summaryTotalDue * 100).round();
 
-  /// Unpaid balance over pending / past-due / partial rows.
-  final double pending;
+  // Money stored as integer paisa (Wave H); rupees getters display-only.
+  final int pendingPaisa;
   final int pendingCount;
-
-  /// This month's fee dues (progress-bar target).
-  final double monthTarget;
-
-  /// Posted payments received this month.
-  final double monthCollected;
-
-  /// Posted payments received today.
-  final double todayCollected;
-
-  /// Sum of remaining balances over every row that still owes.
-  final double outstanding;
+  final int monthTargetPaisa;
+  final int monthCollectedPaisa;
+  final int todayCollectedPaisa;
+  final int outstandingPaisa;
   final int outstandingRecords;
   final int overdueRecords;
-
-  /// feeSummaryProvider fields (semantics unchanged from the fold).
   final int summaryStudents;
   final int summaryPaidCount;
   final int summaryPendingCount;
-  final double summaryTotalCollected;
-  final double summaryTotalDue;
-
+  final int summaryTotalCollectedPaisa;
+  final int summaryTotalDuePaisa;
   final List<PendingFeeRow> topPending;
   final List<RecentPaidFeeRow> recentPaid;
 
+  double get pending => pendingPaisa / 100;
+  double get monthTarget => monthTargetPaisa / 100;
+  double get monthCollected => monthCollectedPaisa / 100;
+  double get todayCollected => todayCollectedPaisa / 100;
+  double get outstanding => outstandingPaisa / 100;
+  double get summaryTotalCollected => summaryTotalCollectedPaisa / 100;
+  double get summaryTotalDue => summaryTotalDuePaisa / 100;
+
   factory FeeAggregates.fromJson(Map<String, dynamic> j) {
-    double d(String k) => (j[k] as num?)?.toDouble() ?? 0;
-    int i(String k) => (j[k] as num?)?.toInt() ?? 0;
+    double d(String k) => jsonPaisa(j[k]) / 100;
+    int i(String k) => jsonInt(j[k]);
     List<Map<String, dynamic>> rows(String k) => [
-          for (final r in (j[k] as List? ?? const []))
-            Map<String, dynamic>.from(r as Map),
+          for (final r in (j[k] is List ? j[k] as List : const []))
+            if (r is Map) Map<String, dynamic>.from(r),
         ];
     return FeeAggregates(
       pending: d('pending'),
@@ -376,13 +383,14 @@ class LocalFeeRepository implements IFeeRepository {
   /// both keeps the client correct before AND after 088 applies.
   static List<Map<String, dynamic>> _rpcRows(Object? res) {
     final list = switch (res) {
-      final List l => l,
-      final Map m => (m['rows'] as List? ?? const []),
+      final List<dynamic> l => l,
+      final Map<dynamic, dynamic> m =>
+        (m['rows'] as List<dynamic>? ?? const []),
       _ => const [],
     };
     return [
       for (final row in list)
-        if (row is Map) Map<String, dynamic>.from(row),
+        if (row is Map<dynamic, dynamic>) Map<String, dynamic>.from(row),
     ];
   }
 
@@ -581,7 +589,7 @@ class LocalFeeRepository implements IFeeRepository {
     while (owing.length <= limit) {
       final page = await _fetchFeePage(tenantId, offset);
       if (page.isEmpty) break;
-      owing.addAll(page.where((f) => f.amountPaid < f.amountDue));
+      owing.addAll(page.where((f) => f.amountPaidPaisa < f.amountDuePaisa));
       if (page.length < pagedQueryPageSize) break;
       offset += pagedQueryPageSize;
     }

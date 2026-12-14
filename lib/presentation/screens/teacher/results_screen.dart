@@ -54,7 +54,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
   /// Entry-tab save in progress (drives the primary button's spinner).
   bool _savingEntry = false;
 
-  /// Marks controllers keyed by '<studentId>::<subject>'.
+  /// Marks controllers keyed by 'studentId::subject'.
   final Map<String, TextEditingController> _marksControllers = {};
 
   TextEditingController _marksController(String studentId, String subject) {

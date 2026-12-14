@@ -620,7 +620,7 @@ class SupabaseSyncTransport implements SyncTransport {
   /// the session is expired/invalid or the caller lacks permission
   /// (PGRST301 JWT expired, HTTP 401/403, SQLSTATE 42501
   /// insufficient_privilege — RLS denials, 'not authenticated',
-  /// 'mfa_required', '<x> required' permission gates all raise it).
+  /// 'mfa_required', 'x required' permission gates all raise it).
   /// Such errors must PAUSE the queue for re-login / permission
   /// review, never burn per-op retries into dead letters. Pure so
   /// tests can pin the classifier without a server.

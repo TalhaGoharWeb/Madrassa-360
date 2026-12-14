@@ -7,10 +7,13 @@
 /// fallbacks. Sign-out keeps its exact flow, confirmed via the
 /// design-system dialog.
 
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -79,6 +82,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       await runManualUpdateCheck(context, ref);
     } finally {
       if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
+
+  bool _sharingDiagnostics = false;
+
+  /// Shares the redacted app log (AppLogger.diagnosticsText) through
+  /// the same share mechanism as report exports (Printing.sharePdf).
+  Future<void> _shareDiagnostics() async {
+    if (_sharingDiagnostics) return;
+    setState(() => _sharingDiagnostics = true);
+    try {
+      final text = await AppLogger().diagnosticsText();
+      await Printing.sharePdf(
+        bytes: Uint8List.fromList(utf8.encode(text)),
+        filename: 'madrassa360-diagnostics.txt',
+      );
+    } catch (e) {
+      AppLogger().warning('diagnostics share failed', error: e);
+      if (mounted) {
+        showM360SnackBar(context, 'تشخیصی رپورٹ نہیں بھیجی جا سکی',
+            isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _sharingDiagnostics = false);
     }
   }
 
@@ -222,6 +249,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     label: 'مدد اور رہنمائی',
                     subtitle: 'استعمال کرنے کا طریقہ',
                     onTap: () => _showHelpDialog(context),
+                  ),
+                  _SettingsTile(
+                    icon: Icons.bug_report_outlined,
+                    label: 'تشخیصی رپورٹ بھیجیں',
+                    subtitle: 'خرابی کی صورت میں لاگ معاونت کو بھیجیں',
+                    onTap: _shareDiagnostics,
                   ),
                   _SettingsTile(
                     icon: Icons.info_outline,
@@ -489,7 +522,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         TextEditingController(text: _email.isNotEmpty ? _email : user?.email);
     String? tempPhotoPath = _photoPath;
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -610,7 +643,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
         ),
       ),
-    );
+    ).whenComplete(() {
+      // Controllers were created for this sheet only (leak fix).
+      nameCtrl.dispose();
+      phoneCtrl.dispose();
+      emailCtrl.dispose();
+    });
   }
 
   /// Theme-mode picker (phase 7, dark mode): System / Light / Dark.

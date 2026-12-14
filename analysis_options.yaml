@@ -4,6 +4,13 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  language:
+    # Wave H (14 Dec 2026): strict-raw-types ON (6 sites fixed).
+    # strict-casts + strict-inference measured at 226 issues
+    # (84 inference_failure_on_instance_creation, 74 on function
+    # invocation, 19 argument_type_not_assignable, …) — too large
+    # for a hardening wave; enable after a dedicated typing pass.
+    strict-raw-types: true
   exclude:
     - "**/*.g.dart"
     - "**/*.freezed.dart"

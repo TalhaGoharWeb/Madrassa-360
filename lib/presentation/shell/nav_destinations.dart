@@ -140,13 +140,13 @@ import 'package:madrasa_360/presentation/screens/certificates/verify_certificate
 class NavBadges {
   NavBadges._();
 
-  /// Unread in-app notifications (verified: StreamProvider<int> in
+  /// Unread in-app notifications (verified: `StreamProvider<int>` in
   /// `lib/core/notifications/notification_providers.dart`).
   static ProviderListenable<Object?> unreadNotifications() =>
       unreadNotificationsCountProvider;
 
   /// Published announcements in the active tenant (verified:
-  /// `announcementListProvider`, Provider<List<Announcement>>).
+  /// `announcementListProvider`, `Provider<List<Announcement>>`).
   static ProviderListenable<Object?> announcements() =>
       announcementListProvider;
 }

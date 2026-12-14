@@ -128,8 +128,8 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
   /// «زیر التواء» everywhere; otherwise derived from the balance.
   String _statusLabel(Fee record) {
     if (_pendingSync) return FeeStatus.pending.urduLabel;
-    if (record.remaining <= 0) return FeeStatus.paid.urduLabel;
-    if (record.amountPaid > 0) return FeeStatus.partial.urduLabel;
+    if (record.remainingPaisa <= 0) return FeeStatus.paid.urduLabel;
+    if (record.amountPaidPaisa > 0) return FeeStatus.partial.urduLabel;
     return record.status.urduLabel;
   }
 
@@ -152,7 +152,7 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
     if (amount == null || amount <= 0) return 'درست رقم درج کریں';
     final bound = amountBoundError(amount);
     if (bound != null) return bound;
-    if (amount > widget.fee.remaining) {
+    if ((amount * 100).round() > widget.fee.remainingPaisa) {
       return 'رقم باقی رقم سے زیادہ نہیں ہو سکتی';
     }
     return null;
@@ -202,8 +202,8 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
       // total — never overwrite it with 0-as-fact, which the receipt
       // step would render as "paid 0 / full remaining".
       final refreshed = widget.fee.copyWith(
-        // FeePaymentResult is integer paisa (REG-P2-022); Fee stays
-        // rupees doubles, so convert at this boundary.
+        // FeePaymentResult is integer paisa; copyWith converts the
+        // rupees value back to paisa exactly (2dp).
         amountPaid: result.pending || result.totalsUnknown
             ? widget.fee.amountPaid
             : result.newAmountPaid / 100,
@@ -212,7 +212,7 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
             : DateTime.now().toIso8601String().substring(0, 10),
         status: result.pending
             ? FeeStatus.pending
-            : (result.newAmountPaid / 100 >= widget.fee.amountDue
+            : (result.newAmountPaid >= widget.fee.amountDuePaisa
                 ? FeeStatus.paid
                 : FeeStatus.partial),
       );
@@ -590,7 +590,8 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
     final fee = widget.fee;
     final view = FeeRecordView(fee);
     final amount = double.tryParse(_amountController.text) ?? 0;
-    final afterRemaining = fee.remaining - amount;
+    final afterRemainingPaisa = fee.remainingPaisa - (amount * 100).round();
+    final afterRemaining = afterRemainingPaisa / 100;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -606,8 +607,9 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
                   _method.urduLabel),
               _infoRow(
                   Icons.pending, 'اس کے بعد بقایا', formatPK(afterRemaining),
-                  iconColor:
-                      afterRemaining > 0 ? AppColors.error : AppColors.success),
+                  iconColor: afterRemainingPaisa > 0
+                      ? AppColors.error
+                      : AppColors.success),
             ],
           ),
         ),
@@ -792,11 +794,12 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
 
     final Widget primary = switch (_step) {
       0 => M360PrimaryButton(
-          label: widget.fee.remaining > 0 ? 'فیس وصول کریں' : 'رسید دیکھیں',
+          label:
+              widget.fee.remainingPaisa > 0 ? 'فیس وصول کریں' : 'رسید دیکھیں',
           icon: Icons.payments,
           fullWidth: true,
           onPressed: () {
-            if (widget.fee.remaining > 0) {
+            if (widget.fee.remainingPaisa > 0) {
               setState(() => _step = 1);
             } else {
               // Fully paid — jump straight to the receipt view. No new

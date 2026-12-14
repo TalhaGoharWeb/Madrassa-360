@@ -179,7 +179,7 @@ class DateUtils {
 }
 
 /// Relative Urdu timestamp: 'ابھی' | 'X منٹ پہلے' | 'X گھنٹے پہلے' |
-/// 'کل' | '<day> <month> <year>'.
+/// 'کل' | 'day month year'.
 ///
 /// Shared by dashboards and the finance activity feeds.
 String urduTimeAgo(DateTime at) {

@@ -110,19 +110,17 @@ extension FinancialChipKindX on FinancialChipKind {
 
 /// Presentation view over one [Fee] row (the `fees` table).
 ///
-/// NOTE (REG-P2-022 boundary): [Fee] is still rupees doubles — its model
-/// file is outside this wave — so this view formats fee amounts as
-/// rupees directly. Finance-stack views ([InvoiceView], [PaymentView],
-/// [LedgerEntryView], [ExpenseView]) use integer paisa and divide by 100
-/// at the display boundary. The two units never mix inside one view.
+/// Money: [Fee] core is integer paisa (Wave H); this view compares
+/// paisa and divides by 100 only for display labels.
 class FeeRecordView {
   const FeeRecordView(this.fee);
 
   final Fee fee;
 
   String get monthLabel => monthLabelUrdu(fee.month);
+  int get remainingPaisa => fee.remainingPaisa;
   double get remaining => fee.remaining;
-  bool get isFullyPaid => fee.remaining <= 0;
+  bool get isFullyPaid => fee.remainingPaisa <= 0;
 
   /// Past-due by status, or unpaid past its due date.
   bool get isOverdue {
@@ -151,8 +149,8 @@ class FeeRecordView {
     }
   }
 
-  double get progress => fee.amountDue > 0
-      ? (fee.amountPaid / fee.amountDue).clamp(0.0, 1.0)
+  double get progress => fee.amountDuePaisa > 0
+      ? (fee.amountPaidPaisa / fee.amountDuePaisa).clamp(0.0, 1.0)
       : 0.0;
 
   String get amountDueLabel => formatPK(fee.amountDue);
@@ -178,9 +176,12 @@ class OutstandingBalanceView {
   /// The student's unpaid fee rows, oldest month first.
   final List<Fee> records;
 
-  double get totalDue => records.fold(0.0, (s, f) => s + f.amountDue);
-  double get totalPaid => records.fold(0.0, (s, f) => s + f.amountPaid);
-  double get remaining => totalDue - totalPaid;
+  int get totalDuePaisa => records.fold(0, (s, f) => s + f.amountDuePaisa);
+  int get totalPaidPaisa => records.fold(0, (s, f) => s + f.amountPaidPaisa);
+  int get remainingPaisa => totalDuePaisa - totalPaidPaisa;
+  double get totalDue => totalDuePaisa / 100;
+  double get totalPaid => totalPaidPaisa / 100;
+  double get remaining => remainingPaisa / 100;
   int get monthCount => records.length;
   int get overdueCount =>
       records.where((f) => FeeRecordView(f).isOverdue).length;
@@ -188,7 +189,7 @@ class OutstandingBalanceView {
   /// Earliest unpaid row — the collection flow starts here.
   Fee? get oldestUnpaid {
     for (final f in records) {
-      if (f.remaining > 0) return f;
+      if (f.remainingPaisa > 0) return f;
     }
     return null;
   }
@@ -200,7 +201,7 @@ class OutstandingBalanceView {
   static List<OutstandingBalanceView> aggregate(List<Fee> fees) {
     final byStudent = <String, List<Fee>>{};
     for (final f in fees) {
-      if (f.remaining <= 0) continue;
+      if (f.remainingPaisa <= 0) continue;
       byStudent.putIfAbsent(f.studentId, () => []).add(f);
     }
     final views = <OutstandingBalanceView>[];
@@ -214,7 +215,7 @@ class OutstandingBalanceView {
         records: records,
       ));
     }
-    views.sort((a, b) => b.remaining.compareTo(a.remaining));
+    views.sort((a, b) => b.remainingPaisa.compareTo(a.remainingPaisa));
     return views;
   }
 }
@@ -428,9 +429,8 @@ class FinanceHubOverview {
     int overdue = 0;
     for (final f in fees) {
       final view = FeeRecordView(f);
-      if (f.remaining > 0) {
-        // Fee-side rupees doubles -> paisa, exactly at this boundary.
-        outstanding += (f.remaining * 100).round();
+      if (f.remainingPaisa > 0) {
+        outstanding += f.remainingPaisa;
         pending++;
         if (view.isOverdue) overdue++;
       }

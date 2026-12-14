@@ -35,7 +35,6 @@ import 'package:madrasa_360/core/services/storage_service.dart';
 import 'package:madrasa_360/core/services/tenant_context.dart';
 import 'package:madrasa_360/core/sync/sync_providers.dart';
 import 'package:madrasa_360/core/utils/paged_query.dart';
-import 'package:madrasa_360/data/repositories/fee_repository.dart';
 import 'package:madrasa_360/data/local/app_database.dart';
 import 'package:madrasa_360/data/models/attendance_record.dart';
 import 'package:madrasa_360/data/models/fee.dart';
@@ -168,27 +167,27 @@ void _auditUrduFonts(WidgetTester tester) {
 // ── Shell fixtures ────────────────────────────────────────────────────
 
 const _fees = [
-  Fee(
+  Fee.paisa(
     id: 'f1',
     tenantId: 't1',
     studentId: 's1',
     studentName: 'محمد احمد',
     studentClass: 'جماعت الف',
     month: '2026-09',
-    amountDue: 18300,
-    amountPaid: 18300,
+    amountDuePaisa: 1830000,
+    amountPaidPaisa: 1830000,
     dueDate: '2026-09-10',
     status: FeeStatus.paid,
   ),
-  Fee(
+  Fee.paisa(
     id: 'f2',
     tenantId: 't1',
     studentId: 's2',
     studentName: 'عبداللہ نعیم',
     studentClass: 'جماعت ب',
     month: '2026-09',
-    amountDue: 500,
-    amountPaid: 0,
+    amountDuePaisa: 50000,
+    amountPaidPaisa: 0,
     dueDate: '2026-09-10',
     status: FeeStatus.pending,
   ),
@@ -238,7 +237,7 @@ Future<void> _pumpShell(WidgetTester tester) async {
         (ref, query) async => const BoundedList(_fees, hasMore: false),
       ),
       feeAggregateProvider.overrideWith(
-        (ref) async => const FeeAggregates(
+        (ref) async => FeeAggregates(
           pending: 500,
           pendingCount: 1,
           monthTarget: 18800,

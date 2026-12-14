@@ -131,14 +131,11 @@ dev_dependencies:
   # must be a direct dev dependency for that import. Tracks the version
   # resolved transitively via connectivity_plus ^7.3.2.
   connectivity_plus_platform_interface: ^2.1.0
-  # REG-P3-041 (Wave 5, 2026-12-10): flutter_lints 6.0.0 upgrade
-  # ATTEMPTED and REVERTED — lints 6 newly surfaces 11 pre-existing
-  # `unintended_html_in_doc_comment` infos, and this Flutter's
-  # `flutter analyze` exits 1 on infos, so the upgrade alone would
-  # turn CI red. The 4.0.0 line stays until those doc comments are
-  # fixed (they live in lib/presentation, lib/core/sync and other
-  # files outside this sweep).
-  flutter_lints: ^4.0.0
+  # Wave H (2026-12-14): flutter_lints 4.0.0 -> 6.0.0. The blocker
+  # recorded in Wave 5 (11 `unintended_html_in_doc_comment` infos)
+  # is fixed in this wave — angle brackets removed/backticked in
+  # those doc comments — and analyze is clean on lints 6.
+  flutter_lints: ^6.0.0
   # Codegen for drift. drift_dev must track the drift minor version
   # (2.36.x <-> 2.36.x); build_runner ^2.10.0 is the line whose
   # analyzer intersects drift_dev 2.36.0's analyzer range. Codegen runs

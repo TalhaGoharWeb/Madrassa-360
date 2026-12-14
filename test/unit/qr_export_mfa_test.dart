@@ -57,7 +57,7 @@ void main() {
       final tables = decoded['tables'] as Map<String, dynamic>;
       expect(tables.keys, contains('students'));
       expect(tables.keys, isNot(contains('sync_queue')));
-      expect(manifest['row_counts'], isA<Map>());
+      expect(manifest['row_counts'], isA<Map<dynamic, dynamic>>());
     });
 
     test('xlsx bundle produces a real workbook (PK zip magic)', () async {

@@ -113,7 +113,7 @@ void main() {
       expect(PdfBuildScope.sanitize('a–b'), 'a-b');
     });
 
-    Fee fee() => const Fee(
+    Fee fee() => Fee(
           id: 'f1',
           tenantId: 't1',
           studentId: 's1',

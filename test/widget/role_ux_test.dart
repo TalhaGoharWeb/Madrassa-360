@@ -42,7 +42,7 @@ class StubRoleUxRepository implements RoleUxRepository {
   List<ClassRef> classes;
   SafetyCheck? safety;
 
-  /// Write log: e.g. 'setActive:<id>:false', 'assignRole:<id>:ustad'.
+  /// Write log: e.g. 'setActive:id:false', 'assignRole:id:ustad'.
   final List<String> calls = [];
 
   @override
