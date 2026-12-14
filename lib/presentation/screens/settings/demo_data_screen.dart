@@ -86,9 +86,12 @@ class _DemoDataScreenState extends ConsumerState<DemoDataScreen> {
       context,
       title: 'ڈیمو ڈیٹا لگائیں؟',
       message: 'آپ کے مدرسے میں جانچ کے لیے نمونہ ڈیٹا شامل کیا جائے گا:\n'
-          '• 3 درجات، 4 جماعتیں، 12 طلبہ\n'
-          '• 4 عملہ، فیس اسٹرکچر، 6 انوائس\n'
-          '• آمدن و اخراجات کے نمونے\n\n'
+          '• 3 درجات، 4 جماعتیں، 12 طلبہ، 4 عملہ\n'
+          '• حاضری، حفظ/ناظرہ، نماز، تربیت، گھر کا کام\n'
+          '• فیس و بقایاجات، قسطیں، عطیات، تنخواہیں\n'
+          '• نظام الاوقات، امتحان و نتائج، تقویم\n'
+          '• ہاسٹل، کتب خانہ، ٹرانسپورٹ، مسجد، کینٹین\n'
+          '• اجلاس، فارغ التحصیل، اسناد، اعلانات\n\n'
           'یہ ڈیٹا واضح طور پر "ڈیمو" نشان زد ہوگا اور ایک کلک پر '
           'مکمل حذف کیا جا سکے گا۔ آپ کا اصل ڈیٹا متاثر نہیں ہوگا۔',
       confirmLabel: 'لگائیں',
@@ -167,6 +170,8 @@ class _DemoDataScreenState extends ConsumerState<DemoDataScreen> {
                       if (_status?.installed == true) ...[
                         _buildStatusCard(),
                         const SizedBox(height: 16),
+                        _buildInstallButton(label: 'ڈیمو ڈیٹا مکمل کریں'),
+                        const SizedBox(height: 12),
                         _buildRemoveButton(),
                       ] else
                         _buildInstallButton(),
@@ -216,9 +221,10 @@ class _DemoDataScreenState extends ConsumerState<DemoDataScreen> {
             const SizedBox(height: 8),
             Text(
               'ایک کلک پر آپ کے مدرسے میں حقیقت نما ڈیمو ڈیٹا شامل ہوگا '
-              'تاکہ آپ تمام ماڈیولز — طلبہ، عملہ، فیس، آمدن و اخراجات — '
-              'آزما سکیں۔ ڈیمو ڈیٹا واضح نشان کے ساتھ آئے گا اور جب چاہیں '
-              'ایک کلک پر مکمل حذف کر سکیں گے۔',
+              'تاکہ آپ ہر ماڈیول اور ہر سکرین — حاضری سے کینٹین تک — '
+              'آزما سکیں، کوئی سکرین خالی نہیں رہے گی۔ ڈیمو ڈیٹا واضح '
+              'نشان کے ساتھ آئے گا اور جب چاہیں ایک کلک پر مکمل حذف '
+              'کر سکیں گے۔',
               style: AppTypography.bodyMedium,
             ),
           ],
@@ -269,9 +275,9 @@ class _DemoDataScreenState extends ConsumerState<DemoDataScreen> {
     );
   }
 
-  Widget _buildInstallButton() {
+  Widget _buildInstallButton({String label = 'ڈیمو ڈیٹا لگائیں'}) {
     return M360PrimaryButton(
-      label: 'ڈیمو ڈیٹا لگائیں',
+      label: label,
       icon: Icons.download_outlined,
       isLoading: _busy,
       onPressed: _busy ? null : _install,
