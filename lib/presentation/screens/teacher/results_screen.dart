@@ -121,20 +121,24 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
     setState(_disposeMarksControllers);
   }
 
-  /// Subjects for the ENTRY tab, derived from the teacher's REAL class
-  /// assignments ([TeacherClassAssignment.subject]) for the selected entry
-  /// class — distinct, non-empty, in assignment order. Never a hard-coded
-  /// list: when the teacher has no subject recorded, the entry tab shows
-  /// an honest empty state instead.
-  List<String> _entrySubjects(List<TeacherClassAssignment> assignments) {
-    final seen = <String>[];
-    for (final a in assignments) {
-      if (a.classId != _entryClassId) continue;
-      final subject = a.subject.trim();
-      if (subject.isNotEmpty && !seen.contains(subject)) seen.add(subject);
-    }
-    return seen;
-  }
+  /// Subjects for the ENTRY tab: union of the teacher's REAL class
+  /// assignment subjects for the selected entry class and the
+  /// class's timetable subjects (S2 — the owner/admin holds no
+  /// assignment row, so assignments alone blocked entry).
+  /// Distinct, non-empty, assignment order first. Never a
+  /// hard-coded list: with neither source recorded, the entry tab
+  /// shows an honest empty state instead.
+  List<String> _entrySubjects(
+    List<TeacherClassAssignment> assignments, {
+    Iterable<String> timetableSubjects = const [],
+  }) =>
+      unionEntrySubjects(
+        assignmentSubjects: [
+          for (final a in assignments)
+            if (a.classId == _entryClassId) a.subject,
+        ],
+        timetableSubjects: timetableSubjects,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -243,6 +247,8 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
       builder: (context, ref, _) {
         final classesAsync = ref.watch(teacherAssignedClassesProvider);
         final assignmentsAsync = ref.watch(teacherAssignmentsProvider);
+        final timetableSubjectsAsync =
+            ref.watch(classTimetableSubjectsProvider(_entryClassId));
 
         if (classesAsync.isLoading || assignmentsAsync.isLoading) {
           return const M360LoadingState();
@@ -263,7 +269,11 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
         // Phase 4: only the teacher's assigned classes are offered.
         final validEntryValue =
             classes.any((c) => c.id == _entryClassId) ? _entryClassId : null;
-        final subjects = _entrySubjects(assignments);
+        final subjects = _entrySubjects(
+          assignments,
+          timetableSubjects:
+              timetableSubjectsAsync.valueOrNull ?? const <String>[],
+        );
 
         // Phase 5: pull-to-refresh reloads the assigned classes and
         // assignments from the server (same invalidate as the error
@@ -273,6 +283,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
           onRefresh: () async {
             ref.invalidate(teacherAssignedClassesProvider);
             ref.invalidate(teacherAssignmentsProvider);
+            ref.invalidate(classTimetableSubjectsProvider(_entryClassId));
             try {
               await ref.read(teacherAssignedClassesProvider.future);
               await ref.read(teacherAssignmentsProvider.future);
@@ -331,12 +342,20 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
                     title: 'جماعت منتخب کریں',
                     description: 'نمبرات درج کرنے کے لیے پہلے جماعت منتخب کریں',
                   )
+                else if (timetableSubjectsAsync.hasError && subjects.isEmpty)
+                  M360ErrorState(
+                    message: 'مضامین لوڈ کرنے میں خطا',
+                    onRetry: () => ref.invalidate(
+                        classTimetableSubjectsProvider(_entryClassId)),
+                  )
+                else if (timetableSubjectsAsync.isLoading && subjects.isEmpty)
+                  const M360LoadingState()
                 else if (subjects.isEmpty)
                   const M360EmptyState(
                     icon: Icons.subject_outlined,
                     title: 'کوئی مضمون درج نہیں',
                     description:
-                        'اس جماعت کے لیے آپ کی اسائنمنٹ میں کوئی مضمون درج نہیں — منتظم سے رابطہ کریں',
+                        'اس جماعت کے لیے نظام الاوقات یا اسائنمنٹ میں کوئی مضمون درج نہیں — پہلے وہاں مضمون درج کریں',
                   )
                 else
                   Consumer(
@@ -474,8 +493,12 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
       return;
     }
     final subjects = _entrySubjects(
-        ref.read(teacherAssignmentsProvider).valueOrNull ??
-            const <TeacherClassAssignment>[]);
+      ref.read(teacherAssignmentsProvider).valueOrNull ??
+          const <TeacherClassAssignment>[],
+      timetableSubjects:
+          ref.read(classTimetableSubjectsProvider(classId)).valueOrNull ??
+              const <String>[],
+    );
     if (subjects.isEmpty) {
       showM360SnackBar(
         context,

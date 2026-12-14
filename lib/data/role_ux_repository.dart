@@ -301,9 +301,8 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
     } catch (e) {
       AppLogger().warning('SupabaseRoleUxRepository.roleMemberCounts failed',
           error: e);
-      // RLS may hide memberships from non-admin callers — the UI then
-      // shows counts only where readable (honest, never fabricated).
-      return const {};
+      // F6: never fake-empty — callers render an honest error.
+      rethrow;
     }
   }
 
@@ -639,8 +638,8 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
     } catch (e) {
       AppLogger()
           .warning('SupabaseRoleUxRepository.assignedClasses failed', error: e);
-      // RLS may hide other users' assignments from non-admin callers.
-      return const [];
+      // F6: never fake-empty — callers render an honest error.
+      rethrow;
     }
   }
 
@@ -692,8 +691,8 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
     } catch (e) {
       AppLogger()
           .warning('SupabaseRoleUxRepository.userActivity failed', error: e);
-      // audit_logs RLS may hide rows from this caller — honest empty state.
-      return const [];
+      // F6: never fake-empty — callers render an honest error.
+      rethrow;
     }
   }
 

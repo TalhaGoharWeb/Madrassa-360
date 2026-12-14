@@ -375,20 +375,6 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
     }
   }
 
-  /// Allocations of one payment across invoices (view-only).
-  Future<List<PaymentAllocation>> paymentAllocations(String paymentId) async {
-    final tenantId = _tenantId;
-    if (tenantId == null) return [];
-    try {
-      return await _repo.getAllocationsForPayment(paymentId,
-          tenantId: tenantId);
-    } catch (e) {
-      AppLogger()
-          .warning('FinanceNotifier.paymentAllocations failed', error: e);
-      return [];
-    }
-  }
-
   /// Creates an invoice (draft) with its line items, then reloads.
   /// Returns an error message, or null on success.
   Future<String?> createInvoice({

@@ -1,12 +1,15 @@
 /// استاد پورٹل پروائیڈرز
 /// Teacher Portal Providers — assignment + tenant scoped (Phase 4).
 ///
-/// A teacher only ever sees the classes they are assigned to
-/// (`public.teacher_class_assignments`, migration 015) and the students
-/// inside those classes. Every query is tenant-scoped, and every
-/// provider bails out (returns []) when [currentTenantIdProvider] is
-/// null — never query unscoped. RLS is the server-side enforcement
-/// point; these filters are the client-side companion.
+/// A teacher sees the classes they are assigned to
+/// (`public.teacher_class_assignments`, migration 015); an
+/// unrestricted-scope holder (owner/admin, who holds no assignment
+/// row) sees every class their attendance/results scope allows.
+/// Every query is tenant-scoped, and every provider bails out
+/// (returns []) when [currentTenantIdProvider] is null — never
+/// query unscoped. Load failures rethrow (never fake-empty) so the
+/// screens' error branches render. RLS is the server-side
+/// enforcement point; these filters are the client-side companion.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/observability/app_logger.dart';
@@ -107,7 +110,7 @@ final teacherAssignmentsProvider =
     );
   } catch (e) {
     AppLogger().warning('teacherAssignmentsProvider failed', error: e);
-    return <TeacherClassAssignment>[];
+    rethrow;
   }
 });
 
@@ -120,20 +123,65 @@ final teacherAssignedClassIdsProvider = Provider<List<String>>((ref) {
 
 /// Which classes the attendance/results pickers may offer.
 ///
-/// Null = every class in the tenant: the caller's attendance scope
+/// Null = every class in the tenant: one of the caller's scopes
 /// is unrestricted (`all`), e.g. the tenant owner/admin, who holds
 /// no teacher_class_assignments row yet must mark any register
 /// (phone check 14 Dec 2026: owner saw «آپ کو کوئی جماعت تفویض نہیں
 /// کی گئی»). Otherwise the union of explicit assignments and any
 /// class-scoped grant. Fail-closed scope loads (empty set) keep the
 /// assignment-only behaviour; RLS remains the real enforcement.
+///
+/// S4 note: the union deliberately includes the results
+/// view/enter scopes beside attendance mark/view, so a
+/// results-only admin gets a working results picker. The shared
+/// picker therefore also offers that admin classes in the
+/// attendance picker — acceptable: attendance writes stay gated
+/// by attendance permission + RLS scope_allows server-side.
+Set<String>? resolveClassPickerIds({
+  required List<String> assignedClassIds,
+  required List<Set<String>?> scopeClassIds,
+}) {
+  if (scopeClassIds.any((ids) => ids == null)) return null;
+  return {
+    ...assignedClassIds,
+    for (final ids in scopeClassIds) ...ids!,
+  };
+}
+
+/// Attendance-only resolution (kept for existing callers/tests).
 Set<String>? resolveAttendanceClassIds({
   required List<String> assignedClassIds,
   required Set<String>? markScopeClassIds,
   required Set<String>? viewScopeClassIds,
+}) =>
+    resolveClassPickerIds(
+      assignedClassIds: assignedClassIds,
+      scopeClassIds: [markScopeClassIds, viewScopeClassIds],
+    );
+
+/// S1: may the caller see [classId]'s roster? True when the class
+/// is explicitly assigned OR any relevant scope (attendance
+/// mark/view, results view/enter) is unrestricted (null) or
+/// contains the class. Fail-closed empty scopes deny.
+bool canAccessClassRoster({
+  required String classId,
+  required List<String> assignedClassIds,
+  required List<Set<String>?> scopeClassIds,
 }) {
-  if (markScopeClassIds == null || viewScopeClassIds == null) return null;
-  return {...assignedClassIds, ...markScopeClassIds, ...viewScopeClassIds};
+  if (assignedClassIds.contains(classId)) return true;
+  return scopeClassIds.any((ids) => ids == null || ids.contains(classId));
+}
+
+/// Scope class-id sets for the four picker/roster permissions.
+/// Null entries = unrestricted (`all`).
+Future<List<Set<String>?>> _pickerScopeClassIds(Ref ref) async {
+  final scopes = ref.read(scopeServiceProvider);
+  return Future.wait([
+    scopes.classIdsInScope(AppPermissions.markAttendance),
+    scopes.classIdsInScope(AppPermissions.viewAttendance),
+    scopes.classIdsInScope(AppPermissions.viewResults),
+    scopes.classIdsInScope(AppPermissions.enterResults),
+  ]);
 }
 
 /// Full class rows for the attendance/results pickers
@@ -146,13 +194,9 @@ final teacherAssignedClassesProvider =
   if (tenantId == null) return <AssignedClass>[];
 
   try {
-    final scopes = ref.read(scopeServiceProvider);
-    final classIds = resolveAttendanceClassIds(
+    final classIds = resolveClassPickerIds(
       assignedClassIds: assignedIds,
-      markScopeClassIds:
-          await scopes.classIdsInScope(AppPermissions.markAttendance),
-      viewScopeClassIds:
-          await scopes.classIdsInScope(AppPermissions.viewAttendance),
+      scopeClassIds: await _pickerScopeClassIds(ref),
     );
     if (classIds != null && classIds.isEmpty) return <AssignedClass>[];
     return await fetchAllPages(
@@ -170,24 +214,33 @@ final teacherAssignedClassesProvider =
     );
   } catch (e) {
     AppLogger().warning('teacherAssignedClassesProvider failed', error: e);
-    return <AssignedClass>[];
+    rethrow;
   }
 });
 
 // ─────────────────────────────────────────────
-// Students of one assigned class
+// Students of one accessible class
 // ─────────────────────────────────────────────
 
-/// Active students of [classId] — but ONLY when [classId] is one of the
-/// teacher's assigned classes (re-checked against the assignment list,
-/// so a forged class id returns []).
+/// Active students of [classId] — ONLY when the caller may access
+/// that class (assigned, or attendance/results scope unrestricted
+/// or containing it; see [canAccessClassRoster]). A forged class
+/// id outside every scope returns [].
 final teacherClassStudentsProvider = FutureProvider.autoDispose
     .family<List<Student>, String>((ref, classId) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   final assigned = ref.watch(teacherAssignedClassIdsProvider);
-  if (tenantId == null || !assigned.contains(classId)) return <Student>[];
+  if (tenantId == null) return <Student>[];
 
   try {
+    if (!assigned.contains(classId)) {
+      final allowed = canAccessClassRoster(
+        classId: classId,
+        assignedClassIds: assigned,
+        scopeClassIds: await _pickerScopeClassIds(ref),
+      );
+      if (!allowed) return <Student>[];
+    }
     return await fetchAllPages(
       (from, to) => SupabaseService.client
           .from('students')
@@ -203,7 +256,56 @@ final teacherClassStudentsProvider = FutureProvider.autoDispose
     );
   } catch (e) {
     AppLogger().warning('teacherClassStudentsProvider failed', error: e);
-    return <Student>[];
+    rethrow;
+  }
+});
+
+// ─────────────────────────────────────────────
+// Subjects of one class (results entry)
+// ─────────────────────────────────────────────
+
+/// S2 pure union: assignment subjects first (existing teacher
+/// order), then timetable subjects; trimmed, distinct, non-empty.
+List<String> unionEntrySubjects({
+  required Iterable<String> assignmentSubjects,
+  required Iterable<String> timetableSubjects,
+}) {
+  final seen = <String>[];
+  for (final raw in [...assignmentSubjects, ...timetableSubjects]) {
+    final subject = raw.trim();
+    if (subject.isNotEmpty && !seen.contains(subject)) seen.add(subject);
+  }
+  return seen;
+}
+
+/// Distinct subjects timetabled for [classId] (tenant-scoped).
+/// The owner/admin holds no assignment row, so assignment subjects
+/// alone blocked results entry («کوئی مضمون درج نہیں»); the
+/// timetable is the second honest source. Failures rethrow —
+/// never fake-empty.
+final classTimetableSubjectsProvider = FutureProvider.autoDispose
+    .family<List<String>, String>((ref, classId) async {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  if (tenantId == null || classId.isEmpty) return <String>[];
+  try {
+    final rows = await fetchAllPages(
+      (from, to) => SupabaseService.client
+          .from('timetable_entries')
+          .select('subject')
+          .eq('tenant_id', tenantId)
+          .eq('class_id', classId)
+          .order('subject')
+          .order('id')
+          .range(from, to),
+      (r) => (r['subject'] as String?) ?? '',
+    );
+    return unionEntrySubjects(
+      assignmentSubjects: const [],
+      timetableSubjects: rows,
+    );
+  } catch (e) {
+    AppLogger().warning('classTimetableSubjectsProvider failed', error: e);
+    rethrow;
   }
 });
 

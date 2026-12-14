@@ -22,9 +22,11 @@ class _DailyRecordsTab extends ConsumerWidget {
     final hifzAsync = ref.watch(parentHifzRecentProvider);
     final namazAsync = ref.watch(parentNamazRecentProvider);
     final tarbiyatAsync = ref.watch(parentTarbiyatRecentProvider);
-    if (progressAsync.hasError &&
-        hifzAsync.hasError &&
-        namazAsync.hasError &&
+    // F2: ANY failed source errors the tab — previously all four
+    // had to fail, so one dead query fake-emptied its section.
+    if (progressAsync.hasError ||
+        hifzAsync.hasError ||
+        namazAsync.hasError ||
         tarbiyatAsync.hasError) {
       return EmptyState(
         icon: Icons.error_outline,
