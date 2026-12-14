@@ -31,52 +31,49 @@ class TimetablePeriodsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(timetablePeriodsProvider);
+    // Wave H (UI-H1 leftover): header scrolls away, list full height.
     return ShellPageBody(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
-            child: PageHeader(
-              title: 'پیریڈ ترتیب دیں',
-              description: 'محفوظ کرنے کے لیے انٹرنیٹ ضروری ہے',
-              actions: [
-                M360PrimaryButton(
-                  label: 'نیا پیریڈ',
-                  icon: Icons.add,
-                  onPressed: () => _editPeriod(context, ref, null),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: async.when(
-              loading: () => const M360LoadingState(),
-              error: (e, _) => M360ErrorState(
-                message: 'پیریڈ لوڈ نہیں ہو سکے',
-                onRetry: () => ref.invalidate(timetablePeriodsProvider),
+      child: M360ScrollingHeaderPage(
+        gutter: 0,
+        header: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: M360Spacing.md),
+          child: PageHeader(
+            title: 'پیریڈ ترتیب دیں',
+            description: 'محفوظ کرنے کے لیے انٹرنیٹ ضروری ہے',
+            actions: [
+              M360PrimaryButton(
+                label: 'نیا پیریڈ',
+                icon: Icons.add,
+                onPressed: () => _editPeriod(context, ref, null),
               ),
-              data: (periods) {
-                if (periods.isEmpty) {
-                  return const M360EmptyState(
-                    icon: Icons.schedule_outlined,
-                    title: 'کوئی پیریڈ نہیں',
-                    description:
-                        'پہلے دن کے پیریڈ بنائیں، پھر ہر جماعت کا نظام الاوقات بھریں',
-                  );
-                }
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(M360Spacing.md,
-                      M360Spacing.sm, M360Spacing.md, M360Spacing.lg),
-                  children: [
-                    for (var i = 0; i < periods.length; i++)
-                      _periodRow(context, ref, periods, i),
-                  ],
-                );
-              },
-            ),
+            ],
           ),
-        ],
+        ),
+        body: async.when(
+          loading: () => const M360LoadingState(),
+          error: (e, _) => M360ErrorState(
+            message: 'پیریڈ لوڈ نہیں ہو سکے',
+            onRetry: () => ref.invalidate(timetablePeriodsProvider),
+          ),
+          data: (periods) {
+            if (periods.isEmpty) {
+              return const M360EmptyState(
+                icon: Icons.schedule_outlined,
+                title: 'کوئی پیریڈ نہیں',
+                description:
+                    'پہلے دن کے پیریڈ بنائیں، پھر ہر جماعت کا نظام الاوقات بھریں',
+              );
+            }
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
+                  M360Spacing.md, M360Spacing.lg),
+              children: [
+                for (var i = 0; i < periods.length; i++)
+                  _periodRow(context, ref, periods, i),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

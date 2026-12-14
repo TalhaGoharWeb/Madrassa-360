@@ -171,7 +171,7 @@ class _CheckRow extends StatelessWidget {
           Icon(
             ok ? Icons.check_circle : Icons.cancel_outlined,
             color: ok
-                ? AppColors.success
+                ? context.fg(AppColors.success)
                 : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           const SizedBox(width: 12),

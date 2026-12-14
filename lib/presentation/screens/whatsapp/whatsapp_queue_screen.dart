@@ -109,48 +109,51 @@ class _WhatsAppQueueScreenState extends ConsumerState<WhatsAppQueueScreen> {
   Widget build(BuildContext context) {
     final total = widget.recipients.length;
     return ShellPageBody(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-                M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
-            child: PageHeader(
-              title: widget.title,
-              description: widget.description ??
-                  'ہر والد کے لیے WhatsApp کھلے گا، پیغام پہلے سے لکھا ہوگا — '
-                      'بھیجنے کا بٹن WhatsApp میں دبائیں، پھر یہاں «بھیج دیا» '
-                      'نشان لگائیں۔',
+      // Wave H (UI-H1): header + controls scroll away; the list
+      // gets the full height instead of a pinned-header fraction.
+      child: M360ScrollingHeaderPage(
+        gutter: 0,
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
+              child: PageHeader(
+                title: widget.title,
+                description: widget.description ??
+                    'ہر والد کے لیے WhatsApp کھلے گا، پیغام پہلے سے لکھا ہوگا — '
+                        'بھیجنے کا بٹن WhatsApp میں دبائیں، پھر یہاں «بھیج دیا» '
+                        'نشان لگائیں۔',
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-                M360Spacing.md, M360Spacing.xs, M360Spacing.md, M360Spacing.sm),
-            child: Text(
-              'بھیج دیا: $_doneCount از $_sendableCount'
-              '${total > _sendableCount ? ' • ${total - _sendableCount} کا نمبر درج نہیں' : ''}',
-              style: AppTypography.labelNastaliq
-                  .copyWith(color: context.fg(AppColors.primary)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.xs,
+                  M360Spacing.md, M360Spacing.sm),
+              child: Text(
+                'بھیج دیا: $_doneCount از $_sendableCount'
+                '${total > _sendableCount ? ' • ${total - _sendableCount} کا نمبر درج نہیں' : ''}',
+                style: AppTypography.labelNastaliq
+                    .copyWith(color: context.fg(AppColors.primary)),
+              ),
             ),
-          ),
-          Expanded(
-            child: total == 0
-                ? const M360EmptyState(
-                    icon: Icons.chat_bubble_outline,
-                    title: 'کوئی والد نہیں',
-                    description: 'اس فہرست میں کوئی طالب علم نہیں ہے۔',
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(
-                        M360Spacing.md, 0, M360Spacing.md, M360Spacing.md),
-                    itemCount: total,
-                    itemBuilder: (context, i) => Padding(
-                      padding: const EdgeInsets.only(bottom: M360Spacing.xs),
-                      child: _row(i),
-                    ),
-                  ),
-          ),
-        ],
+          ],
+        ),
+        body: total == 0
+            ? const M360EmptyState(
+                icon: Icons.chat_bubble_outline,
+                title: 'کوئی والد نہیں',
+                description: 'اس فہرست میں کوئی طالب علم نہیں ہے۔',
+              )
+            : ListView.builder(
+                padding: const EdgeInsets.fromLTRB(
+                    M360Spacing.md, 0, M360Spacing.md, M360Spacing.md),
+                itemCount: total,
+                itemBuilder: (context, i) => Padding(
+                  padding: const EdgeInsets.only(bottom: M360Spacing.xs),
+                  child: _row(i),
+                ),
+              ),
       ),
     );
   }

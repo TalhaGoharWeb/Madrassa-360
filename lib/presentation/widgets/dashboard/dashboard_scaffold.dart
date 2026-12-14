@@ -201,12 +201,15 @@ class _Header extends StatelessWidget {
               color: Colors.white,
             ),
           ),
+          // Header text is full white, not white70: white70 on
+          // primary measured 4.01:1 (AA fail, deep audit N-H2);
+          // white is 6.36:1 and the fill is theme-independent.
           if (roleLabel != null && roleLabel!.isNotEmpty) ...[
             const SizedBox(height: 2),
             Text(
               roleLabel!,
               style: AppTypography.labelNastaliq.copyWith(
-                color: Colors.white70,
+                color: Colors.white,
               ),
             ),
           ],
@@ -220,7 +223,7 @@ class _Header extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Icon(Icons.calendar_today,
-                      color: Colors.white70, size: 16),
+                      color: Colors.white, size: 16),
                   const SizedBox(width: 6),
                   // Flexible: the Urdu date line must wrap instead of
                   // pushing the Row past 360px.
@@ -228,7 +231,7 @@ class _Header extends StatelessWidget {
                     child: Text(
                       dateLine,
                       style: AppTypography.labelNastaliq.copyWith(
-                        color: Colors.white70,
+                        color: Colors.white,
                       ),
                     ),
                   ),
@@ -254,7 +257,9 @@ class _HijriChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.16),
+        // 0.10 (was 0.16): white label on the blended chip fill
+        // measured 4.48:1 at 0.16 — below AA; 0.10 gives 5.10:1.
+        color: Colors.white.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: Colors.white.withValues(alpha: 0.35),

@@ -145,28 +145,25 @@ class _AcademicCalendarScreenState
             onPressed: () => ref.invalidate(academicCalendarProvider),
           ),
       ],
-      child: Column(
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(
-                M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
-            child: PageHeader(
-              title: 'تعلیمی کیلنڈر',
-              description:
-                  'حاضری کے اوقات، چھٹیاں، ہفتہ وار چھٹی اور تعلیمی سال',
-            ),
+      // Wave H (UI-H1): header + controls scroll away; the list
+      // gets the full height instead of a pinned-header fraction.
+      child: M360ScrollingHeaderPage(
+        gutter: 0,
+        header: const Padding(
+          padding: EdgeInsets.fromLTRB(
+              M360Spacing.md, M360Spacing.sm, M360Spacing.md, 0),
+          child: PageHeader(
+            title: 'تعلیمی کیلنڈر',
+            description: 'حاضری کے اوقات، چھٹیاں، ہفتہ وار چھٹی اور تعلیمی سال',
           ),
-          if (!canManage)
-            const Expanded(
-              child: M360EmptyState(
+        ),
+        body: !canManage
+            ? const M360EmptyState(
                 icon: Icons.lock_outline,
                 title: 'رسائی نہیں',
                 description: 'آپ کو تعلیمی کیلنڈر کے انتظام کی اجازت نہیں ہے',
-              ),
-            )
-          else
-            Expanded(
-              child: M360DirtyGuard(
+              )
+            : M360DirtyGuard(
                 registryId: 'calendar',
                 popOnDiscard: false,
                 isDirty: _isDirty,
@@ -175,8 +172,6 @@ class _AcademicCalendarScreenState
                 onDiscard: _discardEdits,
                 child: _body(),
               ),
-            ),
-        ],
       ),
     );
   }
@@ -734,42 +729,56 @@ class _AcademicCalendarScreenState
 
   Widget _weekdayChip(AcademicCalendar calendar, int day, bool isOff) {
     final fg = context.fg(AppColors.primary);
-    return InkWell(
-      borderRadius: BorderRadius.circular(M360Radius.pill),
-      onTap: _busy
-          ? null
-          : () {
-              final next = {...calendar.settings.weeklyOffDays};
-              if (isOff) {
-                next.remove(day);
-              } else {
-                next.add(day);
-              }
-              _write(
-                () => ref.read(academicCalendarRepositoryProvider).saveSettings(
-                    calendar.settings.copyWith(weeklyOffDays: next)),
-                success: 'ہفتہ وار چھٹی محفوظ ہو گئی',
-              );
-            },
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: M360Spacing.md,
-          vertical: M360Spacing.xs,
-        ),
-        decoration: BoxDecoration(
-          color: isOff ? fg : Colors.transparent,
+    void toggle() {
+      final next = {...calendar.settings.weeklyOffDays};
+      if (isOff) {
+        next.remove(day);
+      } else {
+        next.add(day);
+      }
+      _write(
+        () => ref
+            .read(academicCalendarRepositoryProvider)
+            .saveSettings(calendar.settings.copyWith(weeklyOffDays: next)),
+        success: 'ہفتہ وار چھٹی محفوظ ہو گئی',
+      );
+    }
+
+    // ≥44dp + selected semantics (was ~43dp, colour-only state).
+    return Semantics(
+      button: true,
+      selected: isOff,
+      enabled: !_busy,
+      label: urduWeekdayNames[day],
+      onTap: _busy ? null : toggle,
+      child: ExcludeSemantics(
+        child: InkWell(
           borderRadius: BorderRadius.circular(M360Radius.pill),
-          border: Border.all(
-            color: isOff ? fg : Theme.of(context).colorScheme.outlineVariant,
-            width: isOff ? 1.6 : 1,
-          ),
-        ),
-        child: Text(
-          urduWeekdayNames[day]!,
-          style: AppTypography.labelCentered.copyWith(
-            color: isOff
-                ? Theme.of(context).colorScheme.onPrimary
-                : Theme.of(context).colorScheme.onSurface,
+          onTap: _busy ? null : toggle,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(
+              horizontal: M360Spacing.md,
+              vertical: M360Spacing.xs,
+            ),
+            decoration: BoxDecoration(
+              color: isOff ? fg : Colors.transparent,
+              borderRadius: BorderRadius.circular(M360Radius.pill),
+              border: Border.all(
+                color:
+                    isOff ? fg : Theme.of(context).colorScheme.outlineVariant,
+                width: isOff ? 1.6 : 1,
+              ),
+            ),
+            child: Text(
+              urduWeekdayNames[day]!,
+              style: AppTypography.labelCentered.copyWith(
+                color: isOff
+                    ? Theme.of(context).colorScheme.onPrimary
+                    : Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
           ),
         ),
       ),

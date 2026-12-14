@@ -102,7 +102,22 @@ Future<void> _pump(
 /// * `foregroundColor:` / `labelColor:` / `unselectedLabelColor:` /
 ///   `selectedItemColor:` / `checkmarkColor:` with a raw token or a
 ///   colour variable,
-/// * raw hex `Color(0x...)` in any of those contexts.
+/// * raw hex `Color(0x...)` in any of those contexts,
+/// * Wave H: `Colors.*` literals in those contexts — the blind spot
+///   that shipped `Colors.white70` on primary at 4.01:1 on every
+///   dashboard (N-H2). Only full `Colors.white` (on a fixed fill,
+///   contrast-asserted in wave_h_contrast_test) and
+///   `Colors.transparent` pass; translucent white below 0.85 alpha,
+///   `Colors.grey[N]`, `Colors.black54`, `Colors.deepOrange` etc.
+///   are flagged,
+/// * Wave H: map/index lookups (`color: palette[status]`) and ANY
+///   bare colour variable (not just the old closed name list) in
+///   those contexts, unless the variable is assigned from a
+///   resolver in the same file (`context.fg`, `AppColors.foreground`,
+///   `AppColors.onColorFor`, theme `colorScheme`).
+/// * Wave H: a bare `color: map[key]` parameter pass is flagged too
+///   (the old guard trusted every bare `color:`); components that
+///   resolve internally carry a justified `fg-guard: ok` comment.
 ///
 /// A bare `color: AppColors.x,` parameter pass is NOT flagged: stat
 /// cards, badges, chips and M360IconButton resolve their colour
@@ -115,15 +130,15 @@ Future<void> _pump(
 List<String> findRawForegroundViolations(String path, String source) {
   const fail =
       r'(primary|primaryDark|error|absent|pastDue|accentDark|textSecondary|textPrimary|success|present|paid|info|late|warning|pending|leave|accent|gold)';
-  const colourVars =
-      r'(color|colour|accent|background|selectedColor|statusColor|iconColor|valueColor|_color)';
   final rawToken = RegExp('AppColors\\.$fail\\b');
   final rawHex = RegExp(r'(?:const\s+)?Color\(0x[0-9A-Fa-f]+');
-  final varUse = RegExp('\\b$colourVars\\b');
 
-  // Variables resolved through context.fg in this file.
+  // Variables resolved in this file: context.fg / AppColors.foreground
+  // / AppColors.onColorFor / theme colorScheme assignments.
   final resolved = <String>{'fg', 'foreground'};
-  for (final m in RegExp(r'(\w+)\s*=[^;]*?context\.fg\(', dotAll: true)
+  for (final m in RegExp(
+          r'(\w+)\s*=[^;]*?(?:\.fg\(|AppColors\.foreground\(|AppColors\.onColorFor\(|colorScheme\b|_accessibleForeground\()',
+          dotAll: true)
       .allMatches(source)) {
     resolved.add(m.group(1)!);
   }
@@ -134,11 +149,36 @@ List<String> findRawForegroundViolations(String path, String source) {
       return false;
     }
     if (rawToken.hasMatch(v) || rawHex.hasMatch(v)) return true;
-    final varMatch = varUse.firstMatch(v);
-    if (varMatch != null &&
-        v.startsWith(varMatch.group(0)!) &&
-        !resolved.contains(varMatch.group(0))) {
+    // Colors.* literals (Wave H / N-H2): only full white on a fixed
+    // fill and transparent pass. Translucent white needs >= 0.85
+    // alpha to stay AA on the brand fills (0.85 on primary is
+    // 5.10:1; white70 was 4.01:1).
+    final colorsUse = RegExp(r'(?<![A-Za-z])Colors\.(\w+)').firstMatch(v);
+    if (colorsUse != null) {
+      final name = colorsUse.group(1)!;
+      if (name == 'transparent') return false;
+      if (name == 'white') {
+        final alpha = RegExp(r'withValues\(alpha:\s*([0-9.]+)').firstMatch(v);
+        if (alpha == null) return false;
+        return double.parse(alpha.group(1)!) < 0.85;
+      }
       return true;
+    }
+    // Any bare variable / member / map lookup not resolved above.
+    // Theme/context/AppColors roots are theme- or token-derived.
+    final root = RegExp(r'^([A-Za-z_]\w*)').firstMatch(v);
+    if (root != null) {
+      final name = root.group(1)!;
+      const safeRoots = {'AppColors', 'Theme', 'context', 'ctx'};
+      if (!safeRoots.contains(name) && !resolved.contains(name)) {
+        // Only flag plain variable/member/lookup shapes, not calls
+        // or ternaries whose branches are checked on their own lines.
+        if (RegExp(
+                r'^[A-Za-z_]\w*(\.\w+)?(\[[^\]]*\])?(\.withValues\([^)]*\))?$')
+            .hasMatch(v)) {
+          return true;
+        }
+      }
     }
     return false;
   }
@@ -148,6 +188,8 @@ List<String> findRawForegroundViolations(String path, String source) {
   for (var i = 0; i < lines.length; i++) {
     final line = lines[i];
     if (line.contains('fg-guard: ok')) continue;
+    // Justification may sit on the line above the colour line.
+    if (i > 0 && lines[i - 1].contains('fg-guard: ok')) continue;
     final trimmed = line.trim();
     if (trimmed.startsWith('//')) continue;
 
@@ -168,27 +210,52 @@ List<String> findRawForegroundViolations(String path, String source) {
         RegExp(r'(?:Icon\([^)]*?|copyWith\(|TextStyle\()color:\s*([^,)]+)')
             .firstMatch(line);
     if (inline != null && isRawValue(inline.group(1)!)) {
-      flag('inline-foreground');
-      continue;
+      // Inline ternary condition (`color: pinned` / `? branch`):
+      // judge the branches, not the condition.
+      final branches = lines
+          .sublist(i + 1, i + 3 <= lines.length ? i + 3 : lines.length)
+          .where((l) => RegExp(r'^\s*[?:]').hasMatch(l))
+          .map((l) => l.trim().substring(1).trim())
+          .toList();
+      if (branches.isEmpty || branches.any(isRawValue)) {
+        flag('inline-foreground');
+        continue;
+      }
     }
 
     // Multi-line: a lone `color: <value>,` whose enclosing widget
     // (within the previous 3 lines) is an Icon or a text style.
     final lone = RegExp(r'^\s*color:\s*([^,]+),?\s*$').firstMatch(line);
-    if (lone != null &&
-        isRawValue(lone.group(1)!) &&
-        // Ternary whose resolved branch lands on the next lines:
-        // `color: valueColor == null ? onSurface : context.fg(...)`.
-        !lines
-            .sublist(i + 1, i + 3 <= lines.length ? i + 3 : lines.length)
-            .join('\n')
-            .contains('.fg(')) {
+    // Ternary split across lines: `color: cond` / `? branch` /
+    // `: branch` — the condition is not a colour; check branches.
+    final branchLines = lines
+        .sublist(i + 1, i + 3 <= lines.length ? i + 3 : lines.length)
+        .where((l) => RegExp(r'^\s*[?:]').hasMatch(l))
+        .map((l) => l.trim().substring(1).trim())
+        .toList();
+    final loneRaw = lone != null &&
+        !lone.group(1)!.contains('.fg(') &&
+        (branchLines.isNotEmpty && !lone.group(1)!.contains('(')
+            ? branchLines.any(isRawValue)
+            : branchLines.isNotEmpty && lone.group(1)!.trim().startsWith('(')
+                ? branchLines.any(isRawValue)
+                : isRawValue(lone.group(1)!));
+    if (loneRaw) {
       final window = lines.sublist(i >= 3 ? i - 3 : 0, i).join('\n');
       if (RegExp(r'(Icon\(|copyWith\(|TextStyle\()').hasMatch(window) &&
           !window.contains('BoxDecoration(') &&
           !window.contains('decoration:')) {
         flag('multiline-foreground');
+        continue;
       }
+    }
+
+    // Bare `color: map[key]` parameter pass (Wave H): the receiving
+    // component may or may not resolve it — flag unless justified
+    // with fg-guard: ok (handled above).
+    if (RegExp(r'\bcolor:\s*[A-Za-z_]\w*(\.\w+)?\[[^\]]*\]\s*[,)]')
+        .hasMatch(line)) {
+      flag('map-lookup-colour');
     }
   }
   return violations;
@@ -494,9 +561,6 @@ void main() {
         // Print/PDF rendering has no theme brightness to resolve.
         'lib/core/reports/pdf_kit.dart',
         'lib/core/reports/urdu_pdf.dart',
-        // Sync-owned screen (Wave C boundary): its one raw accent
-        // title is reported to the sync worker, not edited here.
-        'lib/core/sync/conflict_review_screen.dart',
       };
       final violations = <String>[];
       for (final entity
@@ -530,10 +594,25 @@ void main() {
             child: Text('z'),
           ),
           Icon(Icons.error, color: Color(0xFFB7791F), size: 28),
+          // Wave H shapes: Colors.* literals (N-H2 white70 class),
+          // map lookups, and bare variables outside the old list.
+          Text('d', style: AppTypography.labelNastaliq
+              .copyWith(color: Colors.white70)),
+          Icon(Icons.calendar_today, color: Colors.white70, size: 16),
+          Icon(Icons.group, color: Colors.grey[600], size: 20),
+          Text('e', style: AppTypography.bodyMedium
+              .copyWith(color: palette[status])),
+          Icon(Icons.star, color: brandTone, size: 20),
+          SomeCard(color: palette[status]),
+          Text('f', style: AppTypography.bodyMedium
+              .copyWith(color: Colors.white.withValues(alpha: 0.7))),
+          Icon(Icons.pin, color: pinned
+              ? AppColors.error
+              : Theme.of(context).colorScheme.onSurfaceVariant),
         ]);
       ''';
       final found = findRawForegroundViolations('planted.dart', planted);
-      expect(found, hasLength(7), reason: found.join('\n'));
+      expect(found, hasLength(15), reason: found.join('\n'));
     });
 
     test('scanner passes resolved and component-parameter colours', () {
@@ -551,6 +630,17 @@ void main() {
             M360Badge.custom(label: 'زیر التواء', color: AppColors.pending),
             Text('x', style: AppTypography.bodyMedium
                 .copyWith(color: fg)),
+            // Full white on a fixed fill + AA translucent white pass.
+            Text('d', style: AppTypography.labelNastaliq
+                .copyWith(color: Colors.white)),
+            Text('e', style: AppTypography.labelNastaliq.copyWith(
+                color: Colors.white.withValues(alpha: 0.92))),
+            Icon(Icons.check, color: Colors.transparent, size: 20),
+            // fg-guard: ok receiving badge resolves via context.fg
+            SomeBadge(color: palette[status]),
+            Icon(Icons.pin, color: pinned
+                ? context.fg(AppColors.error)
+                : Theme.of(context).colorScheme.onSurfaceVariant),
           ]);
         }
       ''';

@@ -542,34 +542,31 @@ class DashboardGuideScreen extends StatelessWidget {
     final guide = dashboardGuides[roleKey] ?? dashboardGuides['generic']!;
     return ShellPageBody(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
-                M360Spacing.md, M360Spacing.xxs),
-            child: PageHeader(
-              title: guide.title,
-              description: guide.intro,
-            ),
+      // Wave H (UI-H1): header scrolls away; list gets full height.
+      child: M360ScrollingHeaderPage(
+        gutter: 0,
+        header: Padding(
+          padding: const EdgeInsets.fromLTRB(
+              M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.xxs),
+          child: PageHeader(
+            title: guide.title,
+            description: guide.intro,
           ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(M360Spacing.md,
-                  M360Spacing.xxs, M360Spacing.md, M360Spacing.lg),
-              children: [
-                for (int i = 0; i < guide.sections.length; i++)
-                  _SectionCard(index: i, section: guide.sections[i]),
-                const SizedBox(height: 8),
-                Text(
-                  'مزید مدد کے لیے اپنی پروفائل سے لاگ آؤٹ کر کے دوبارہ لاگ اِن کریں یا منتظم سے رابطہ کریں۔',
-                  style: AppTypography.bodySmall,
-                  textAlign: TextAlign.center,
-                ),
-              ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(
+              M360Spacing.md, M360Spacing.xxs, M360Spacing.md, M360Spacing.lg),
+          children: [
+            for (int i = 0; i < guide.sections.length; i++)
+              _SectionCard(index: i, section: guide.sections[i]),
+            const SizedBox(height: 8),
+            Text(
+              'مزید مدد کے لیے اپنی پروفائل سے لاگ آؤٹ کر کے دوبارہ لاگ اِن کریں یا منتظم سے رابطہ کریں۔',
+              style: AppTypography.bodySmall,
+              textAlign: TextAlign.center,
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

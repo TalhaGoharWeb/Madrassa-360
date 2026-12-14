@@ -130,22 +130,20 @@ class CertificatesScreen extends ConsumerWidget {
         ref.watch(hasPermissionProvider(AppPermissions.manageSettings));
 
     return ShellPageBody(
-      child: Column(
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
-                M360Spacing.md, M360Spacing.xxs),
-            child: PageHeader(
-              title: 'اسناد و دستاویزات',
-              description:
-                  'داخلہ فارم، شرائط، وفاق فارم، سرٹیفکیٹ، کارڈ اور میرٹ لسٹ تیار کریں',
-            ),
+      // Wave H (UI-H1): header + controls scroll away; the list
+      // gets the full height instead of a pinned-header fraction.
+      child: M360ScrollingHeaderPage(
+        gutter: 0,
+        header: const Padding(
+          padding: EdgeInsets.fromLTRB(
+              M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.xxs),
+          child: PageHeader(
+            title: 'اسناد و دستاویزات',
+            description:
+                'داخلہ فارم، شرائط، وفاق فارم، سرٹیفکیٹ، کارڈ اور میرٹ لسٹ تیار کریں',
           ),
-          Expanded(
-            child:
-                _DocumentsForm(canIssue: canIssue, canEditRules: canEditRules),
-          ),
-        ],
+        ),
+        body: _DocumentsForm(canIssue: canIssue, canEditRules: canEditRules),
       ),
     );
   }

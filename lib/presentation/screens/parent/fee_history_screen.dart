@@ -134,7 +134,7 @@ class FeeHistoryScreen extends StatelessWidget {
                     Text(
                       subtitle.isEmpty ? '—' : subtitle,
                       style: AppTypography.bodySmall.copyWith(
-                        color: Colors.white70,
+                        color: Colors.white,
                       ),
                     ),
                   ],
@@ -210,7 +210,7 @@ class FeeHistoryScreen extends StatelessWidget {
         Text(
           label,
           style: AppTypography.labelSmall.copyWith(
-            color: Colors.white70,
+            color: Colors.white,
           ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -291,7 +291,7 @@ class FeeHistoryScreen extends StatelessWidget {
                 formatPK(fee.amountDue),
                 style: AppTypography.titleMedium.copyWith(
                   color: isPaid
-                      ? AppColors.success
+                      ? context.fg(AppColors.success)
                       : Theme.of(context).colorScheme.onSurface,
                 ),
               ),

@@ -63,70 +63,64 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
               onPressed: () => _showCreateDialog(context, user),
             )
           : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
-                M360Spacing.md, M360Spacing.xxs),
-            child: PageHeader(
-              title: 'اعلانات',
-              description: 'مدرسے کے تازہ اعلانات اور اہم اطلاعات',
-            ),
+      // Wave H (UI-H1): header scrolls away; list gets full height.
+      child: M360ScrollingHeaderPage(
+        gutter: 0,
+        header: const Padding(
+          padding: EdgeInsets.fromLTRB(
+              M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.xxs),
+          child: PageHeader(
+            title: 'اعلانات',
+            description: 'مدرسے کے تازہ اعلانات اور اہم اطلاعات',
           ),
-          Expanded(
-            child: state.isLoading
-                ? const M360LoadingState()
-                // REG-P2-006: a failed load used to render as the empty
-                // state («کوئی اعلان نہیں») as if there were none. Show
-                // the real error with a retry that re-calls load() — but
-                // only when the list is empty: a failed delete/pin sets
-                // state.error too, and must not wipe a loaded list.
-                : state.error != null && state.announcements.isEmpty
-                    ? M360ErrorState(
-                        message: state.error!,
-                        onRetry: () => ref
-                            .read(announcementProvider.notifier)
-                            .load(madrasaId: widget.madrasaId),
+        ),
+        body: state.isLoading
+            ? const M360LoadingState()
+            // REG-P2-006: a failed load used to render as the empty
+            // state («کوئی اعلان نہیں») as if there were none. Show
+            // the real error with a retry that re-calls load() — but
+            // only when the list is empty: a failed delete/pin sets
+            // state.error too, and must not wipe a loaded list.
+            : state.error != null && state.announcements.isEmpty
+                ? M360ErrorState(
+                    message: state.error!,
+                    onRetry: () => ref
+                        .read(announcementProvider.notifier)
+                        .load(madrasaId: widget.madrasaId),
+                  )
+                : state.announcements.isEmpty
+                    ? M360EmptyState(
+                        icon: Icons.campaign_outlined,
+                        title: 'کوئی اعلان نہیں',
+                        description: 'ابھی تک کوئی اعلان شائع نہیں ہوا۔',
+                        actionLabel: isAdmin ? 'نیا اعلان' : null,
+                        onAction: isAdmin
+                            ? () => _showCreateDialog(context, user)
+                            : null,
                       )
-                    : state.announcements.isEmpty
-                        ? M360EmptyState(
-                            icon: Icons.campaign_outlined,
-                            title: 'کوئی اعلان نہیں',
-                            description: 'ابھی تک کوئی اعلان شائع نہیں ہوا۔',
-                            actionLabel: isAdmin ? 'نیا اعلان' : null,
-                            onAction: isAdmin
-                                ? () => _showCreateDialog(context, user)
-                                : null,
-                          )
-                        : ListView(
-                            padding: const EdgeInsets.fromLTRB(
-                                M360Spacing.md,
-                                M360Spacing.xxs,
-                                M360Spacing.md,
-                                M360Spacing.lg),
-                            children: [
-                              if (pinned.isNotEmpty) ...[
-                                const M360SectionHeader(title: 'اہم اعلانات'),
-                                ...pinned.map((a) => _AnnouncementCard(
-                                      announcement: a,
-                                      isAdmin: isAdmin,
-                                      ref: ref,
-                                    )),
-                                const SizedBox(height: 8),
-                              ],
-                              if (rest.isNotEmpty) ...[
-                                const M360SectionHeader(title: 'تمام اعلانات'),
-                                ...rest.map((a) => _AnnouncementCard(
-                                      announcement: a,
-                                      isAdmin: isAdmin,
-                                      ref: ref,
-                                    )),
-                              ],
-                            ],
-                          ),
-          ),
-        ],
+                    : ListView(
+                        padding: const EdgeInsets.fromLTRB(M360Spacing.md,
+                            M360Spacing.xxs, M360Spacing.md, M360Spacing.lg),
+                        children: [
+                          if (pinned.isNotEmpty) ...[
+                            const M360SectionHeader(title: 'اہم اعلانات'),
+                            ...pinned.map((a) => _AnnouncementCard(
+                                  announcement: a,
+                                  isAdmin: isAdmin,
+                                  ref: ref,
+                                )),
+                            const SizedBox(height: 8),
+                          ],
+                          if (rest.isNotEmpty) ...[
+                            const M360SectionHeader(title: 'تمام اعلانات'),
+                            ...rest.map((a) => _AnnouncementCard(
+                                  announcement: a,
+                                  isAdmin: isAdmin,
+                                  ref: ref,
+                                )),
+                          ],
+                        ],
+                      ),
       ),
     );
   }

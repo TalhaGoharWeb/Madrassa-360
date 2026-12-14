@@ -77,7 +77,8 @@ class _CrashScreenState extends State<CrashScreen> {
                         ),
                         child: const Icon(
                           Icons.warning_amber_rounded,
-                          color: gold,
+                          // White on emerald 6.36:1 (gold was 2.63:1).
+                          color: Colors.white,
                           size: 40,
                         ),
                       ),
@@ -86,6 +87,7 @@ class _CrashScreenState extends State<CrashScreen> {
                         'کچھ غلط ہو گیا',
                         style: AppTypography.titleLarge.copyWith(
                           fontWeight: FontWeight.bold,
+                          // fg-guard: ok own light MaterialApp, white card
                           color: emerald,
                         ),
                         textAlign: TextAlign.center,

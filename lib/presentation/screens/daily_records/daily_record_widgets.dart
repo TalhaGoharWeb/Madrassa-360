@@ -188,33 +188,51 @@ class RecordChoiceChips<T> extends StatelessWidget {
     final isSelected = choice.value == selected;
     final base = choice.color ?? AppColors.primary;
     final fg = context.fg(base);
-    return InkWell(
-      borderRadius: BorderRadius.circular(M360Radius.pill),
+    // ≥44dp touch target + selected semantics (deep audit Wave H):
+    // the old chip measured ~33.5dp tall (4dp padding around a
+    // 25.5dp Nastaleeq line) and announced no selected state.
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      enabled: enabled,
+      label: choice.label,
       onTap: enabled
-          ? () => onChanged(
-                isSelected && allowClear ? null : choice.value,
-              )
+          ? () => onChanged(isSelected && allowClear ? null : choice.value)
           : null,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: M360Spacing.sm,
-          vertical: M360Spacing.xxs,
-        ),
-        decoration: BoxDecoration(
-          color: isSelected ? fg.withValues(alpha: 0.16) : Colors.transparent,
+      child: ExcludeSemantics(
+        child: InkWell(
           borderRadius: BorderRadius.circular(M360Radius.pill),
-          border: Border.all(
-            color:
-                isSelected ? fg : Theme.of(context).colorScheme.outlineVariant,
-            width: isSelected ? 1.6 : 1,
-          ),
-        ),
-        child: Text(
-          choice.label,
-          style: AppTypography.labelCenteredSmall.copyWith(
-            color: isSelected
-                ? fg
-                : Theme.of(context).colorScheme.onSurfaceVariant,
+          onTap: enabled
+              ? () => onChanged(
+                    isSelected && allowClear ? null : choice.value,
+                  )
+              : null,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(
+              horizontal: M360Spacing.sm,
+              vertical: M360Spacing.xxs,
+            ),
+            decoration: BoxDecoration(
+              color:
+                  isSelected ? fg.withValues(alpha: 0.16) : Colors.transparent,
+              borderRadius: BorderRadius.circular(M360Radius.pill),
+              border: Border.all(
+                color: isSelected
+                    ? fg
+                    : Theme.of(context).colorScheme.outlineVariant,
+                width: isSelected ? 1.6 : 1,
+              ),
+            ),
+            child: Text(
+              choice.label,
+              style: AppTypography.labelCenteredSmall.copyWith(
+                color: isSelected
+                    ? fg
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           ),
         ),
       ),

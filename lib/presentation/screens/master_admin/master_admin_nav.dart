@@ -377,6 +377,8 @@ class _NavTile extends StatelessWidget {
                 Icon(
                   destination.icon,
                   size: 22,
+                  // fg-guard: ok fixed white selected tile (6.36:1);
+                  // unselected white70 on primaryDark rail (6.05:1)
                   color: selected
                       ? AppColors.primary
                       : AppColors.surface.withValues(alpha: 0.7),

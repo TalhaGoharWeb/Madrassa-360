@@ -379,7 +379,7 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
           _stepLabels[i],
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 color: (done || active)
-                    ? AppColors.primary
+                    ? context.fg(AppColors.primary)
                     : Theme.of(context).colorScheme.onSurfaceVariant,
                 fontWeight: active ? FontWeight.bold : FontWeight.normal,
               ),
@@ -461,7 +461,7 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
                 style: Theme.of(context)
                     .textTheme
                     .labelLarge
-                    ?.copyWith(color: Colors.white70),
+                    ?.copyWith(color: Colors.white),
               ),
               const SizedBox(height: 4),
               Text(
@@ -500,7 +500,7 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
         Text(
           label,
           textAlign: TextAlign.center,
-          style: theme.labelSmall?.copyWith(color: Colors.white70),
+          style: theme.labelSmall?.copyWith(color: Colors.white),
         ),
       ],
     );
