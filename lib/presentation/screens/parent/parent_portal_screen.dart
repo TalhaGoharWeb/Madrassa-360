@@ -370,60 +370,58 @@ class _ChildDetail extends StatelessWidget {
     ]);
     return DefaultTabController(
       length: 7,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Row(
-              children: [
-                _ChildAvatar(child: child, radius: 30),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(child.name, style: AppTypography.titleLarge),
-                      if (meta.isNotEmpty)
-                        Text(
-                          meta,
-                          style: AppTypography.bodySmall.copyWith(
-                            color:
-                                Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
+      // Sweep W3 D2: identity header scrolls away; only the TabBar
+      // stays pinned (was a frozen Column header + TabBar).
+      child: M360ScrollingHeaderPage(
+        gutter: 0,
+        header: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Row(
+            children: [
+              _ChildAvatar(child: child, radius: 30),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(child.name, style: AppTypography.titleLarge),
+                    if (meta.isNotEmpty)
+                      Text(
+                        meta,
+                        style: AppTypography.bodySmall.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: const [
-              Tab(text: 'حاضری'),
-              Tab(text: 'فیس'),
-              Tab(text: 'نتیجہ'),
-              Tab(text: 'حفظ و نماز'),
-              Tab(text: 'گھر کا کام'),
-              Tab(text: 'نظام الاوقات'),
-              Tab(text: 'دارالاقامہ، کتب و نقل'),
+              ),
             ],
           ),
-          Expanded(
-            child: TabBarView(
-              children: [
-                _AttendanceTab(childId: child.id),
-                _FeesTab(childId: child.id),
-                _ResultsTab(childId: child.id),
-                _DailyRecordsTab(childId: child.id),
-                _HomeworkTab(childId: child.id, classId: child.classId),
-                _TimetableTab(childId: child.id, classId: child.classId),
-                _HostelBooksTab(childId: child.id),
-              ],
-            ),
-          ),
-        ],
+        ),
+        sticky: TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          tabs: const [
+            Tab(text: 'حاضری'),
+            Tab(text: 'فیس'),
+            Tab(text: 'نتیجہ'),
+            Tab(text: 'حفظ و نماز'),
+            Tab(text: 'گھر کا کام'),
+            Tab(text: 'نظام الاوقات'),
+            Tab(text: 'دارالاقامہ، کتب و نقل'),
+          ],
+        ),
+        body: TabBarView(
+          children: [
+            _AttendanceTab(childId: child.id),
+            _FeesTab(childId: child.id),
+            _ResultsTab(childId: child.id),
+            _DailyRecordsTab(childId: child.id),
+            _HomeworkTab(childId: child.id, classId: child.classId),
+            _TimetableTab(childId: child.id, classId: child.classId),
+            _HostelBooksTab(childId: child.id),
+          ],
+        ),
       ),
     );
   }

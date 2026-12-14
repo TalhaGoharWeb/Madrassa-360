@@ -186,7 +186,7 @@ extension _ResultsView on _ResultsScreenState {
             child: LinearProgressIndicator(
               value: subject.percentage / 100,
               backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-              color: _getGradeColor(subject.grade),
+              color: context.fg(_getGradeColor(subject.grade)),
               minHeight: 8,
             ),
           ),
@@ -280,7 +280,7 @@ extension _ResultsView on _ResultsScreenState {
                         // Phase 4 — tenant name (was hard-coded institution).
                         TenantNameText(
                           style: AppTypography.titleMedium.copyWith(
-                            color: AppColors.surface.withValues(alpha: 0.7),
+                            color: AppColors.surface.withValues(alpha: 0.85),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -293,7 +293,7 @@ extension _ResultsView on _ResultsScreenState {
                         Text(
                           result.examName,
                           style: AppTypography.bodyMedium.copyWith(
-                            color: AppColors.surface.withValues(alpha: 0.7),
+                            color: AppColors.surface.withValues(alpha: 0.85),
                           ),
                         ),
                       ],
@@ -448,7 +448,8 @@ extension _ResultsView on _ResultsScreenState {
                                   child: Text(
                                     subject.grade,
                                     style: AppTypography.labelMedium.copyWith(
-                                      color: _getGradeColor(subject.grade),
+                                      color: context
+                                          .fg(_getGradeColor(subject.grade)),
                                     ),
                                     textAlign: TextAlign.center,
                                   ),

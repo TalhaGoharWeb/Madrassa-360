@@ -89,6 +89,11 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
     final branding = ref.watch(tenantBrandingProvider).valueOrNull;
     final headerColor = branding?.primaryColor ?? AppColors.primary;
     final headerDark = branding?.secondaryColor ?? AppColors.primaryDark;
+    // Hero foreground at full strength from the tenant colour itself
+    // (sweep W3 C5): white at 0.7 alpha failed AA on light tenant
+    // primaries and on the brand gradient alike. onColorFor picks
+    // black/white by measured contrast against the tenant primary.
+    final heroForeground = AppColors.onColorFor(headerColor);
 
     return ShellPageBody(
       child: ListView(
@@ -113,13 +118,13 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                 const SizedBox(height: 12),
                 TenantNameText(
                   style: AppTypography.headingSmall
-                      .copyWith(color: AppColors.surface),
+                      .copyWith(color: heroForeground),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '\u2066v${AppConfig.appVersion}\u2069',
-                  style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.surface.withValues(alpha: 0.7)),
+                  style:
+                      AppTypography.bodySmall.copyWith(color: heroForeground),
                 ),
               ],
             ),
@@ -408,7 +413,7 @@ class _Tab extends StatelessWidget {
                         : AppTypography.labelLarge)
                     .copyWith(
                   color: active
-                      ? AppColors.surface
+                      ? AppColors.onColorFor(accent)
                       : Theme.of(context).colorScheme.onSurfaceVariant,
                   fontWeight: active ? FontWeight.bold : FontWeight.normal,
                 ),

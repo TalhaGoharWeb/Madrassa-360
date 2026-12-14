@@ -8,6 +8,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
 import '../../../data/repositories/certificate_repository.dart';
 
@@ -97,7 +98,8 @@ class _VerifyCertificateScreenState
           if (_error != null) ...[
             const SizedBox(height: M360Spacing.md),
             Text(_error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                style: AppTypography.bodyMedium
+                    .copyWith(color: Theme.of(context).colorScheme.error)),
           ],
           if (_searched && _error == null) ...[
             const SizedBox(height: M360Spacing.md),

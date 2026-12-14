@@ -200,7 +200,15 @@ class M360TextField extends StatelessWidget {
       // on it reordered cursor movement and punctuation.
       textDirection: latin ? TextDirection.ltr : TextDirection.rtl,
       textAlign: latin ? TextAlign.left : TextAlign.right,
-      style: AppTypography.bodyLarge,
+      // Pin the colour (sweep W3 E2): AppTypography styles are
+      // colour-null and otherwise inherit whatever ambient style a
+      // host screen set; disabled must grey explicitly because an
+      // explicit colour overrides the framework's disabled dimming.
+      style: AppTypography.bodyLarge.copyWith(
+        color: enabled
+            ? Theme.of(context).colorScheme.onSurface
+            : Theme.of(context).disabledColor,
+      ),
       decoration: m360FieldDecoration(
         context,
         label: label,
@@ -231,7 +239,12 @@ InputDecoration m360FieldDecoration(
 }) {
   return InputDecoration(
     labelText: label,
-    labelStyle: AppTypography.labelCentered,
+    labelStyle: AppTypography.labelCentered.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+    floatingLabelStyle: AppTypography.labelCentered.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
     hintText: hint,
     // Policy: hints MUST be Nastaleeq.
     hintStyle: AppTypography.labelCentered.copyWith(

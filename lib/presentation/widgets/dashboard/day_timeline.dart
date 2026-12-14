@@ -234,7 +234,7 @@ class _TimelineRow extends StatelessWidget {
                       event.timeLabel!,
                       style: AppTypography.labelNastaliq.copyWith(
                         fontSize: 15,
-                        color: _stateColor(context),
+                        color: context.fg(_stateColor(context)),
                         fontWeight: FontWeight.w600,
                       ),
                     ),

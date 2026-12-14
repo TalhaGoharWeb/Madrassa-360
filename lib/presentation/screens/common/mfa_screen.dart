@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/auth/mfa_service.dart';
+import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/observability/app_logger.dart';
 
@@ -141,7 +142,8 @@ class _MfaScreenState extends ConsumerState<MfaScreen> {
           const SizedBox(height: M360Spacing.md),
           if (_error != null) ...[
             Text(_error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                style: AppTypography.bodyMedium
+                    .copyWith(color: Theme.of(context).colorScheme.error)),
             const SizedBox(height: M360Spacing.sm),
             M360SecondaryButton(
                 label: 'دوبارہ کوشش کریں', onPressed: _busy ? null : _load),
@@ -293,7 +295,8 @@ class _MfaChallengeScreenState extends ConsumerState<MfaChallengeScreen> {
             const SizedBox(height: M360Spacing.sm),
             Text(
               _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              style: AppTypography.bodyMedium
+                  .copyWith(color: Theme.of(context).colorScheme.error),
             ),
           ],
           const SizedBox(height: M360Spacing.md),

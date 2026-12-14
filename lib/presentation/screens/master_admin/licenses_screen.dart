@@ -340,7 +340,8 @@ class _LicenseDetailDialogState extends State<_LicenseDetailDialog> {
           Text(
             _error!,
             textDirection: TextDirection.rtl,
-            style: TextStyle(color: context.fg(AppColors.error)),
+            style: AppTypography.bodyMedium
+                .copyWith(color: context.fg(AppColors.error)),
           ),
         ],
         const SizedBox(height: 16),

@@ -896,7 +896,7 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm>
               Text(
                 'شرائط تبدیل کرنے کی اجازت صرف منتظم کو ہے۔ پیش نظارہ اور پرنٹ سب کے لیے ہے۔',
                 textDirection: TextDirection.rtl,
-                style: TextStyle(
+                style: AppTypography.bodyMedium.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             const SizedBox(height: 12),

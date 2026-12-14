@@ -217,6 +217,18 @@ class PageContainer extends StatelessWidget {
 /// component: header (and any search field folded into it) scrolls
 /// off, only [sticky] remains, so the body viewport grows to the
 /// full height minus the sticky bar as soon as the user scrolls.
+/// Scale-aware TabBar height (sweep W3 D3): [base] is the scale-1.0
+/// height (46dp text-only, 72dp icon+text); a Nastaleeq label line
+/// is ~27dp (16sp x 1.7) at scale 1 and 54dp at scale 2, so a fixed
+/// 46dp bar clipped its labels at scale 2.0. Grow by one label line
+/// per unit of extra scale: 46 + (scale - 1) * 27 for text tabs.
+double m360TabBarHeight(BuildContext context,
+    {double base = kTextTabBarHeight}) {
+  final scale = MediaQuery.textScalerOf(context).scale(1);
+  if (scale <= 1) return base;
+  return base + (scale - 1) * 27;
+}
+
 class M360ScrollingHeaderPage extends StatelessWidget {
   /// Creates a scrolling-header page.
   const M360ScrollingHeaderPage({
@@ -251,16 +263,8 @@ class M360ScrollingHeaderPage extends StatelessWidget {
   /// carries its own horizontal padding.
   final double gutter;
 
-  /// Sticky-bar height at the current text scale. [stickyHeight]
-  /// is the scale-1.0 height; a Nastaleeq label line is ~27dp
-  /// (16sp x 1.7) at scale 1 and 54dp at scale 2, so the fixed
-  /// 46dp tab bar clipped its labels at scale 2.0 (deep audit
-  /// Wave H). Grow by one label line per unit of extra scale.
-  double _effectiveStickyHeight(BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context).scale(1);
-    if (scale <= 1) return stickyHeight;
-    return stickyHeight + (scale - 1) * 27;
-  }
+  double _effectiveStickyHeight(BuildContext context) =>
+      m360TabBarHeight(context, base: stickyHeight);
 
   @override
   Widget build(BuildContext context) {

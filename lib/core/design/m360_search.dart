@@ -105,16 +105,26 @@ class _M360SearchFieldState extends State<M360SearchField> {
         onSubmitted: widget.onSubmitted,
         textDirection: TextDirection.rtl,
         textAlign: TextAlign.right,
-        style: AppTypography.bodyMedium,
+        // Pin colours (sweep W3 E2), disabled included: colour-null
+        // typography inherits the host screen's ambient style.
+        style: AppTypography.bodyMedium.copyWith(
+          color: widget.enabled
+              ? Theme.of(context).colorScheme.onSurface
+              : Theme.of(context).disabledColor,
+        ),
         decoration: InputDecoration(
           hintText: widget.hint,
           hintStyle: AppTypography.labelCentered.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            color: widget.enabled
+                ? Theme.of(context).colorScheme.onSurfaceVariant
+                : Theme.of(context).disabledColor,
           ),
           hintTextDirection: TextDirection.rtl,
           prefixIcon: Icon(
             Icons.search,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            color: widget.enabled
+                ? Theme.of(context).colorScheme.onSurfaceVariant
+                : Theme.of(context).disabledColor,
           ),
           suffixIcon: Row(
             mainAxisSize: MainAxisSize.min,

@@ -121,6 +121,7 @@ class _StudentProfileScreenState extends ConsumerState<StudentProfileScreen>
                     tabs: _tabs.map((t) => Tab(text: t)).toList(),
                   ),
                   backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                  height: m360TabBarHeight(context),
                 ),
               ),
             ],
@@ -147,29 +148,36 @@ class _StudentProfileScreenState extends ConsumerState<StudentProfileScreen>
 // ─────────────────────────────────────────────────────────────
 
 class _TabBarDelegate extends SliverPersistentHeaderDelegate {
-  const _TabBarDelegate(this.tabBar, {required this.backgroundColor});
+  const _TabBarDelegate(this.tabBar,
+      {required this.backgroundColor, required this.height});
 
   final TabBar tabBar;
   final Color backgroundColor;
 
-  @override
-  double get minExtent => tabBar.preferredSize.height;
+  /// Scale-aware height (sweep W3 D3): 46 + (scale - 1) * 27, so
+  /// Nastaleeq tab labels are not clipped at large text scales.
+  final double height;
 
   @override
-  double get maxExtent => tabBar.preferredSize.height;
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
 
   @override
   Widget build(
       BuildContext context, double shrinkOffset, bool overlapsContent) {
     // Opaque background so tab content never shows through the strip
     // while it is pinned over the scrolling list.
-    return ColoredBox(color: backgroundColor, child: tabBar);
+    return ColoredBox(
+        color: backgroundColor, child: SizedBox(height: height, child: tabBar));
   }
 
   @override
   bool shouldRebuild(_TabBarDelegate oldDelegate) =>
       oldDelegate.tabBar != tabBar ||
-      oldDelegate.backgroundColor != backgroundColor;
+      oldDelegate.backgroundColor != backgroundColor ||
+      oldDelegate.height != height;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -231,7 +239,7 @@ class _IdentityHeader extends StatelessWidget {
                       Text(
                         'بن ${isolateLatin(student.fatherName)}',
                         style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.surface.withValues(alpha: 0.7),
+                          color: AppColors.surface.withValues(alpha: 0.85),
                         ),
                       ),
                       const SizedBox(height: 6),

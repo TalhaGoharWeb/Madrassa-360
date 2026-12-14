@@ -203,31 +203,29 @@ class _FinanceInvoicesTabState extends ConsumerState<FinanceInvoicesTab> {
                           ),
                     ),
                     const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    // Wrap, not paired Flexible+ellipsis: lakh amounts
+                    // flow to a second line whole (sweep W3 A4).
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 8,
+                      runSpacing: 2,
                       children: [
-                        Flexible(
-                          child: Text(
-                            'کل: ${view.totalLabel}',
-                            style: Theme.of(context).textTheme.labelSmall,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                        Text(
+                          'کل: ${view.totalLabel}',
+                          style: Theme.of(context).textTheme.labelSmall,
+                          maxLines: 2,
                         ),
                         if (invoice.balanceDue > 0)
-                          Flexible(
-                            child: Text(
-                              'بقایا: ${view.balanceLabel}',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
-                                  ?.copyWith(
-                                    color: context.fg(AppColors.error),
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                          Text(
+                            'بقایا: ${view.balanceLabel}',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  color: context.fg(AppColors.error),
+                                  fontWeight: FontWeight.bold,
+                                ),
+                            maxLines: 2,
                           ),
                       ],
                     ),
@@ -312,8 +310,6 @@ class _FinanceInvoicesTabState extends ConsumerState<FinanceInvoicesTab> {
             child: Text(v,
                 textDirection: TextDirection.rtl,
                 textAlign: TextAlign.end,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
                 style: AppTypography.titleSmall
                     .copyWith(fontWeight: FontWeight.w600)),
           ),

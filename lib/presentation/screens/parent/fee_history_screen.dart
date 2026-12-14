@@ -219,13 +219,15 @@ class FeeHistoryScreen extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
+        // 3-column stat: a lakh value ellipsized at 360dp — shrink
+        // to fit above the readable floor instead (sweep W3 A2).
+        M360ScaleDownText(
           value,
+          alignment: AlignmentDirectional.center,
+          minScale: 0.5,
           style: AppTypography.titleLarge.copyWith(
             color: Colors.white,
           ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
         ),
         Text(
           label,
@@ -273,30 +275,25 @@ class FeeHistoryScreen extends StatelessWidget {
                   fee.month,
                   style: AppTypography.titleMedium,
                 ),
-                Row(
+                // Wrap, not paired Flexible+ellipsis: both dates stay
+                // whole, flowing to a second line (sweep W3 A4).
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 2,
                   children: [
-                    Flexible(
-                      child: Text(
-                        'دستیابی: ${fee.dueDate}',
-                        style: AppTypography.labelSmall,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                    Text(
+                      'دستیابی: ${fee.dueDate}',
+                      style: AppTypography.labelSmall,
+                      maxLines: 2,
                     ),
-                    if (fee.paidDate != null) ...[
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'ادائیگی: ${fee.paidDate}',
-                          style: AppTypography.labelSmall.copyWith(
-                            color:
-                                Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                    if (fee.paidDate != null)
+                      Text(
+                        'ادائیگی: ${fee.paidDate}',
+                        style: AppTypography.labelSmall.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
+                        maxLines: 2,
                       ),
-                    ],
                   ],
                 ),
               ],
@@ -403,8 +400,6 @@ class FeeHistoryScreen extends StatelessWidget {
                           style: AppTypography.bodyMedium
                               .copyWith(fontWeight: FontWeight.w600),
                           textAlign: TextAlign.end,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],

@@ -361,7 +361,7 @@ class _ShellAppBar extends ConsumerWidget {
           Text(
             groupLabel!,
             style: AppTypography.labelSmall.copyWith(
-              color: AppColors.surface.withValues(alpha: 0.8),
+              color: AppColors.surface.withValues(alpha: 0.85),
             ),
             // Both title lines are single-line ellipsis: without a cap
             // the group label wrapped mid-word ("حاضر" / "ی") at 360px.
@@ -926,7 +926,7 @@ class _ProfileChip extends ConsumerWidget {
                           builder: (context, snap) => Text(
                             snap.data ?? '…',
                             style: AppTypography.labelSmall.copyWith(
-                              color: AppColors.surface.withValues(alpha: 0.8),
+                              color: AppColors.surface.withValues(alpha: 0.85),
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

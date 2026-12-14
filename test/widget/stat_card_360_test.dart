@@ -1,7 +1,7 @@
 /// M360StatCard at 360dp — phone-check regression (REG: stat labels).
 ///
 /// Pumps the shared stat card at the exact widths the Master Admin
-/// dashboard derives at 360dp — 160dp (direct in the page) and 144dp
+/// dashboard derives at 360dp — 158dp (M360StatGrid cell) and 144dp
 /// (inside a section card) — with the REAL app fonts loaded. `flutter
 /// test` defaults to the Ahem test font, whose 1em glyphs are far wider
 /// than Nafees/Naskh, so assertions on real text must measure the real
@@ -114,16 +114,18 @@ void main() {
   setUpAll(_loadRealFonts);
 
   group('M360StatCard at 360dp', () {
-    testWidgets('"Total madrasas" fully visible at 160dp (2-per-row)',
+    testWidgets('"Total madrasas" fully visible at 158dp (2-per-row)',
         (tester) async {
-      await _pumpCard(tester, width: 160, value: '2', label: 'Total madrasas');
-      _expectLabelLines(tester, 'Total madrasas', 1);
+      await _pumpCard(tester, width: 158, value: '2', label: 'Total madrasas');
+      // Two clean lines beside the icon (was one full-width line
+      // when the value sat beside the icon and ellipsized instead).
+      _expectLabelLines(tester, 'Total madrasas', 2);
       _expectValueOneLine(tester, '2');
     });
 
-    testWidgets('"Suspended" fully visible at 160dp (2-per-row)',
+    testWidgets('"Suspended" fully visible at 158dp (2-per-row)',
         (tester) async {
-      await _pumpCard(tester, width: 160, value: '0', label: 'Suspended');
+      await _pumpCard(tester, width: 158, value: '0', label: 'Suspended');
       _expectLabelLines(tester, 'Suspended', 1);
       _expectValueOneLine(tester, '0');
     });
@@ -163,30 +165,43 @@ void main() {
       );
     });
 
-    testWidgets('narrow card puts icon + value on one row, label below',
+    testWidgets('narrow card: icon + label row above full-width value',
         (tester) async {
-      await _pumpCard(tester, width: 160, value: '2', label: 'Total madrasas');
+      await _pumpCard(tester, width: 158, value: '2', label: 'Total madrasas');
       expect(
         find.ancestor(
           of: find.text('Total madrasas'),
           matching: find.byType(Row),
         ),
+        findsWidgets,
+      );
+      expect(
+        find.ancestor(of: find.text('2'), matching: find.byType(Row)),
         findsNothing,
       );
-      final iconCenter = tester.getCenter(find.byIcon(Icons.school_outlined));
-      final valueCenter = tester.getCenter(find.text('2'));
-      expect((iconCenter.dy - valueCenter.dy).abs(), lessThan(2));
-      final valueRect = tester.getRect(find.text('2'));
       final labelRect = tester.getRect(find.text('Total madrasas'));
-      expect(labelRect.top, greaterThanOrEqualTo(valueRect.bottom));
+      final valueRect = tester.getRect(find.text('2'));
+      expect(valueRect.top, greaterThanOrEqualTo(labelRect.bottom));
     });
 
-    testWidgets('money value «4,050 روپے» not truncated at 174dp',
+    testWidgets('money value «4,050 روپے» not truncated at 158dp',
         (tester) async {
-      // Dashboard 2-per-row cell at 360dp: (360 - 12) / 2 = 174.
       await _pumpCard(tester,
-          width: 174, value: '4,050 روپے', label: 'بقایا فیس');
+          width: 158, value: '4,050 روپے', label: 'بقایا فیس');
       _expectValueOneLine(tester, '4,050 روپے');
     });
+
+    // Sweep W3 A1: real grid cell 158dp, section-card cell 144dp.
+    // A lakh value beside the icon had ~70dp/~56dp and ellipsized at
+    // the shrink floor; on its own full-width row it renders whole.
+    for (final width in [158.0, 144.0]) {
+      testWidgets('lakh value «1,25,000 روپے» whole at ${width}dp',
+          (tester) async {
+        await _pumpCard(tester,
+            width: width, value: '1,25,000 روپے', label: 'وصول شدہ');
+        _expectValueOneLine(tester, '1,25,000 روپے');
+        _expectLabelLines(tester, 'وصول شدہ', 1);
+      });
+    }
   });
 }

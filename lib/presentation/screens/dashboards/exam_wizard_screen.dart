@@ -580,23 +580,19 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
         ),
         const SizedBox(height: 12),
         darjasAsync.when(
-          data: (darjas) => DropdownButtonFormField<String?>(
-            initialValue: _classId,
-            decoration: InputDecoration(
-              labelText: 'درجہ / جماعت (اختیاری)',
-              labelStyle: AppTypography.labelNastaliq,
-              border: const OutlineInputBorder(),
-            ),
+          // M360Dropdown (sweep W3 E1): the raw field's menu text
+          // inherited a colour-null style (white-on-white risk) and
+          // skipped the design-system decoration.
+          data: (darjas) => M360Dropdown<String?>(
+            label: 'درجہ / جماعت (اختیاری)',
+            value: _classId,
             items: [
-              const DropdownMenuItem<String?>(
+              const M360DropdownItem<String?>(
                 value: null,
-                child: Text('کوئی نہیں'),
+                label: 'کوئی نہیں',
               ),
               for (final d in darjas)
-                DropdownMenuItem<String?>(
-                  value: d.id,
-                  child: Text(d.nameUrdu),
-                ),
+                M360DropdownItem<String?>(value: d.id, label: d.nameUrdu),
             ],
             onChanged: (v) => setState(() => _classId = v),
           ),

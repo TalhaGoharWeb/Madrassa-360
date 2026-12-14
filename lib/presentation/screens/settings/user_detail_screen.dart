@@ -221,9 +221,9 @@ class _UserDetailScreenState extends ConsumerState<UserDetailScreen> {
                               ? Icons.add_circle_outline
                               : Icons.check_circle_outline,
                           size: 18,
-                          color: overrides[p.code] == 'grant'
+                          color: context.fg(overrides[p.code] == 'grant'
                               ? AppColors.primary
-                              : AppColors.success,
+                              : AppColors.success),
                         ),
                         const SizedBox(width: 8),
                         Expanded(

@@ -357,7 +357,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   M360IconButton(
                     icon: Icons.edit_outlined,
                     tooltip: 'پروفائل ترمیم',
-                    color: AppColors.surface.withValues(alpha: 0.7),
+                    color: AppColors.surface,
                     onPressed: () => _showEditProfileSheet(context),
                   ),
                 ],
@@ -432,9 +432,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               Text(
                 displayName,
                 style: AppTypography.titleLarge.copyWith(
-                  color: hasRealName
-                      ? AppColors.surface
-                      : AppColors.surface.withValues(alpha: 0.6),
+                  color: hasRealName ? AppColors.surface : AppColors.surface,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -471,14 +469,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.mosque,
-                      color: AppColors.surface.withValues(alpha: 0.7),
+                      color: AppColors.surface.withValues(alpha: 0.85),
                       size: 16),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
                       madrasaName,
                       style: AppTypography.labelNastaliq.copyWith(
-                          color: AppColors.surface.withValues(alpha: 0.7)),
+                          color: AppColors.surface.withValues(alpha: 0.85)),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -1043,14 +1041,14 @@ class _ContactPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: AppColors.surface.withValues(alpha: 0.7), size: 14),
+          Icon(icon, color: AppColors.surface, size: 14),
           const SizedBox(width: 5),
           Flexible(
             child: M360LatinText(
               label,
               style: AppTypography.labelSmall.copyWith(
                 fontSize: 15,
-                color: AppColors.surface.withValues(alpha: 0.7),
+                color: AppColors.surface,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

@@ -448,7 +448,7 @@ class _StaffListScreenState extends ConsumerState<StaffListScreen> {
                     icon: Icons.payments,
                     label: 'ماہانہ تنخواہ',
                     value: formatPK(staff.salary ?? 0),
-                    iconColor: AppColors.success,
+                    iconColor: context.fg(AppColors.success),
                   ),
                   // Custom fields (14g): active + recorded only.
                   CustomValuesRows(

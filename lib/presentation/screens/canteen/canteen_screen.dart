@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 
+import '../../../core/constants/app_typography.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
 import '../../../core/errors/module_error_mapper.dart';
@@ -137,7 +138,7 @@ class CanteenScreen extends ConsumerWidget {
                               padding: const EdgeInsets.only(bottom: 12),
                               child: Text(
                                 'اسٹاک کم ہے: ${low.map((i) => '${i.name} (${i.stock})').join('، ')}',
-                                style: TextStyle(
+                                style: AppTypography.bodyMedium.copyWith(
                                   color: Theme.of(context).colorScheme.error,
                                 ),
                               ),

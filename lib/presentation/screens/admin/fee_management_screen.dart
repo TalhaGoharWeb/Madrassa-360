@@ -395,29 +395,27 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    // Wrap, not paired Flexible+ellipsis: lakh amounts
+                    // flow to a second line whole (sweep W3 A4).
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 8,
+                      runSpacing: 2,
                       children: [
-                        Flexible(
-                          child: Text(
-                            'ادا شدہ: ${view.amountPaidLabel}',
-                            style: AppTypography.labelSmall
-                                .copyWith(color: context.fg(AppColors.success)),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                        Text(
+                          'ادا شدہ: ${view.amountPaidLabel}',
+                          style: AppTypography.labelSmall
+                              .copyWith(color: context.fg(AppColors.success)),
+                          maxLines: 2,
                         ),
                         if (record.remainingPaisa > 0)
-                          Flexible(
-                            child: Text(
-                              'بقایا: ${view.remainingLabel}',
-                              style: AppTypography.labelSmall.copyWith(
-                                color: context.fg(AppColors.error),
-                                fontWeight: FontWeight.bold,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                          Text(
+                            'بقایا: ${view.remainingLabel}',
+                            style: AppTypography.labelSmall.copyWith(
+                              color: context.fg(AppColors.error),
+                              fontWeight: FontWeight.bold,
                             ),
+                            maxLines: 2,
                           ),
                       ],
                     ),

@@ -22,6 +22,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/qr/student_qr.dart';
 import '../../../core/services/tenant_context.dart';
@@ -215,8 +216,8 @@ class _QrAttendanceScreenState extends ConsumerState<QrAttendanceScreen> {
                   errorBuilder: (context, error) => Center(
                     child: Text(
                       'کیمرہ نہیں کھل سکا — اجازت چیک کریں یا نیچے کوڈ لکھیں',
-                      style:
-                          TextStyle(color: Theme.of(context).colorScheme.error),
+                      style: AppTypography.bodyMedium
+                          .copyWith(color: Theme.of(context).colorScheme.error),
                     ),
                   ),
                 ),
