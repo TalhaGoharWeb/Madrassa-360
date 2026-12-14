@@ -5,8 +5,10 @@
 /// [currentTenantIdProvider] is null — the client never queries unscoped.
 /// All rows are filtered by `tenant_id` AND by the guardian link
 /// (`public.student_guardians`, migration 015), so a parent only ever
-/// sees their own children. RLS is the server-side enforcement point;
-/// these filters are the client-side companion.
+/// sees their own children. Load failures rethrow (never
+/// fake-empty) so portal error branches render. RLS is the
+/// server-side enforcement point; these filters are the
+/// client-side companion.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/observability/app_logger.dart';
@@ -229,7 +231,7 @@ final parentAttendanceProvider = FutureProvider.autoDispose
     }).toList();
   } catch (e) {
     AppLogger().warning('parentAttendanceProvider failed', error: e);
-    return <AttendanceRecord>[];
+    rethrow;
   }
 });
 
@@ -276,7 +278,7 @@ final parentAnnouncementsProvider =
         .toList();
   } catch (e) {
     AppLogger().warning('parentAnnouncementsProvider failed', error: e);
-    return <Announcement>[];
+    rethrow;
   }
 });
 
@@ -300,7 +302,7 @@ final parentHifzProgressProvider =
         );
   } catch (e) {
     AppLogger().warning('parentHifzProgressProvider failed', error: e);
-    return <String, StudentHifzProgress>{};
+    rethrow;
   }
 });
 
@@ -320,7 +322,7 @@ final parentNamazRecentProvider =
         );
   } catch (e) {
     AppLogger().warning('parentNamazRecentProvider failed', error: e);
-    return <NamazDailyRecord>[];
+    rethrow;
   }
 });
 
@@ -341,7 +343,7 @@ final parentHifzRecentProvider =
         );
   } catch (e) {
     AppLogger().warning('parentHifzRecentProvider failed', error: e);
-    return <HifzDailyRecord>[];
+    rethrow;
   }
 });
 
@@ -362,7 +364,7 @@ final parentTarbiyatRecentProvider =
         );
   } catch (e) {
     AppLogger().warning('parentTarbiyatRecentProvider failed', error: e);
-    return <TarbiyatDailyRecord>[];
+    rethrow;
   }
 });
 
@@ -477,7 +479,7 @@ final parentHomeworkProvider = FutureProvider.autoDispose.family<
     ];
   } catch (e) {
     AppLogger().warning('parentHomeworkProvider failed', error: e);
-    return const [];
+    rethrow;
   }
 });
 
@@ -508,10 +510,7 @@ final parentTimetableProvider = FutureProvider.autoDispose.family<
     return (periods: periods, entries: entries);
   } catch (e) {
     AppLogger().warning('parentTimetableProvider failed', error: e);
-    return (
-      periods: const <TimetablePeriod>[],
-      entries: const <TimetableEntry>[],
-    );
+    rethrow;
   }
 });
 

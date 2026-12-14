@@ -105,7 +105,12 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       );
     } catch (e) {
       AppLogger().warning('LibraryNotifier.load failed', error: e);
-      state = state.copyWith(isLoading: false);
+      // F3: surface the failure — previously load() swallowed it
+      // and the screen fake-emptied as «کوئی کتاب نہیں».
+      state = state.copyWith(
+        isLoading: false,
+        error: 'کتب خانہ لوڈ کرنے میں خطا',
+      );
     }
   }
 

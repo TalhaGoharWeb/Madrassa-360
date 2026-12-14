@@ -16,7 +16,9 @@ extension _ResultsView on _ResultsScreenState {
         if (classesAsync.isLoading || resultsAsync.isLoading) {
           return const M360LoadingState();
         }
-        if (resultsAsync.hasError) {
+        // F1: a failed class load must not fake-empty the filter
+        // (classesAsync error was previously masked by valueOrNull).
+        if (resultsAsync.hasError || classesAsync.hasError) {
           return M360ErrorState(
             message: 'نتائج لوڈ کرنے میں خطا',
             onRetry: () {

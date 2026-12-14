@@ -1,9 +1,13 @@
 /// میری جماعتیں — استاد کی تفویض شدہ جماعتیں
 /// The teacher's own classes (Phase 7a).
 ///
-/// Lists ONLY the classes assigned to the signed-in teacher
-/// ([teacherAssignmentsProvider], tenant-scoped). Tapping a class opens
-/// attendance pre-selected for that class.
+/// S3: lists the scope-aware picker classes
+/// ([teacherAssignedClassesProvider], tenant-scoped) — assigned
+/// classes for a teacher, every class for an unrestricted-scope
+/// holder (owner/admin, who previously saw «ابھی کوئی جماعت
+/// تفویض نہیں» despite classes existing). Assignment
+/// subject/year still rides as the subtitle where present.
+/// Tapping a class opens attendance pre-selected for that class.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,20 +26,23 @@ class MyClassesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final assignmentsAsync = ref.watch(teacherAssignmentsProvider);
+    final classesAsync = ref.watch(teacherAssignedClassesProvider);
+    final assignments = ref.watch(teacherAssignmentsProvider).valueOrNull ??
+        const <TeacherClassAssignment>[];
 
     return ShellPageBody(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      child: assignmentsAsync.when(
+      child: classesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) => Center(
-          child: Text(
-            'جماعتیں لوڈ کرنے میں خطا',
-            style: AppTypography.labelNastaliq,
-          ),
+        error: (_, __) => M360ErrorState(
+          message: 'جماعتیں لوڈ کرنے میں خطا',
+          onRetry: () {
+            ref.invalidate(teacherAssignedClassesProvider);
+            ref.invalidate(teacherAssignmentsProvider);
+          },
         ),
-        data: (assignments) {
-          if (assignments.isEmpty) {
+        data: (classes) {
+          if (classes.isEmpty) {
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(M360Spacing.xl),
@@ -51,15 +58,23 @@ class MyClassesScreen extends ConsumerWidget {
           }
           return ListView.separated(
             padding: const EdgeInsets.all(M360Spacing.md),
-            itemCount: assignments.length,
+            itemCount: classes.length,
             separatorBuilder: (_, __) => const SizedBox(height: 10),
             itemBuilder: (context, i) {
-              final a = assignments[i];
-              final subtitle = [
-                if (a.subject.isNotEmpty) a.subject,
-                if (a.academicYear != null && a.academicYear!.isNotEmpty)
-                  a.academicYear!,
-              ].join(' • ');
+              final cls = classes[i];
+              final mine = [
+                for (final a in assignments)
+                  if (a.classId == cls.id) a,
+              ];
+              final subtitle = <String>{
+                ...unionEntrySubjects(
+                  assignmentSubjects: [for (final a in mine) a.subject],
+                  timetableSubjects: const [],
+                ),
+                for (final a in mine)
+                  if (a.academicYear != null && a.academicYear!.isNotEmpty)
+                    a.academicYear!,
+              }.join(' • ');
               // REG-P2-008: the tap used to push AttendanceScreen
               // unconditionally, bypassing the shell's attendance-permission
               // filter (nav_destinations.dart: attendance requires
@@ -82,8 +97,7 @@ class MyClassesScreen extends ConsumerWidget {
                   }
                   Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) =>
-                          AttendanceScreen(initialClassId: a.classId),
+                      builder: (_) => AttendanceScreen(initialClassId: cls.id),
                     ),
                   );
                 },
@@ -120,7 +134,7 @@ class MyClassesScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(a.className, style: AppTypography.titleMedium),
+                            Text(cls.name, style: AppTypography.titleMedium),
                             if (subtitle.isNotEmpty)
                               Text(subtitle,
                                   style: AppTypography.labelNastaliq.copyWith(

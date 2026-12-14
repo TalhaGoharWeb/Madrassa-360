@@ -152,29 +152,36 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       ),
       body: state.isLoading
           ? const M360LoadingState()
-          : TabBarView(
-              controller: _tabs,
-              children: [
-                _BooksList(
-                  books: visibleBooks,
-                  issues: state.issues,
-                  canManage: canManage,
-                  canIssue: canIssue,
-                  madrasaId: widget.madrasaId,
+          : (state.error != null && state.books.isEmpty && state.issues.isEmpty)
+              ? M360ErrorState(
+                  message: 'کتب خانہ لوڈ کرنے میں خطا',
+                  onRetry: () => ref
+                      .read(libraryProvider.notifier)
+                      .load(madrasaId: widget.madrasaId),
+                )
+              : TabBarView(
+                  controller: _tabs,
+                  children: [
+                    _BooksList(
+                      books: visibleBooks,
+                      issues: state.issues,
+                      canManage: canManage,
+                      canIssue: canIssue,
+                      madrasaId: widget.madrasaId,
+                    ),
+                    _IssuesList(
+                      issues: state.issues.where((i) => !i.isReturned).toList(),
+                      allIssues: state.issues,
+                      canIssue: canIssue,
+                    ),
+                    _IssuesList(
+                      issues: state.issues.where((i) => i.isOverdue).toList(),
+                      allIssues: state.issues,
+                      canIssue: canIssue,
+                      isOverdue: true,
+                    ),
+                  ],
                 ),
-                _IssuesList(
-                  issues: state.issues.where((i) => !i.isReturned).toList(),
-                  allIssues: state.issues,
-                  canIssue: canIssue,
-                ),
-                _IssuesList(
-                  issues: state.issues.where((i) => i.isOverdue).toList(),
-                  allIssues: state.issues,
-                  canIssue: canIssue,
-                  isOverdue: true,
-                ),
-              ],
-            ),
     );
   }
 

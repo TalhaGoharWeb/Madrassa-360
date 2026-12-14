@@ -7,6 +7,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/observability/app_logger.dart';
 import '../core/services/tenant_context.dart';
 import '../core/utils/date_utils.dart' as app_date;
 import '../core/utils/money_format.dart';
@@ -117,9 +118,10 @@ final teacherDayScheduleProvider =
         ));
       }
     }
-  } catch (_) {
-    // Timetable unavailable (offline/pre-075 server): schedule
-    // falls back to attendance events only.
+  } catch (e) {
+    // Deliberate fallback: timetable unavailable (offline/pre-075
+    // server) — schedule falls back to attendance events only.
+    AppLogger().warning('teacherDaySchedule timetable unavailable', error: e);
   }
 
   final assignments = await assignmentsFuture;
@@ -285,8 +287,10 @@ final principalDayScheduleProvider =
       ));
       break;
     }
-  } catch (_) {
-    // Timetable unavailable: announcements/admissions still show.
+  } catch (e) {
+    // Deliberate fallback: timetable unavailable —
+    // announcements/admissions still show.
+    AppLogger().warning('principalDaySchedule timetable unavailable', error: e);
   }
 
   final announcements = ref.watch(announcementListProvider);

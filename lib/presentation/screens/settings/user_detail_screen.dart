@@ -137,6 +137,24 @@ class _UserDetailScreenState extends ConsumerState<UserDetailScreen> {
               .read(roleUxRepositoryProvider)
               .assignedClasses(tenantId: tenantId, userId: _user.id),
           builder: (context, snap) {
+            if (snap.hasError) {
+              return UxCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const UxEmptyState(
+                      icon: Icons.error_outline,
+                      title: 'مقرر کردہ جماعتیں لوڈ نہیں ہو سکیں',
+                      hint: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+                    ),
+                    M360TertiaryButton(
+                      label: 'دوبارہ کوشش کریں',
+                      onPressed: () => setState(() {}),
+                    ),
+                  ],
+                ),
+              );
+            }
             final classes = snap.data ?? const [];
             if (classes.isEmpty) return const SizedBox.shrink();
             return UxCard(
@@ -343,6 +361,24 @@ class _UserDetailScreenState extends ConsumerState<UserDetailScreen> {
           builder: (context, snap) {
             if (snap.connectionState == ConnectionState.waiting) {
               return const UxCard(child: M360LoadingState(itemCount: 2));
+            }
+            if (snap.hasError) {
+              return UxCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const UxEmptyState(
+                      icon: Icons.error_outline,
+                      title: 'سرگرمی لوڈ نہیں ہو سکی',
+                      hint: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+                    ),
+                    M360TertiaryButton(
+                      label: 'دوبارہ کوشش کریں',
+                      onPressed: () => setState(() {}),
+                    ),
+                  ],
+                ),
+              );
             }
             final rows = snap.data ?? const [];
             if (rows.isEmpty) {
