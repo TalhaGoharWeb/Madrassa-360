@@ -27,6 +27,15 @@ void main() {
     expect(sql, contains('i.indnatts = 2'));
   });
 
+  test('indkey containment casts both sides to int[] (staging '
+      'integer[] @> smallint[] regression)', () {
+    // pg_index.indkey is int2vector, pg_attribute.attnum is int2:
+    // int[] @> smallint[] has no operator and failed staging.
+    expect(sql, contains("string_to_array(i.indkey::text, ' ')::int[]"));
+    expect('attnum::int'.allMatches(sql).length, greaterThanOrEqualTo(2));
+    expect(sql, isNot(contains('(SELECT attnum FROM pg_attribute')));
+  });
+
   test('fk guard also checks pg_class name collision', () {
     expect(sql, contains('c.relname = v_fk'));
   });

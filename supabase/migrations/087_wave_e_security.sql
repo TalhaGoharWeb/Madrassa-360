@@ -1457,12 +1457,14 @@ BEGIN
                 AND i.indisunique
                 AND i.indpred IS NULL
                 AND i.indnatts = 2
+                -- indkey is int2vector; attnum is int2. Cast BOTH
+                -- sides to int[] or PG raises integer[] @> smallint[].
                 AND string_to_array(i.indkey::text, ' ')::int[]
                     @> ARRAY[
-                      (SELECT attnum FROM pg_attribute
+                      (SELECT attnum::int FROM pg_attribute
                         WHERE attrelid = i.indrelid
                           AND attname = 'id'),
-                      (SELECT attnum FROM pg_attribute
+                      (SELECT attnum::int FROM pg_attribute
                         WHERE attrelid = i.indrelid
                           AND attname = 'tenant_id')]
            ) THEN
