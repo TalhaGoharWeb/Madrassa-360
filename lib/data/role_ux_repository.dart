@@ -617,7 +617,7 @@ class SupabaseRoleUxRepository implements RoleUxRepository {
       final rows = await fetchAllPages(
         (from, to) => _client
             .from('teacher_class_assignments')
-            .select('class_id, classes(name)')
+            .select('class_id, classes!teacher_class_assignments_class_id_fkey(name)')
             .eq('tenant_id', tenantId)
             .eq('teacher_user_id', userId)
             .eq('is_active', true)

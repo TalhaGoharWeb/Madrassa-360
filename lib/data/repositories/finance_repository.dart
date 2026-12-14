@@ -632,7 +632,7 @@ class LocalFinanceRepository implements IFinanceRepository {
 
   // ── invoices (reads: remote) ──
 
-  static const _invoiceSelect = '*, students(name)';
+  static const _invoiceSelect = '*, students!invoices_student_id_fkey(name)';
 
   @override
   Future<List<Invoice>> getInvoices(
@@ -887,7 +887,7 @@ class LocalFinanceRepository implements IFinanceRepository {
 
   // ── payments (reads: remote) ──
 
-  static const _paymentSelect = '*, students(name)';
+  static const _paymentSelect = '*, students!payments_student_id_fkey(name)';
 
   @override
   Future<List<Payment>> getPayments(

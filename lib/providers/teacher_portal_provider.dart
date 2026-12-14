@@ -10,6 +10,8 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/observability/app_logger.dart';
+import '../core/constants/app_permissions.dart';
+import '../core/services/scope_service.dart';
 import '../core/services/supabase_service.dart';
 import '../core/services/tenant_context.dart';
 import '../core/utils/paged_query.dart';
@@ -95,7 +97,7 @@ final teacherAssignmentsProvider =
     return await fetchAllPages(
       (from, to) => SupabaseService.client
           .from('teacher_class_assignments')
-          .select('*, classes(name)')
+          .select('*, classes!teacher_class_assignments_class_id_fkey(name)')
           .eq('teacher_user_id', userId)
           .eq('tenant_id', tenantId)
           .eq('is_active', true)
@@ -116,23 +118,54 @@ final teacherAssignedClassIdsProvider = Provider<List<String>>((ref) {
   return assignments.map((a) => a.classId).toList();
 });
 
-/// Full class rows for the teacher's assignments (tenant-scoped).
+/// Which classes the attendance/results pickers may offer.
+///
+/// Null = every class in the tenant: the caller's attendance scope
+/// is unrestricted (`all`), e.g. the tenant owner/admin, who holds
+/// no teacher_class_assignments row yet must mark any register
+/// (phone check 14 Dec 2026: owner saw «آپ کو کوئی جماعت تفویض نہیں
+/// کی گئی»). Otherwise the union of explicit assignments and any
+/// class-scoped grant. Fail-closed scope loads (empty set) keep the
+/// assignment-only behaviour; RLS remains the real enforcement.
+Set<String>? resolveAttendanceClassIds({
+  required List<String> assignedClassIds,
+  required Set<String>? markScopeClassIds,
+  required Set<String>? viewScopeClassIds,
+}) {
+  if (markScopeClassIds == null || viewScopeClassIds == null) return null;
+  return {...assignedClassIds, ...markScopeClassIds, ...viewScopeClassIds};
+}
+
+/// Full class rows for the attendance/results pickers
+/// (tenant-scoped): assigned classes for teachers, every class
+/// for unrestricted-scope holders (owner/admin).
 final teacherAssignedClassesProvider =
     FutureProvider<List<AssignedClass>>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
-  final classIds = ref.watch(teacherAssignedClassIdsProvider);
-  if (tenantId == null || classIds.isEmpty) return <AssignedClass>[];
+  final assignedIds = ref.watch(teacherAssignedClassIdsProvider);
+  if (tenantId == null) return <AssignedClass>[];
 
   try {
+    final scopes = ref.read(scopeServiceProvider);
+    final classIds = resolveAttendanceClassIds(
+      assignedClassIds: assignedIds,
+      markScopeClassIds:
+          await scopes.classIdsInScope(AppPermissions.markAttendance),
+      viewScopeClassIds:
+          await scopes.classIdsInScope(AppPermissions.viewAttendance),
+    );
+    if (classIds != null && classIds.isEmpty) return <AssignedClass>[];
     return await fetchAllPages(
-      (from, to) => SupabaseService.client
-          .from('classes')
-          .select('id, name, darja_id')
-          .eq('tenant_id', tenantId)
-          .inFilter('id', classIds)
-          .order('name')
-          .order('id')
-          .range(from, to),
+      (from, to) {
+        var query = SupabaseService.client
+            .from('classes')
+            .select('id, name, darja_id')
+            .eq('tenant_id', tenantId);
+        if (classIds != null) {
+          query = query.inFilter('id', classIds.toList());
+        }
+        return query.order('name').order('id').range(from, to);
+      },
       AssignedClass.fromJson,
     );
   } catch (e) {

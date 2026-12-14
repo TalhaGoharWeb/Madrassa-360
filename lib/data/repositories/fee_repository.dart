@@ -362,7 +362,8 @@ class LocalFeeRepository implements IFeeRepository {
   // students.classes.name into studentClass; without the embed the
   // class was always '' and fee tiles led with a dangling dash
   // («- ستمبر 2026», phase 11).
-  static const _select = '*, students(name, roll_no, classes(name))';
+  static const _select = '*, students!fees_student_id_fkey(name, roll_no, '
+      'classes!students_class_id_fkey(name))';
 
   // ── Reads: REMOTE (documented exception — no local fees table) ──
   //

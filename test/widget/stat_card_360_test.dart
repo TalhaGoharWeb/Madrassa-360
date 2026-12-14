@@ -166,8 +166,6 @@ void main() {
     testWidgets('narrow card puts icon + value on one row, label below',
         (tester) async {
       await _pumpCard(tester, width: 160, value: '2', label: 'Total madrasas');
-      // The label is NOT inside a Row — it is a full-width row of its
-      // own below the icon + value row, so it gets the whole card width.
       expect(
         find.ancestor(
           of: find.text('Total madrasas'),
@@ -175,14 +173,20 @@ void main() {
         ),
         findsNothing,
       );
-      // Icon and value share a row: their vertical centres align.
       final iconCenter = tester.getCenter(find.byIcon(Icons.school_outlined));
       final valueCenter = tester.getCenter(find.text('2'));
       expect((iconCenter.dy - valueCenter.dy).abs(), lessThan(2));
-      // The label sits below the value row.
       final valueRect = tester.getRect(find.text('2'));
       final labelRect = tester.getRect(find.text('Total madrasas'));
       expect(labelRect.top, greaterThanOrEqualTo(valueRect.bottom));
+    });
+
+    testWidgets('money value «4,050 روپے» not truncated at 174dp',
+        (tester) async {
+      // Dashboard 2-per-row cell at 360dp: (360 - 12) / 2 = 174.
+      await _pumpCard(tester,
+          width: 174, value: '4,050 روپے', label: 'بقایا فیس');
+      _expectValueOneLine(tester, '4,050 روپے');
     });
   });
 }

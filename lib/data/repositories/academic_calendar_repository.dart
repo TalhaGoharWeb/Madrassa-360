@@ -318,7 +318,7 @@ class AcademicCalendarRepository implements IAcademicCalendarRepository {
     final classRows = await fetchAllPages(
       (from, to) => _client
           .from('classes')
-          .select('id, name, darjas(name)')
+          .select('id, name, darjas!classes_darja_id_fkey(name)')
           .eq('tenant_id', tenantId)
           .order('name')
           .order('id')

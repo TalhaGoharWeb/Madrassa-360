@@ -96,7 +96,8 @@ final parentChildrenProvider = FutureProvider<List<Student>>((ref) async {
     final rows = await fetchAllPages(
       (from, to) => SupabaseService.client
           .from('students')
-          .select('*, classes(name, darjas(name))')
+          .select('*, classes!students_class_id_fkey(name, '
+              'darjas!classes_darja_id_fkey(name))')
           .eq('tenant_id', tenantId)
           .inFilter('id', childIds)
           .isFilter('deleted_at', null)

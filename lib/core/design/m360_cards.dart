@@ -241,6 +241,11 @@ class M360StatCard extends StatelessWidget {
         final valueText = ExcludeSemantics(
           child: M360ScaleDownText(
             value,
+            // Phone check 14 Dec 2026: «4,050 روپے» ellipsized beside
+            // the icon at the default 0.75 floor («…4,050 ر»). A stat
+            // value is short and numeric — allow deeper shrink; the
+            // 15sp effective floor still guards readability.
+            minScale: 0.45,
             style: AppTypography.bodyLarge.copyWith(
               fontSize: 28,
               fontWeight: FontWeight.w700,
