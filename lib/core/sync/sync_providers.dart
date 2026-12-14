@@ -24,6 +24,9 @@ import 'sync_engine.dart';
 /// and reach both the database and the sync wiring from one place.
 export '../../data/local/database_provider.dart';
 
+/// Wave G (NEW-H2): Urdu badge copy for a converging pull backlog.
+export 'sync_engine.dart' show pullBacklogUrdu;
+
 // ─────────────────────────────────────────────
 // Engine lifecycle (recreated on tenant switch)
 // ─────────────────────────────────────────────
@@ -254,6 +257,7 @@ class SyncStatus {
     required this.isOnline,
     required this.pendingCount,
     required this.lastSyncAt,
+    this.pullBacklog = false,
   });
 
   /// True when the engine believes the device is online. Null (unknown)
@@ -266,6 +270,11 @@ class SyncStatus {
 
   /// Last completed sync, or null when no sync has finished yet.
   final DateTime? lastSyncAt;
+
+  /// Wave G (NEW-H2): a capped pull still has backlog converging
+  /// (first sync on a new device). The badge shows "still
+  /// arriving" instead of claiming fully synced.
+  final bool pullBacklog;
 }
 
 /// Connectivity from the engine's public stream (phase 7). Yields the
@@ -292,5 +301,9 @@ final syncStatusProvider = Provider<SyncStatus>((ref) {
     isOnline: isOnline,
     pendingCount: pendingCount,
     lastSyncAt: lastSyncAt,
+    // Read at rebuild time: pendingSyncCountProvider re-emits on
+    // every engine event (incl. pullCompleted, after the backlog
+    // flag is set), which rebuilds this provider with fresh state.
+    pullBacklog: ref.watch(syncEngineProvider)?.pullBacklogPending ?? false,
   );
 });
