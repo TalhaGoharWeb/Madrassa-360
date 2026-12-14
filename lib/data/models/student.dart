@@ -169,7 +169,8 @@ class Student {
 
   /// Build from a Supabase row.
   /// Pass [selectWithJoin: true] when the query includes
-  /// `.select('*, darjas(name), classes(name)')`.
+  /// `.select('*, darjas!students_darja_id_fkey(name), classes!students_class_id_fkey(name)')`
+  /// (FK hints required — 087 composite FKs make bare embeds ambiguous).
   factory Student.fromJson(Map<String, dynamic> json) {
     final status = json['status'] as String? ?? statusActive;
     final legacyAddress = _s(json['address']);
