@@ -100,6 +100,48 @@ part 'sync_conflicts.dart';
 part 'sync_dead_letters.dart';
 part 'sync_pull.dart';
 
+/// Wave F (wake loop): how long until the next wake-triggered sync
+/// cycle, or null for no wake (the periodic timer is the backstop).
+///
+/// * Backlog (due queue rows or a capped pull) + progress in the
+///   last cycle → prompt [backlogDelayMs] re-wake, so a capped
+///   backlog keeps draining cycle after cycle.
+/// * Backlog without progress (offline, server-outdated, repeated
+///   failure) → exponential backoff from [backoffBaseMs], doubling
+///   per consecutive no-progress cycle, capped at [periodicMs].
+///   This replaces the old unconditional 1 s loop.
+/// * No backlog → wake at the next failed row's retry time.
+/// * Auth-paused → no wake; re-login ([SyncEngine.clearAuthPaused])
+///   is the trigger, not a timer.
+///
+/// Pure for testing.
+@visibleForTesting
+int? computeWakeDelayMs({
+  required bool backlog,
+  required bool fastEligible,
+  required bool authPaused,
+  required int noProgressStreak,
+  required int? nextRetryInMs,
+  required int periodicMs,
+  int backoffBaseMs = 5000,
+  int backlogDelayMs = 1000,
+}) {
+  if (authPaused) return null;
+  final cap = periodicMs < 0 ? 0 : periodicMs;
+  if (backlog) {
+    if (fastEligible) return backlogDelayMs < cap ? backlogDelayMs : cap;
+    final step = noProgressStreak < 1
+        ? 0
+        : (noProgressStreak - 1 > 10 ? 10 : noProgressStreak - 1);
+    var delay = backoffBaseMs << step;
+    if (delay < backoffBaseMs) delay = backoffBaseMs; // overflow guard
+    return delay > cap ? cap : delay;
+  }
+  if (nextRetryInMs == null) return null;
+  if (nextRetryInMs < 0) return 0;
+  return nextRetryInMs > cap ? cap : nextRetryInMs;
+}
+
 // ─────────────────────────────────────────────
 // SyncEngine
 // ─────────────────────────────────────────────
@@ -111,16 +153,43 @@ class SyncEngine {
     SyncTransport? transport,
     Future<bool> Function()? isOnlineOverride,
     Duration periodicInterval = const Duration(minutes: 5),
+    int pullPageSize = _pullPageSize,
+    int pullMaxPages = _pullMaxPages,
+    Duration wakeBackoffBase = const Duration(seconds: 5),
+    Duration backlogWakeDelay = const Duration(seconds: 1),
   })  : _db = db,
         _tenantId = tenantId,
         _transport = transport ?? SupabaseSyncTransport(),
         _isOnlineOverride = isOnlineOverride,
-        _periodicInterval = periodicInterval;
+        _periodicInterval = periodicInterval,
+        _pullPageSizeOverride = pullPageSize,
+        _pullMaxPagesOverride = pullMaxPages,
+        _wakeBackoffBase = wakeBackoffBase,
+        _backlogWakeDelay = backlogWakeDelay;
 
   /// PERF-H2: how often [start] re-runs a sync cycle even without
   /// connectivity changes, local writes or app-resume. Injectable
   /// so tests can use milliseconds.
   final Duration _periodicInterval;
+
+  /// Wave F (N1): pull page size / per-cycle page cap. Injectable so
+  /// regression tests can exercise the cap with a handful of rows
+  /// instead of 10,000. Production defaults are the constants in
+  /// sync_types.dart (500 × 20).
+  final int _pullPageSizeOverride;
+  final int _pullMaxPagesOverride;
+  int get _effectivePullPageSize =>
+      _pullPageSizeOverride < 1 ? 1 : _pullPageSizeOverride;
+  int get _effectivePullMaxPages =>
+      _pullMaxPagesOverride < 1 ? 1 : _pullMaxPagesOverride;
+
+  /// Wave F (wake loop): first no-progress wake delay; doubles per
+  /// consecutive no-progress cycle up to [_periodicInterval].
+  final Duration _wakeBackoffBase;
+
+  /// Wave F: prompt re-wake delay when a cycle made progress and a
+  /// push/pull backlog remains.
+  final Duration _backlogWakeDelay;
 
   final AppDatabase _db;
   final String _tenantId;
@@ -182,6 +251,47 @@ class SyncEngine {
   /// paused — retries are NOT burned. Cleared by [clearAuthPaused] after
   /// the user re-authenticates.
   bool _authPaused = false;
+
+  // ── Wave F: wake-loop / pull-backlog state ──────────────────
+  //
+  // The old wake armed a 1 s timer whenever due queue rows remained,
+  // regardless of whether the last cycle could do anything — offline
+  // or server-outdated, that re-ran a full pull ~1×/s forever. Now a
+  // prompt re-wake requires PROGRESS in the cycle that just ran
+  // (queue rows left the due set / reached a terminal state, or a
+  // pull watermark advanced with backlog remaining); otherwise the
+  // wake backs off exponentially toward the periodic interval.
+
+  /// A pull entity hit the per-cycle page cap with a full last page,
+  /// so more rows may remain. Set by pullOnce (sync_pull.dart).
+  bool _pullBacklogPending = false;
+
+  /// Watermark advancement (live + tombstone) in the latest pullOnce.
+  int _pullAdvanceThisCycle = 0;
+
+  /// Latest cycle earned a prompt backlog re-wake (see above).
+  bool _wakeFastEligible = false;
+
+  /// Consecutive cycles/wakes that made no progress (backoff step).
+  int _noProgressStreak = 0;
+
+  /// Pull quarantine auto-replay runs at most once per engine
+  /// instance (i.e. once per app session / tenant switch), so a
+  /// permanently bad row is not retried on every cycle.
+  bool _quarantineReplayAttempted = false;
+
+  /// sync_pull_quarantine DDL (incl. Wave F attempts columns) done.
+  bool _quarantineTableReady = false;
+
+  Duration? _debugNextWakeDelay;
+
+  /// Test seam: delay armed by the most recent wake scheduling.
+  @visibleForTesting
+  Duration? get debugNextWakeDelay => _debugNextWakeDelay;
+
+  /// Test seam: whether a capped pull left backlog for the next cycle.
+  @visibleForTesting
+  bool get debugPullBacklogPending => _pullBacklogPending;
 
   /// Whether the queue is paused due to an expired session (d6).
   /// The UI should show "re-login required" instead of a retry spinner.
@@ -350,13 +460,39 @@ class SyncEngine {
     }
     if (_authPaused) return; // d6: session dead — wait for re-login
     if (!await _isOnline()) {
+      // Wave F: offline is a no-progress cycle — back the wake off
+      // instead of re-checking (and, once a stray online read slips
+      // through, full-pulling) every second. The connectivity
+      // listener re-triggers immediately on reconnect.
+      _wakeFastEligible = false;
+      _noProgressStreak++;
       _scheduleBackoffWake();
       return;
     }
     _syncRunning = true;
+    // Wave F progress snapshot: [due rows, terminal rows]. A cycle
+    // earns a prompt backlog re-wake only if due rows drained or
+    // rows reached done/dead_letter, or a capped pull advanced.
+    var before = const [0, 0];
+    var cycleCompleted = false;
     try {
+      before = await _queueProgressSnapshot();
       await pushOnce();
       await pullOnce();
+      cycleCompleted = true;
+      final after = await _queueProgressSnapshot();
+      final pushProgress = after[0] < before[0] || after[1] > before[1];
+      final pullProgress = _pullAdvanceThisCycle > 0;
+      // Server-outdated: push cannot progress, so due queue rows
+      // alone never earn a 1 s re-wake (that was the full-pull loop);
+      // a capped pull that is still advancing may.
+      _wakeFastEligible = (_pullBacklogPending && pullProgress) ||
+          (pushProgress && !_serverOutdated && !_authPaused);
+      if (pushProgress || pullProgress) {
+        _noProgressStreak = 0;
+      } else {
+        _noProgressStreak++;
+      }
       await _purgeDoneQueue(); // d4: bounded outbox hygiene
       _lastSyncValue = DateTime.now();
       if (!_disposed) {
@@ -370,8 +506,14 @@ class SyncEngine {
       ErrorBoundary.logOnly(e, st, tag: 'sync/syncNow');
     } finally {
       _syncRunning = false;
+      if (!cycleCompleted) {
+        // Wave F: a cycle that threw earns no prompt re-wake.
+        _wakeFastEligible = false;
+        _noProgressStreak++;
+      }
       // PERF-H2: wake exactly when the next failed row's backoff
-      // expires instead of waiting for the periodic tick.
+      // expires instead of waiting for the periodic tick. Wave F:
+      // prompt only when the cycle made progress (see above).
       _scheduleBackoffWake();
       if (_syncQueued && !_disposed) {
         _syncQueued = false;
@@ -389,6 +531,34 @@ class SyncEngine {
     _fireAndForget(_armBackoffWake(), 'backoffWake');
   }
 
+  /// Wave F progress snapshot: [due pending/failed rows, terminal
+  /// done/dead_letter rows] for this tenant. Never throws — a failed
+  /// snapshot reads as "no progress", which only slows the wake.
+  Future<List<int>> _queueProgressSnapshot() async {
+    try {
+      final rows = await _db.customSelect(
+        "SELECT SUM(CASE WHEN sync_status IN ('pending','failed') AND "
+        '(next_retry_at IS NULL OR next_retry_at <= ?) '
+        'THEN 1 ELSE 0 END) AS due_rows, '
+        "SUM(CASE WHEN sync_status IN ('done','dead_letter') "
+        'THEN 1 ELSE 0 END) AS terminal_rows '
+        'FROM sync_queue WHERE tenant_id = ?',
+        variables: [
+          Variable.withInt(_nowMs()),
+          Variable.withString(_tenantId),
+        ],
+      ).get();
+      if (rows.isEmpty) return const [0, 0];
+      return [
+        (rows.first.data['due_rows'] as num?)?.toInt() ?? 0,
+        (rows.first.data['terminal_rows'] as num?)?.toInt() ?? 0,
+      ];
+    } catch (e) {
+      AppLogger().warning('SyncEngine progress snapshot failed', error: e);
+      return const [0, 0];
+    }
+  }
+
   Future<void> _armBackoffWake() async {
     try {
       final rows = await _db.customSelect(
@@ -404,21 +574,24 @@ class SyncEngine {
         ],
       ).get();
       if (_disposed || rows.isEmpty) return;
-      // Due work remains (cycle batch cap hit): continue promptly.
       final duePending = (rows.first.data['due_pending'] as num?)?.toInt() ?? 0;
-      if (duePending > 0) {
-        _wakeTimer?.cancel();
-        _wakeTimer = Timer(const Duration(seconds: 1), () {
-          _fireAndForget(syncNow(), 'backlogWakeSync');
-        });
-        return;
-      }
       final nextAt = (rows.first.data['next_at'] as num?)?.toInt();
-      if (nextAt == null) return;
-      var delayMs = nextAt - _nowMs() + 50;
-      if (delayMs < 0) delayMs = 0;
-      final capMs = _periodicInterval.inMilliseconds;
-      if (delayMs > capMs) delayMs = capMs;
+      // Wave F: due work / pull backlog re-wakes promptly ONLY when
+      // the last cycle made progress; offline / server-outdated /
+      // auth-paused cycles back off instead of looping at 1 s.
+      final delayMs = computeWakeDelayMs(
+        backlog: duePending > 0 || _pullBacklogPending,
+        fastEligible: _wakeFastEligible,
+        authPaused: _authPaused,
+        noProgressStreak: _noProgressStreak,
+        nextRetryInMs: nextAt == null ? null : nextAt - _nowMs() + 50,
+        periodicMs: _periodicInterval.inMilliseconds,
+        backoffBaseMs: _wakeBackoffBase.inMilliseconds,
+        backlogDelayMs: _backlogWakeDelay.inMilliseconds,
+      );
+      _debugNextWakeDelay =
+          delayMs == null ? null : Duration(milliseconds: delayMs);
+      if (delayMs == null) return;
       _wakeTimer?.cancel();
       _wakeTimer = Timer(Duration(milliseconds: delayMs), () {
         _fireAndForget(syncNow(), 'backoffWakeSync');

@@ -365,7 +365,11 @@ void main() {
           [0, 1, 2]);
     });
 
-    test('earlier failed op is NOT re-based over a newer op that succeeded',
+    // Wave F (N4): per-record head-of-line blocking supersedes the
+    // old overtake expectation — the newer op now WAITS behind the
+    // failed earlier op instead of applying first, so the older
+    // snapshot can never conflict-park over newer work.
+    test('earlier failed op blocks newer op; order preserved, newer wins',
         () async {
       final db = _openDb();
       final server = _FakeServer()
@@ -406,24 +410,26 @@ void main() {
       final queued = await _queue(db, 'p1');
       server.failOnceOpIds.add('${queued.first['operation_id']}');
 
-      await engine.pushOnce(); // op1 transport-fails, op2 applies (rev 2)
+      await engine.pushOnce(); // op1 transport-fails, op2 must wait
       var q = await _queue(db, 'p1');
       expect(q[0]['sync_status'], 'failed');
       expect(q[0]['base_revision'], 1,
           reason: 'older snapshot must keep its stale base');
-      expect(q[1]['sync_status'], 'done');
-      expect(server.row('payments', 'p1')!['amount'], 222);
+      expect(q[1]['sync_status'], 'pending',
+          reason: 'head-of-line: newer op waits behind failed earlier op');
+      expect(server.row('payments', 'p1')!['amount'], 100);
 
-      // Backoff expires: op1 retries with its stale base and must
-      // conflict-park (financial), never overwrite the newer amount.
+      // Backoff expires: op1 retries and applies (111, rev 2), then
+      // op2 drains in order re-based onto rev 2 (222, rev 3). The
+      // newer amount wins; nothing conflict-parks.
       await db.customUpdate('UPDATE sync_queue SET next_retry_at = 0 '
-          "WHERE sync_status = 'failed'");
+          "WHERE sync_status IN ('failed', 'pending')");
       await engine.pushOnce();
       q = await _queue(db, 'p1');
-      expect(q[0]['sync_status'], 'dead_letter');
-      expect(await _conflictCount(db), 1);
+      expect(q.map((r) => r['sync_status']), ['done', 'done']);
+      expect(await _conflictCount(db), 0);
       expect(server.row('payments', 'p1')!['amount'], 222);
-      expect(server.row('payments', 'p1')!['revision'], 2);
+      expect(server.row('payments', 'p1')!['revision'], 3);
     });
   });
 

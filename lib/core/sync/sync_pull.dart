@@ -6,14 +6,29 @@ extension SyncEnginePull on SyncEngine {
   // ── PULL ───────────────────────────────────────────────────
 
   /// Pull server changes per entity using `sync_state` watermarks.
+  ///
+  /// Wave F (N1): live and tombstone passes keep SEPARATE
+  /// watermarks and neither ever advances past the range it
+  /// actually fetched. The old single watermark was set to
+  /// max(live, tombstone), so when the live pass hit its
+  /// 10,000-row cap and a tombstone sat beyond it, every live row
+  /// between the cap and that tombstone was skipped forever
+  /// (permanent missing data on a new device). A capped pass now
+  /// leaves [_pullBacklogPending] set; the wake timer re-runs the
+  /// cycle promptly while progress is being made, and each cycle
+  /// resumes from its own watermark until both passes converge.
   Future<void> pullOnce() async {
+    _pullAdvanceThisCycle = 0;
     if (_authPaused) return; // d6: session dead — wait for re-login
     if (!await _isOnline()) return;
+    var backlog = false;
     for (final entity in _pullEntities) {
+      final advanceBefore = _pullAdvanceThisCycle;
       try {
-        await _pullEntity(entity);
+        if (await _pullEntity(entity)) backlog = true;
       } on SyncAuthException {
         // d6: pause the queue, surface re-login — don't swallow.
+        _pullBacklogPending = backlog;
         _onAuthExpired();
         return;
       } catch (e, st) {
@@ -21,28 +36,87 @@ extension SyncEnginePull on SyncEngine {
         // advances inside the transaction that applied the rows.
         // Phase 7: classify + log through the error boundary (same UX).
         ErrorBoundary.handleErrorSimple(e, st, tag: 'sync/pull:$entity');
+        // Partial progress before the failure: resume promptly.
+        if (_pullAdvanceThisCycle > advanceBefore) backlog = true;
+      }
+    }
+    _pullBacklogPending = backlog;
+    // Wave F: quarantined rows get one automatic replay attempt per
+    // engine session (e.g. after an app update fixes the envelope
+    // that rejected them). Manual replay stays available via
+    // [replayPullQuarantine]; failures keep the badge count honest.
+    if (!_quarantineReplayAttempted) {
+      _quarantineReplayAttempted = true;
+      try {
+        if (await pullQuarantineCount() > 0) {
+          await replayPullQuarantine();
+        }
+      } catch (e, st) {
+        ErrorBoundary.logOnly(e, st, tag: 'sync/pullQuarantineReplay');
       }
     }
     if (!_disposed) _events.add(SyncEvent.pullCompleted);
   }
 
-  Future<void> _pullEntity(String entity) async {
+  /// `sync_state` key for [entity]'s tombstone watermark. The live
+  /// watermark keeps the bare entity key (existing rows/tests); the
+  /// tombstone watermark is a sibling row in the same table — no
+  /// schema migration, and old app versions simply ignore it.
+  static String _tombstoneWatermarkKey(String entity) => '$entity#tomb';
+
+  /// Pull one entity. Returns true when a pass hit the per-cycle
+  /// page cap with a full last page (backlog may remain).
+  Future<bool> _pullEntity(String entity) async {
     final serverTable = _serverTables[entity]!;
-    final startWm = await _getWatermark(entity);
-    var liveMax = startWm;
+    final pageSize = _effectivePullPageSize;
+    final maxPages = _effectivePullMaxPages;
+    final liveStored = await _getWatermark(entity);
+    var liveMax = liveStored ?? 0;
+    final tombStored = await _getWatermark(_tombstoneWatermarkKey(entity));
+    var tombMax = tombStored ?? 0;
+    if (tombStored == null) {
+      if (liveMax > 0) {
+        // Pre-split state: the single legacy watermark was
+        // max(live, tombstone) and may already have jumped over
+        // un-fetched rows on either pass. The gap size is
+        // unknowable, so heal honestly: reset BOTH watermarks and
+        // re-pull the entity from scratch (bounded by the page
+        // cap + backlog wake; upserts/deletes are idempotent and
+        // protected rows are still skipped). Persisting the reset
+        // first means a crash mid-heal resumes from the split
+        // watermarks instead of resetting again.
+        AppLogger().warning(
+          'sync pull: pre-split watermark for $entity '
+          '($liveMax) — resetting live+tombstone to 0 to heal '
+          'any rows the old max() watermark jumped over',
+        );
+        liveMax = 0;
+        tombMax = 0;
+        await _db.transaction(() async {
+          await _setWatermark(entity, 0);
+          await _setWatermark(_tombstoneWatermarkKey(entity), 0);
+        });
+      } else {
+        // Fresh entity: record both watermarks so the pre-split
+        // heal above never triggers for it later.
+        if (liveStored == null) await _setWatermark(entity, 0);
+        await _setWatermark(_tombstoneWatermarkKey(entity), 0);
+      }
+    }
 
     // Rows the pull side must not clobber: unpushed local work (any
     // non-done queue entry) or rows parked in unresolved conflicts.
     final protected = await _protectedEntityIds(entity);
 
     // Pass 1: live rows (deleted_at IS NULL), paged by server_version.
-    var pages = 0;
-    while (pages++ < _pullMaxPages) {
+    // The live watermark advances ONLY over fetched live rows.
+    var liveCapped = false;
+    for (var page = 0; page < maxPages; page++) {
       final rows = await _transport.fetchLivePage(
         table: serverTable,
         tenantId: _tenantId,
         afterVersion: liveMax,
-        limit: _pullPageSize,
+        limit: pageSize,
       );
       if (rows.isEmpty) break;
 
@@ -72,24 +146,37 @@ extension SyncEnginePull on SyncEngine {
         }
         await _setWatermark(entity, pageMax);
       });
+      _pullAdvanceThisCycle += pageMax - liveMax;
+      final advanced = pageMax > liveMax;
       liveMax = pageMax;
-      if (rows.length < _pullPageSize) break;
+      if (rows.length < pageSize) break;
+      if (!advanced) {
+        // Full page but versions did not move (e.g. NULL
+        // server_version): re-fetching would return the same page.
+        // Report backlog without progress so the wake backs off
+        // instead of spinning.
+        liveCapped = true;
+        break;
+      }
+      if (page == maxPages - 1) liveCapped = true;
     }
 
-    // Pass 2: tombstones (deleted_at NOT NULL) since the ORIGINAL
-    // watermark — interleaved versions are safe because deletes are
-    // idempotent and the final watermark is max(live, tombstone).
-    var tombMax = startWm;
-    pages = 0;
-    while (pages++ < _pullMaxPages) {
+    // Pass 2: tombstones (deleted_at NOT NULL) from the TOMBSTONE
+    // watermark — never the live one, and its result never touches
+    // the live watermark (Wave F N1). Deletes are idempotent, and
+    // a row recreated on the server is no longer a tombstone, so
+    // replaying an old tombstone range cannot delete a live row.
+    var tombCapped = false;
+    for (var page = 0; page < maxPages; page++) {
       final tombs = await _transport.fetchTombstonePage(
         table: serverTable,
         tenantId: _tenantId,
         afterVersion: tombMax,
-        limit: _pullPageSize,
+        limit: pageSize,
       );
       if (tombs.isEmpty) break;
       final table = _localTables[entity]!;
+      var pageMax = tombMax;
       await _db.transaction(() async {
         for (final t in tombs) {
           final id = '${t['id']}';
@@ -100,6 +187,7 @@ extension SyncEnginePull on SyncEngine {
                 'DELETE FROM $table WHERE id = ? AND tenant_id = ?',
                 [id, _tenantId],
               );
+              await _clearQuarantine(entity, id);
             } catch (e, st) {
               // SYNC-H4: same quarantine rule as live rows — one bad
               // tombstone must not pin the entity watermark.
@@ -107,12 +195,21 @@ extension SyncEnginePull on SyncEngine {
               await _quarantineRow(entity, t, e);
             }
           }
-          tombMax = max(tombMax, _serverVersionOf(t));
+          pageMax = max(pageMax, _serverVersionOf(t));
         }
-        await _setWatermark(entity, max(liveMax, tombMax));
+        await _setWatermark(_tombstoneWatermarkKey(entity), pageMax);
       });
-      if (tombs.length < _pullPageSize) break;
+      _pullAdvanceThisCycle += pageMax - tombMax;
+      final advanced = pageMax > tombMax;
+      tombMax = pageMax;
+      if (tombs.length < pageSize) break;
+      if (!advanced) {
+        tombCapped = true;
+        break;
+      }
+      if (page == maxPages - 1) tombCapped = true;
     }
+    return liveCapped || tombCapped;
   }
 
   /// Entity ids the pull side must not touch for [entity].
@@ -133,20 +230,23 @@ extension SyncEnginePull on SyncEngine {
     return rows.map((r) => '${r.data['entity_id']}').toSet();
   }
 
-  Future<int> _getWatermark(String entity) async {
+  /// Stored watermark for [key] (entity, or entity#tomb), or null
+  /// when no row exists yet — null vs 0 distinguishes pre-split
+  /// state from a recorded fresh start (Wave F N1 heal).
+  Future<int?> _getWatermark(String key) async {
     final rows = await _db.customSelect(
       'SELECT last_server_version FROM sync_state '
       'WHERE entity = ? AND tenant_id = ? LIMIT 1',
       variables: [
-        Variable.withString(entity),
+        Variable.withString(key),
         Variable.withString(_tenantId),
       ],
     ).get();
-    if (rows.isEmpty) return 0;
+    if (rows.isEmpty) return null;
     return (rows.first.data['last_server_version'] as num?)?.toInt() ?? 0;
   }
 
-  Future<void> _setWatermark(String entity, int watermark) async {
+  Future<void> _setWatermark(String key, int watermark) async {
     await _db.customInsert(
       'INSERT INTO sync_state '
       '(entity, tenant_id, last_server_version, last_pull_at) '
@@ -155,7 +255,7 @@ extension SyncEnginePull on SyncEngine {
       'last_server_version = excluded.last_server_version, '
       'last_pull_at = excluded.last_pull_at',
       variables: [
-        Variable.withString(entity),
+        Variable.withString(key),
         Variable.withString(_tenantId),
         Variable.withInt(watermark),
         Variable.withInt(_nowMs()),
@@ -207,6 +307,10 @@ extension SyncEnginePull on SyncEngine {
           '(local server_revision $localServerRevision '
           '> pulled $serverRevision)',
         );
+        // Wave F: a quarantined older payload for this row is moot
+        // once local state is provably newer — clear it so replay
+        // can converge instead of re-failing forever.
+        await _clearQuarantine(entity, id);
         return;
       }
       try {
@@ -259,14 +363,36 @@ extension SyncEnginePull on SyncEngine {
   // refreshes payload/error instead of accumulating.
 
   Future<void> _ensureQuarantineTable() async {
+    if (_quarantineTableReady) return;
     await _db.customStatement(
       'CREATE TABLE IF NOT EXISTS sync_pull_quarantine ('
       'tenant_id TEXT NOT NULL, entity TEXT NOT NULL, '
       'entity_id TEXT NOT NULL, server_version INTEGER, '
       'payload_json TEXT NOT NULL, error TEXT, '
       'created_at INTEGER NOT NULL, '
+      'attempts INTEGER NOT NULL DEFAULT 0, '
+      'last_attempt_at INTEGER, '
       'PRIMARY KEY (tenant_id, entity, entity_id))',
     );
+    // Wave F: tables created by older app versions lack the replay
+    // bookkeeping columns — add them in place (raw table, no Drift
+    // schema bump; old versions ignore the extra columns).
+    final cols =
+        await _db.customSelect('PRAGMA table_info(sync_pull_quarantine)').get();
+    final names = cols.map((r) => '${r.data['name']}').toSet();
+    if (!names.contains('attempts')) {
+      await _db.customStatement(
+        'ALTER TABLE sync_pull_quarantine '
+        'ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+    if (!names.contains('last_attempt_at')) {
+      await _db.customStatement(
+        'ALTER TABLE sync_pull_quarantine '
+        'ADD COLUMN last_attempt_at INTEGER',
+      );
+    }
+    _quarantineTableReady = true;
   }
 
   Future<void> _quarantineRow(
@@ -328,6 +454,255 @@ extension SyncEnginePull on SyncEngine {
       AppLogger().warning('sync pull: quarantine count failed', error: e);
       return 0;
     }
+  }
+
+  // ── Wave F: quarantine replay ──────────────────────────────
+  //
+  // The badge count alone was unactionable: a quarantined row sat
+  // forever even after the cause (app version, envelope column,
+  // transient local state) was fixed. Replay re-applies the stored
+  // payload through the exact pull path; success clears the row,
+  // failure keeps it (error + attempt count refreshed, original
+  // created_at preserved) so the count stays honest. Rows with
+  // unpushed local work / unresolved conflicts are SKIPPED, never
+  // clobbered — they converge via push/review first.
+  //
+  // UI integration (conflict_review_screen.dart, other worker):
+  // list [pullQuarantineEntries] in a third tab/section titled
+  // [pullQuarantineTitleUrdu], button [pullQuarantineReplayUrdu]
+  // calling [replayPullQuarantine] (optionally per entry), then
+  // show [PullQuarantineReplayResult.urduSummary]. The badge
+  // refreshes via the localChanged event replay emits.
+
+  /// All quarantined pull rows for this tenant, oldest first.
+  Future<List<PullQuarantineEntry>> pullQuarantineEntries() async {
+    await _ensureQuarantineTable();
+    final rows = await _db.customSelect(
+      'SELECT entity, entity_id, server_version, payload_json, '
+      'error, created_at, attempts, last_attempt_at '
+      'FROM sync_pull_quarantine WHERE tenant_id = ? '
+      'ORDER BY created_at ASC, entity ASC, entity_id ASC',
+      variables: [Variable.withString(_tenantId)],
+    ).get();
+    return rows.map((r) {
+      Map<String, dynamic> payload = const {};
+      try {
+        final decoded = jsonDecode('${r.data['payload_json'] ?? '{}'}');
+        if (decoded is Map) payload = Map<String, dynamic>.from(decoded);
+      } catch (e) {
+        AppLogger().warning(
+          'sync pull: quarantine payload decode failed',
+          error: e,
+        );
+      }
+      return PullQuarantineEntry(
+        entity: '${r.data['entity']}',
+        entityId: '${r.data['entity_id']}',
+        serverVersion: (r.data['server_version'] as num?)?.toInt(),
+        payload: payload,
+        error: r.data['error'] as String?,
+        createdAtMs: (r.data['created_at'] as num?)?.toInt() ?? 0,
+        attempts: (r.data['attempts'] as num?)?.toInt() ?? 0,
+        lastAttemptAtMs: (r.data['last_attempt_at'] as num?)?.toInt(),
+      );
+    }).toList();
+  }
+
+  /// Re-attempt quarantined rows (all, or one [entity]/[entityId]).
+  /// Never throws for a single bad row; the result counts are exact
+  /// and [pullQuarantineCount] afterwards equals
+  /// `stillQuarantined + skippedProtected` (for a full replay).
+  Future<PullQuarantineReplayResult> replayPullQuarantine({
+    String? entity,
+    String? entityId,
+  }) async {
+    final entries = (await pullQuarantineEntries())
+        .where(
+          (e) =>
+              (entity == null || e.entity == entity) &&
+              (entityId == null || e.entityId == entityId),
+        )
+        .toList();
+    var cleared = 0;
+    var still = 0;
+    var skipped = 0;
+    final protectedCache = <String, Set<String>>{};
+    for (final entry in entries) {
+      final protected = protectedCache[entry.entity] ??=
+          await _protectedEntityIds(entry.entity);
+      if (protected.contains(entry.entityId)) {
+        skipped++;
+        continue;
+      }
+      try {
+        await _db.transaction(() async {
+          if (entry.payload['deleted_at'] != null) {
+            // Tombstone payload: replay the delete.
+            final table = _localTables[entry.entity];
+            if (table == null) {
+              throw StateError(
+                'quarantine replay: no local table for ${entry.entity}',
+              );
+            }
+            await _db.customStatement(
+              'DELETE FROM $table WHERE id = ? AND tenant_id = ?',
+              [entry.entityId, _tenantId],
+            );
+            await _clearQuarantine(entry.entity, entry.entityId);
+          } else {
+            // Live payload: same apply path as pull (stale guard,
+            // merge, envelope). Clears quarantine on success, and
+            // also when local state is provably newer (stale).
+            await _applyServerRow(entry.entity, entry.payload);
+            // _applyServerRow is a no-op for entities without a
+            // local table; such a row can never land, so do not
+            // pretend it cleared.
+            if (_localTables[entry.entity] == null) {
+              throw StateError(
+                'quarantine replay: no local table for ${entry.entity}',
+              );
+            }
+          }
+        });
+        // Verify the row actually left quarantine (apply paths
+        // clear it; anything else must not count as success).
+        if (await _isQuarantined(entry.entity, entry.entityId)) {
+          still++;
+          await _recordQuarantineAttempt(
+            entry,
+            'replay did not clear quarantine',
+          );
+        } else {
+          cleared++;
+        }
+      } catch (e, st) {
+        ErrorBoundary.logOnly(
+          e,
+          st,
+          tag: 'sync/pullQuarantineReplay:${entry.entity}',
+        );
+        still++;
+        await _recordQuarantineAttempt(entry, '$e');
+      }
+    }
+    if (entries.isNotEmpty && !_disposed) {
+      // Refresh badge / review lists (pendingSyncCountProvider
+      // listens to every engine event).
+      _events.add(SyncEvent.localChanged);
+    }
+    return PullQuarantineReplayResult(
+      attempted: entries.length,
+      cleared: cleared,
+      stillQuarantined: still,
+      skippedProtected: skipped,
+    );
+  }
+
+  Future<bool> _isQuarantined(String entity, String id) async {
+    await _ensureQuarantineTable();
+    final rows = await _db.customSelect(
+      'SELECT 1 FROM sync_pull_quarantine WHERE tenant_id = ? '
+      'AND entity = ? AND entity_id = ? LIMIT 1',
+      variables: [
+        Variable.withString(_tenantId),
+        Variable.withString(entity),
+        Variable.withString(id),
+      ],
+    ).get();
+    return rows.isNotEmpty;
+  }
+
+  /// Refresh error/attempt bookkeeping after a failed replay,
+  /// preserving the original payload and created_at.
+  Future<void> _recordQuarantineAttempt(
+    PullQuarantineEntry entry,
+    String error,
+  ) async {
+    try {
+      await _ensureQuarantineTable();
+      await _db.customUpdate(
+        'UPDATE sync_pull_quarantine SET error = ?, '
+        'attempts = attempts + 1, last_attempt_at = ? '
+        'WHERE tenant_id = ? AND entity = ? AND entity_id = ?',
+        variables: [
+          Variable.withString(error),
+          Variable.withInt(_nowMs()),
+          Variable.withString(_tenantId),
+          Variable.withString(entry.entity),
+          Variable.withString(entry.entityId),
+        ],
+      );
+    } catch (e) {
+      AppLogger().warning(
+        'sync pull: quarantine attempt record failed',
+        error: e,
+      );
+    }
+  }
+}
+
+/// Urdu title for the quarantine review surface.
+const String pullQuarantineTitleUrdu = 'رکی ہوئی سرور معلومات';
+
+/// Urdu label for the replay action.
+const String pullQuarantineReplayUrdu = 'دوبارہ کوشش کریں';
+
+/// One quarantined pull row (Wave F replay API).
+class PullQuarantineEntry {
+  final String entity;
+  final String entityId;
+  final int? serverVersion;
+  final Map<String, dynamic> payload;
+  final String? error;
+  final int createdAtMs;
+  final int attempts;
+  final int? lastAttemptAtMs;
+
+  const PullQuarantineEntry({
+    required this.entity,
+    required this.entityId,
+    required this.serverVersion,
+    required this.payload,
+    required this.error,
+    required this.createdAtMs,
+    required this.attempts,
+    required this.lastAttemptAtMs,
+  });
+
+  bool get isTombstone => payload['deleted_at'] != null;
+
+  DateTime get createdAt =>
+      DateTime.fromMillisecondsSinceEpoch(createdAtMs, isUtc: true).toLocal();
+}
+
+/// Outcome of [SyncEnginePull.replayPullQuarantine].
+class PullQuarantineReplayResult {
+  final int attempted;
+  final int cleared;
+  final int stillQuarantined;
+  final int skippedProtected;
+
+  const PullQuarantineReplayResult({
+    required this.attempted,
+    required this.cleared,
+    required this.stillQuarantined,
+    required this.skippedProtected,
+  });
+
+  /// Honest Urdu summary for the review UI — never claims a row
+  /// landed when it is still quarantined or was skipped.
+  String get urduSummary {
+    if (attempted == 0) return 'کوئی رکی ہوئی معلومات نہیں ہے۔';
+    final parts = <String>['$cleared معلومات لگ گئیں'];
+    if (stillQuarantined > 0) {
+      parts.add('$stillQuarantined اب بھی رکی ہوئی ہیں');
+    }
+    if (skippedProtected > 0) {
+      parts.add(
+        '$skippedProtected مقامی تبدیلی کی وجہ سے چھوڑ دی گئیں',
+      );
+    }
+    return '${parts.join('، ')}۔';
   }
 }
 

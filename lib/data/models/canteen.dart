@@ -19,6 +19,12 @@ class CanteenItem {
   final int stock;
   final bool isActive;
 
+  /// Wave F: true only when the user explicitly changed the stock
+  /// figure in the edit form. An edit that merely carries the
+  /// loaded stock value must not write it back (sales may have
+  /// decremented server stock since the form opened).
+  final bool stockExplicitlySet;
+
   const CanteenItem({
     required this.id,
     required this.tenantId,
@@ -26,6 +32,7 @@ class CanteenItem {
     this.pricePaisa = 0,
     this.stock = 0,
     this.isActive = true,
+    this.stockExplicitlySet = false,
   });
 
   double get price => pricePaisa / 100;
@@ -46,6 +53,21 @@ class CanteenItem {
         'name': name,
         'price': pricePaisa / 100,
         'stock': stock,
+        'is_active': isActive,
+      };
+
+  /// Update payload for an EXISTING item (Wave F stock
+  /// resurrection): `stock` is omitted unless [includeStock] —
+  /// the caller explicitly changed the stock figure. The old edit
+  /// path sent the full row including the stock value loaded when
+  /// the form opened, so editing a name/price after sales had
+  /// decremented server stock silently resurrected the sold units
+  /// (stale local value overwrote the server's). Sales own stock
+  /// decrements (canteen_record_sale RPC); an item edit must not.
+  Map<String, dynamic> toUpdateJson({bool includeStock = false}) => {
+        'name': name,
+        'price': pricePaisa / 100,
+        if (includeStock) 'stock': stock,
         'is_active': isActive,
       };
 }

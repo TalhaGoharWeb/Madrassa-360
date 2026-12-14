@@ -77,16 +77,36 @@ extension SyncEngineDeadLetters on SyncEngine {
 
   /// Permanently discard one dead letter (explicit user action only —
   /// dead letters are never auto-purged). The local envelope row is left
-  /// untouched; only the queued op is dropped.
+  /// untouched; only the queued op is dropped. The review UI warns
+  /// explicitly that this leaves local and server permanently
+  /// diverged for that record (Wave F) — discarding is never silent.
   Future<void> discardDeadLetter(String operationId) async {
-    await _db.customUpdate(
-      'DELETE FROM sync_queue WHERE operation_id = ? AND tenant_id = ? '
-      "AND sync_status = 'dead_letter'",
-      variables: [
-        Variable.withString(operationId),
-        Variable.withString(_tenantId),
-      ],
-    );
+    final row = await _deadLetterRow(operationId);
+    await _db.transaction(() async {
+      await _db.customUpdate(
+        'DELETE FROM sync_queue WHERE operation_id = ? AND tenant_id = ? '
+        "AND sync_status = 'dead_letter'",
+        variables: [
+          Variable.withString(operationId),
+          Variable.withString(_tenantId),
+        ],
+      );
+      if (row != null) {
+        // Wave F (N4): the discarded row was head-of-line for its
+        // record — release later ops from their blocked stamp so
+        // the user's decision actually unblocks the record.
+        await _db.customUpdate(
+          'UPDATE sync_queue SET next_retry_at = NULL '
+          'WHERE tenant_id = ? AND entity = ? AND entity_id = ? '
+          "AND sync_status IN ('pending', 'failed')",
+          variables: [
+            Variable.withString(_tenantId),
+            Variable.withString(row.entity),
+            Variable.withString(row.entityId),
+          ],
+        );
+      }
+    });
     notifyLocalChange();
   }
 

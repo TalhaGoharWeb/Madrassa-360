@@ -163,7 +163,10 @@ extension SyncEngineConflicts on SyncEngine {
             Map<String, dynamic>? retry;
             try {
               retry = await _callSyncApply(
-                operationId: '${row.operationId}:dup-merge',
+                // Fresh id per attempt (Wave F): a fixed suffix
+                // re-used with a changed base/payload fingerprint
+                // dies as operation_id_reuse.
+                operationId: '${row.operationId}:dup-merge:${_uuid.v4()}',
                 entity: 'attendance',
                 entityId: serverId,
                 baseRevision: serverRevision,
@@ -237,8 +240,11 @@ extension SyncEngineConflicts on SyncEngine {
       retry = await _callSyncApply(
         // Fresh operation id: sync_apply_idempotent stores the first
         // conflict under the original id and would replay it verbatim
-        // instead of applying the rebased op.
-        operationId: '${row.operationId}:rebase',
+        // instead of applying the rebased op. Unique per attempt
+        // (Wave F): a fixed ':rebase' id re-sent with a newer
+        // serverRevision changes the request fingerprint under the
+        // same id and dies as operation_id_reuse.
+        operationId: '${row.operationId}:rebase:${_uuid.v4()}',
         entity: row.entity,
         entityId: row.entityId,
         baseRevision: serverRevision,
@@ -422,13 +428,25 @@ extension SyncEngineConflicts on SyncEngine {
           Variable.withString(_tenantId),
         ],
       );
-      return;
+    } else {
+      await _db.customUpdate(
+        "UPDATE sync_queue SET sync_status = 'done', last_error = NULL, "
+        'next_retry_at = NULL '
+        'WHERE tenant_id = ? AND entity = ? AND entity_id = ? '
+        "AND sync_status = 'dead_letter'",
+        variables: [
+          Variable.withString(_tenantId),
+          Variable.withString(conflict.entity),
+          Variable.withString(conflict.entityId),
+        ],
+      );
     }
+    // Wave F (N4): the parked row was head-of-line for its record;
+    // completing it releases later ops from their blocked stamp.
     await _db.customUpdate(
-      "UPDATE sync_queue SET sync_status = 'done', last_error = NULL, "
-      'next_retry_at = NULL '
+      'UPDATE sync_queue SET next_retry_at = NULL '
       'WHERE tenant_id = ? AND entity = ? AND entity_id = ? '
-      "AND sync_status = 'dead_letter'",
+      "AND sync_status IN ('pending', 'failed')",
       variables: [
         Variable.withString(_tenantId),
         Variable.withString(conflict.entity),
@@ -491,6 +509,12 @@ extension SyncEngineConflicts on SyncEngine {
         payload: conflict.cleanLocalPayload,
         baseRevision: freshBase,
       );
+      // Wave F: complete the PARKED dead-letter row this conflict
+      // was holding. The old path left it dead_letter forever —
+      // a permanent badge/logout count for work the user had
+      // already decided, and (head-of-line) a blocker in front of
+      // the freshly enqueued retry itself.
+      await _completeConflictQueueRow(conflict);
       await _markConflictResolved(conflict, 'retried_local');
     });
     notifyLocalChange();

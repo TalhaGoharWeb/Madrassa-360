@@ -1440,9 +1440,32 @@ BEGIN
     END IF;
 
     v_anchor := left('ux_' || r.ref_table || '_id_tenant', 63);
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint
-                    WHERE conrelid = ('public.' || r.ref_table)::regclass
-                      AND conname  = v_anchor) THEN
+    -- Skip if the anchor already exists in ANY form: earlier chain
+    -- migrations created some anchors as plain UNIQUE INDEXes (no
+    -- pg_constraint row), so a constraint-only check collided with
+    -- 'relation ux_students_id_tenant already exists' on staging.
+    -- Also skip when any other non-partial unique index/constraint
+    -- on exactly (id, tenant_id) exists — the composite FK below
+    -- can reference it directly.
+    IF NOT EXISTS (SELECT 1 FROM pg_class c
+                     JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public'
+                      AND c.relname = v_anchor)
+       AND NOT EXISTS (
+             SELECT 1 FROM pg_index i
+              WHERE i.indrelid = ('public.' || r.ref_table)::regclass
+                AND i.indisunique
+                AND i.indpred IS NULL
+                AND i.indnatts = 2
+                AND string_to_array(i.indkey::text, ' ')::int[]
+                    @> ARRAY[
+                      (SELECT attnum FROM pg_attribute
+                        WHERE attrelid = i.indrelid
+                          AND attname = 'id'),
+                      (SELECT attnum FROM pg_attribute
+                        WHERE attrelid = i.indrelid
+                          AND attname = 'tenant_id')]
+           ) THEN
       EXECUTE format(
         'ALTER TABLE public.%I ADD CONSTRAINT %I '
         'UNIQUE (id, tenant_id)', r.ref_table, v_anchor);
@@ -1452,7 +1475,12 @@ BEGIN
                  || '_tenant', 63);
     IF NOT EXISTS (SELECT 1 FROM pg_constraint
                     WHERE conrelid = ('public.' || r.src_table)::regclass
-                      AND conname  = v_fk) THEN
+                      AND conname  = v_fk)
+       AND NOT EXISTS (SELECT 1 FROM pg_class c
+                         JOIN pg_namespace n
+                           ON n.oid = c.relnamespace
+                        WHERE n.nspname = 'public'
+                          AND c.relname = v_fk) THEN
       EXECUTE format(
         'ALTER TABLE public.%I ADD CONSTRAINT %I '
         'FOREIGN KEY (%I, tenant_id) '

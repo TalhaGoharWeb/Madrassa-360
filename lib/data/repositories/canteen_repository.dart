@@ -20,6 +20,12 @@ import '../models/masjid.dart' show masjidDateStr;
 
 abstract class ICanteenRepository {
   Future<List<CanteenItem>> listItems({required String tenantId});
+
+  /// Save a new item, or edit an existing one. On edit, stock is
+  /// written ONLY when the item's stock was explicitly set
+  /// (CanteenItem.stockExplicitlySet) — otherwise the server's
+  /// current stock stands, so a name/price edit cannot resurrect
+  /// sold units from a stale form value (Wave F).
   Future<CanteenItem> saveItem(CanteenItem item);
   Future<void> deleteItem({required String tenantId, required String itemId});
 
@@ -61,17 +67,16 @@ class CanteenRepository implements ICanteenRepository {
 
   @override
   Future<CanteenItem> saveItem(CanteenItem item) async {
-    final payload = item.toInsertJson();
     final row = item.id.isEmpty
         ? await _client
             .from('canteen_items')
-            .insert(payload)
+            .insert(item.toInsertJson())
             .select()
             .single()
             .withNetworkTimeout()
         : await _client
             .from('canteen_items')
-            .update(payload)
+            .update(item.toUpdateJson(includeStock: item.stockExplicitlySet))
             .eq('id', item.id)
             .eq('tenant_id', item.tenantId)
             .select()

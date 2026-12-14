@@ -25,12 +25,14 @@ import '../../../core/services/role_service.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/update/app_version.dart';
 import '../../../core/update/update_service.dart';
+import '../../../core/security/secure_wipe.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/tenant_branding_provider.dart';
 import '../../../providers/theme_provider.dart';
 import '../../shell/shell_page_body.dart';
 import '../auth/login_screen.dart';
 import '../auth/logout_guard.dart';
+import '../admin/backup_screen.dart' show BackupScreen, QuarantineNoticeCard;
 import '../auth/change_password_screen.dart';
 import 'mfa_screen.dart';
 import 'about_screen.dart';
@@ -127,6 +129,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Wave F (audit N2): a previous account's unsynced data
+                // parked on this device must be visible here, not only
+                // inside the admin-gated backup destination.
+                ref.watch(quarantinedDatabasesProvider).maybeWhen(
+                      data: (entries) => QuarantineNoticeCard(
+                        entries: entries,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const BackupScreen(),
+                          ),
+                        ),
+                      ),
+                      orElse: () => const SizedBox.shrink(),
+                    ),
                 // Account group
                 const M360SectionHeader(
                   title: 'اکاؤنٹ',

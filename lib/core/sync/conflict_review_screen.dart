@@ -53,7 +53,7 @@ class ConflictReviewScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: Text('سنک تنازعات', style: AppTypography.appBarTitle),
@@ -61,6 +61,9 @@ class ConflictReviewScreen extends ConsumerWidget {
             tabs: const [
               Tab(text: 'تنازعات', icon: Icon(Icons.compare_arrows)),
               Tab(text: 'ناکام بھیج', icon: Icon(Icons.error_outline)),
+              Tab(
+                  text: pullQuarantineTitleUrdu,
+                  icon: Icon(Icons.cloud_download_outlined)),
             ],
             // The AppBar header is brand-green in both themes, but
             // the theme TabBar colours are primary-on-surface —
@@ -81,6 +84,7 @@ class ConflictReviewScreen extends ConsumerWidget {
           children: [
             _ConflictsTab(),
             _DeadLettersTab(),
+            _PullQuarantineTab(),
           ],
         ),
       ),
@@ -204,6 +208,153 @@ class _DeadLettersTab extends ConsumerWidget {
   }
 }
 
+/// Wave F: pull-quarantine review — server rows that could not be
+/// applied locally. Lists them honestly and replays through the
+/// engine; the badge count only falls when a row actually lands.
+class _PullQuarantineTab extends ConsumerStatefulWidget {
+  const _PullQuarantineTab();
+
+  @override
+  ConsumerState<_PullQuarantineTab> createState() => _PullQuarantineTabState();
+}
+
+class _PullQuarantineTabState extends ConsumerState<_PullQuarantineTab> {
+  List<PullQuarantineEntry>? _entries;
+  bool _busy = false;
+  String? _loadError;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final engine = ref.read(syncEngineProvider);
+    if (engine == null) {
+      if (mounted) setState(() => _entries = const []);
+      return;
+    }
+    try {
+      final entries = await engine.pullQuarantineEntries();
+      if (mounted) {
+        setState(() {
+          _entries = entries;
+          _loadError = null;
+        });
+      }
+    } catch (e, st) {
+      final message = ErrorBoundary.handleErrorSimple(e, st,
+          tag: 'sync/pull-quarantine-load');
+      if (mounted) setState(() => _loadError = message);
+    }
+  }
+
+  Future<void> _replay({PullQuarantineEntry? entry}) async {
+    final engine = ref.read(syncEngineProvider);
+    if (engine == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final result = await engine.replayPullQuarantine(
+        entity: entry?.entity,
+        entityId: entry?.entityId,
+      );
+      if (mounted) showM360SnackBar(context, result.urduSummary);
+    } catch (e, st) {
+      final message = ErrorBoundary.handleErrorSimple(e, st,
+          tag: 'sync/pull-quarantine-replay');
+      if (mounted) {
+        showM360SnackBar(context, 'دوبارہ کوشش مکمل نہیں ہوئی — $message',
+            isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      await _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loadError != null) {
+      return Center(
+        child: Text('رکی ہوئی معلومات لوڈ کرنے میں خطا — $_loadError',
+            style: AppTypography.bodyMedium),
+      );
+    }
+    final entries = _entries;
+    if (entries == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (entries.isEmpty) {
+      return const EmptyState(
+        icon: Icons.cloud_done,
+        title: 'کوئی رکی ہوئی معلومات نہیں',
+        subtitle: 'سرور کی تمام معلومات لگ چکی ہیں',
+      );
+    }
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          child: SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: _busy ? null : () => _replay(),
+              icon: const Icon(Icons.refresh),
+              label: Text('$pullQuarantineReplayUrdu (${entries.length})',
+                  style: AppTypography.labelNastaliq),
+            ),
+          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _load,
+            child: ListView.builder(
+              padding: const EdgeInsets.all(12),
+              itemCount: entries.length,
+              itemBuilder: (context, i) {
+                final e = entries[i];
+                return AppCard(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        ConflictReviewScreen.entityLabel(e.entity),
+                        style: AppTypography.titleMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        e.isTombstone
+                            ? 'حذف کی معلومات رکی ہوئی ہے'
+                            : 'سرور کی معلومات لگ نہیں سکی',
+                        style: AppTypography.bodyMedium,
+                      ),
+                      if (e.attempts > 0)
+                        Text('کوششیں: ${e.attempts}',
+                            style: AppTypography.bodySmall),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: OutlinedButton.icon(
+                          onPressed: _busy ? null : () => _replay(entry: e),
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: Text(pullQuarantineReplayUrdu,
+                              style: AppTypography.labelNastaliq),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _DeadLetterCard extends ConsumerStatefulWidget {
   final DeadLetter letter;
 
@@ -274,7 +425,11 @@ class _DeadLetterCardState extends ConsumerState<_DeadLetterCard> {
                 ),
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                textDirection: TextDirection.ltr,
+                // Wave F: parked legacy/FK reasons are Urdu-first —
+                // render them RTL; raw server errors stay LTR.
+                textDirection: RegExp(r'[؀-ۿ]').hasMatch(l.lastError!)
+                    ? TextDirection.rtl
+                    : TextDirection.ltr,
               ),
             ],
             const SizedBox(height: 8),
@@ -357,8 +512,16 @@ class _DeadLetterCardState extends ConsumerState<_DeadLetterCard> {
       builder: (ctx) => AlertDialog(
         title: Text('خارج کرنے کی تصدیق', style: AppTypography.titleMedium),
         content: Text(
-          'یہ تبدیلی سرور کو کبھی نہیں بھیجی جائے گی۔ مقامی ریکارڈ برقرار '
-          'رہے گا۔ کیا آپ واقعی خارج کرنا چاہتے ہیں؟',
+          // Wave F: discarding is permanent divergence, and the
+          // dialog must say so plainly — the old copy only said
+          // the change would not be sent.
+          'خبردار: یہ تبدیلی سرور کو کبھی نہیں بھیجی جائے گی۔ اس '
+          'ریکارڈ میں اس آلے کا ڈیٹا اور سرور کا ڈیٹا ہمیشہ کے لیے '
+          'مختلف رہیں گے — دوسرے آلات پر یہ تبدیلی نظر نہیں آئے گی، '
+          'اور آئندہ اس ریکارڈ کی ترمیم سرور کی پرانی حالت سے ٹکرا '
+          'سکتی ہے۔ مقامی ریکارڈ اس آلے پر برقرار رہے گا۔\n\n'
+          'اگر یقین نہیں تو «منسوخ» دبائیں اور پہلے «دوبارہ بھیجیں» '
+          'آزمائیں۔ کیا آپ واقعی خارج کرنا چاہتے ہیں؟',
           style: AppTypography.bodyMedium,
         ),
         actions: [

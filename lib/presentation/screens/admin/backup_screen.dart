@@ -15,8 +15,11 @@ import '../../../core/backup/backup_service.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/errors/error_boundary.dart';
+import '../../../core/security/secure_wipe.dart';
+import '../../../core/sync/sync_providers.dart' show syncEngineProvider;
 import '../../../core/services/tenant_context.dart';
 import '../../../data/local/database_provider.dart';
+import '../auth/logout_guard.dart' show unsyncedBreakdownUrdu;
 
 /// CODE-H2: Urdu rendering of a [BackupVerification] reason code.
 /// The service returns machine codes (`checksum_mismatch`,
@@ -66,6 +69,78 @@ String backupNoteUrdu(String note) {
   return 'تصدیق نہیں ہوئی';
 }
 
+/// Wave F (audit N2): Urdu label for why a database was parked.
+String quarantineReasonUrdu(QuarantineReason reason) => switch (reason) {
+      QuarantineReason.accountSwitch =>
+        'پچھلا اکاؤنٹ بدلتے وقت غیر ہم آہنگ کام بچانے کے لیے محفوظ کیا گیا',
+      QuarantineReason.wipeFailed =>
+        'لاگ آؤٹ پر حذف نہ ہو سکا، اس لیے الگ محفوظ کیا گیا',
+      QuarantineReason.preRestore =>
+        'ریسٹور سے پہلے موجودہ ڈیٹا کی حفاظتی کاپی',
+      QuarantineReason.unknown => 'اس ڈیوائس پر محفوظ شدہ پرانا ڈیٹا',
+    };
+
+/// Wave F (N2) notice: unsynced data from a previous account is still
+/// preserved on this device. Shown on the profile/settings surface so
+/// it is visible without opening the backup screen; tapping opens the
+/// backup screen where restore/delete live.
+class QuarantineNoticeCard extends StatelessWidget {
+  const QuarantineNoticeCard({
+    super.key,
+    required this.entries,
+    required this.onTap,
+  });
+
+  final List<QuarantinedDatabase> entries;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (entries.isEmpty) return const SizedBox.shrink();
+    final newest = entries.first;
+    final date =
+        DateFormat('yyyy-MM-dd').format(newest.quarantinedAt.toLocal());
+    final count = newest.unsyncedCount;
+    return M360Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: InkWell(
+        onTap: onTap,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.warning_amber_outlined,
+              color: context.fg(AppColors.warning),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'پچھلے اکاؤنٹ کا غیر ہم آہنگ ڈیٹا اس ڈیوائس پر محفوظ ہے',
+                    style: AppTypography.bodyMedium
+                        .copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${entries.length} محفوظ شدہ ڈیٹا بیس • تازہ ترین: '
+                    '\u2066$date\u2069'
+                    '${count >= 0 ? ' • غیر ہم آہنگ اندراج: $count' : ''}\n'
+                    'ریسٹور یا حذف کرنے کے لیے یہاں دبائیں (بیک اپ اسکرین)۔',
+                    style: AppTypography.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_left),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// بیک اپ اور ریسٹور
 class BackupScreen extends ConsumerStatefulWidget {
   const BackupScreen({super.key});
@@ -76,6 +151,10 @@ class BackupScreen extends ConsumerStatefulWidget {
 
 class _BackupScreenState extends ConsumerState<BackupScreen> {
   List<BackupMetadata> _backups = [];
+
+  /// Wave F (N2): quarantined databases parked on account switch /
+  /// wipe failure / pre-restore — listed below the backups.
+  List<QuarantinedDatabase> _quarantined = [];
   bool _loading = true;
   bool _working = false;
   String? _status;
@@ -113,9 +192,11 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     setState(() => _loading = true);
     try {
       final list = await _service.listBackups();
+      final quarantined = await SecureWipe.listQuarantined();
       if (!mounted) return;
       setState(() {
         _backups = list;
+        _quarantined = quarantined;
         _status = null;
       });
     } catch (e, st) {
@@ -261,6 +342,131 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         await _refresh();
       });
 
+  /// Wave F (N2) guarded restore: typed confirmation first; if the
+  /// current database has unsynced work the service refuses and the
+  /// user is warned (logout-guard style) before any overwrite — and
+  /// even then the current database is parked, never destroyed.
+  Future<void> _restoreQuarantined(QuarantinedDatabase entry) => _run(() async {
+        final confirmed = await showM360ConfirmDialog(
+          context,
+          title: 'محفوظ شدہ ڈیٹا ریسٹور کریں؟',
+          message: 'موجودہ ڈیٹا پہلے حفاظتی طور پر محفوظ کر لیا جائے گا، '
+              'پھر یہ پرانا ڈیٹا فعال ہو جائے گا:\n'
+              '${_fmtDate(entry.quarantinedAt)}'
+              '${entry.unsyncedCount >= 0 ? ' • غیر ہم آہنگ اندراج: ${entry.unsyncedCount}' : ''}\n\n'
+              'جاری رکھنے کے لیے تصدیقی عبارت بالکل ویسے ہی لکھیں۔',
+          confirmLabel: 'ریسٹور کریں',
+          danger: true,
+          requireTypedConfirmation: true,
+          expectedText: BackupService.restoreConfirmationPhrase,
+          typedHint: 'تصدیق کے لیے عبارت لکھیں',
+        );
+        if (!confirmed || !mounted) return;
+
+        var outcome = await SecureWipe.restoreQuarantined(
+          entry,
+          currentDatabase: ref.read(appDatabaseProvider),
+          stopSync: () => ref.invalidate(syncEngineProvider),
+          invalidateDatabase: () => ref.invalidate(appDatabaseProvider),
+        );
+        if (!mounted) return;
+        if (outcome.status == QuarantineRestoreStatus.refusedUnsynced) {
+          final work = outcome.currentUnsynced;
+          final lines = work == null
+              ? 'موجودہ غیر ہم آہنگ کام کی تعداد معلوم نہیں ہو سکی۔'
+              : unsyncedBreakdownUrdu(work).join('\n');
+          final proceed = await showM360ConfirmDialog(
+            context,
+            title: 'موجودہ ڈیٹا بھی غیر ہم آہنگ ہے',
+            message: '$lines\n\n'
+                'ریسٹور کرنے سے موجودہ ڈیٹا حذف نہیں ہوگا — وہ بھی '
+                'محفوظ شدہ فہرست میں رکھ دیا جائے گا اور بعد میں '
+                'ریسٹور ہو سکے گا۔ پھر بھی جاری رکھیں؟',
+            confirmLabel: 'ہاں، ریسٹور کریں',
+            danger: true,
+          );
+          if (!proceed || !mounted) return;
+          outcome = await SecureWipe.restoreQuarantined(
+            entry,
+            currentDatabase: ref.read(appDatabaseProvider),
+            stopSync: () => ref.invalidate(syncEngineProvider),
+            invalidateDatabase: () => ref.invalidate(appDatabaseProvider),
+            confirmedOverUnsynced: true,
+          );
+          if (!mounted) return;
+        }
+
+        switch (outcome.status) {
+          case QuarantineRestoreStatus.restored:
+            ref.invalidate(quarantinedDatabasesProvider);
+            setState(() => _status =
+                'محفوظ شدہ ڈیٹا ریسٹور ہو گیا۔ ایپ دوبارہ شروع کریں۔');
+            await showM360Dialog<void>(
+              context,
+              title: 'ریسٹور مکمل',
+              icon: Icons.restore_outlined,
+              content: Text(
+                'پرانا ڈیٹا فعال ہو گیا ہے۔ موجودہ ڈیٹا کی حفاظتی کاپی '
+                'اسی فہرست میں محفوظ ہے۔\n\n'
+                'براہ کرم ایپ بند کر کے دوبارہ کھولیں، پھر لاگ ان کر کے '
+                'ہم آہنگی (sync) مکمل ہونے دیں۔',
+                style: AppTypography.bodyMedium,
+              ),
+              actions: [
+                M360PrimaryButton(
+                  label: 'ٹھیک ہے',
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            );
+            if (mounted) {
+              setState(() => _quarantined = []);
+              _refreshQuarantinedOnly();
+            }
+          case QuarantineRestoreStatus.refusedUnsynced:
+            setState(
+                () => _status = 'ریسٹور نہیں کیا گیا — موجودہ ڈیٹا محفوظ ہے۔');
+          case QuarantineRestoreStatus.failed:
+            setState(
+                () => _status = 'ریسٹور ناکام ہو گیا — کوئی ڈیٹا حذف نہیں ہوا۔ '
+                    'محفوظ شدہ ڈیٹا فہرست میں موجود ہے۔');
+            _refreshQuarantinedOnly();
+        }
+      });
+
+  Future<void> _refreshQuarantinedOnly() async {
+    try {
+      final quarantined = await SecureWipe.listQuarantined();
+      if (mounted) setState(() => _quarantined = quarantined);
+    } catch (_) {
+      // List refresh is best-effort; the status line already told truth.
+    }
+  }
+
+  /// Wave F (N2) explicit delete: the parked file is plaintext (CNICs
+  /// included) and exempt from sign-out wipe — deleting is how the
+  /// user ends that retention, at the cost of the unsynced work.
+  Future<void> _deleteQuarantined(QuarantinedDatabase entry) => _run(() async {
+        final confirmed = await showM360ConfirmDialog(
+          context,
+          title: 'محفوظ شدہ ڈیٹا حذف کریں؟',
+          message: 'یہ ڈیٹا مستقل طور پر حذف ہو جائے گا'
+              '${entry.unsyncedCount > 0 ? ' — اس کے ${entry.unsyncedCount} غیر ہم آہنگ اندراج بھی ختم ہو جائیں گے اور واپس نہیں آئیں گے' : ''}۔\n\n'
+              'نوٹ: یہ فائل خفیہ نہیں ہے (شناختی کارڈ نمبر ہو سکتے ہیں)؛ '
+              'حذف کرنے سے وہ اس ڈیوائس سے ختم ہو جائیں گے۔',
+          confirmLabel: 'حذف کریں',
+          danger: true,
+        );
+        if (!confirmed || !mounted) return;
+        final deleted = await SecureWipe.deleteQuarantined(entry);
+        if (!mounted) return;
+        ref.invalidate(quarantinedDatabasesProvider);
+        setState(() => _status = deleted
+            ? 'محفوظ شدہ ڈیٹا حذف ہو گیا۔'
+            : 'حذف مکمل نہیں ہو سکا — فائل ابھی موجود ہے، دوبارہ کوشش کریں۔');
+        await _refreshQuarantinedOnly();
+      });
+
   Future<void> _cloudCopy(BackupMetadata meta) => _run(() async {
         await _service.enqueueCloudCopy(meta.file);
         if (!mounted) return;
@@ -360,9 +566,84 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                       ),
                     ),
                   for (final b in _backups) _backupCard(b),
+                  if (_quarantined.isNotEmpty) ...[
+                    M360SectionHeader(
+                      title: 'محفوظ شدہ پرانا ڈیٹا',
+                      subtitle: '${_quarantined.length} ڈیٹا بیس',
+                      padding:
+                          const EdgeInsets.symmetric(vertical: M360Spacing.xs),
+                    ),
+                    M360Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        'پچھلے اکاؤنٹ کا غیر ہم آہنگ کام ضائع ہونے سے بچانے '
+                        'کے لیے اس ڈیوائس پر محفوظ رکھا گیا ہے۔ یہ فائلیں '
+                        'خفیہ نہیں ہیں — ان میں شناختی کارڈ نمبر بھی ہو '
+                        'سکتے ہیں۔ جس اکاؤنٹ کا ڈیٹا ہے اسی سے لاگ ان کر '
+                        'کے ریسٹور کریں اور ہم آہنگی مکمل کریں، یا ضرورت '
+                        'نہ ہو تو حذف کر دیں۔',
+                        style: AppTypography.bodySmall.copyWith(
+                          color: context.fg(AppColors.warning),
+                        ),
+                      ),
+                    ),
+                    for (final q in _quarantined) _quarantineCard(q),
+                  ],
                 ],
               ),
             ),
+    );
+  }
+
+  Widget _quarantineCard(QuarantinedDatabase q) {
+    final age = q.ageDays(DateTime.now().toUtc());
+    return M360Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            quarantineReasonUrdu(q.reason),
+            style:
+                AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${_fmtDate(q.quarantinedAt)}'
+            '${q.unsyncedCount >= 0 ? ' • غیر ہم آہنگ اندراج: ${q.unsyncedCount}' : ' • غیر ہم آہنگ اندراج: نامعلوم'}'
+            '${age > 0 ? ' • $age دن سے محفوظ' : ''}',
+            style: AppTypography.bodySmall.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+          if (age >= 30) ...[
+            const SizedBox(height: 4),
+            Text(
+              'یہ ڈیٹا ایک ماہ سے زیادہ عرصے سے اس ڈیوائس پر ہے — '
+              'ریسٹور کر کے ہم آہنگ کریں یا حذف کر دیں۔',
+              style: AppTypography.bodySmall
+                  .copyWith(color: context.fg(AppColors.error)),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              M360DangerButton(
+                label: 'ریسٹور کریں',
+                onPressed: _working ? null : () => _restoreQuarantined(q),
+              ),
+              M360IconButton(
+                icon: Icons.delete_outline,
+                tooltip: 'حذف کریں',
+                color: AppColors.error,
+                onPressed: _working ? null : () => _deleteQuarantined(q),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

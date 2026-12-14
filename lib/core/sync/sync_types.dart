@@ -46,11 +46,33 @@ const Map<String, String> _localTables = {
   'transactions': 'transactions',
   'income': 'income',
   'expenses': 'expenses',
-  'refunds': 'refunds',
-  'discounts': 'discounts',
-  'scholarships': 'scholarships',
+  // Wave F: 'refunds'/'discounts'/'scholarships' deliberately absent —
+  // their local Drift tables were dropped in schema v3, so mapping
+  // them here made _markDone UPDATE a non-existent table and abort
+  // every sync cycle. Queued ops for them are parked honestly by
+  // pushOnce (see [_legacyParkedEntities]).
   'invoice_items': 'invoice_items',
 };
+
+/// Wave F (legacy wedge): entities whose local tables were dropped
+/// (Drift v3) but which an old install may still have queued ops for.
+/// Such an op can never converge locally; pushing it blind would
+/// apply a possibly years-stale financial payload, and the old code
+/// threw on the missing table and aborted EVERY cycle permanently.
+/// pushOnce parks them as dead letters with a visible reason —
+/// never silently deleted, never auto-applied.
+const Set<String> _legacyParkedEntities = {
+  'refunds',
+  'discounts',
+  'scholarships',
+};
+
+/// Entities push knows how to apply: every server-table entity plus
+/// 'fees' (RPC-whitelisted, no local table). Anything else queued
+/// (e.g. written by a newer app, then downgraded) is parked like a
+/// legacy op instead of being sent to an RPC that cannot know it.
+bool _isKnownPushEntity(String entity) =>
+    entity == 'fees' || _serverTables.containsKey(entity);
 
 /// Server table per queue entity name (differs only for attendance).
 const Map<String, String> _serverTables = {
@@ -360,7 +382,14 @@ const int _claimBatchSize = 25;
 /// PERF-H2 bound: at most this many 25-row claim batches per entity
 /// per sync cycle (500 rows); the next cycle continues the backlog.
 const int _maxClaimBatchesPerCycle = 20;
-const int _maxRetries = 5;
+
+/// Wave F (N3): failure budget before dead-lettering. Was 5 with a
+/// 5s base — delays 2.5–40s, so ~75 seconds of bad network killed
+/// the whole queue and the 10-minute cap in [backoffDelayMs] was
+/// dead code (unreachable below failure 8). 10 failures walk the
+/// full curve (5s→10m cap) over roughly half an hour, so a network
+/// outage or server restart is ridden out instead of dead-lettered.
+const int _maxRetries = 10;
 const int _baseBackoffMs = 5000;
 
 /// Wave C: claim lease shortened 10min → 2min, kept alive by a 30s
@@ -498,6 +527,17 @@ class SupabaseSyncTransport implements SyncTransport {
       throw const SyncAuthException();
     } on PostgrestException catch (e) {
       AppLogger().warning('SupabaseSyncTransport.applyOp failed', error: e);
+      // Wave F (N3): auth/permission rejections arrive as
+      // PostgrestException, not AuthException — PGRST301 (JWT
+      // expired), 401/403, 42501 (RLS / not authenticated /
+      // permission required). The old code returned null (transport
+      // failure), so an expired session burned every queued op's
+      // retries and dead-lettered the queue in ~75s. These are a
+      // session/permission state, not a per-op failure: pause the
+      // queue (SyncAuthException → re-login surface), burn nothing.
+      if (isAuthOrPermissionError(e)) {
+        throw const SyncAuthException();
+      }
       // REG-P2-035: migration 050 not applied — the RPC does not exist.
       // PostgREST answers 404/PGRST202. This is a deployment state, not
       // a transient failure: surfacing it lets the engine pause push
@@ -545,6 +585,28 @@ class SupabaseSyncTransport implements SyncTransport {
     return e.message.contains('violates foreign key constraint');
   }
 
+  /// Wave F (N3): true when [e] is an auth/permission rejection —
+  /// the session is expired/invalid or the caller lacks permission
+  /// (PGRST301 JWT expired, HTTP 401/403, SQLSTATE 42501
+  /// insufficient_privilege — RLS denials, 'not authenticated',
+  /// 'mfa_required', '<x> required' permission gates all raise it).
+  /// Such errors must PAUSE the queue for re-login / permission
+  /// review, never burn per-op retries into dead letters. Pure so
+  /// tests can pin the classifier without a server.
+  @visibleForTesting
+  static bool isAuthOrPermissionError(Object e) {
+    if (e is AuthException) return true;
+    if (e is! PostgrestException) return false;
+    const codes = {'PGRST301', 'PGRST302', '401', '403', '42501'};
+    if (codes.contains(e.code)) return true;
+    final m = e.message.toLowerCase();
+    return m.contains('jwt expired') ||
+        m.contains('jwt is expired') ||
+        m.contains('not authenticated') ||
+        m.contains('permission denied') ||
+        m.contains('insufficient privilege');
+  }
+
   @override
   Future<ServerRowFetch> fetchRow(
     String table,
@@ -563,6 +625,16 @@ class SupabaseSyncTransport implements SyncTransport {
       return ServerRowFound(Map<String, dynamic>.from(res as Map));
     } on AuthException {
       throw const SyncAuthException();
+    } on PostgrestException catch (e) {
+      // Wave F (N3): an expired session here used to read as a
+      // transient fetch failure and burn the conflicted op's
+      // retries. Surface it as the auth pause it is; callers
+      // already handle SyncAuthException.
+      if (isAuthOrPermissionError(e)) {
+        throw const SyncAuthException();
+      }
+      AppLogger().warning('SupabaseSyncTransport.fetchRow failed', error: e);
+      return const ServerRowFetchFailed();
     } catch (e) {
       AppLogger().warning('SupabaseSyncTransport.fetchRow failed', error: e);
       return const ServerRowFetchFailed();
@@ -591,6 +663,13 @@ class SupabaseSyncTransport implements SyncTransport {
           .toList();
     } on AuthException {
       throw const SyncAuthException();
+    } on PostgrestException catch (e) {
+      // Wave F (N3): expired session / permission denial on pull
+      // is the auth pause, not a generic pull failure.
+      if (isAuthOrPermissionError(e)) {
+        throw const SyncAuthException();
+      }
+      rethrow;
     }
   }
 
@@ -616,6 +695,13 @@ class SupabaseSyncTransport implements SyncTransport {
           .toList();
     } on AuthException {
       throw const SyncAuthException();
+    } on PostgrestException catch (e) {
+      // Wave F (N3): expired session / permission denial on pull
+      // is the auth pause, not a generic pull failure.
+      if (isAuthOrPermissionError(e)) {
+        throw const SyncAuthException();
+      }
+      rethrow;
     }
   }
 }
@@ -1036,6 +1122,11 @@ class _QueueRow {
   final String syncStatus;
   final int retryCount;
 
+  /// Wave F: carried so the FK-defer path can count its own
+  /// deferrals (encoded in the message) and park visibly after a
+  /// cap instead of deferring silently forever.
+  final String? lastError;
+
   _QueueRow({
     this.rowId = 0,
     required this.operationId,
@@ -1048,6 +1139,7 @@ class _QueueRow {
     required this.createdAtMs,
     required this.syncStatus,
     required this.retryCount,
+    this.lastError,
   });
 
   factory _QueueRow.fromData(Map<String, dynamic> d) => _QueueRow(
@@ -1062,6 +1154,7 @@ class _QueueRow {
         createdAtMs: (d['created_at'] as num?)?.toInt() ?? 0,
         syncStatus: (d['sync_status'] ?? '') as String,
         retryCount: (d['retry_count'] as num?)?.toInt() ?? 0,
+        lastError: d['last_error'] as String?,
       );
 
   Map<String, dynamic> get payload {

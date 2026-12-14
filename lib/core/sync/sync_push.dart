@@ -39,6 +39,15 @@ extension SyncEnginePush on SyncEngine {
     // sat in 'pending' forever while the UI said "queued". Drain
     // them here, bounded per cycle.
     await _drainStandaloneUploads();
+    // Wave F: park legacy/unknown-entity ops before claiming — one
+    // such op used to abort every cycle permanently (missing local
+    // table) and wedge all sync behind it.
+    await _quarantineLegacyOps();
+    // Wave F (N4): stamp successors blocked behind an earlier op
+    // for the same record so they are not "due" while they must
+    // wait (keeps the wake timer from spinning on unclaimable work;
+    // _markDone clears the stamp when the head lands).
+    await _stampBlockedSuccessors();
     final entities = await _pendingEntities();
     for (final entity in entities) {
       // PERF-H2: claim batch after batch until the entity drains —
@@ -53,7 +62,13 @@ extension SyncEnginePush on SyncEngine {
         if (rows.isEmpty) break;
         await _pushWithHeartbeat(rows);
         if (_authPaused || _serverOutdated) return;
-        if (rows.length < _claimBatchSize) break;
+        // Wave F (N4): do NOT stop at a short batch — claiming is
+        // head-of-line per record now, so a chained op (draft →
+        // post → edit) becomes claimable only after its predecessor
+        // lands in an earlier batch of THIS cycle. Loop until a
+        // claim comes back empty (bounded by the batch cap); rows
+        // that failed/deferred/parked are not due, so the next
+        // claim is empty and the loop ends.
       }
     }
     if (!_disposed) _events.add(SyncEvent.pushCompleted);
@@ -157,6 +172,87 @@ extension SyncEnginePush on SyncEngine {
     );
   }
 
+  /// Wave F (legacy wedge): park queued ops this build cannot apply
+  /// — legacy entities whose local tables were dropped in Drift v3
+  /// (refunds/discounts/scholarships) and entities unknown to this
+  /// build — as dead letters with a visible Urdu reason. The old
+  /// path pushed them, threw on the missing local table inside
+  /// [_markDone], and aborted every sync cycle forever (pull never
+  /// ran). Parking is honest and reversible: the op stays in the
+  /// dead-letter review list, nothing is silently deleted, and the
+  /// rest of the queue syncs normally. Retrying one re-parks it
+  /// with the same reason (this build still cannot apply it);
+  /// discarding is the user's explicit decision.
+  Future<void> _quarantineLegacyOps() async {
+    final rows = await _db.customSelect(
+      'SELECT DISTINCT entity FROM sync_queue '
+      "WHERE tenant_id = ? AND sync_status IN ('pending','failed')",
+      variables: [Variable.withString(_tenantId)],
+    ).get();
+    for (final r in rows) {
+      final entity = (r.data['entity'] ?? '') as String;
+      final legacy = _legacyParkedEntities.contains(entity);
+      if (!legacy && _isKnownPushEntity(entity)) continue;
+      await _db.customUpdate(
+        'UPDATE sync_queue SET sync_status = \'dead_letter\', '
+        'last_error = ?, next_retry_at = NULL '
+        'WHERE tenant_id = ? AND entity = ? '
+        'AND sync_status IN (\'pending\',\'failed\')',
+        variables: [
+          Variable.withString(
+            legacy
+                ? 'پرانا ریکارڈ ($entity) — اس ورژن میں یہ جدول موجود '
+                    'نہیں، اس لیے یہ تبدیلی خودکار طور پر نہیں بھیجی '
+                    'جا سکتی۔ تبدیلی محفوظ رکھی گئی ہے؛ جائزہ لے کر '
+                    'خارج کریں یا سپورٹ سے رابطہ کریں'
+                : 'نامعلوم ریکارڈ قسم ($entity) — یہ ورژن اسے نہیں '
+                    'بھیج سکتا۔ تبدیلی محفوظ رکھی گئی ہے؛ جائزہ لے '
+                    'کر خارج کریں یا ایپ اپڈیٹ کریں',
+          ),
+          Variable.withString(_tenantId),
+          Variable.withString(entity),
+        ],
+      );
+      AppLogger().warning(
+        'sync: parked ${legacy ? 'legacy' : 'unknown'} entity ops',
+        context: {'tenant_id': _tenantId, 'entity': entity},
+      );
+    }
+  }
+
+  /// Wave F (N4) head-of-line: a due op that sits behind an earlier
+  /// unfinished op for the SAME record must wait its turn — it may
+  /// not overtake a predecessor that is in backoff, parked for
+  /// review, or still in flight. Stamp its `next_retry_at` a minute
+  /// out (retry_count untouched, nothing burned) so it is not
+  /// perpetually "due but unclaimable"; [_markDone] clears the
+  /// stamp the moment the predecessor lands, and discard/keep-
+  /// server clear it too, so the wait ends with the decision.
+  Future<void> _stampBlockedSuccessors() async {
+    final now = _nowMs();
+    await _db.customUpdate(
+      'UPDATE sync_queue SET next_retry_at = ?, '
+      'last_error = COALESCE(last_error, '
+      '\'waiting for earlier change to same record\') '
+      'WHERE tenant_id = ? '
+      "AND sync_status IN ('pending','failed') "
+      'AND (next_retry_at IS NULL OR next_retry_at <= ?) '
+      'AND EXISTS ('
+      '  SELECT 1 FROM sync_queue earlier '
+      '  WHERE earlier.tenant_id = sync_queue.tenant_id '
+      '  AND earlier.entity = sync_queue.entity '
+      '  AND earlier.entity_id = sync_queue.entity_id '
+      '  AND earlier.rowid < sync_queue.rowid '
+      "  AND earlier.sync_status <> 'done'"
+      ')',
+      variables: [
+        Variable.withInt(now + 60000),
+        Variable.withString(_tenantId),
+        Variable.withInt(now),
+      ],
+    );
+  }
+
   /// SYNC-H7: process standalone `pending_uploads` for this tenant
   /// (cloud backup copies, storage deletes — rows no queue op
   /// references). Bounded (10/cycle) and retry-capped: a row that
@@ -185,6 +281,17 @@ extension SyncEnginePush on SyncEngine {
   /// Atomically claim up to [_claimBatchSize] due rows for [entity]
   /// (`pending`, plus `failed` rows whose backoff expired), stamping a
   /// 2-minute lease (heartbeat-extended while pushing) in `next_retry_at` (crash-safety, see [start]).
+  ///
+  /// Wave F (N4) per-record head-of-line: a row is claimable only
+  /// when NO earlier unfinished op exists for the same record
+  /// (entity + entity_id). The old claim took every due row, so
+  /// when a chained op (payment draft → post → edit) failed into
+  /// backoff, the later edit — still due — pushed BEFORE the post,
+  /// applied/conflicted against the wrong base, and its re-based
+  /// retry then died as operation_id_reuse. Now the edit waits;
+  /// [_stampBlockedSuccessors] keeps it from looking perpetually
+  /// due, and the batch loop in [pushOnce] claims it in the same
+  /// cycle once the post lands.
   Future<void> _claimBatch(String entity) async {
     final now = _nowMs();
     final leaseUntil = now + _claimLeaseMs;
@@ -195,6 +302,14 @@ extension SyncEnginePush on SyncEngine {
       '  WHERE tenant_id = ? AND entity = ? '
       "  AND sync_status IN ('pending','failed') "
       '  AND (next_retry_at IS NULL OR next_retry_at <= ?) '
+      '  AND NOT EXISTS ('
+      '    SELECT 1 FROM sync_queue earlier '
+      '    WHERE earlier.tenant_id = sync_queue.tenant_id '
+      '    AND earlier.entity = sync_queue.entity '
+      '    AND earlier.entity_id = sync_queue.entity_id '
+      '    AND earlier.rowid < sync_queue.rowid '
+      "    AND earlier.sync_status <> 'done'"
+      '  ) '
       '  ORDER BY created_at, rowid LIMIT ?'
       ')',
       variables: [
@@ -316,6 +431,43 @@ extension SyncEnginePush on SyncEngine {
       return;
     }
     final reason = '${result['reason'] ?? 'unknown'}';
+    if (reason == 'operation_id_reuse') {
+      // Wave F (N4): the server already holds a DIFFERENT request
+      // under this operation_id (the op was sent once, then
+      // re-based/re-authored locally). This payload was therefore
+      // never applied under this id — re-queue it under a FRESH id
+      // instead of burning retries into a dead letter with no
+      // conflict record (the old path). Bounded in practice: the
+      // fresh id's fingerprint matches its own request, so reuse
+      // can only recur after another re-base, which is progress.
+      await _db.customUpdate(
+        'UPDATE sync_queue SET operation_id = ?, '
+        'sync_status = \'pending\', next_retry_at = NULL, '
+        'last_error = ? WHERE operation_id = ? AND tenant_id = ?',
+        variables: [
+          Variable.withString(_uuid.v4()),
+          Variable.withString(
+              'operation id was already used for a different request — '
+              're-queued under a fresh id'),
+          Variable.withString(row.operationId),
+          Variable.withString(row.tenantId),
+        ],
+      );
+      return;
+    }
+    if (const {
+      'unauthorized',
+      'not_authenticated',
+      'permission_denied',
+      'forbidden',
+    }.contains(reason)) {
+      // Wave F (N3): an auth/permission outcome returned as a
+      // result (not thrown) is still a session state — pause,
+      // burn nothing, surface re-login.
+      await _releaseClaim(row);
+      _onAuthExpired();
+      return;
+    }
     if (reason == 'not_found' || reason == 'already_deleted') {
       // Row is gone remotely (deleted, or an update/delete for a missing
       // or already-tombstoned row): converge by dropping the local row
@@ -401,17 +553,44 @@ extension SyncEnginePush on SyncEngine {
     return ((rows.first.data['n'] as num?)?.toInt() ?? 0) > 0;
   }
 
+  /// Wave F: deferral budget for [_deferForParent] — 20 × 30s ≈
+  /// 10 minutes of waiting for an FK parent before the dependent
+  /// parks visibly instead of deferring silently forever.
+  static const int _maxParentDefers = 20;
+
   /// SYNC-H3: park [row] briefly WITHOUT burning a retry while its
   /// FK parent pushes. Status returns to `pending` (not `failed` —
   /// nothing failed), retry_count untouched, wake in 30s (the
   /// backoff-wake timer picks it up; the parent normally lands in
   /// the same or next cycle thanks to dependency ordering).
+  ///
+  /// Wave F: the deferral count rides in `last_error` (no schema
+  /// change) and is capped — a parent stuck in dead-letter review
+  /// for days used to keep every dependent deferring silently
+  /// forever, invisible except as a pending count. Past the cap
+  /// the dependent parks as a dead letter with an Urdu reason the
+  /// review list shows; retrying it after the parent is resolved
+  /// applies it normally (fresh operation_id via retryDeadLetter).
   Future<void> _deferForParent(_QueueRow row) async {
+    final match =
+        RegExp(r'\(defer (\d+)/\d+\)').firstMatch(row.lastError ?? '');
+    final defers = (int.tryParse(match?.group(1) ?? '') ?? 0) + 1;
+    if (defers > _maxParentDefers) {
+      await _parkQueueRow(
+        row.operationId,
+        'منسلک ریکارڈ (parent) ابھی تک سرور پر نہیں پہنچا — یہ '
+        'تبدیلی جائزے کے لیے روک دی گئی ہے۔ پہلے منسلک ریکارڈ کا '
+        'مسئلہ حل کریں، پھر اسے دوبارہ بھیجیں '
+        '(parent record did not sync after $_maxParentDefers waits)',
+      );
+      return;
+    }
     await _db.customUpdate(
       "UPDATE sync_queue SET sync_status = 'pending', "
       'last_error = ?, next_retry_at = ? WHERE operation_id = ?',
       variables: [
-        Variable.withString('waiting for parent record to sync'),
+        Variable.withString(
+            'waiting for parent record to sync (defer $defers/$_maxParentDefers)'),
         Variable.withInt(_nowMs() + 30000),
         Variable.withString(row.operationId),
       ],
@@ -537,8 +716,22 @@ extension SyncEnginePush on SyncEngine {
     final table = _localTables[row.entity];
     await _db.transaction(() async {
       await _completeQueueRow(row.operationId);
+      // Wave F (N4) fingerprint stability: re-basing changes
+      // base_revision, which is part of the server's request
+      // fingerprint for operation_id. A successor that was already
+      // SENT once (retry_count > 0 — transport failure/conflict
+      // path may have recorded it server-side) must therefore get
+      // a FRESH operation_id when re-based, or its retry dies as
+      // operation_id_reuse. The ':rb<revision>' suffix is unique
+      // per re-base because base_revision only ever rises. A
+      // never-sent successor keeps its id (nothing recorded).
+      // Clearing next_retry_at also releases the head-of-line
+      // stamp (_stampBlockedSuccessors) now that this op landed.
       await _db.customUpdate(
-        'UPDATE sync_queue SET base_revision = ? '
+        'UPDATE sync_queue SET base_revision = ?, '
+        'next_retry_at = NULL, '
+        'operation_id = CASE WHEN retry_count > 0 '
+        "THEN operation_id || ':rb' || ? ELSE operation_id END "
         'WHERE tenant_id = ? AND entity = ? AND entity_id = ? '
         'AND operation_id <> ? '
         "AND sync_status IN ('pending', 'failed', 'in_progress') "
@@ -547,11 +740,32 @@ extension SyncEnginePush on SyncEngine {
         '          ELSE created_at >= ? END)',
         variables: [
           Variable.withInt(newRevision),
+          Variable.withInt(newRevision),
           Variable.withString(row.tenantId),
           Variable.withString(row.entity),
           Variable.withString(row.entityId),
           Variable.withString(row.operationId),
           Variable.withInt(newRevision),
+          Variable.withInt(row.rowId),
+          Variable.withInt(row.rowId),
+          Variable.withInt(row.createdAtMs),
+        ],
+      );
+      // Release the head-of-line stamp on later ops even when no
+      // re-base was needed (base already current): this op landing
+      // is what they were waiting for.
+      await _db.customUpdate(
+        'UPDATE sync_queue SET next_retry_at = NULL '
+        'WHERE tenant_id = ? AND entity = ? AND entity_id = ? '
+        'AND operation_id <> ? '
+        "AND sync_status IN ('pending', 'failed') "
+        'AND (CASE WHEN ? > 0 THEN rowid > ? '
+        '          ELSE created_at >= ? END)',
+        variables: [
+          Variable.withString(row.tenantId),
+          Variable.withString(row.entity),
+          Variable.withString(row.entityId),
+          Variable.withString(row.operationId),
           Variable.withInt(row.rowId),
           Variable.withInt(row.rowId),
           Variable.withInt(row.createdAtMs),
@@ -607,9 +821,11 @@ extension SyncEnginePush on SyncEngine {
     });
   }
 
-  /// Failure: jittered exponential backoff (~5s,10s,20s,40s) — then dead_letter
-  /// after the 5th failure. Dead letters are surfaced via
-  /// `pendingSyncCountProvider`.
+  /// Failure: jittered exponential backoff (5s doubling to the
+  /// 10-minute cap) — then dead_letter after the [_maxRetries]th
+  /// failure (Wave F N3: ~half an hour of bad network, not ~75s).
+  /// Dead letters are surfaced via `pendingSyncCountProvider`.
+  /// Auth/permission failures never reach here — they pause.
   Future<void> _recordFailure(_QueueRow row, String error) async {
     final failures = row.retryCount + 1;
     if (failures >= _maxRetries) {

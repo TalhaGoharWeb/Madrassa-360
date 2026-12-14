@@ -77,8 +77,8 @@ class DatabaseDowngradeException implements Exception {
 }
 
 /// SQLite `user_version` from raw header bytes, or null when [bytes]
-/// is not a SQLite file header. Pure for testing.
-@visibleForTesting
+/// is not a SQLite file header. Pure; also used by the Wave F
+/// quarantine restore to refuse non-database parked files.
 int? sqliteUserVersion(List<int> bytes) {
   const magic = 'SQLite format 3';
   if (bytes.length < 64) return null;
@@ -238,8 +238,7 @@ Future<void> closeDatabase() async {
 /// the SAME file and claimed the tenant data was wiped. Retrying a
 /// few times clears the transient lock; anything still present is
 /// reported, never silently claimed deleted. [deleteFile] is
-/// injectable for tests.
-@visibleForTesting
+/// injectable for tests. Also used by Wave F quarantine delete/restore.
 Future<List<String>> deleteFilesWithRetry(
   List<File> files, {
   int attempts = 4,
@@ -369,12 +368,23 @@ Future<File> quarantineAndReopenDatabase({required String label}) async {
       .substring(0, 8);
   final t = DateTime.now().toUtc();
   String two(int n) => n.toString().padLeft(2, '0');
+  // Wave F (audit N2): millisecond stamp + existence suffix so a second
+  // quarantine can never rename OVER (orphan/destroy) the first parked
+  // database — the old second-resolution name collided within one second.
   final stamp = '${t.year}${two(t.month)}${two(t.day)}-'
-      '${two(t.hour)}${two(t.minute)}${two(t.second)}';
-  final parked = File(p.join(
+      '${two(t.hour)}${two(t.minute)}${two(t.second)}'
+      '-${t.millisecond.toString().padLeft(3, '0')}';
+  var parked = File(p.join(
     backupsDir.path,
     'madrassa360-quarantine-$safeLabel-$stamp.db',
   ));
+  var suffix = 2;
+  while (await parked.exists()) {
+    parked = File(p.join(
+      backupsDir.path,
+      'madrassa360-quarantine-$safeLabel-$stamp-${suffix++}.db',
+    ));
+  }
 
   if (await file.exists()) {
     await file.rename(parked.path);

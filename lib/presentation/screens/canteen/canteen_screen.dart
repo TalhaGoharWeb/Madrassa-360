@@ -267,12 +267,18 @@ class CanteenScreen extends ConsumerWidget {
       return;
     }
     try {
+      final stockValue = int.tryParse(stockText) ?? 0;
       await ref.read(canteenRepositoryProvider).saveItem(CanteenItem(
             id: existing?.id ?? '',
             tenantId: tenantId,
             name: nameText,
             pricePaisa: (priceRupees * 100).round(),
-            stock: int.tryParse(stockText) ?? 0,
+            stock: stockValue,
+            // Wave F: only an actually-changed stock figure is
+            // written back on edit — carrying the loaded value
+            // would resurrect units sold since the form opened.
+            stockExplicitlySet:
+                existing == null || stockValue != existing.stock,
           ));
       ref.invalidate(canteenItemsProvider);
       if (context.mounted) _snack(context, 'چیز محفوظ ہو گئی');

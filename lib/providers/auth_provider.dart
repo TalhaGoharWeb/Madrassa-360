@@ -459,6 +459,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
               final parked = await SecureWipe.quarantineOnAccountSwitch(
                 _ref,
                 previousUserId: lastUserId,
+                unsyncedCount: work?.total,
               );
               switchClean = parked != null;
               if (parked != null) {
@@ -477,6 +478,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
             final parked = await SecureWipe.quarantineOnAccountSwitch(
               _ref,
               previousUserId: lastUserId,
+              unsyncedCount: work?.total,
             );
             if (parked != null) {
               await StorageService.saveString(

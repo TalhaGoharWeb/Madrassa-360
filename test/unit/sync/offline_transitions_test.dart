@@ -696,24 +696,31 @@ void main() {
       // Row deleted locally…
       final local = await LocalRows.byId(db, 'students', 't1', 's1');
       expect(local, isNull);
-      // …watermark advanced past the tombstone (no re-pull loop)…
-      final wm = await db.customSelect(
-        'SELECT last_server_version AS v FROM sync_state '
-        'WHERE entity = ? AND tenant_id = ?',
-        variables: [Variable.withString('students'), Variable.withString('t1')],
-      ).get();
-      expect((wm.first.data['v'] as num).toInt(), 10);
+      // Wave F (N1): split watermarks — the tombstone pass advances
+      // only 'students#tomb'; the live watermark must NOT jump over
+      // un-pulled live rows.
+      Future<int> wmOf(String entity) async {
+        final rows = await db.customSelect(
+          'SELECT last_server_version AS v FROM sync_state '
+          'WHERE entity = ? AND tenant_id = ?',
+          variables: [
+            Variable.withString(entity),
+            Variable.withString('t1'),
+          ],
+        ).get();
+        return rows.isEmpty ? 0 : (rows.first.data['v'] as num).toInt();
+      }
+
+      expect(await wmOf('students'), 0,
+          reason: 'live watermark untouched by tombstone pass');
+      expect(await wmOf('students#tomb'), 10);
 
       // Second pull: tombstone page now empty (already consumed) → the
       // delete is not re-applied and the watermark is stable.
       transport.onFetchTombstonePage = (_) async => [];
       await engine.pullOnce();
-      final wm2 = await db.customSelect(
-        'SELECT last_server_version AS v FROM sync_state '
-        'WHERE entity = ? AND tenant_id = ?',
-        variables: [Variable.withString('students'), Variable.withString('t1')],
-      ).get();
-      expect((wm2.first.data['v'] as num).toInt(), 10);
+      expect(await wmOf('students'), 0);
+      expect(await wmOf('students#tomb'), 10);
     });
   });
 

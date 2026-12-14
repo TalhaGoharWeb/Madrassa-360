@@ -35,7 +35,19 @@
 ///
 /// The Supabase session itself is revoked separately by `auth.signOut()`
 /// (which clears the secure-storage session via [SecureAuthStorage]).
+///
+/// Wave F (audit N2): quarantined databases are no longer stranded.
+/// Every quarantine is recorded in a registry (SharedPreferences,
+/// allowlisted through wipes) AND the backups folder is scanned on
+/// read, so files parked before the registry existed — or by a
+/// wipe-failed rename — are adopted and shown too. The backup screen
+/// lists them with an honest Urdu notice; restore is guarded (the
+/// current database is parked first, unsynced work needs explicit
+/// confirmation) and delete is explicit, because a parked file holds
+/// plaintext data (incl. CNICs) exempt from the sign-out wipe until
+/// the user restores or deletes it.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -162,6 +174,14 @@ class SecureWipe {
   static const String quarantinePathKey = 'auth_quarantined_db_path';
   static const String quarantineCountKey = 'auth_quarantined_unsynced_count';
 
+  /// Wave F (N2): JSON registry of ALL quarantined databases. The two
+  /// legacy keys above held only the most recent quarantine — a second
+  /// account switch overwrote them and orphaned the first parked file.
+  /// The registry keeps every entry; the legacy keys are still read
+  /// (adopted into the registry) because auth_provider writes them.
+  static const String quarantineRegistryKey =
+      'auth_quarantined_dbs_registry_v1';
+
   /// Non-sensitive preference keys that survive the wipe.
   /// Everything else in SharedPreferences is deleted (auth state, tenant
   /// choice, remembered e-mail, profile name, permission/delegation
@@ -171,6 +191,7 @@ class SecureWipe {
     'update_dismissed_version',
     quarantinePathKey,
     quarantineCountKey,
+    quarantineRegistryKey,
   };
 
   /// Support-dir children a wipe must never delete (WIN-H3): the
@@ -198,8 +219,32 @@ class SecureWipe {
   static Future<String?> quarantineOnAccountSwitch(
     Ref ref, {
     required String previousUserId,
-  }) async =>
-      (await _wipe(ref, quarantineLabel: previousUserId)).quarantinedPath;
+    int? unsyncedCount,
+  }) async {
+    final parked =
+        (await _wipe(ref, quarantineLabel: previousUserId)).quarantinedPath;
+    if (parked != null) {
+      // Wave F (N2): register immediately so the parked database is
+      // visible/restorable in the backup screen instead of stranded.
+      // Registration failure must not fail the account switch — the
+      // backups-folder scan in [listQuarantined] adopts the file.
+      try {
+        await registerQuarantine(QuarantinedDatabase(
+          path: parked,
+          previousUserId: previousUserId,
+          unsyncedCount: unsyncedCount ?? -1,
+          quarantinedAt: DateTime.now().toUtc(),
+          reason: QuarantineReason.accountSwitch,
+        ));
+      } catch (e) {
+        AppLogger().warning(
+          '[Wipe] quarantine registry write failed; scan will adopt',
+          error: e,
+        );
+      }
+    }
+    return parked;
+  }
 
   static Future<({String? quarantinedPath, WipeOutcome outcome})> _wipe(
     Ref ref, {
@@ -344,4 +389,445 @@ class SecureWipe {
     }
     return (quarantinedPath: quarantinedPath, outcome: outcome);
   }
+
+  /// `<support>/Madrassa360/backups` — where quarantines live.
+  static Future<Directory> _backupsDir() async {
+    final supportDir =
+        testSupportDirOverride ?? await getApplicationSupportDirectory();
+    return Directory(p.join(supportDir.path, 'Madrassa360', 'backups'));
+  }
+
+  static Future<List<QuarantinedDatabase>> _readRegistry(
+      SharedPreferences prefs) async {
+    final raw = prefs.getString(SecureWipe.quarantineRegistryKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      return decoded
+          .map(QuarantinedDatabase.fromJson)
+          .whereType<QuarantinedDatabase>()
+          .toList();
+    } catch (e) {
+      AppLogger().warning('[Wipe] quarantine registry unreadable', error: e);
+      return [];
+    }
+  }
+
+  static Future<void> _writeRegistry(
+      SharedPreferences prefs, List<QuarantinedDatabase> entries) async {
+    await prefs.setString(
+      SecureWipe.quarantineRegistryKey,
+      jsonEncode(entries.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  /// Add (or refresh) one entry. A second quarantine never evicts the
+  /// first — entries are keyed by path, all of them kept (N2).
+  static Future<void> registerQuarantine(QuarantinedDatabase entry) async {
+    final prefs = await SharedPreferences.getInstance();
+    final entries = await _readRegistry(prefs);
+    entries.removeWhere((e) => e.path == entry.path);
+    entries.add(entry);
+    await _writeRegistry(prefs, entries);
+  }
+
+  /// Every quarantined database on this device, newest first.
+  ///
+  /// Registry ∪ legacy single keys ∪ a scan of the backups folder for
+  /// `madrassa360-quarantine-*.db` / `madrassa360-wipe-failed-*.db`:
+  /// files parked before the registry existed (the stranded ones from
+  /// audit N2) and wipe-failed renames are adopted, so the notice is
+  /// truthful even when registration never ran. Entries whose file is
+  /// gone are pruned. The merged registry is persisted.
+  static Future<List<QuarantinedDatabase>> listQuarantined() async {
+    final prefs = await SharedPreferences.getInstance();
+    final byPath = <String, QuarantinedDatabase>{
+      for (final e in await _readRegistry(prefs)) e.path: e,
+    };
+
+    // Legacy keys (auth_provider still writes them): adopt, and let
+    // their count fill an entry registered before the count was known.
+    final legacyPath = prefs.getString(SecureWipe.quarantinePathKey);
+    final legacyCount = prefs.getInt(SecureWipe.quarantineCountKey) ?? -1;
+    if (legacyPath != null && legacyPath.isNotEmpty) {
+      final existing = byPath[legacyPath];
+      if (existing == null) {
+        byPath[legacyPath] = QuarantinedDatabase(
+          path: legacyPath,
+          unsyncedCount: legacyCount,
+          quarantinedAt: await _fileTime(legacyPath),
+          reason: QuarantineReason.accountSwitch,
+        );
+      } else if (existing.unsyncedCount < 0 && legacyCount >= 0) {
+        byPath[legacyPath] = existing.copyWith(unsyncedCount: legacyCount);
+      }
+    }
+
+    // Scan adoption: stranded / wipe-failed files with no registry row.
+    try {
+      final dir = await _backupsDir();
+      if (await dir.exists()) {
+        await for (final entity in dir.list()) {
+          if (entity is! File) continue;
+          final name = p.basename(entity.path);
+          final isQuarantine = name.startsWith('madrassa360-quarantine-') &&
+              name.endsWith('.db');
+          final isWipeFailed = name.startsWith('madrassa360-wipe-failed-') &&
+              name.endsWith('.db');
+          if (!isQuarantine && !isWipeFailed) continue;
+          byPath.putIfAbsent(
+            entity.path,
+            () => QuarantinedDatabase(
+              path: entity.path,
+              quarantinedAt: entity.statSync().modified.toUtc(),
+              reason: isWipeFailed
+                  ? QuarantineReason.wipeFailed
+                  : QuarantineReason.accountSwitch,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      AppLogger().warning('[Wipe] quarantine scan failed', error: e);
+    }
+
+    // Prune entries whose file no longer exists (deleted elsewhere).
+    final alive = <QuarantinedDatabase>[];
+    for (final entry in byPath.values) {
+      if (await File(entry.path).exists()) alive.add(entry);
+    }
+    alive.sort((a, b) => b.quarantinedAt.compareTo(a.quarantinedAt));
+    await _writeRegistry(prefs, alive);
+    return alive;
+  }
+
+  static Future<DateTime> _fileTime(String path) async {
+    try {
+      return (await File(path).stat()).modified.toUtc();
+    } catch (_) {
+      return DateTime.now().toUtc();
+    }
+  }
+
+  static Future<void> _unregister(String path) async {
+    final prefs = await SharedPreferences.getInstance();
+    final entries = await _readRegistry(prefs)
+      ..removeWhere((e) => e.path == path);
+    await _writeRegistry(prefs, entries);
+    if (prefs.getString(SecureWipe.quarantinePathKey) == path) {
+      await prefs.remove(SecureWipe.quarantinePathKey);
+      await prefs.remove(SecureWipe.quarantineCountKey);
+    }
+  }
+
+  /// Explicitly delete a quarantined database (file + WAL/SHM/journal
+  /// companions + registry entry). This is the ONLY way the plaintext
+  /// parked data leaves the device besides restore — the UI must warn
+  /// that unsynced work in it is destroyed forever. Returns true only
+  /// when the file is verified gone.
+  static Future<bool> deleteQuarantined(QuarantinedDatabase entry) async {
+    final targets = <File>[
+      File(entry.path),
+      for (final suffix in const ['-wal', '-shm', '-journal'])
+        File('${entry.path}$suffix'),
+    ];
+    final failed = await deleteFilesWithRetry(targets);
+    if (failed.isNotEmpty) {
+      AppLogger().error(
+        '[Wipe] quarantine delete incomplete: $failed still exist',
+      );
+      return false;
+    }
+    await _unregister(entry.path);
+    AppLogger().warning('[Wipe] quarantined database deleted: ${entry.path}');
+    return true;
+  }
+
+  /// Guarded restore of a quarantined database as the live database.
+  ///
+  /// Safety contract (never silently lose data):
+  ///   * If the CURRENT database has unsynced work (or the count is
+  ///     unknown) and [confirmedOverUnsynced] is false, refuses and
+  ///     changes nothing — the UI warns like the logout guard.
+  ///   * The current database is ALWAYS parked first as a registered
+  ///     quarantine (`preRestore`), even when confirmed/empty, so the
+  ///     restore is reversible from the same list.
+  ///   * The parked file must be a real SQLite database whose schema
+  ///     this app can open (downgrade refused by [guardDatabaseOpen];
+  ///     older schema gets its pre-migration backup there).
+  ///   * On any failure after parking, the parked current database is
+  ///     put back live; if even that fails, it stays registered in
+  ///     the list for manual restore.
+  ///   * On success the restored quarantine file is deleted (its data
+  ///     is live now; a second plaintext copy must not linger) and its
+  ///     registry entry removed. Caller should ask for an app restart,
+  ///     like backup restore: providers are invalidated here, but
+  ///     already-built screens may hold the old connection.
+  static Future<QuarantineRestoreOutcome> restoreQuarantined(
+    QuarantinedDatabase entry, {
+    required AppDatabase currentDatabase,
+
+    /// Invalidate/stop the sync engine before files move (the UI's
+    /// WidgetRef and a provider Ref are not interchangeable types,
+    /// so the caller passes these two invalidations as callbacks).
+    required void Function() stopSync,
+    required void Function() invalidateDatabase,
+    bool confirmedOverUnsynced = false,
+  }) async {
+    final parkedFile = File(entry.path);
+    if (!await parkedFile.exists()) {
+      return const QuarantineRestoreOutcome(
+        status: QuarantineRestoreStatus.failed,
+        failure: 'file_not_found',
+      );
+    }
+    // Real SQLite file? (An empty marker parked when no DB existed
+    // yet must not replace a live database.)
+    try {
+      final raf = await parkedFile.open();
+      final header = await raf.read(64);
+      await raf.close();
+      if (sqliteUserVersion(header) == null) {
+        return const QuarantineRestoreOutcome(
+          status: QuarantineRestoreStatus.failed,
+          failure: 'not_a_sqlite_file',
+        );
+      }
+    } catch (e) {
+      AppLogger().warning('[Wipe] quarantine header read failed', error: e);
+      return const QuarantineRestoreOutcome(
+        status: QuarantineRestoreStatus.failed,
+        failure: 'open_failed',
+      );
+    }
+
+    // Guard: never overwrite current unsynced work silently.
+    UnsyncedWork? current;
+    try {
+      current = await countUnsyncedWork(currentDatabase);
+    } catch (e) {
+      AppLogger().warning(
+        '[Wipe] current unsynced count failed before restore',
+        error: e,
+      );
+    }
+    if (logoutNeedsUnsyncedWarning(current) && !confirmedOverUnsynced) {
+      return QuarantineRestoreOutcome(
+        status: QuarantineRestoreStatus.refusedUnsynced,
+        currentUnsynced: current,
+      );
+    }
+
+    // Stop sync, then park the current database (registered) before
+    // touching the live path.
+    try {
+      stopSync();
+    } catch (e) {
+      AppLogger().warning('[Wipe] sync invalidate failed', error: e);
+    }
+    final File parkedCurrent;
+    try {
+      parkedCurrent = await quarantineAndReopenDatabase(label: 'pre-restore');
+      await registerQuarantine(QuarantinedDatabase(
+        path: parkedCurrent.path,
+        unsyncedCount: current?.total ?? -1,
+        quarantinedAt: DateTime.now().toUtc(),
+        reason: QuarantineReason.preRestore,
+      ));
+    } catch (e) {
+      AppLogger()
+          .error('[Wipe] parking current DB before restore failed', error: e);
+      return const QuarantineRestoreOutcome(
+        status: QuarantineRestoreStatus.failed,
+        failure: 'park_current_failed',
+      );
+    }
+
+    final live = await databaseFile();
+    try {
+      await closeDatabase(); // close the fresh empty DB just created
+      await _replaceLiveDatabase(live, parkedFile);
+      final fresh = await openDatabase(); // schema guard + migration
+      final check = await fresh.customSelect('PRAGMA integrity_check').get();
+      final ok = check.isNotEmpty &&
+          '${check.first.data.values.first}'.toLowerCase() == 'ok';
+      if (!ok) throw StateError('integrity_check failed after restore');
+    } catch (e) {
+      AppLogger()
+          .error('[Wipe] quarantine restore failed; rolling back', error: e);
+      // Roll back: put the parked current database back live.
+      try {
+        await closeDatabase();
+        await _replaceLiveDatabase(live, parkedCurrent);
+        await openDatabase();
+        await _unregister(parkedCurrent.path);
+        await deleteFilesWithRetry([
+          parkedCurrent,
+          for (final s in const ['-wal', '-shm', '-journal'])
+            File('${parkedCurrent.path}$s'),
+        ]);
+      } catch (rollbackErr) {
+        AppLogger().error(
+          '[Wipe] restore rollback failed; current data parked at '
+          '${parkedCurrent.path} (registered, restorable)',
+          error: rollbackErr,
+        );
+      }
+      invalidateDatabase();
+      return QuarantineRestoreOutcome(
+        status: QuarantineRestoreStatus.failed,
+        parkedCurrentPath: parkedCurrent.path,
+        failure: e is DatabaseDowngradeException
+            ? 'schema_newer_than_app'
+            : 'restore_failed',
+      );
+    }
+
+    // Success: data is live; remove the parked copy + registry entry.
+    await deleteFilesWithRetry([
+      parkedFile,
+      for (final s in const ['-wal', '-shm', '-journal'])
+        File('${entry.path}$s'),
+    ]);
+    await _unregister(entry.path);
+    invalidateDatabase();
+    AppLogger().warning(
+      '[Wipe] quarantined database restored: ${entry.path}; '
+      'previous live database parked at ${parkedCurrent.path}',
+    );
+    return QuarantineRestoreOutcome(
+      status: QuarantineRestoreStatus.restored,
+      parkedCurrentPath: parkedCurrent.path,
+    );
+  }
+
+  /// Replace the live database file with [source] (+ its WAL/journal
+  /// companions, which can hold un-checkpointed rows; the SHM index
+  /// is rebuilt by SQLite and must not be copied stale). The live
+  /// connection must already be closed.
+  static Future<void> _replaceLiveDatabase(File live, File source) async {
+    for (final suffix in const ['', '-wal', '-shm', '-journal']) {
+      final target = File('${live.path}$suffix');
+      if (await target.exists()) await target.delete();
+    }
+    await source.copy(live.path);
+    for (final suffix in const ['-wal', '-journal']) {
+      final companion = File('${source.path}$suffix');
+      if (await companion.exists()) {
+        await companion.copy('${live.path}$suffix');
+      }
+    }
+  }
 }
+
+// ── Wave F (audit N2): quarantine registry, notice, restore, delete ──
+
+/// Why a database file was parked in `Madrassa360/backups/`.
+enum QuarantineReason {
+  /// Different user signed in with unsynced work (SYNC-C1).
+  accountSwitch,
+
+  /// Sign-out wipe could not delete the file; it was renamed aside
+  /// instead of claimed wiped (WIN-H3).
+  wipeFailed,
+
+  /// Current database parked automatically before a quarantine
+  /// restore, so the restore can never silently destroy it.
+  preRestore,
+
+  /// Adopted from the backups folder with no recorded reason.
+  unknown,
+}
+
+/// One quarantined (parked) database file. Holds only a path, the
+/// previous account id, a count and a date — the tenant data itself
+/// is inside the parked file, which is plaintext (incl. CNICs) and
+/// exempt from the sign-out wipe until restored or deleted.
+class QuarantinedDatabase {
+  const QuarantinedDatabase({
+    required this.path,
+    required this.quarantinedAt,
+    this.previousUserId,
+    this.unsyncedCount = -1,
+    this.reason = QuarantineReason.unknown,
+  });
+
+  final String path;
+  final String? previousUserId;
+
+  /// Unsynced rows at quarantine time; -1 = unknown (adopted file or
+  /// the count itself failed). Never shown as a real number when -1.
+  final int unsyncedCount;
+  final DateTime quarantinedAt;
+  final QuarantineReason reason;
+
+  String get fileName => p.basename(path);
+
+  /// Whole days parked, for the age warning (plaintext retention).
+  int ageDays(DateTime now) => now.difference(quarantinedAt).inDays;
+
+  QuarantinedDatabase copyWith({int? unsyncedCount}) => QuarantinedDatabase(
+        path: path,
+        quarantinedAt: quarantinedAt,
+        previousUserId: previousUserId,
+        unsyncedCount: unsyncedCount ?? this.unsyncedCount,
+        reason: reason,
+      );
+
+  Map<String, Object?> toJson() => {
+        'path': path,
+        'previousUserId': previousUserId,
+        'unsyncedCount': unsyncedCount,
+        'quarantinedAt': quarantinedAt.toUtc().toIso8601String(),
+        'reason': reason.name,
+      };
+
+  static QuarantinedDatabase? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final path = raw['path'];
+    final at = DateTime.tryParse('${raw['quarantinedAt']}');
+    if (path is! String || path.isEmpty || at == null) return null;
+    return QuarantinedDatabase(
+      path: path,
+      previousUserId: raw['previousUserId'] as String?,
+      unsyncedCount: (raw['unsyncedCount'] as num?)?.toInt() ?? -1,
+      quarantinedAt: at,
+      reason: QuarantineReason.values.firstWhere(
+        (r) => r.name == raw['reason'],
+        orElse: () => QuarantineReason.unknown,
+      ),
+    );
+  }
+}
+
+/// Result of a guarded quarantine restore. [parkedCurrentPath] is the
+/// previous live database, parked before the restore — it is itself a
+/// registered quarantine, so nothing is silently lost either way.
+enum QuarantineRestoreStatus { restored, refusedUnsynced, failed }
+
+class QuarantineRestoreOutcome {
+  const QuarantineRestoreOutcome({
+    required this.status,
+    this.parkedCurrentPath,
+    this.currentUnsynced,
+    this.failure,
+  });
+
+  final QuarantineRestoreStatus status;
+  final String? parkedCurrentPath;
+
+  /// Current unsynced count when [status] is refusedUnsynced
+  /// (null = the count itself failed; unknown refuses too).
+  final UnsyncedWork? currentUnsynced;
+
+  /// Machine-readable failure code for logs; UI maps it to Urdu.
+  final String? failure;
+}
+
+/// Quarantined databases on this device (newest first) — drives the
+/// backup-screen section and the profile notice. Invalidate after
+/// restore/delete.
+final quarantinedDatabasesProvider = FutureProvider<List<QuarantinedDatabase>>(
+  (ref) => SecureWipe.listQuarantined(),
+);
