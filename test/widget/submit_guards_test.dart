@@ -29,6 +29,7 @@ import 'package:madrasa_360/core/design/m360_buttons.dart';
 import 'package:madrasa_360/core/notifications/notification_providers.dart';
 import 'package:madrasa_360/core/services/role_service.dart';
 import 'package:madrasa_360/core/services/tenant_context.dart';
+import 'package:madrasa_360/core/utils/paged_query.dart';
 import 'package:madrasa_360/data/local/app_database.dart' as adb;
 import 'package:madrasa_360/data/local/database_provider.dart';
 import 'package:madrasa_360/data/models/fee.dart';
@@ -67,6 +68,21 @@ class _SlowFeeRepository implements IFeeRepository {
     newAmountPaid: 150000,
     newBalance: 0,
   );
+
+  @override
+  Future<BoundedList<Fee>> getFeeRegister({
+    required String tenantId,
+    String query = '',
+    int limit = feeRegisterLimit,
+  }) async =>
+      const BoundedList([], hasMore: false);
+
+  @override
+  Future<BoundedList<Fee>> getOutstandingFeesWindow({
+    required String tenantId,
+    int limit = outstandingFeesLimit,
+  }) async =>
+      const BoundedList([], hasMore: false);
 
   @override
   Future<List<Fee>> getAllFees({required String tenantId}) async => [];

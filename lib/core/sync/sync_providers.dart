@@ -293,6 +293,14 @@ final isOnlineProvider = StreamProvider<bool>((ref) async* {
 
 /// Combined badge state for [_SyncStatusButton]: connectivity +
 /// pending queue rows + last completed sync.
+bool _pullBacklogOrFalse(Ref ref) {
+  try {
+    return ref.watch(syncEngineProvider)?.pullBacklogPending ?? false;
+  } on StateError {
+    return false;
+  }
+}
+
 final syncStatusProvider = Provider<SyncStatus>((ref) {
   final isOnline = ref.watch(isOnlineProvider).valueOrNull ?? true;
   final pendingCount = ref.watch(pendingSyncCountProvider).valueOrNull ?? 0;
@@ -304,6 +312,9 @@ final syncStatusProvider = Provider<SyncStatus>((ref) {
     // Read at rebuild time: pendingSyncCountProvider re-emits on
     // every engine event (incl. pullCompleted, after the backlog
     // flag is set), which rebuilds this provider with fresh state.
-    pullBacklog: ref.watch(syncEngineProvider)?.pullBacklogPending ?? false,
+    // Fail-soft: the badge must render before the database is
+    // opened (splash/test harness) — syncEngineProvider reads
+    // appDatabaseProvider, which throws until openDatabase().
+    pullBacklog: _pullBacklogOrFalse(ref),
   );
 });

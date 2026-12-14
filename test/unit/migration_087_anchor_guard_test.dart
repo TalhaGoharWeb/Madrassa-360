@@ -27,7 +27,8 @@ void main() {
     expect(sql, contains('i.indnatts = 2'));
   });
 
-  test('indkey containment casts both sides to int[] (staging '
+  test(
+      'indkey containment casts both sides to int[] (staging '
       'integer[] @> smallint[] regression)', () {
     // pg_index.indkey is int2vector, pg_attribute.attnum is int2:
     // int[] @> smallint[] has no operator and failed staging.
