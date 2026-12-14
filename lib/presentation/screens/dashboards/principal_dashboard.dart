@@ -83,6 +83,7 @@ class PrincipalDashboardScreen extends ConsumerWidget {
     ref.invalidate(examsWithoutResultsProvider);
     ref.invalidate(newAdmissionsProvider);
     ref.invalidate(feeAggregateProvider);
+    ref.invalidate(outstandingFeesWindowProvider);
     ref.invalidate(outstandingFeesProvider);
     ref.invalidate(allExamsProvider);
     ref.invalidate(tenantModulesProvider);

@@ -2,7 +2,8 @@
 /// Student fee management — the `fees` table register.
 ///
 /// Presentation layer only. Business logic is reused unchanged:
-/// [allFeesProvider], [feeNotifierProvider] (save/delete/validation),
+/// [feeRegisterProvider] (Wave G bounded window + server search),
+/// [feeNotifierProvider] (save/delete/validation),
 /// [allStudentsProvider], the tenant-scoped repository, and the guided
 /// collection flow ([CollectFeeScreen]) with the real PDF receipt.
 ///
@@ -17,6 +18,8 @@
 ///   unpaid voucher is corrected by deleting and re-issuing.
 /// * Loading / empty / error / retry states on every data surface.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -27,6 +30,7 @@ import '../../../core/design/m360.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../core/utils/meta_join.dart';
+import '../../../core/utils/paged_query.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../data/models/fee.dart';
 import '../../shell/shell_nav.dart';
@@ -48,11 +52,25 @@ class FeeManagementScreen extends ConsumerStatefulWidget {
 
 class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
   String _statusFilter = 'all';
+
+  /// Debounced server-side search query (Wave G): the register
+  /// is a bounded newest-first window, so search must run on
+  /// the server to find older rows — not filter a downloaded
+  /// full history per keystroke.
   String _searchQuery = '';
+  Timer? _searchDebounce;
   final _searchController = TextEditingController();
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) setState(() => _searchQuery = value.trim());
+    });
+  }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -122,21 +140,23 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
       ),
       child: Consumer(
         builder: (context, ref, _) {
-          final feeAsync = ref.watch(allFeesProvider);
+          final feeAsync = ref.watch(feeRegisterProvider(_searchQuery));
           return feeAsync.when(
             loading: () => const M360LoadingState(),
             error: (e, _) => M360ErrorState(
               message: 'فیس ریکارڈ لوڈ کرنے میں خطا',
-              onRetry: () => ref.invalidate(allFeesProvider),
+              onRetry: () => ref.invalidate(feeRegisterProvider(_searchQuery)),
             ),
-            data: (records) => _buildRegister(records, canCollect, canCreate),
+            data: (window) => _buildRegister(window, canCollect, canCreate),
           );
         },
       ),
     );
   }
 
-  Widget _buildRegister(List<Fee> records, bool canCollect, bool canCreate) {
+  Widget _buildRegister(
+      BoundedList<Fee> window, bool canCollect, bool canCreate) {
+    final records = window.items;
     final filtered = _applyFilters(records);
     // The whole register scrolls as one list, header first. The old
     // fixed-height Column (summary + search + chips + an Expanded list)
@@ -149,9 +169,10 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
     // here because the AsyncValue error state renders them.
     return RefreshIndicator(
       onRefresh: () async {
-        ref.invalidate(allFeesProvider);
+        ref.invalidate(feeRegisterProvider(_searchQuery));
+        ref.invalidate(feeAggregateProvider);
         try {
-          await ref.read(allFeesProvider.future);
+          await ref.read(feeRegisterProvider(_searchQuery).future);
         } catch (_) {}
       },
       child: ListView.builder(
@@ -163,14 +184,15 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _summaryCards(records),
+                _summaryCards(),
+                if (window.hasMore) _windowBanner(),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                       M360Spacing.md, M360Spacing.xs, M360Spacing.md, 0),
                   child: M360SearchField(
                     controller: _searchController,
                     hint: 'طالب علم یا جماعت تلاش کریں…',
-                    onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                    onChanged: _onSearchChanged,
                   ),
                 ),
                 _statusChips(),
@@ -211,53 +233,70 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
       );
       out = out.where((r) => r.status == status).toList();
     }
-    if (_searchQuery.isNotEmpty) {
-      final q = _searchQuery.toLowerCase();
-      out = out
-          .where((r) =>
-              r.studentName.toLowerCase().contains(q) ||
-              r.studentClass.toLowerCase().contains(q))
-          .toList();
-    }
     return out;
   }
 
-  Widget _summaryCards(List<Fee> records) {
-    // All paid amounts count — including partial payments — because the
-    // money is real regardless of row status.
-    final collected = records.fold<double>(0, (s, r) => s + r.amountPaid);
-    final due = records
-        .where((r) => r.status != FeeStatus.paid)
-        .fold<double>(0, (s, r) => s + r.remaining);
-    final pastDue = records.where((r) => r.status == FeeStatus.pastDue).length;
-
-    // One uniform grid (M360StatGrid): the old Wrap sized each card to
-    // its own content and landed 3 cards 2+1 with a half-empty last row.
-    // The grid gives every card the same cell size and centres a lone
-    // last card; the 220dp width cap is gone with the Wrap.
+  /// Summary from the server aggregate (082), never folded from
+  /// the bounded window: collected = POSTED payments this month
+  /// only, dues = amount_due - amount_paid over the FULL record.
+  /// Unknown (aggregate not loaded) shows «—», never a fake 0 or
+  /// a window fold presented as a total.
+  Widget _summaryCards() {
+    final agg = ref.watch(feeAggregateProvider).valueOrNull;
     return Padding(
       padding: const EdgeInsets.symmetric(
           horizontal: M360Spacing.md, vertical: M360Spacing.xs),
       child: M360StatGrid(
         children: [
           M360StatCard(
-            value: formatPK(collected),
-            label: 'وصول شدہ (روپے)',
+            value: agg == null ? '—' : formatPK(agg.monthCollected),
+            label: 'اس ماہ وصول شدہ (روپے)',
             icon: Icons.check_circle_outline,
             valueColor: context.fg(AppColors.success),
           ),
           M360StatCard(
-            value: formatPK(due),
-            label: 'بقایا (روپے)',
+            value: agg == null ? '—' : formatPK(agg.outstanding),
+            label: 'کل بقایا (روپے)',
             icon: Icons.pending_outlined,
-            valueColor: AppColors.warning,
+            valueColor: context.fg(AppColors.warning),
           ),
           M360StatCard(
-            value: '$pastDue',
+            value: agg == null ? '—' : '${agg.overdueRecords}',
             label: 'واجب الادا ریکارڈ',
             icon: Icons.warning_amber_outlined,
             valueColor: context.fg(AppColors.error),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// Honest window banner (finance PERF-C2 pattern): older rows
+  /// exist beyond the bounded window — say so, and point at
+  /// search, instead of presenting the window as complete.
+  Widget _windowBanner() {
+    final message = _searchQuery.isEmpty
+        ? 'مزید پرانے ریکارڈ موجود ہیں — یہاں تازہ ترین $feeRegisterLimit '
+            'دکھائے جا رہے ہیں۔ پرانا ریکارڈ تلاش سے مل سکتا ہے۔ '
+            'مجموعی حساب مکمل ریکارڈ پر مبنی ہے۔'
+        : 'تلاش کے مزید نتائج موجود ہیں — تازہ ترین $feeRegisterLimit '
+            'دکھائے جا رہے ہیں۔ تلاش مزید مخصوص کریں۔';
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(
+          M360Spacing.md, 0, M360Spacing.md, M360Spacing.xs),
+      padding: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.sm, vertical: M360Spacing.xs),
+      decoration: BoxDecoration(
+        color: context.fg(AppColors.warning).withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.info_outline,
+              size: 18, color: context.fg(AppColors.warning)),
+          const SizedBox(width: 8),
+          Expanded(child: Text(message)),
         ],
       ),
     );
@@ -590,8 +629,10 @@ class _VoucherFormState extends ConsumerState<_VoucherForm>
     ));
   }
 
-  /// Best-effort fee list for the REG-P3-053 duplicate check when the
-  /// screen's [allFeesProvider] has no cached value yet. A failed check
+  /// Best-effort fee list for the REG-P3-053 duplicate check. The
+  /// register is a bounded window (Wave G) and may not contain
+  /// this student's voucher, so the check always reads the
+  /// student's own rows. A failed check
   /// returns an empty list (guard skipped, logged) rather than blocking
   /// voucher creation on a network error — the server-side unique index
   /// is the airtight backstop.
@@ -624,8 +665,7 @@ class _VoucherFormState extends ConsumerState<_VoucherForm>
     // here with an honest error. This is a client-side guard only — the
     // airtight backstop is a server-side unique index on
     // (tenant_id, student_id, month) (follow-up, needs a migration).
-    final existingFees = ref.read(allFeesProvider).valueOrNull ??
-        await _feesForStudent(student.id);
+    final existingFees = await _feesForStudent(student.id);
     if (!mounted) return;
     final isDuplicate = existingFees.any(
       (f) => f.studentId == student.id && f.month == _selectedMonth,

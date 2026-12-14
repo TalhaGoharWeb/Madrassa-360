@@ -65,7 +65,7 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
             loading: () => const M360LoadingState(),
             error: (e, _) => M360ErrorState(
               message: 'واجبات لوڈ کرنے میں خطا',
-              onRetry: () => ref.invalidate(outstandingBalancesProvider),
+              onRetry: () => ref.invalidate(outstandingFeesWindowProvider),
             ),
             data: (dues) => _buildList(dues),
           ),
@@ -90,37 +90,106 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
             : 'تلاش تبدیل کر کے دوبارہ کوشش کریں۔',
       );
     }
-    final total = filtered.fold<double>(0, (s, d) => s + d.remaining);
-    // Pull-to-refresh reloads the unpaid rows (PERF-C1: dues derive
-    // from outstandingFeesProvider, not the full fee history).
+    // Wave G batching (audit Area 3): ONE paid-totals aggregate
+    // call for every dues student + every plan student. The old
+    // per-tile helper built a distinct family key per non-plan
+    // student — one RPC per student on this tab.
+    final plans =
+        ref.watch(activeInstallmentPlansProvider).valueOrNull ?? const [];
+    final planByStudent = {for (final plan in plans) plan.studentId: plan};
+    final ids = <String>{
+      for (final d in dues) d.studentId,
+      for (final plan in plans) plan.studentId,
+    }.toList()
+      ..sort();
+    final paidTotals =
+        ref.watch(feePaidTotalsProvider(ids.join(','))).valueOrNull ??
+            const <String, double>{};
+    final window = ref.watch(outstandingFeesWindowProvider).valueOrNull;
+    final hasMore = window?.hasMore ?? false;
+    final agg = ref.watch(feeAggregateProvider).valueOrNull;
+    // Exact total from the server aggregate (amount_due -
+    // amount_paid over the full record) when unfiltered; a
+    // search fold is labelled as search results only — the
+    // bounded window is never presented as the grand total.
+    final searching = _query.isNotEmpty;
+    final total = (!searching && agg != null)
+        ? agg.outstanding
+        : filtered.fold<double>(0, (s, d) => s + d.remaining);
+    // Pull-to-refresh reloads the unpaid window (PERF-C1/Wave G:
+    // dues derive from the bounded outstanding window, not the
+    // full fee history).
     return RefreshIndicator(
       onRefresh: () async {
+        ref.invalidate(outstandingFeesWindowProvider);
         ref.invalidate(outstandingFeesProvider);
         ref.invalidate(feeAggregateProvider);
         try {
-          await ref.read(outstandingFeesProvider.future);
+          await ref.read(outstandingFeesWindowProvider.future);
         } catch (_) {}
       },
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-        itemCount: filtered.length + 3,
+        itemCount: filtered.length + 4,
         itemBuilder: (context, i) {
-          if (i == 0) return _totalBanner(total, filtered.length);
-          if (i == 1) return _reminderButton(filtered);
-          if (i == 2) return _installmentReminderButton(filtered);
-          return _dueTile(filtered[i - 3]);
+          if (i == 0) {
+            return _totalBanner(total, filtered.length,
+                searching: searching, hasMore: hasMore);
+          }
+          if (i == 1) {
+            return hasMore ? _windowBanner() : const SizedBox.shrink();
+          }
+          if (i == 2) return _reminderButton(filtered);
+          if (i == 3) {
+            return _installmentReminderButton(
+                filtered, planByStudent, paidTotals);
+          }
+          return _dueTile(filtered[i - 4], planByStudent, paidTotals);
         },
       ),
     );
   }
 
-  Widget _totalBanner(double total, int count) {
+  /// Honest window banner (finance PERF-C2 pattern).
+  Widget _windowBanner() {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: M360Spacing.sm),
+      padding: const EdgeInsets.symmetric(
+          horizontal: M360Spacing.sm, vertical: M360Spacing.xs),
+      decoration: BoxDecoration(
+        color: context.fg(AppColors.warning).withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.info_outline,
+              size: 18, color: context.fg(AppColors.warning)),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text(
+              'مزید بقایا ریکارڈ موجود ہیں — یہاں سب سے پرانے '
+              '$outstandingFeesLimit ریکارڈ دکھائے جا رہے ہیں۔ '
+              'کل واجبات مکمل ریکارڈ پر مبنی ہیں؛ تلاش اسی فہرست میں ہوتی ہے۔',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _totalBanner(double total, int count,
+      {required bool searching, required bool hasMore}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: M360Spacing.sm),
       child: M360StatCard(
         value: formatPK(total),
-        label: 'کل واجبات (روپے) • $count طلبہ',
+        label: searching
+            ? 'تلاش کے نتائج کے واجبات (روپے) • $count طلبہ'
+            : hasMore
+                ? 'کل واجبات (روپے)'
+                : 'کل واجبات (روپے) • $count طلبہ',
         icon: Icons.pending_actions_outlined,
         valueColor: context.fg(AppColors.error),
       ),
@@ -186,15 +255,19 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
   }
 
   /// Phase 15c: WhatsApp reminder for OVERDUE installments only.
-  Widget _installmentReminderButton(List<OutstandingBalanceView> dues) {
+  Widget _installmentReminderButton(
+    List<OutstandingBalanceView> dues,
+    Map<String, FeeInstallmentPlan> planByStudent,
+    Map<String, double> paidTotals,
+  ) {
     final canCollect =
         ref.watch(hasPermissionProvider(AppPermissions.collectFees));
     if (!canCollect) return const SizedBox.shrink();
     final overdue = <(OutstandingBalanceView, InstallmentView)>[];
     for (final d in dues) {
-      final plan = _planFor(d.studentId);
+      final plan = planByStudent[d.studentId];
       if (plan == null) continue;
-      final next = plan.nextDue(_totalPaidFor(d.studentId), DateTime.now());
+      final next = plan.nextDue(paidTotals[d.studentId] ?? 0, DateTime.now());
       if (next != null && next.state == InstallmentState.overdue) {
         overdue.add((d, next));
       }
@@ -206,13 +279,15 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
         label: 'قسط یاد دہانی (${overdue.length})',
         icon: Icons.event_busy_outlined,
         fullWidth: true,
-        onPressed: () => _openInstallmentQueue(overdue),
+        onPressed: () => _openInstallmentQueue(overdue, paidTotals),
       ),
     );
   }
 
   Future<void> _openInstallmentQueue(
-      List<(OutstandingBalanceView, InstallmentView)> overdue) async {
+    List<(OutstandingBalanceView, InstallmentView)> overdue,
+    Map<String, double> paidTotals,
+  ) async {
     final Map<String, String?> phones;
     try {
       phones = await studentPhonesById(ref);
@@ -254,32 +329,11 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
     );
   }
 
-  /// Student's total fees.amount_paid across ALL fee rows (the
-  /// installment progress reference — OutstandingBalanceView.totalPaid
-  /// only covers unpaid rows, so it must not be used as baseline).
-  double _totalPaidFor(String studentId) {
-    // PERF-C1: paid totals only for students with active plans,
-    // fetched as (student_id, amount_paid) pairs — not full history.
-    final plans =
-        ref.watch(activeInstallmentPlansProvider).valueOrNull ?? const [];
-    final ids = plans.map((p) => p.studentId).toSet().toList()..sort();
-    if (!ids.contains(studentId)) ids.add(studentId);
-    final totals =
-        ref.watch(feePaidTotalsProvider(ids.join(','))).valueOrNull ??
-            const <String, double>{};
-    return totals[studentId] ?? 0;
-  }
-
-  FeeInstallmentPlan? _planFor(String studentId) {
-    final plans =
-        ref.watch(activeInstallmentPlansProvider).valueOrNull ?? const [];
-    for (final p in plans) {
-      if (p.studentId == studentId) return p;
-    }
-    return null;
-  }
-
-  Widget _dueTile(OutstandingBalanceView due) {
+  Widget _dueTile(
+    OutstandingBalanceView due,
+    Map<String, FeeInstallmentPlan> planByStudent,
+    Map<String, double> paidTotals,
+  ) {
     final canCollect =
         ref.watch(hasPermissionProvider(AppPermissions.collectFees));
     return Padding(
@@ -287,7 +341,7 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
       child: M360Card(
         child: InkWell(
           borderRadius: BorderRadius.circular(M360Radius.md),
-          onTap: () => _showDueSheet(due, canCollect),
+          onTap: () => _showDueSheet(due, canCollect, paidTotals),
           child: Row(
             children: [
               Container(
@@ -329,9 +383,9 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
                           ),
                     ),
                     // Phase 15c: next installment due, when a plan exists.
-                    if (_planFor(due.studentId) case final plan?)
+                    if (planByStudent[due.studentId] case final plan?)
                       if (plan.nextDue(
-                              _totalPaidFor(due.studentId), DateTime.now())
+                              paidTotals[due.studentId] ?? 0, DateTime.now())
                           case final next?)
                         Text(
                           'اگلی قسط ${next.installment.seq}: '
@@ -383,7 +437,8 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
 
   /// Student dues detail — unpaid rows oldest first, each row opens the
   /// real collection flow.
-  void _showDueSheet(OutstandingBalanceView due, bool canCollect) {
+  void _showDueSheet(OutstandingBalanceView due, bool canCollect,
+      Map<String, double> paidTotals) {
     showM360Dialog(
       context,
       title: '${due.studentName} — واجبات',
@@ -402,7 +457,7 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
               studentId: due.studentId,
               studentName: due.studentName,
               outstandingRupees: due.remaining,
-              totalPaidRupees: _totalPaidFor(due.studentId),
+              totalPaidRupees: paidTotals[due.studentId] ?? 0,
               canCollect: canCollect,
             ),
           ],

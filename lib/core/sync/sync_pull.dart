@@ -17,30 +17,64 @@ extension SyncEnginePull on SyncEngine {
   /// leaves [_pullBacklogPending] set; the wake timer re-runs the
   /// cycle promptly while progress is being made, and each cycle
   /// resumes from its own watermark until both passes converge.
+  ///
+  /// Wave G (NEW-H2): entities fetch concurrently within their
+  /// dependency-rank group (bounded, parents first — see
+  /// [pullEntityRankGroups]); DB applies stay serialized. An idle
+  /// cycle drops from 36 sequential requests to ~10 RTTs, and a
+  /// capped first-sync drains its pages in parallel across
+  /// entities instead of one entity at a time.
   Future<void> pullOnce() async {
     _pullAdvanceThisCycle = 0;
     if (_authPaused) return; // d6: session dead — wait for re-login
     if (!await _isOnline()) return;
     var backlog = false;
-    for (final entity in _pullEntities) {
-      final advanceBefore = _pullAdvanceThisCycle;
-      try {
-        if (await _pullEntity(entity)) backlog = true;
-      } on SyncAuthException {
-        // d6: pause the queue, surface re-login — don't swallow.
-        _pullBacklogPending = backlog;
-        _onAuthExpired();
-        return;
-      } catch (e, st) {
-        // One entity's pull must not abort the others; the watermark only
-        // advances inside the transaction that applied the rows.
-        // Phase 7: classify + log through the error boundary (same UX).
-        ErrorBoundary.handleErrorSimple(e, st, tag: 'sync/pull:$entity');
-        // Partial progress before the failure: resume promptly.
-        if (_pullAdvanceThisCycle > advanceBefore) backlog = true;
+    var authFailed = false;
+    // Wave G (NEW-H2): rank groups sequential (parents land before
+    // dependents, as the old serial loop guaranteed), entities
+    // within a group concurrent up to the bound. Only the network
+    // fetches overlap — every local-DB section runs through
+    // [_withPullDb], so page transactions, watermark writes and
+    // quarantine bookkeeping execute one at a time exactly as
+    // before and Wave F watermark semantics are preserved.
+    for (final group in pullEntityRankGroups()) {
+      if (authFailed) break;
+      var next = 0;
+      Future<void> worker() async {
+        while (!authFailed && next < group.length) {
+          final entity = group[next++];
+          final progress = _PullEntityProgress();
+          try {
+            await _pullEntity(entity, progress);
+            if (progress.capped) backlog = true;
+          } on SyncAuthException {
+            // d6: pause the queue, surface re-login — don't swallow.
+            // In-flight siblings finish their current entity (their
+            // applies are idempotent and watermark-safe); no new
+            // entity or rank group starts after this.
+            authFailed = true;
+            if (progress.capped || progress.advanced > 0) backlog = true;
+          } catch (e, st) {
+            // One entity's pull must not abort the others; the watermark only
+            // advances inside the transaction that applied the rows.
+            // Phase 7: classify + log through the error boundary (same UX).
+            ErrorBoundary.handleErrorSimple(e, st, tag: 'sync/pull:$entity');
+            // Partial progress before the failure: resume promptly.
+            if (progress.capped || progress.advanced > 0) backlog = true;
+          }
+        }
       }
+
+      final workers = _effectivePullConcurrency < group.length
+          ? _effectivePullConcurrency
+          : group.length;
+      await Future.wait([for (var i = 0; i < workers; i++) worker()]);
     }
     _pullBacklogPending = backlog;
+    if (authFailed) {
+      _onAuthExpired();
+      return;
+    }
     // Wave F: quarantined rows get one automatic replay attempt per
     // engine session (e.g. after an app update fixes the envelope
     // that rejected them). Manual replay stays available via
@@ -58,18 +92,154 @@ extension SyncEnginePull on SyncEngine {
     if (!_disposed) _events.add(SyncEvent.pullCompleted);
   }
 
+  /// Wave G (NEW-H2): run one local-DB section of the pull path
+  /// exclusively. Concurrent entity fetches must never issue DB
+  /// statements while another entity's page transaction is open on
+  /// the single Drift connection — such a statement would join
+  /// that transaction and share its fate. Sections queue in
+  /// arrival order; a failed section never poisons the chain.
+  Future<T> _withPullDb<T>(Future<T> Function() body) {
+    final run = _pullDbChain.then((_) => body());
+    _pullDbChain = run.then((_) {}, onError: (Object _) {});
+    return run;
+  }
+
   /// `sync_state` key for [entity]'s tombstone watermark. The live
   /// watermark keeps the bare entity key (existing rows/tests); the
   /// tombstone watermark is a sibling row in the same table — no
   /// schema migration, and old app versions simply ignore it.
   static String _tombstoneWatermarkKey(String entity) => '$entity#tomb';
 
-  /// Pull one entity. Returns true when a pass hit the per-cycle
-  /// page cap with a full last page (backlog may remain).
-  Future<bool> _pullEntity(String entity) async {
+  /// Pull one entity, recording into [progress] whether a pass hit
+  /// the per-cycle page cap with a full last page (backlog may
+  /// remain) and how far the watermarks advanced — recorded
+  /// incrementally so a mid-entity failure still reports the
+  /// progress it made (the prompt re-wake decision needs it, and
+  /// under concurrency a shared counter cannot attribute it).
+  Future<void> _pullEntity(String entity, _PullEntityProgress progress) async {
     final serverTable = _serverTables[entity]!;
     final pageSize = _effectivePullPageSize;
     final maxPages = _effectivePullMaxPages;
+    // Watermark read/heal + protected set: one serialized DB
+    // section (Wave G) — no other entity's transaction may be open
+    // while these run.
+    final init = await _withPullDb(() => _pullEntityInit(entity));
+    var liveMax = init.liveMax;
+    var tombMax = init.tombMax;
+    final protected = init.protected;
+
+    // Pass 1: live rows (deleted_at IS NULL), paged by server_version.
+    // The live watermark advances ONLY over fetched live rows.
+    var liveCapped = false;
+    for (var page = 0; page < maxPages; page++) {
+      final rows = await _transport.fetchLivePage(
+        table: serverTable,
+        tenantId: _tenantId,
+        afterVersion: liveMax,
+        limit: pageSize,
+      );
+      if (rows.isEmpty) break;
+
+      var pageMax = liveMax;
+      await _withPullDb(() => _db.transaction(() async {
+            for (final r in rows) {
+              final id = '${r['id']}';
+              if (!protected.contains(id)) {
+                // SYNC-H4: per-row quarantine. One unappliable row (type
+                // skew, NOT NULL indexed column, corrupt payload) used to
+                // throw out of the page transaction, roll the whole page
+                // back and pin the watermark — that entity NEVER pulled
+                // again. Now the row is recorded in sync_pull_quarantine
+                // (payload + error, surfaced via pendingSyncCount) and
+                // the page proceeds; the watermark advances past it.
+                try {
+                  await _applyServerRow(entity, r);
+                } catch (e, st) {
+                  ErrorBoundary.logOnly(e, st,
+                      tag: 'sync/pullQuarantine:$entity');
+                  await _quarantineRow(entity, r, e);
+                }
+              }
+              // The watermark advances over ALL fetched rows — even protected
+              // ones, which converge via push/review. (Not advancing would
+              // re-pull them forever against our own pending writes.)
+              pageMax = max(pageMax, _serverVersionOf(r));
+            }
+            await _setWatermark(entity, pageMax);
+          }));
+      _pullAdvanceThisCycle += pageMax - liveMax;
+      progress.advanced += pageMax - liveMax;
+      final advanced = pageMax > liveMax;
+      liveMax = pageMax;
+      if (rows.length < pageSize) break;
+      if (!advanced) {
+        // Full page but versions did not move (e.g. NULL
+        // server_version): re-fetching would return the same page.
+        // Report backlog without progress so the wake backs off
+        // instead of spinning.
+        liveCapped = true;
+        break;
+      }
+      if (page == maxPages - 1) liveCapped = true;
+    }
+
+    // Pass 2: tombstones (deleted_at NOT NULL) from the TOMBSTONE
+    // watermark — never the live one, and its result never touches
+    // the live watermark (Wave F N1). Deletes are idempotent, and
+    // a row recreated on the server is no longer a tombstone, so
+    // replaying an old tombstone range cannot delete a live row.
+    var tombCapped = false;
+    for (var page = 0; page < maxPages; page++) {
+      final tombs = await _transport.fetchTombstonePage(
+        table: serverTable,
+        tenantId: _tenantId,
+        afterVersion: tombMax,
+        limit: pageSize,
+      );
+      if (tombs.isEmpty) break;
+      final table = _localTables[entity]!;
+      var pageMax = tombMax;
+      await _withPullDb(() => _db.transaction(() async {
+            for (final t in tombs) {
+              final id = '${t['id']}';
+              if (!protected.contains(id)) {
+                try {
+                  // customStatement takes raw values, not Variables.
+                  await _db.customStatement(
+                    'DELETE FROM $table WHERE id = ? AND tenant_id = ?',
+                    [id, _tenantId],
+                  );
+                  await _clearQuarantine(entity, id);
+                } catch (e, st) {
+                  // SYNC-H4: same quarantine rule as live rows — one bad
+                  // tombstone must not pin the entity watermark.
+                  ErrorBoundary.logOnly(e, st,
+                      tag: 'sync/pullQuarantine:$entity');
+                  await _quarantineRow(entity, t, e);
+                }
+              }
+              pageMax = max(pageMax, _serverVersionOf(t));
+            }
+            await _setWatermark(_tombstoneWatermarkKey(entity), pageMax);
+          }));
+      _pullAdvanceThisCycle += pageMax - tombMax;
+      progress.advanced += pageMax - tombMax;
+      final advanced = pageMax > tombMax;
+      tombMax = pageMax;
+      if (tombs.length < pageSize) break;
+      if (!advanced) {
+        tombCapped = true;
+        break;
+      }
+      if (page == maxPages - 1) tombCapped = true;
+    }
+    progress.capped = liveCapped || tombCapped;
+  }
+
+  /// Watermark read + pre-split heal + protected-row set for one
+  /// entity. Runs inside [_withPullDb] (see [_pullEntity]).
+  Future<({int liveMax, int tombMax, Set<String> protected})> _pullEntityInit(
+      String entity) async {
     final liveStored = await _getWatermark(entity);
     var liveMax = liveStored ?? 0;
     final tombStored = await _getWatermark(_tombstoneWatermarkKey(entity));
@@ -107,109 +277,7 @@ extension SyncEnginePull on SyncEngine {
     // Rows the pull side must not clobber: unpushed local work (any
     // non-done queue entry) or rows parked in unresolved conflicts.
     final protected = await _protectedEntityIds(entity);
-
-    // Pass 1: live rows (deleted_at IS NULL), paged by server_version.
-    // The live watermark advances ONLY over fetched live rows.
-    var liveCapped = false;
-    for (var page = 0; page < maxPages; page++) {
-      final rows = await _transport.fetchLivePage(
-        table: serverTable,
-        tenantId: _tenantId,
-        afterVersion: liveMax,
-        limit: pageSize,
-      );
-      if (rows.isEmpty) break;
-
-      var pageMax = liveMax;
-      await _db.transaction(() async {
-        for (final r in rows) {
-          final id = '${r['id']}';
-          if (!protected.contains(id)) {
-            // SYNC-H4: per-row quarantine. One unappliable row (type
-            // skew, NOT NULL indexed column, corrupt payload) used to
-            // throw out of the page transaction, roll the whole page
-            // back and pin the watermark — that entity NEVER pulled
-            // again. Now the row is recorded in sync_pull_quarantine
-            // (payload + error, surfaced via pendingSyncCount) and
-            // the page proceeds; the watermark advances past it.
-            try {
-              await _applyServerRow(entity, r);
-            } catch (e, st) {
-              ErrorBoundary.logOnly(e, st, tag: 'sync/pullQuarantine:$entity');
-              await _quarantineRow(entity, r, e);
-            }
-          }
-          // The watermark advances over ALL fetched rows — even protected
-          // ones, which converge via push/review. (Not advancing would
-          // re-pull them forever against our own pending writes.)
-          pageMax = max(pageMax, _serverVersionOf(r));
-        }
-        await _setWatermark(entity, pageMax);
-      });
-      _pullAdvanceThisCycle += pageMax - liveMax;
-      final advanced = pageMax > liveMax;
-      liveMax = pageMax;
-      if (rows.length < pageSize) break;
-      if (!advanced) {
-        // Full page but versions did not move (e.g. NULL
-        // server_version): re-fetching would return the same page.
-        // Report backlog without progress so the wake backs off
-        // instead of spinning.
-        liveCapped = true;
-        break;
-      }
-      if (page == maxPages - 1) liveCapped = true;
-    }
-
-    // Pass 2: tombstones (deleted_at NOT NULL) from the TOMBSTONE
-    // watermark — never the live one, and its result never touches
-    // the live watermark (Wave F N1). Deletes are idempotent, and
-    // a row recreated on the server is no longer a tombstone, so
-    // replaying an old tombstone range cannot delete a live row.
-    var tombCapped = false;
-    for (var page = 0; page < maxPages; page++) {
-      final tombs = await _transport.fetchTombstonePage(
-        table: serverTable,
-        tenantId: _tenantId,
-        afterVersion: tombMax,
-        limit: pageSize,
-      );
-      if (tombs.isEmpty) break;
-      final table = _localTables[entity]!;
-      var pageMax = tombMax;
-      await _db.transaction(() async {
-        for (final t in tombs) {
-          final id = '${t['id']}';
-          if (!protected.contains(id)) {
-            try {
-              // customStatement takes raw values, not Variables.
-              await _db.customStatement(
-                'DELETE FROM $table WHERE id = ? AND tenant_id = ?',
-                [id, _tenantId],
-              );
-              await _clearQuarantine(entity, id);
-            } catch (e, st) {
-              // SYNC-H4: same quarantine rule as live rows — one bad
-              // tombstone must not pin the entity watermark.
-              ErrorBoundary.logOnly(e, st, tag: 'sync/pullQuarantine:$entity');
-              await _quarantineRow(entity, t, e);
-            }
-          }
-          pageMax = max(pageMax, _serverVersionOf(t));
-        }
-        await _setWatermark(_tombstoneWatermarkKey(entity), pageMax);
-      });
-      _pullAdvanceThisCycle += pageMax - tombMax;
-      final advanced = pageMax > tombMax;
-      tombMax = pageMax;
-      if (tombs.length < pageSize) break;
-      if (!advanced) {
-        tombCapped = true;
-        break;
-      }
-      if (page == maxPages - 1) tombCapped = true;
-    }
-    return liveCapped || tombCapped;
+    return (liveMax: liveMax, tombMax: tombMax, protected: protected);
   }
 
   /// Entity ids the pull side must not touch for [entity].
@@ -441,7 +509,12 @@ extension SyncEnginePull on SyncEngine {
   /// Quarantined pull rows for this tenant — surfaced in the sync
   /// badge (pendingSyncCountProvider) so a skipped row is never
   /// silent. 0 when the table does not exist yet.
-  Future<int> pullQuarantineCount() async {
+  Future<int> pullQuarantineCount() =>
+      // Wave G: serialized with pull applies — a bare read issued
+      // while a page transaction is open would join it.
+      _withPullDb(_pullQuarantineCountUnlocked);
+
+  Future<int> _pullQuarantineCountUnlocked() async {
     try {
       await _ensureQuarantineTable();
       final rows = await _db.customSelect(
@@ -475,7 +548,10 @@ extension SyncEnginePull on SyncEngine {
   // refreshes via the localChanged event replay emits.
 
   /// All quarantined pull rows for this tenant, oldest first.
-  Future<List<PullQuarantineEntry>> pullQuarantineEntries() async {
+  Future<List<PullQuarantineEntry>> pullQuarantineEntries() =>
+      _withPullDb(_pullQuarantineEntriesUnlocked);
+
+  Future<List<PullQuarantineEntry>> _pullQuarantineEntriesUnlocked() async {
     await _ensureQuarantineTable();
     final rows = await _db.customSelect(
       'SELECT entity, entity_id, server_version, payload_json, '
@@ -515,8 +591,19 @@ extension SyncEnginePull on SyncEngine {
   Future<PullQuarantineReplayResult> replayPullQuarantine({
     String? entity,
     String? entityId,
+  }) =>
+      // Wave G: replay applies through the same DB path as pull;
+      // serialize the whole replay against concurrent pull applies
+      // so its transactions never interleave with a page apply.
+      _withPullDb(
+        () => _replayPullQuarantineUnlocked(entity: entity, entityId: entityId),
+      );
+
+  Future<PullQuarantineReplayResult> _replayPullQuarantineUnlocked({
+    String? entity,
+    String? entityId,
   }) async {
-    final entries = (await pullQuarantineEntries())
+    final entries = (await _pullQuarantineEntriesUnlocked())
         .where(
           (e) =>
               (entity == null || e.entity == entity) &&
@@ -640,6 +727,21 @@ extension SyncEnginePull on SyncEngine {
     }
   }
 }
+
+/// Per-entity pull outcome, filled incrementally by
+/// [SyncEnginePull._pullEntity] (Wave G): [capped] when a pass hit
+/// the per-cycle page cap with a full last page, [advanced] the
+/// total live+tombstone watermark movement. A holder (not a return
+/// value) so partial progress survives a mid-entity throw.
+class _PullEntityProgress {
+  bool capped = false;
+  int advanced = 0;
+}
+
+/// Urdu badge copy while a capped pull backlog is still
+/// converging (Wave G, NEW-H2) — the badge must not claim the
+/// device is fully synced while first-sync history is arriving.
+const String pullBacklogUrdu = 'مزید معلومات آ رہی ہیں — ہم آہنگ ہو رہا ہے';
 
 /// Urdu title for the quarantine review surface.
 const String pullQuarantineTitleUrdu = 'رکی ہوئی سرور معلومات';

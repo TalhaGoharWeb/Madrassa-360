@@ -85,9 +85,11 @@ Four places must agree on every release. Bump them **in one commit**:
 
    ```sql
    update public.platform_config
-   set latest_version            = '1.0.1',
-       minimum_supported_version = '1.0.0',  -- raise to '1.0.1' to FORCE the update
-       download_url              = 'https://github.com/TalhaGoharWeb/Madrassa-360/releases/download/v1.0.1/Madrassa360-Setup-1.0.1.exe',
+   set latest_version            = '1.0.1+2',  -- include +build (compared)
+       minimum_supported_version = '1.0.0',    -- raise to FORCE the update
+       download_url_windows      = 'https://github.com/TalhaGoharWeb/Madrassa-360/releases/download/v1.0.1/Madrassa360-Setup-1.0.1.exe',
+       download_url_android      = 'https://github.com/TalhaGoharWeb/Madrassa-360/releases/download/v1.0.1/app-arm64-v8a-release.apk',
+       download_url              = 'https://github.com/TalhaGoharWeb/Madrassa-360/releases',  -- neutral fallback only (089)
        release_notes             = 'Short English notes…',
        release_notes_urdu        = 'اردو میں ریلیز نوٹس…',
        updated_at                = now()
@@ -100,14 +102,15 @@ Four places must agree on every release. Bump them **in one commit**:
    * `minimum_supported_version` — clients older than this get the
      **blocking** forced-update screen with no dismiss. Raising this is the
      "everyone must update" lever — use it deliberately.
-   * The seed migration sets both to `1.0.0` and `download_url` to the
+   * The seed migration sets both to `1.0.0` and the legacy `download_url` to the
      Releases page as a placeholder; **the release workflow owns this row
      afterwards** (the seed is `ON CONFLICT DO NOTHING` and never overwrites).
 
-> NOTE: `docs/DEPLOYMENT.md` §6 step 5 shows an older example UPDATE with
-> `windows_download_url` / `android_download_url` and `where id = 'platform'`.
-> That predates the real schema — use the SQL above (`key = 'default'`,
-> single `download_url`) until DEPLOYMENT.md is refreshed.
+> NOTE (Wave G NEW-H1, migration 089): download URLs are per-platform
+> (`download_url_android` / `download_url_windows`); the legacy
+> `download_url` is a platform-neutral fallback only and a
+> wrong-platform installer in it is never offered to a client.
+> `docs/DEPLOYMENT.md` §6 step 5 shows the same SQL.
 
 ---
 

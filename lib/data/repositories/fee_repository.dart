@@ -224,11 +224,35 @@ class FeeAggregates {
   }
 }
 
+/// Fee-register window size (newest rows). Finance windows use
+/// 200; the register is a search surface, so 500 — still one
+/// PostgREST page, never a full-history download.
+const feeRegisterLimit = 500;
+
+/// Dues window size (oldest unpaid rows first — most urgent).
+const outstandingFeesLimit = 500;
+
 // ─────────────────────────────────────────────
 // Interface
 // ─────────────────────────────────────────────
 
 abstract class IFeeRepository {
+  /// Newest-window fee register (Wave G): at most
+  /// [feeRegisterLimit] rows, newest first, plus hasMore. This
+  /// replaced the full-history download (36k rows / 72 serial
+  /// pages at scale, audit Area 3 PARTIAL C1). A non-empty
+  /// [query] searches SERVER-side (student name / roll no /
+  /// class name) so older rows stay findable; the result is
+  /// still the newest bounded window of the matches.
+  Future<BoundedList<Fee>> getFeeRegister({
+    required String tenantId,
+    String query = '',
+    int limit = feeRegisterLimit,
+  }) =>
+      throw UnimplementedError('getFeeRegister');
+
+  /// Register window items only — kept for callers that need a
+  /// plain list. NEVER the full history any more (Wave G).
   Future<List<Fee>> getAllFees({required String tenantId});
 
   /// Dashboard/hub fee numbers from the `dashboard_fee_totals` RPC
@@ -239,6 +263,15 @@ abstract class IFeeRepository {
   /// Live fees has no status column (082 lesson): ids come from
   /// the `outstanding_fee_ids` RPC (085), rows fetched by id.
   Future<List<Fee>> getOutstandingFees({required String tenantId});
+
+  /// Oldest-first bounded dues window (Wave G) + hasMore. Exact
+  /// dues totals come from [getFeeAggregates], never from folding
+  /// this window.
+  Future<BoundedList<Fee>> getOutstandingFeesWindow({
+    required String tenantId,
+    int limit = outstandingFeesLimit,
+  }) =>
+      throw UnimplementedError('getOutstandingFeesWindow');
 
   /// Newest [limit] fee rows (command-palette search window).
   Future<List<Fee>> getRecentFees({required String tenantId, int limit = 200});
@@ -336,17 +369,130 @@ class LocalFeeRepository implements IFeeRepository {
   }) =>
       fetchAllPages(fetchPage, Fee.fromJson, maxRows: maxRows);
 
-  @override
-  Future<List<Fee>> getAllFees({required String tenantId}) async {
-    return _fetchAllFees((from, to) => _client
-        .from('fees')
-        .select(_select)
-        .eq('tenant_id', tenantId)
-        .isFilter('deleted_at', null)
-        .order('due_date', ascending: false)
-        .order('id')
-        .range(from, to));
+  /// Rows of an aggregate RPC response in either shape: the
+  /// legacy TABLE list (082/085) or the Wave-G JSONB object
+  /// `{"rows": [...]}` (088 — a single scalar row, so PostgREST's
+  /// 1,000-row cap cannot truncate it, audit NEW-H1). Parsing
+  /// both keeps the client correct before AND after 088 applies.
+  static List<Map<String, dynamic>> _rpcRows(Object? res) {
+    final list = switch (res) {
+      final List l => l,
+      final Map m => (m['rows'] as List? ?? const []),
+      _ => const [],
+    };
+    return [
+      for (final row in list)
+        if (row is Map) Map<String, dynamic>.from(row),
+    ];
   }
+
+  @override
+  Future<BoundedList<Fee>> getFeeRegister({
+    required String tenantId,
+    String query = '',
+    int limit = feeRegisterLimit,
+  }) async {
+    final q = query.trim();
+    List<String>? studentIds;
+    if (q.isNotEmpty) {
+      studentIds = await _searchStudentIds(q, tenantId: tenantId);
+      if (studentIds.isEmpty) {
+        return const BoundedList(<Fee>[], hasMore: false);
+      }
+    }
+    return fetchBounded<Fee>(
+      (from, to) {
+        var query_ = _client
+            .from('fees')
+            .select(_select)
+            .eq('tenant_id', tenantId)
+            .isFilter('deleted_at', null);
+        if (studentIds != null) {
+          query_ = query_.inFilter('student_id', studentIds);
+        }
+        return query_
+            .order('due_date', ascending: false)
+            .order('id')
+            .range(from, to);
+      },
+      Fee.fromJson,
+      limit: limit,
+    );
+  }
+
+  /// Server-side register search (Wave G): student ids whose
+  /// name or roll number matches, plus every student of a class
+  /// whose name matches — the three fields the register search
+  /// always matched client-side, now without downloading the
+  /// fee history to filter it. Each probe is bounded; ids are
+  /// capped so the fees `in` filter stays a sane URL. Columns
+  /// verified against the client/migration chain: students
+  /// (id, tenant_id, name, roll_no, class_id, deleted_at),
+  /// classes (id, tenant_id, name).
+  Future<List<String>> _searchStudentIds(
+    String q, {
+    required String tenantId,
+  }) async {
+    // Escape LIKE wildcards in user input so '%' searches for a
+    // literal percent, not everything.
+    final pattern =
+        '%${q.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_')}%';
+    Future<List<dynamic>> probe(Future<List<dynamic>> Function() run) =>
+        run().withNetworkTimeout();
+    final results = await Future.wait([
+      probe(() => _client
+          .from('students')
+          .select('id')
+          .eq('tenant_id', tenantId)
+          .isFilter('deleted_at', null)
+          .ilike('name', pattern)
+          .order('id')
+          .range(0, 199)),
+      probe(() => _client
+          .from('students')
+          .select('id')
+          .eq('tenant_id', tenantId)
+          .isFilter('deleted_at', null)
+          .ilike('roll_no', pattern)
+          .order('id')
+          .range(0, 199)),
+      probe(() => _client
+          .from('classes')
+          .select('id')
+          .eq('tenant_id', tenantId)
+          .ilike('name', pattern)
+          .order('id')
+          .range(0, 49)),
+    ]);
+    final ids = <String>{
+      for (final row in [...results[0], ...results[1]])
+        if (row is Map && row['id'] != null) '${row['id']}',
+    };
+    final classIds = <String>[
+      for (final row in results[2])
+        if (row is Map && row['id'] != null) '${row['id']}',
+    ];
+    if (classIds.isNotEmpty) {
+      final rows = await _client
+          .from('students')
+          .select('id')
+          .eq('tenant_id', tenantId)
+          .isFilter('deleted_at', null)
+          .inFilter('class_id', classIds)
+          .order('id')
+          .range(0, 499)
+          .withNetworkTimeout();
+      ids.addAll([
+        for (final row in rows)
+          if (row['id'] != null) '${row['id']}',
+      ]);
+    }
+    return ids.take(500).toList();
+  }
+
+  @override
+  Future<List<Fee>> getAllFees({required String tenantId}) async =>
+      (await getFeeRegister(tenantId: tenantId)).items;
 
   @override
   Future<FeeAggregates> getFeeAggregates({required String tenantId}) async {
@@ -374,48 +520,93 @@ class LocalFeeRepository implements IFeeRepository {
   }
 
   @override
-  Future<List<Fee>> getOutstandingFees({required String tenantId}) async {
+  Future<List<Fee>> getOutstandingFees({required String tenantId}) async =>
+      (await getOutstandingFeesWindow(tenantId: tenantId)).items;
+
+  @override
+  Future<BoundedList<Fee>> getOutstandingFeesWindow({
+    required String tenantId,
+    int limit = outstandingFeesLimit,
+  }) async {
     try {
+      // 088: JSONB {"rows":[...]} — the id list itself can no
+      // longer be truncated at 1,000 (NEW-H1). Only the oldest
+      // limit ids are materialised as fee rows (Wave G window);
+      // hasMore says honestly that more dues exist, and exact
+      // totals come from dashboard_fee_totals.
       final res = await _client.rpc('outstanding_fee_ids', params: {
         'p_tenant_id': tenantId,
       }).withNetworkTimeout();
       final ids = <String>[
-        for (final row in (res is List ? res : const []))
-          if (row is Map && row['fee_id'] != null) '${row['fee_id']}',
+        for (final row in _rpcRows(res))
+          if (row['fee_id'] != null) '${row['fee_id']}',
       ];
-      final fees = <Fee>[];
-      for (var i = 0; i < ids.length; i += 200) {
-        final chunk =
-            ids.sublist(i, i + 200 > ids.length ? ids.length : i + 200);
-        fees.addAll(await _fetchAllFees((from, to) => _client
-            .from('fees')
-            .select(_select)
-            .eq('tenant_id', tenantId)
-            .isFilter('deleted_at', null)
-            .inFilter('id', chunk)
-            .order('due_date')
-            .order('id')
-            .range(from, to)));
-      }
-      fees.sort((a, b) => a.dueDate.compareTo(b.dueDate));
-      return fees;
+      final hasMore = ids.length > limit;
+      final windowIds = hasMore ? ids.sublist(0, limit) : ids;
+      // Fetch the window's rows in parallel id-chunks (bounded:
+      // at most ceil(500/200) = 3 requests at the default limit).
+      final chunks = <List<String>>[
+        for (var i = 0; i < windowIds.length; i += 200)
+          windowIds.sublist(
+              i, i + 200 > windowIds.length ? windowIds.length : i + 200),
+      ];
+      final parts = await Future.wait([
+        for (final chunk in chunks)
+          _fetchAllFees((from, to) => _client
+              .from('fees')
+              .select(_select)
+              .eq('tenant_id', tenantId)
+              .isFilter('deleted_at', null)
+              .inFilter('id', chunk)
+              .order('due_date')
+              .order('id')
+              .range(from, to)),
+      ]);
+      final fees = [for (final part in parts) ...part]..sort((a, b) {
+          final byDate = a.dueDate.compareTo(b.dueDate);
+          return byDate != 0 ? byDate : a.id.compareTo(b.id);
+        });
+      return BoundedList(fees, hasMore: hasMore);
     } catch (e) {
       if (!_rpcMissing(e)) rethrow;
       AppLogger().warning('outstanding_fee_ids RPC missing (085 not applied) — '
           'falling back to paged scan + client filter');
     }
     // Pre-085 fallback: NO status filter (live fees has no such
-    // column — the old inFilter('status', …) 400'd live). Page all
-    // live rows, keep only those still owing.
-    final all = await _fetchAllFees((from, to) => _client
+    // column — the old inFilter('status', …) 400'd live). Page
+    // oldest-first, keeping only rows still owing, and stop as
+    // soon as the window (plus its hasMore sentinel) is full.
+    final owing = <Fee>[];
+    var offset = 0;
+    while (owing.length <= limit) {
+      final page = await _fetchFeePage(tenantId, offset);
+      if (page.isEmpty) break;
+      owing.addAll(page.where((f) => f.amountPaid < f.amountDue));
+      if (page.length < pagedQueryPageSize) break;
+      offset += pagedQueryPageSize;
+    }
+    final hasMore = owing.length > limit;
+    return BoundedList(
+      hasMore ? owing.sublist(0, limit) : owing,
+      hasMore: hasMore,
+    );
+  }
+
+  /// One oldest-first page of live fee rows (pre-085 fallback).
+  Future<List<Fee>> _fetchFeePage(String tenantId, int offset) async {
+    final rows = await _client
         .from('fees')
         .select(_select)
         .eq('tenant_id', tenantId)
         .isFilter('deleted_at', null)
         .order('due_date')
         .order('id')
-        .range(from, to));
-    return all.where((f) => f.amountPaid < f.amountDue).toList();
+        .range(offset, offset + pagedQueryPageSize - 1)
+        .withNetworkTimeout();
+    return [
+      for (final row in rows)
+        Fee.fromJson(Map<String, dynamic>.from(row as Map)),
+    ];
   }
 
   @override
@@ -441,16 +632,29 @@ class LocalFeeRepository implements IFeeRepository {
   }) async {
     if (studentIds.isEmpty) return const {};
     try {
-      // 085 server aggregate: one row per student instead of
-      // downloading every fee row for these students.
-      final res = await _client.rpc('fee_paid_totals_by_student', params: {
-        'p_tenant_id': tenantId,
-        'p_student_ids': studentIds,
-      }).withNetworkTimeout();
+      // 085 server aggregate, 088 JSONB shape: one entry per
+      // student instead of downloading every fee row. Chunked
+      // at 1,000 ids (server input cap is 2,000) so a roster
+      // past 1,000 students is never truncated or rejected;
+      // chunks run in parallel (bounded by roster/1,000).
+      final uniqueIds = studentIds.toSet().toList();
+      final chunks = <List<String>>[
+        for (var i = 0; i < uniqueIds.length; i += 1000)
+          uniqueIds.sublist(
+              i, i + 1000 > uniqueIds.length ? uniqueIds.length : i + 1000),
+      ];
+      final parts = await Future.wait([
+        for (final chunk in chunks)
+          _client.rpc('fee_paid_totals_by_student', params: {
+            'p_tenant_id': tenantId,
+            'p_student_ids': chunk,
+          }).withNetworkTimeout(),
+      ]);
       return {
-        for (final row in (res is List ? res : const []))
-          if (row is Map && row['student_id'] != null)
-            '${row['student_id']}': jsonDouble(row['total_paid']),
+        for (final res in parts)
+          for (final row in _rpcRows(res))
+            if (row['student_id'] != null)
+              '${row['student_id']}': jsonDouble(row['total_paid']),
       };
     } catch (e) {
       if (!_rpcMissing(e)) rethrow;
@@ -458,17 +662,25 @@ class LocalFeeRepository implements IFeeRepository {
           .warning('fee_paid_totals_by_student RPC missing (085 not applied) — '
               'falling back to paged client fold');
     }
-    final rows = await fetchAllPages<Map<String, dynamic>>(
-      (from, to) => _client
-          .from('fees')
-          .select('student_id, amount_paid')
-          .eq('tenant_id', tenantId)
-          .isFilter('deleted_at', null)
-          .inFilter('student_id', studentIds)
-          .order('id')
-          .range(from, to),
-      (row) => row,
-    );
+    final uniqueIds = studentIds.toSet().toList();
+    final rowParts = await Future.wait([
+      for (var i = 0; i < uniqueIds.length; i += 500)
+        fetchAllPages<Map<String, dynamic>>(
+          (from, to) => _client
+              .from('fees')
+              .select('student_id, amount_paid')
+              .eq('tenant_id', tenantId)
+              .isFilter('deleted_at', null)
+              .inFilter(
+                  'student_id',
+                  uniqueIds.sublist(i,
+                      i + 500 > uniqueIds.length ? uniqueIds.length : i + 500))
+              .order('id')
+              .range(from, to),
+          (row) => row,
+        ),
+    ]);
+    final rows = [for (final part in rowParts) ...part];
     final totals = <String, double>{};
     for (final row in rows) {
       final id = jsonStringOrNull(row['student_id']);
@@ -484,9 +696,11 @@ class LocalFeeRepository implements IFeeRepository {
     final res = await _client.rpc('fee_status_by_student', params: {
       'p_tenant_id': tenantId,
     }).withNetworkTimeout();
+    // 088 JSONB {"rows":[...]} (legacy TABLE list also parsed):
+    // chips for >1,000 students can no longer be truncated.
     return {
-      for (final row in (res is List ? res : const []))
-        if (row is Map && row['student_id'] != null)
+      for (final row in _rpcRows(res))
+        if (row['student_id'] != null)
           '${row['student_id']}':
               FeeStatusX.fromString(jsonStringOrNull(row['status'])),
     };

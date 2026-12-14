@@ -29,6 +29,7 @@ jobs:
   build-windows:
     name: Build Windows installer
     runs-on: windows-2025
+    timeout-minutes: 40
     env:
       # secrets context is not allowed in step `if` conditions; expose
       # presence as env (env context IS allowed in `if`).

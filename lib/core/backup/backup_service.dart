@@ -65,11 +65,13 @@ import '../../data/repositories/storage_repository.dart';
 import '../errors/error_boundary.dart';
 import '../notifications/notification_triggers.dart';
 import '../observability/app_logger.dart';
+import '../update/app_version.dart';
 
-/// Keep in sync with `version:` in pubspec.yaml. There is deliberately no
-/// package_info_plus dependency — the manifest just needs a human-readable
-/// app version string, and this default avoids another native plugin.
-const String kBackupAppVersion = '1.0.0+1';
+/// Derived from the single compiled-in fallback (Wave G NEW-H2: was a
+/// hand-synced literal outside check_versions.py coverage). There is
+/// deliberately no package_info_plus dependency — the manifest just
+/// needs a human-readable app version string.
+const String kBackupAppVersion = kFallbackAppVersion;
 
 /// The manifest as read back from a backup file's `_backup_manifest` table.
 class BackupManifest {

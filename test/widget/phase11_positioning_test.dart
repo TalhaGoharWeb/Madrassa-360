@@ -26,6 +26,7 @@ import 'package:madrasa_360/core/constants/app_typography.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 import 'package:madrasa_360/core/services/tenant_context.dart';
 import 'package:madrasa_360/core/theme/app_theme.dart';
+import 'package:madrasa_360/core/utils/paged_query.dart';
 import 'package:madrasa_360/data/models/fee.dart';
 import 'package:madrasa_360/presentation/screens/admin/fee_management_screen.dart';
 import 'package:madrasa_360/providers/auth_provider.dart';
@@ -260,12 +261,16 @@ void main() {
         overrides: [
           authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
           currentTenantIdProvider.overrideWithValue('t1'),
-          allFeesProvider.overrideWith(
-            (ref) async => [
-              fee(name: 'احمد علی', cls: 'جماعت اول'),
-              fee(name: '', cls: ''),
-            ],
+          feeRegisterProvider.overrideWith(
+            (ref, query) async => BoundedList(
+              [
+                fee(name: 'احمد علی', cls: 'جماعت اول'),
+                fee(name: '', cls: ''),
+              ],
+              hasMore: false,
+            ),
           ),
+          feeAggregateProvider.overrideWith((ref) async => null),
         ],
       );
       expect(find.text('احمد علی'), findsOneWidget);

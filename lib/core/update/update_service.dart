@@ -14,6 +14,7 @@
 /// dialogs, no blocking, no retry storms. Offline users are NEVER bricked
 /// by the update check.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -80,24 +81,108 @@ class UpdateCheckResult {
 // ─────────────────────────────────────────────
 
 /// Compares two semver-ish strings ("1.0.0", "1.0.0+1", "1.2").
-/// Returns -1 / 0 / 1. Build metadata ("+…") and pre-release ("-…") are
-/// ignored; missing segments are treated as 0. Never throws.
+/// Returns -1 / 0 / 1. Missing segments are treated as 0 and
+/// pre-release ("-…") is ignored, but the BUILD number ("+N") IS
+/// compared (Wave G NEW-H2): "1.0.0+2" is newer than "1.0.0+1", and
+/// "1.0.0+1" is newer than a bare "1.0.0" (missing build = 0). This
+/// matters because releases may bump only the build. Never throws.
 int compareSemver(String a, String b) {
   List<int> parts(String v) {
     final core = v.split('+').first.split('-').first;
     final segs = core.split('.');
-    return List<int>.generate(
-      3,
-      (i) => i < segs.length ? int.tryParse(segs[i].trim()) ?? 0 : 0,
-    );
+    final buildPart = v.contains('+') ? v.split('+').last : '';
+    // Build metadata may be "2" or "2.3"; compare its first numeric
+    // segment, ignore the rest.
+    final build = int.tryParse(buildPart.split('.').first.trim()) ?? 0;
+    return [
+      ...List<int>.generate(
+        3,
+        (i) => i < segs.length ? int.tryParse(segs[i].trim()) ?? 0 : 0,
+      ),
+      build,
+    ];
   }
 
   final pa = parts(a);
   final pb = parts(b);
-  for (var i = 0; i < 3; i++) {
+  for (var i = 0; i < pa.length; i++) {
     if (pa[i] != pb[i]) return pa[i].compareTo(pb[i]);
   }
   return 0;
+}
+
+// ─────────────────────────────────────────────
+// Per-platform download URL selection (Wave G NEW-H1)
+// ─────────────────────────────────────────────
+
+/// Platforms with their own `platform_config` download URL column
+/// (migration 089). Everything else uses the legacy neutral fallback.
+enum UpdatePlatform { android, windows, other }
+
+/// The platform this build runs on. Web reports [UpdatePlatform.other]
+/// even on an Android/Windows browser — a browser must never be sent
+/// an installer meant for the native app.
+UpdatePlatform currentUpdatePlatform() {
+  if (kIsWeb) return UpdatePlatform.other;
+  return switch (defaultTargetPlatform) {
+    TargetPlatform.android => UpdatePlatform.android,
+    TargetPlatform.windows => UpdatePlatform.windows,
+    _ => UpdatePlatform.other,
+  };
+}
+
+/// File extensions that only make sense on one platform. A URL ending
+/// in one of these must never be offered on another platform — the
+/// forced-update gate plus a wrong-platform installer bricks the user
+/// (NEW-H1). Extensions not listed (e.g. a releases PAGE) are neutral.
+const Map<String, UpdatePlatform> _installerExtensions = {
+  '.apk': UpdatePlatform.android,
+  '.aab': UpdatePlatform.android,
+  '.exe': UpdatePlatform.windows,
+  '.msi': UpdatePlatform.windows,
+  // Known foreign installers: wrong for both android and windows.
+  '.dmg': UpdatePlatform.other,
+  '.pkg': UpdatePlatform.other,
+  '.deb': UpdatePlatform.other,
+  '.rpm': UpdatePlatform.other,
+  '.appimage': UpdatePlatform.other,
+};
+
+/// True when [url] is an https URL usable on [platform]: https only
+/// (no intent:/market:/javascript: schemes from a compromised row),
+/// and not an installer built for a different platform.
+bool isUsableDownloadUrl(String? url, UpdatePlatform platform) {
+  final raw = url?.trim() ?? '';
+  if (raw.isEmpty) return false;
+  final uri = Uri.tryParse(raw);
+  if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return false;
+  final path = uri.path.toLowerCase();
+  for (final entry in _installerExtensions.entries) {
+    if (path.endsWith(entry.key)) return entry.value == platform;
+  }
+  return true; // neutral (releases page etc.) — safe on any platform
+}
+
+/// Picks the download URL for [platform] from a `platform_config` row:
+/// the platform's own column first (migration 089), then the legacy
+/// single `download_url` — but ONLY when that URL is actually usable
+/// on this platform. Returns null when nothing usable exists; callers
+/// must show an honest "no link for this device yet" state instead of
+/// sending the user to another platform's installer.
+String? selectPlatformDownloadUrl({
+  required UpdatePlatform platform,
+  String? androidUrl,
+  String? windowsUrl,
+  String? legacyUrl,
+}) {
+  final own = switch (platform) {
+    UpdatePlatform.android => androidUrl,
+    UpdatePlatform.windows => windowsUrl,
+    UpdatePlatform.other => null,
+  };
+  if (isUsableDownloadUrl(own, platform)) return own!.trim();
+  if (isUsableDownloadUrl(legacyUrl, platform)) return legacyUrl!.trim();
+  return null;
 }
 
 // ─────────────────────────────────────────────
@@ -111,26 +196,48 @@ int compareSemver(String a, String b) {
 /// version — collapses to [UpdateDecision.unknown].
 class UpdateService {
   final SupabaseClient? _clientOverride;
+  final UpdatePlatform? _platformOverride;
 
-  /// [client] is injectable for tests. Resolved lazily so constructing
-  /// the service before Supabase.initialize (or in a test fake that
-  /// overrides [checkForUpdate]) never touches the global client.
-  UpdateService({SupabaseClient? client}) : _clientOverride = client;
+  /// [client] and [platform] are injectable for tests. The client is
+  /// resolved lazily so constructing the service before
+  /// Supabase.initialize (or in a test fake that overrides
+  /// [checkForUpdate]) never touches the global client.
+  UpdateService({SupabaseClient? client, UpdatePlatform? platform})
+      : _clientOverride = client,
+        _platformOverride = platform;
+
+  UpdatePlatform get _platform => _platformOverride ?? currentUpdatePlatform();
+
+  /// Fetches the config row. Tries the per-platform columns
+  /// (migration 089) first; if the database has not applied 089 yet
+  /// the select errors, so retry with the legacy columns only — the
+  /// update check must keep working across the migration window.
+  Future<Map<String, dynamic>?> _fetchRow() async {
+    const base = 'latest_version, minimum_supported_version, download_url, '
+        'release_notes, release_notes_urdu';
+    try {
+      return await _client
+          .from('platform_config')
+          .select('$base, download_url_android, download_url_windows')
+          .eq('key', 'default')
+          .maybeSingle()
+          .timeout(const Duration(seconds: 10));
+    } on PostgrestException {
+      return _client
+          .from('platform_config')
+          .select(base)
+          .eq('key', 'default')
+          .maybeSingle()
+          .timeout(const Duration(seconds: 10));
+    }
+  }
 
   SupabaseClient get _client => _clientOverride ?? SupabaseService.client;
 
   /// Runs one update check. Never throws.
   Future<UpdateCheckResult> checkForUpdate() async {
     try {
-      final row = await _client
-          .from('platform_config')
-          .select(
-            'latest_version, minimum_supported_version, download_url, '
-            'release_notes, release_notes_urdu',
-          )
-          .eq('key', 'default')
-          .maybeSingle()
-          .timeout(const Duration(seconds: 10));
+      final row = await _fetchRow();
 
       if (row == null) {
         return const UpdateCheckResult(decision: UpdateDecision.unknown);
@@ -156,7 +263,14 @@ class UpdateService {
             : UpdateDecision.optionalUpdate,
         latestVersion: latest,
         minimumVersion: minimum,
-        downloadUrl: (row['download_url'] as String?)?.trim(),
+        // Per-platform URL (089); legacy column only as a guarded
+        // fallback — never another platform's installer (NEW-H1).
+        downloadUrl: selectPlatformDownloadUrl(
+          platform: _platform,
+          androidUrl: row['download_url_android'] as String?,
+          windowsUrl: row['download_url_windows'] as String?,
+          legacyUrl: row['download_url'] as String?,
+        ),
         notesEn: row['release_notes'] as String?,
         notesUr: row['release_notes_urdu'] as String?,
       );
@@ -174,7 +288,11 @@ class UpdateService {
       final raw = result.downloadUrl;
       if (raw == null || raw.trim().isEmpty) return false;
       final uri = Uri.tryParse(raw.trim());
-      if (uri == null || !uri.hasScheme) return false;
+      // https only: a compromised config row must not be able to
+      // launch intent:/market:/javascript: URIs on every device.
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+        return false;
+      }
       return await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (e) {
       AppLogger().warning('UpdateService.openDownload failed', error: e);
@@ -397,6 +515,21 @@ class _UpdateActionAreaState extends ConsumerState<UpdateActionArea> {
 
   @override
   Widget build(BuildContext context) {
+    // No usable URL for THIS platform (NEW-H1): say so honestly in
+    // Urdu instead of offering another platform's installer or a
+    // button that can only fail. The forced screen stays blocking —
+    // minimum_supported_version was raised deliberately — but it must
+    // not send the user to a dead/wrong download.
+    final url = widget.result.downloadUrl;
+    if (_state == _UpdateActionState.idle &&
+        (url == null || url.trim().isEmpty)) {
+      return Text(
+        'اس آلے کے لیے اپ ڈیٹ کا ڈاؤن لوڈ لنک ابھی دستیاب نہیں ہے۔ '
+        'براہ کرم منتظم سے رابطہ کریں یا کچھ دیر بعد دوبارہ کوشش کریں۔',
+        textAlign: TextAlign.center,
+        style: AppTypography.bodyMedium,
+      );
+    }
     switch (_state) {
       case _UpdateActionState.idle:
         return FilledButton.icon(
