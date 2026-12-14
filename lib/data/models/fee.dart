@@ -51,6 +51,14 @@ extension FeeStatusX on FeeStatus {
 /// One fee record per student per month.
 ///
 /// [tenantId] is the multi-tenant owner (public.tenants) — required.
+///
+/// Money (Wave H, Code N4): stored as integer paisa
+/// ([amountDuePaisa]/[amountPaidPaisa]) so status/remaining
+/// arithmetic is exact at the exact-payment boundary — double
+/// rupees drifted (e.g. 0.1-style sums) and could flip paid/partial.
+/// Rupees exist ONLY at the boundaries: the constructor parameters,
+/// the [amountDue]/[amountPaid]/[remaining] display getters, and
+/// [toJson] (DB NUMERIC(14,2) rupees, unchanged on the wire).
 class Fee {
   final String id;
   final String tenantId;
@@ -58,8 +66,8 @@ class Fee {
   final String studentName; // joined from students
   final String studentClass; // joined from students → classes
   final String month; // 'YYYY-MM'
-  final double amountDue;
-  final double amountPaid;
+  final int amountDuePaisa;
+  final int amountPaidPaisa;
   final String dueDate; // ISO date 'YYYY-MM-DD'
   final String? paidDate;
 
@@ -69,58 +77,93 @@ class Fee {
   /// when present, is honoured.
   final FeeStatus status;
 
-  const Fee({
+  Fee({
     required this.id,
     required this.tenantId,
     required this.studentId,
     required this.studentName,
     required this.studentClass,
     required this.month,
-    required this.amountDue,
-    required this.amountPaid,
+    required double amountDue,
+    required double amountPaid,
+    required this.dueDate,
+    this.paidDate,
+    required this.status,
+  })  : amountDuePaisa = (amountDue * 100).round(),
+        amountPaidPaisa = (amountPaid * 100).round();
+
+  /// Paisa-exact constructor (parsing/internal arithmetic).
+  const Fee.paisa({
+    required this.id,
+    required this.tenantId,
+    required this.studentId,
+    required this.studentName,
+    required this.studentClass,
+    required this.month,
+    required this.amountDuePaisa,
+    required this.amountPaidPaisa,
     required this.dueDate,
     this.paidDate,
     required this.status,
   });
 
-  double get remaining => amountDue - amountPaid;
+  /// Rupees for display/wire only — never compare or sum these.
+  double get amountDue => amountDuePaisa / 100;
+  double get amountPaid => amountPaidPaisa / 100;
+
+  int get remainingPaisa => amountDuePaisa - amountPaidPaisa;
+  double get remaining => remainingPaisa / 100;
 
   factory Fee.fromJson(Map<String, dynamic> json) {
     final student = json['students'];
     final classes = student is Map ? student['classes'] : null;
-    final amountDue = jsonDouble(json['amount_due']);
-    final amountPaid = jsonDouble(json['amount_paid']);
+    final amountDuePaisa = jsonPaisa(json['amount_due']);
+    final amountPaidPaisa = jsonPaisa(json['amount_paid']);
     final dueDate = jsonString(json['due_date']);
     final serverStatus = jsonStringOrNull(json['status']);
-    return Fee(
+    return Fee.paisa(
       id: jsonString(json['id']),
       tenantId: jsonString(json['tenant_id'] ?? json['madrasa_id']),
       studentId: jsonString(json['student_id']),
       studentName: student is Map ? jsonString(student['name']) : '',
       studentClass: classes is Map ? jsonString(classes['name']) : '',
       month: jsonString(json['month']),
-      amountDue: amountDue,
-      amountPaid: amountPaid,
+      amountDuePaisa: amountDuePaisa,
+      amountPaidPaisa: amountPaidPaisa,
       dueDate: dueDate,
       paidDate: jsonStringOrNull(json['paid_date']),
       status: serverStatus != null
           ? FeeStatusX.fromString(serverStatus)
-          : deriveStatus(
-              amountDue: amountDue,
-              amountPaid: amountPaid,
+          : deriveStatusPaisa(
+              amountDuePaisa: amountDuePaisa,
+              amountPaidPaisa: amountPaidPaisa,
               dueDate: dueDate,
             ),
     );
   }
 
-  /// 082 SQL semantics, client twin.
+  /// 082 SQL semantics, client twin. Rupees boundary: converts to
+  /// paisa first, so the exact-payment comparison is integer-exact.
   static FeeStatus deriveStatus({
     required double amountDue,
     required double amountPaid,
     required String dueDate,
     DateTime? today,
+  }) =>
+      deriveStatusPaisa(
+        amountDuePaisa: (amountDue * 100).round(),
+        amountPaidPaisa: (amountPaid * 100).round(),
+        dueDate: dueDate,
+        today: today,
+      );
+
+  static FeeStatus deriveStatusPaisa({
+    required int amountDuePaisa,
+    required int amountPaidPaisa,
+    required String dueDate,
+    DateTime? today,
   }) {
-    if (amountPaid >= amountDue) return FeeStatus.paid;
+    if (amountPaidPaisa >= amountDuePaisa) return FeeStatus.paid;
     final due = DateTime.tryParse(dueDate);
     final now = today ?? DateTime.now();
     if (due != null &&
@@ -128,7 +171,7 @@ class Fee {
             .isBefore(DateTime(now.year, now.month, now.day))) {
       return FeeStatus.pastDue;
     }
-    if (amountPaid > 0) return FeeStatus.partial;
+    if (amountPaidPaisa > 0) return FeeStatus.partial;
     return FeeStatus.pending;
   }
 
@@ -137,22 +180,24 @@ class Fee {
         'tenant_id': tenantId,
         'student_id': studentId,
         'month': month,
-        'amount_due': amountDue,
-        'amount_paid': amountPaid,
+        // Wire boundary: DB stores NUMERIC rupees (unchanged).
+        'amount_due': amountDuePaisa / 100,
+        'amount_paid': amountPaidPaisa / 100,
         'due_date': dueDate,
         'paid_date': paidDate,
       };
 
   Fee copyWith({double? amountPaid, String? paidDate, FeeStatus? status}) {
-    return Fee(
+    return Fee.paisa(
       id: id,
       tenantId: tenantId,
       studentId: studentId,
       studentName: studentName,
       studentClass: studentClass,
       month: month,
-      amountDue: amountDue,
-      amountPaid: amountPaid ?? this.amountPaid,
+      amountDuePaisa: amountDuePaisa,
+      amountPaidPaisa:
+          amountPaid == null ? amountPaidPaisa : (amountPaid * 100).round(),
       dueDate: dueDate,
       paidDate: paidDate ?? this.paidDate,
       status: status ?? this.status,

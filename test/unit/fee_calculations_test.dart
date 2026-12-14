@@ -95,7 +95,7 @@ void main() {
 
   group('ReportInvoice.balanceDue (outstanding balance)', () {
     test('total minus paid (discount already inside total)', () {
-      const inv = ReportInvoice(
+      final inv = ReportInvoice(
         id: 'i1',
         studentId: 's1',
         status: 'issued',
@@ -110,7 +110,7 @@ void main() {
     });
 
     test('fully paid invoice has zero balance', () {
-      const inv = ReportInvoice(
+      final inv = ReportInvoice(
         id: 'i1',
         studentId: 's1',
         status: 'paid',
@@ -121,7 +121,7 @@ void main() {
     });
 
     test('no payments and no discount -> full total due', () {
-      const inv = ReportInvoice(
+      final inv = ReportInvoice(
         id: 'i1',
         studentId: 's1',
         status: 'issued',

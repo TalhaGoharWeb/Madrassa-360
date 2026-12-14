@@ -16,6 +16,7 @@ import 'package:drift/drift.dart';
 import '../../../data/local/app_database.dart';
 import '../../../data/models/custom_field.dart' show decodeCustomValues;
 import '../../observability/app_logger.dart';
+import '../../utils/json_parse.dart';
 import 'report_models.dart';
 
 /// Fetches every report's data from the local database.
@@ -37,7 +38,9 @@ class ReportData {
         Map<String, dynamic> decoded = const {};
         if (raw is String && raw.isNotEmpty) {
           try {
-            decoded = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+            final parsed = jsonDecode(raw);
+            decoded =
+                parsed is Map ? Map<String, dynamic>.from(parsed) : const {};
           } catch (e) {
             AppLogger().warning(
                 'ReportData._q: JSON decode failed, using fallback',
@@ -54,9 +57,10 @@ class ReportData {
     }
   }
 
-  static Map<String, dynamic> _d(Map<String, dynamic> r) =>
-      (r['_data'] as Map?)?.cast<String, dynamic>() ??
-      const <String, dynamic>{};
+  static Map<String, dynamic> _d(Map<String, dynamic> r) {
+    final v = r['_data'];
+    return v is Map ? Map<String, dynamic>.from(v) : const <String, dynamic>{};
+  }
 
   static String? _s(dynamic v) {
     if (v == null) return null;
@@ -81,8 +85,8 @@ class ReportData {
   static ReportStudent _student(Map<String, dynamic> r) {
     final d = _d(r);
     return ReportStudent(
-      id: r['id'] as String,
-      name: (r['name'] as String?) ?? '',
+      id: jsonString(r['id']),
+      name: jsonString(r['name']),
       rollNo: _s(r['roll_no']),
       classId: _s(r['class_id']),
       className: _s(r['class_name']),
@@ -181,8 +185,8 @@ class ReportData {
     );
     return rows
         .map((r) => ReportClass(
-              id: r['id'] as String,
-              name: (r['name'] as String?) ?? '',
+              id: jsonString(r['id']),
+              name: jsonString(r['name']),
               darjaId: _s(r['darja_id']),
               darjaName: _s(r['darja_name']),
             ))
@@ -196,8 +200,8 @@ class ReportData {
       [Variable.withString(tenantId)],
     );
     return rows
-        .map((r) => ReportDarja(
-            id: r['id'] as String, name: (r['name'] as String?) ?? ''))
+        .map((r) =>
+            ReportDarja(id: jsonString(r['id']), name: jsonString(r['name'])))
         .toList();
   }
 
@@ -210,8 +214,8 @@ class ReportData {
     return rows.map((r) {
       final d = _d(r);
       return ReportStaff(
-        id: r['id'] as String,
-        name: (r['name'] as String?) ?? '',
+        id: jsonString(r['id']),
+        name: jsonString(r['name']),
         designation: _s(r['designation']) ?? _s(d['designation']),
         phone: _s(d['phone']) ?? _s(d['phone_number']),
         customValues: decodeCustomValues(d['custom_values']),
@@ -253,10 +257,11 @@ class ReportData {
     );
     return rows
         .map((r) => AttendanceMark(
-              studentId: r['student_id'] as String,
-              date: (r['date'] as String?) ?? '',
-              status: ((r['status'] as String?) ?? 'present').toLowerCase(),
-              timingId: r['timing_id'] as String?,
+              studentId: jsonString(r['student_id']),
+              date: jsonString(r['date']),
+              status:
+                  (jsonStringOrNull(r['status']) ?? 'present').toLowerCase(),
+              timingId: jsonStringOrNull(r['timing_id']),
             ))
         .toList();
   }
@@ -352,13 +357,13 @@ class ReportData {
     return rows.map((r) {
       final d = _d(r);
       return ReportInvoice(
-        id: r['id'] as String,
-        studentId: (r['student_id'] as String?) ?? '',
-        invoiceNumber: _s(d['invoice_number']) ?? _s(r['id'] as String),
+        id: jsonString(r['id']),
+        studentId: jsonString(r['student_id']),
+        invoiceNumber: _s(d['invoice_number']) ?? _s(jsonString(r['id'])),
         billingMonth: _s(d['billing_month']),
         issueDate: _s(d['issue_date']),
         dueDate: _s(d['due_date']),
-        status: ((r['status'] as String?) ?? 'unpaid').toLowerCase(),
+        status: (jsonStringOrNull(r['status']) ?? 'unpaid').toLowerCase(),
         total: _nz(r['total']),
         amountPaid: _nz(d['amount_paid']),
         discountTotal: _nz(d['discount_total']) + _nz(d['discount']),
@@ -383,9 +388,9 @@ class ReportData {
     final list = rows.map((r) {
       final d = _d(r);
       return ReportPayment(
-        id: r['id'] as String,
-        studentId: _s(r['student_id'] as String?),
-        invoiceId: _s(r['invoice_id'] as String?),
+        id: jsonString(r['id']),
+        studentId: _s(r['student_id']),
+        invoiceId: _s(r['invoice_id']),
         amount: _nz(r['amount']),
         paymentDate: _s(d['payment_date']) ?? _s(d['paid_at']) ?? _s(d['date']),
         method: _s(d['method']) ?? _s(d['payment_method']),
@@ -442,9 +447,9 @@ class ReportData {
     return rows.map((r) {
       final d = _d(r);
       return ReportExam(
-        id: r['id'] as String,
-        name: (r['name'] as String?) ?? '',
-        classId: _s(r['class_id'] as String?),
+        id: jsonString(r['id']),
+        name: jsonString(r['name']),
+        classId: _s(r['class_id']),
         className: _s(r['class_name']),
         examDate: _s(d['exam_date']) ?? _s(d['date']),
       );
@@ -493,8 +498,8 @@ class ReportData {
       // Keep nulls null: missing marks are "not entered", never 0.
       final obtained = _n(r['marks']) ?? _n(d['marks_obtained']);
       return ReportResult(
-        examId: (r['exam_id'] as String?) ?? '',
-        studentId: (r['student_id'] as String?) ?? '',
+        examId: jsonString(r['exam_id']),
+        studentId: jsonString(r['student_id']),
         subject: _s(d['subject']) ?? '—',
         obtained: obtained,
         totalMarks: _n(d['total_marks']),
@@ -556,7 +561,7 @@ class ReportData {
     final list = rows.map((r) {
       final d = _d(r);
       return MoneyEntry(
-        id: r['id'] as String,
+        id: jsonString(r['id']),
         isIncome: income,
         amount: _n(d['amount']),
         entryDate: _s(d['entry_date']) ?? _s(d['date']),

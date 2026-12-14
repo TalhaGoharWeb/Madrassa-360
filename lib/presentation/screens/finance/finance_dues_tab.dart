@@ -12,6 +12,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
+import '../../../core/observability/app_logger.dart';
 import '../../../core/utils/money_format.dart';
 import '../../../core/utils/meta_join.dart';
 import '../../../core/utils/whatsapp.dart';
@@ -115,7 +116,7 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
     final searching = _query.isNotEmpty;
     final total = (!searching && agg != null)
         ? agg.outstanding
-        : filtered.fold<double>(0, (s, d) => s + d.remaining);
+        : filtered.fold<int>(0, (s, d) => s + d.remainingPaisa) / 100;
     // Pull-to-refresh reloads the unpaid window (PERF-C1/Wave G:
     // dues derive from the bounded outstanding window, not the
     // full fee history).
@@ -126,7 +127,9 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
         ref.invalidate(feeAggregateProvider);
         try {
           await ref.read(outstandingFeesWindowProvider.future);
-        } catch (_) {}
+        } catch (e) {
+          AppLogger().warning('finance dues refresh failed', error: e);
+        }
       },
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -220,7 +223,8 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
     final Map<String, String?> phones;
     try {
       phones = await studentPhonesById(ref);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('finance dues: phone load failed', error: e);
       if (mounted) {
         showM360SnackBar(context, 'والدین کے نمبر لوڈ نہیں ہو سکے',
             isError: true);
@@ -291,7 +295,8 @@ class _FinanceDuesTabState extends ConsumerState<FinanceDuesTab> {
     final Map<String, String?> phones;
     try {
       phones = await studentPhonesById(ref);
-    } catch (_) {
+    } catch (e) {
+      AppLogger().warning('finance dues: phone load failed', error: e);
       if (mounted) {
         showM360SnackBar(context, 'والدین کے نمبر لوڈ نہیں ہو سکے',
             isError: true);

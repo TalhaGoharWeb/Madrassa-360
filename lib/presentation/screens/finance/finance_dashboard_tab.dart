@@ -16,7 +16,7 @@ import '../../../core/utils/meta_join.dart';
 import '../../shell/shell_nav.dart';
 import '../../viewmodels/finance/finance_overview_provider.dart';
 import '../../viewmodels/finance/financial_views.dart';
-import 'finance_hub_screen.dart';
+import 'finance_section.dart';
 import 'finance_ui.dart';
 
 /// مالی ڈیش بورڈ

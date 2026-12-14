@@ -407,7 +407,7 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        if (record.remaining > 0)
+                        if (record.remainingPaisa > 0)
                           Flexible(
                             child: Text(
                               'بقایا: ${view.remainingLabel}',
@@ -424,7 +424,7 @@ class _FeeManagementScreenState extends ConsumerState<FeeManagementScreen> {
                   ],
                 ),
               ),
-              if (canCreate && record.amountPaid == 0)
+              if (canCreate && record.amountPaidPaisa == 0)
                 IconButton(
                   tooltip: 'واؤچر حذف کریں',
                   icon: Icon(Icons.delete_outline,

@@ -895,8 +895,10 @@ extension SyncEnginePush on SyncEngine {
         if (payload is Map && payload['_resolved_at'] is num) {
           resolvedAtMs = (payload['_resolved_at'] as num).toInt();
         }
-      } catch (_) {
+      } catch (e) {
         // Unparseable payload: created_at fallback above decides.
+        AppLogger()
+            .warning('sync push: unparseable conflict payload', error: e);
       }
       if (resolvedAtMs < cutoff) {
         staleIds.add((r.data['id'] as num).toInt());

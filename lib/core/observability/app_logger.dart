@@ -200,6 +200,55 @@ class AppLogger {
     }
   }
 
+  // ── diagnostics export (Wave H) ─────────────────────────────────
+
+  /// Redacted log text for the in-app «تشخیصی رپورٹ بھیجیں» share.
+  /// Lines were redacted at write time; the whole bundle is redacted
+  /// AGAIN here (defence in depth) and capped to the most recent
+  /// [maxChars] so a share sheet never chokes on 10 MB of logs.
+  /// Never throws — an unreadable log yields the header alone.
+  Future<String> diagnosticsText({int maxChars = 512 * 1024}) async {
+    final chunks = <String>[];
+    try {
+      await _sink?.flush();
+      final dir = _logDir ??
+          Directory(p.join((await getApplicationSupportDirectory()).path,
+              'Madrassa360', 'logs'));
+      // Oldest rotation first, current file last.
+      for (var i = maxFiles - 1; i >= 1; i--) {
+        final f = File(p.join(dir.path, 'madrassa360.$i.log'));
+        if (await f.exists()) chunks.add(await f.readAsString());
+      }
+      final current = File(p.join(dir.path, 'madrassa360.log'));
+      if (await current.exists()) chunks.add(await current.readAsString());
+      if (_pending.isNotEmpty) chunks.add(_pending.join('\n'));
+    } catch (_) {
+      // Header-only bundle; export must never crash Settings.
+    }
+    return assembleDiagnostics(
+      header: 'Madrassa360 diagnostics | version=$_version | '
+          'tenant=${_tenantId ?? 'unknown'} | '
+          'exported=${DateTime.now().toIso8601String()}',
+      chunks: chunks,
+      maxChars: maxChars,
+    );
+  }
+
+  /// Pure assembly (unit-tested): header + redacted chunks, keeping
+  /// only the most recent [maxChars] characters of log body.
+  static String assembleDiagnostics({
+    required String header,
+    required List<String> chunks,
+    int maxChars = 512 * 1024,
+  }) {
+    var body = chunks.join('\n');
+    if (body.length > maxChars) {
+      body = '…(older log lines omitted)…\n'
+          '${body.substring(body.length - maxChars)}';
+    }
+    return '${redact(header)}\n${redact(body)}';
+  }
+
   // ── redaction (pure, unit-testable) ──────────────────────────────
 
   /// Recursively masks values whose keys look like secrets, and scrubs

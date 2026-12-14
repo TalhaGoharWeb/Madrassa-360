@@ -42,7 +42,7 @@
 /// REAL CONTRACTS (verified against the siblings' landed files — the task
 /// brief's preliminary description differed, this is authoritative):
 ///   * `lib/data/local/app_database.dart` — Drift `AppDatabase`. Entity
-///     tables are ENVELOPES: `id, tenant_id, <indexed cols>, revision,
+///     tables are ENVELOPES: `id, tenant_id, indexed cols, revision,
 ///     server_revision, updated_at, deleted_at, data` where `data` is the
 ///     full row as JSON and all timestamps are INTEGER epoch millis.
 ///     `revision` = local mutation counter; `server_revision` = last known

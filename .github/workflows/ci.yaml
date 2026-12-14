@@ -79,32 +79,19 @@ jobs:
       - run: dart run build_runner build --delete-conflicting-outputs
       - run: flutter test
 
-  mock-guard:
-    name: no-mock-data guard
+  guards:
+    # Wave H cost trim: both guards are pure-Dart (dart:io only) —
+    # one job on the Dart SDK alone instead of two Flutter installs.
+    name: no-mock + no-raw-error guards
     runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - name: Set up Dart
+        uses: dart-lang/setup-dart@v1
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
+          sdk: stable
       - run: dart tool/no_mock_check.dart
-
-  error-guard:
-    name: no-raw-error guard
-    runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
       - run: dart tool/no_raw_error_check.dart
 
   sql:

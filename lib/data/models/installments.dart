@@ -80,7 +80,7 @@ class FeeInstallmentPlan {
   factory FeeInstallmentPlan.fromJson(Map<String, dynamic> j) {
     final rows = j['fee_installments'];
     final installments = (rows is List ? rows : const [])
-        .whereType<Map>()
+        .whereType<Map<dynamic, dynamic>>()
         .map((r) => FeeInstallment.fromJson(Map<String, dynamic>.from(r)))
         .toList()
       ..sort((a, b) => a.seq.compareTo(b.seq));

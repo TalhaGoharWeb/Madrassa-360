@@ -256,7 +256,9 @@ Future<List<String>> deleteFilesWithRetry(
         }
         await (deleteFile?.call(file) ?? file.delete());
         gone = !await file.exists();
-      } catch (_) {
+      } catch (e) {
+        AppLogger()
+            .warning('tenant DB file delete failed: ${file.path}', error: e);
         gone = false;
       }
       if (!gone && attempt + 1 < attempts) await Future<void>.delayed(delay);

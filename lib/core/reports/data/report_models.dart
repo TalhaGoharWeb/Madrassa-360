@@ -95,6 +95,11 @@ class ReportStudent {
     this.customValues = const {},
   });
 
+  int? get admissionFeePaisa =>
+      admissionFee == null ? null : (admissionFee! * 100).round();
+  int? get monthlyFeePaisa =>
+      monthlyFee == null ? null : (monthlyFee! * 100).round();
+
   /// Present address with legacy fallback (pre-071 rows).
   String? get effectivePresentAddress => presentAddress ?? address;
 }
@@ -203,11 +208,14 @@ class ReportInvoice {
   final String? issueDate;
   final String? dueDate;
   final String status;
-  final double total;
-  final double amountPaid;
-  final double discountTotal;
 
-  const ReportInvoice({
+  // Money is integer paisa (Wave H, Code N4); rupees getters below
+  // are display-boundary only. Constructor still takes rupees.
+  final int totalPaisa;
+  final int amountPaidPaisa;
+  final int discountTotalPaisa;
+
+  ReportInvoice({
     required this.id,
     required this.studentId,
     this.invoiceNumber,
@@ -215,16 +223,23 @@ class ReportInvoice {
     this.issueDate,
     this.dueDate,
     required this.status,
-    required this.total,
-    this.amountPaid = 0,
-    this.discountTotal = 0,
-  });
+    required double total,
+    double amountPaid = 0,
+    double discountTotal = 0,
+  })  : totalPaisa = (total * 100).round(),
+        amountPaidPaisa = (amountPaid * 100).round(),
+        discountTotalPaisa = (discountTotal * 100).round();
+
+  double get total => totalPaisa / 100;
+  double get amountPaid => amountPaidPaisa / 100;
+  double get discountTotal => discountTotalPaisa / 100;
 
   /// Server `balance_due` is generated as total − amount_paid, and
   /// `total` is ALREADY net of discount (014) — subtracting the
   /// discount again here understated dues and could print a false
   /// clearance on a leaving certificate (phase 14c fix).
-  double get balanceDue => total - amountPaid;
+  int get balanceDuePaisa => totalPaisa - amountPaidPaisa;
+  double get balanceDue => balanceDuePaisa / 100;
 }
 
 /// Truthful outstanding balance from invoices alone: only issued /
@@ -234,23 +249,27 @@ class ReportInvoice {
 /// so counting payment rows too double-subtracts and can falsely
 /// clear a student. Unallocated advance payments are ignored, which
 /// can only overstate dues, never understate them.
-double outstandingBalance(Iterable<ReportInvoice> invoices) {
-  var sum = 0.0;
+int outstandingBalancePaisa(Iterable<ReportInvoice> invoices) {
+  var sum = 0;
   for (final i in invoices) {
     if (i.status == 'issued' ||
         i.status == 'partially_paid' ||
         i.status == 'overdue') {
-      final b = i.balanceDue;
+      final b = i.balanceDuePaisa;
       if (b > 0) sum += b;
     }
   }
   return sum;
 }
 
+/// Rupees view of [outstandingBalancePaisa] (display boundary).
+double outstandingBalance(Iterable<ReportInvoice> invoices) =>
+    outstandingBalancePaisa(invoices) / 100;
+
 /// The dues sentence printed on a leaving certificate. The owner's
 /// clearance wording is used ONLY when the balance is actually
 /// clear; otherwise the remaining amount is stated plainly.
-String duesLineUrdu(double balance) => balance > 0.5
+String duesLineUrdu(double balance) => (balance * 100).round() > 50
     ? 'مذکورہ طالب/طالبہ کے ذمہ مدرسہ کے واجبات میں سے '
         '${fmtMoney(balance)} روپے بقایا ہیں۔'
     : 'مذکورہ طالب/طالبہ کے ذمہ مدرسہ کے تمام واجبات ادا ہو چکے ہیں۔';
@@ -259,26 +278,30 @@ class ReportPayment {
   final String id;
   final String? studentId;
   final String? invoiceId;
-  final double amount;
+  final int amountPaisa;
   final String? paymentDate;
   final String? method;
   final String? notes;
 
-  const ReportPayment({
+  ReportPayment({
     required this.id,
     this.studentId,
     this.invoiceId,
-    required this.amount,
+    required double amount,
     this.paymentDate,
     this.method,
     this.notes,
-  });
+  }) : amountPaisa = (amount * 100).round();
+
+  double get amount => amountPaisa / 100;
 }
 
 class ReportInvoiceItem {
   final String description;
-  final double amount;
-  const ReportInvoiceItem({required this.description, required this.amount});
+  final int amountPaisa;
+  ReportInvoiceItem({required this.description, required double amount})
+      : amountPaisa = (amount * 100).round();
+  double get amount => amountPaisa / 100;
 }
 
 /// One exam result row (per subject).
@@ -354,19 +377,21 @@ void assignDensePositions(Iterable<ExamOutcome> outcomes) {
 class MoneyEntry {
   final String id;
   final bool isIncome;
-  final double? amount; // null when the cached row has no parseable amount
+  final int? amountPaisa; // null when the cached row has no parseable amount
   final String? entryDate; // YYYY-MM-DD
   final String? category;
   final String? description;
 
-  const MoneyEntry({
+  MoneyEntry({
     required this.id,
     required this.isIncome,
-    this.amount,
+    double? amount,
     this.entryDate,
     this.category,
     this.description,
-  });
+  }) : amountPaisa = amount == null ? null : (amount * 100).round();
+
+  double? get amount => amountPaisa == null ? null : amountPaisa! / 100;
 }
 
 /// Shared grading scale (documented in docs/REPORTING.md).

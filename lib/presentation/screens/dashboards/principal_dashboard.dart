@@ -1178,7 +1178,7 @@ String _timeAgo(DateTime at) {
   return '${at.day}/${at.month}/${at.year}';
 }
 
-/// Exam date label: 'آج' | 'کل' | '<n> دن بعد' | 'dd/MM/yyyy'.
+/// Exam date label: 'آج' | 'کل' | 'n دن بعد' | 'dd/MM/yyyy'.
 String _examDateLabel(DateTime date) {
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);

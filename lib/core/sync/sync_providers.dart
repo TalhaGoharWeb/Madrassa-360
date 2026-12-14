@@ -83,8 +83,9 @@ final pendingSyncCountProvider = StreamProvider<int>((ref) async* {
         variables: [Variable.withString(tenantId)],
       ).get();
       if (q.isNotEmpty) n += (q.first.data['n'] as num?)?.toInt() ?? 0;
-    } catch (_) {
+    } catch (e) {
       // Table not created yet — no quarantined rows.
+      AppLogger().debug('sync quarantine count unavailable: $e');
     }
     return n;
   }

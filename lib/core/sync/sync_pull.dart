@@ -386,8 +386,11 @@ extension SyncEnginePull on SyncEngine {
         if (decoded is Map) {
           localData = Map<String, dynamic>.from(decoded);
         }
-      } catch (_) {
-        localData = null; // corrupt local JSON: server row replaces it
+      } catch (e) {
+        // Corrupt local JSON: server row replaces it — but leave a trace.
+        AppLogger()
+            .warning('sync pull: corrupt local JSON on $entity/$id', error: e);
+        localData = null;
       }
     }
     final merged = mergePulledRow(localData: localData, serverRow: row);

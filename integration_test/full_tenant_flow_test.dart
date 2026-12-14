@@ -421,15 +421,15 @@ void main() {
     ]);
 
     await container.read(feeRepositoryProvider).upsertFee(
-          const Fee(
+          const Fee.paisa(
             id: 'fee-1',
             tenantId: 'tenant-1',
             studentId: 'student-1',
             studentName: 'Ali Raza',
             studentClass: 'Class 1',
             month: '2026-09',
-            amountDue: 1000.0,
-            amountPaid: 1000.0,
+            amountDuePaisa: 100000,
+            amountPaidPaisa: 100000,
             dueDate: '2026-09-30',
             status: FeeStatus.paid,
           ),

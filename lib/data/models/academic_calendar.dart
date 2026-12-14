@@ -346,7 +346,7 @@ class AcademicCalendar {
       final raw = json[key];
       if (raw is! List) return const [];
       return raw
-          .whereType<Map>()
+          .whereType<Map<dynamic, dynamic>>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
     }

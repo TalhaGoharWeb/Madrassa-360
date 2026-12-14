@@ -67,29 +67,29 @@ List<AttendanceRecord> _attendance() => [
     ];
 
 const _fees = [
-  Fee(
+  Fee.paisa(
     id: 'f1',
     tenantId: 't1',
     studentId: 's1',
     studentName: 'احمد رضا',
     studentClass: 'جماعت اول',
     month: '2026-12',
-    amountDue: 2000,
-    amountPaid: 2000,
+    amountDuePaisa: 200000,
+    amountPaidPaisa: 200000,
     dueDate: '2026-12-10',
     paidDate: '2026-12-05',
     status: FeeStatus.paid,
   ),
   // Another child's fee must never render in s1's tab.
-  Fee(
+  Fee.paisa(
     id: 'f2',
     tenantId: 't1',
     studentId: 's2',
     studentName: 'بلال احمد',
     studentClass: 'جماعت اول',
     month: '2026-12',
-    amountDue: 9999,
-    amountPaid: 0,
+    amountDuePaisa: 999900,
+    amountPaidPaisa: 0,
     dueDate: '2026-12-10',
     status: FeeStatus.pending,
   ),
