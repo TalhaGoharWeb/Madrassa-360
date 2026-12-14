@@ -264,7 +264,8 @@ void main() {
 
       // Entry form renders; tracker is below the fold — scroll to it.
       expect(find.text('آج کا سبق'), findsOneWidget);
-      await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+      await tester.scrollUntilVisible(find.text('30 پاروں کی پیش رفت'), 200,
+          scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       expect(find.text('30 پاروں کی پیش رفت'), findsOneWidget);
       expect(find.textContaining('مکمل پارے: 10 از 30'), findsOneWidget);
@@ -275,6 +276,8 @@ void main() {
       // Fill sabaq para (first number field) and pick a grade.
       final fields = find.byType(TextField);
       await tester.enterText(fields.first, '11');
+      await tester.ensureVisible(find.text('ممتاز').first);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('ممتاز').first);
       await tester.pumpAndSettle();
 
@@ -325,7 +328,7 @@ void main() {
     });
 
     testWidgets('per-student chip marks only that student', (tester) async {
-      await pump(tester, const NamazScreen());
+      await pump(tester, const NamazScreen(), size: const Size(360, 1000));
       // Chips: bulk row first (4), then student 1's four status chips.
       final qadaChips = find.text('قضا');
       await tester.tap(qadaChips.at(1)); // first student's قضا chip
@@ -347,7 +350,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('اخلاق'), findsOneWidget);
+      await tester.ensureVisible(find.text('5 ممتاز').first);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('5 ممتاز').first); // akhlaq = 5
+      await tester.ensureVisible(find.text('4 بہت اچھا').at(1));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('4 بہت اچھا').at(1)); // aadab = 4
       await tester.pumpAndSettle();
 

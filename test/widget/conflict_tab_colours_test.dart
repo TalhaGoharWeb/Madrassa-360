@@ -41,10 +41,10 @@ void main() {
 
     final tabBar = tester.widget<TabBar>(find.byType(TabBar));
     expect(tabBar.labelColor, Colors.white);
-    expect(tabBar.unselectedLabelColor, Colors.white70);
+    expect(tabBar.unselectedLabelColor, Colors.white);
     expect(tabBar.indicatorColor, Colors.white);
     expect(tabBar.labelStyle?.color, Colors.white);
-    expect(tabBar.unselectedLabelStyle?.color, Colors.white70);
+    expect(tabBar.unselectedLabelStyle?.color, Colors.white);
 
     // The header behind the tabs really is the brand green the
     // white labels must contrast with.

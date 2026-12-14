@@ -42,19 +42,18 @@ Future<void> _pump(
 /// card + field — and lazy children do not exist before scrolling.)
 Future<void> _scrollTo(WidgetTester tester, String label,
     {double delta = -400}) async {
-  final scrollable = find
-      .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
-      .first;
+  // NestedScrollView (scrolling header) coordinates the inner list
+  // only through gestures — jumpTo on the inner position is reset
+  // by the outer scrollable, so drag like a user.
   for (var i = 0; i < 25 && find.text(label).evaluate().isEmpty; i++) {
-    // Jump the scroll position directly: drag gestures get
-    // swallowed by the tall sharait text field.
-    final position = tester.state<ScrollableState>(scrollable).position;
-    final target = (position.pixels + (delta < 0 ? 600 : -600))
-        .clamp(position.minScrollExtent, position.maxScrollExtent);
-    position.jumpTo(target);
-    await tester.pump();
+    // Drag from the screen edge: the tall sharait text field
+    // swallows centre drags.
+    await tester.dragFrom(
+        const Offset(8, 400), Offset(0, delta < 0 ? -600 : 600));
+    await tester.pumpAndSettle();
   }
-  await tester.ensureVisible(find.text(label).first);
+  // No ensureVisible: in the NestedScrollView it scrolls the outer
+  // header and the inner lazy list disposes the label again.
   await tester.pump();
 }
 
@@ -143,6 +142,7 @@ void main() {
     expect(find.text('پوری جماعت'), findsOneWidget);
     await _scrollTo(tester, 'مضامین (اختیاری)');
     expect(find.text('مضامین (اختیاری)'), findsOneWidget);
+    await _scrollTo(tester, 'سابقہ سال کا رول نمبر (اختیاری)');
     expect(find.text('سابقہ سال کا رول نمبر (اختیاری)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

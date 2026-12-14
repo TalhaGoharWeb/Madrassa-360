@@ -195,9 +195,13 @@ void main() {
           matches,
           {
             'lib/core/constants/app_typography.dart': 1,
+            // Wave H: PDF Latin fallback only (raster fallback list +
+            // embedded font files) — never a primary family.
+            'lib/core/reports/pdf_kit.dart': 2,
+            'lib/core/reports/urdu_pdf.dart': 1,
             'lib/providers/tenant_branding_provider.dart': 2,
           },
-          reason: 'const definition + legacy-name case label, nothing else');
+          reason: 'const + legacy label + PDF fallback, nothing else');
       final branding = File('lib/providers/tenant_branding_provider.dart')
           .readAsStringSync();
       expect(branding.contains("case 'NotoNaskhArabic':"), isTrue);

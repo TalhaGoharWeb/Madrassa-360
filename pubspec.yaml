@@ -154,6 +154,7 @@ flutter:
   assets:
     - assets/
     - assets/images/
+    - assets/fonts/  # rootBundle loads Naskh fallback TTFs for PDF
     - version.json   # release source of truth; read at runtime by UpdateService
   
   # Fonts

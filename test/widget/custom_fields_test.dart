@@ -148,7 +148,8 @@ void main() {
       expect(find.text('اپنے خانے'), findsOneWidget);
       expect(find.text('بلڈ گروپ'), findsOneWidget);
       expect(find.text('ٹرانسپورٹ روٹ'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('پرانا خانہ'), 120);
+      await tester.scrollUntilVisible(find.text('پرانا خانہ'), 120,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text('پرانا خانہ'), findsOneWidget);
       expect(find.textContaining('غیر فعال'), findsWidgets);
       expect(find.text('نیا خانہ'), findsOneWidget);
@@ -175,7 +176,8 @@ void main() {
         fakeRepo.store.any((d) => d.labelUrdu == 'ہاسٹل کمرہ'),
         isTrue,
       );
-      await tester.scrollUntilVisible(find.text('ہاسٹل کمرہ'), 120);
+      await tester.scrollUntilVisible(find.text('ہاسٹل کمرہ'), 120,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text('ہاسٹل کمرہ'), findsOneWidget);
     });
 

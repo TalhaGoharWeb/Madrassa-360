@@ -91,6 +91,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   /// search). Filters the loaded records by name/roll only —
   /// counts, mark-all and save always cover the full roster.
   String _rosterSearch = '';
+  bool _searchOpen = false;
 
   /// Inline feedback banner — used only when there is no Scaffold ancestor
   /// to host a SnackBar (standalone / test usage). See [_snack].
@@ -742,13 +743,27 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                   onPressed: () => _bulkSet(base, AttendanceStatus.present),
                 ),
               ),
+              // Search collapses by default: an always-open field
+              // pushed the roster below two visible cards at
+              // 360x740 (owner video regression guard).
+              IconButton(
+                tooltip: 'طالب علم تلاش کریں',
+                icon: Icon(_searchOpen ? Icons.search_off : Icons.search,
+                    color: context.fg(AppColors.primary)),
+                onPressed: () => setState(() {
+                  _searchOpen = !_searchOpen;
+                  if (!_searchOpen) _rosterSearch = '';
+                }),
+              ),
             ],
           ),
-          const SizedBox(height: M360Spacing.xs),
-          M360SearchField(
-            hint: 'طالب علم کا نام یا رول نمبر تلاش کریں...',
-            onChanged: (v) => setState(() => _rosterSearch = v),
-          ),
+          if (_searchOpen) ...[
+            const SizedBox(height: M360Spacing.xs),
+            M360SearchField(
+              hint: 'طالب علم کا نام یا رول نمبر تلاش کریں...',
+              onChanged: (v) => setState(() => _rosterSearch = v),
+            ),
+          ],
           if (_edits.isNotEmpty)
             Align(
               alignment: AlignmentDirectional.centerEnd,
