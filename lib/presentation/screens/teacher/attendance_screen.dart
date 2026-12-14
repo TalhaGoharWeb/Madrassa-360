@@ -87,6 +87,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
 
   bool _saving = false;
 
+  /// Roster search (Wave H, Area 4: 60-student roster had no
+  /// search). Filters the loaded records by name/roll only —
+  /// counts, mark-all and save always cover the full roster.
+  String _rosterSearch = '';
+
   /// Inline feedback banner — used only when there is no Scaffold ancestor
   /// to host a SnackBar (standalone / test usage). See [_snack].
   _Banner? _banner;
@@ -644,22 +649,34 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
         if (records.isEmpty) {
           return [fill(_failClosed(AppStrings.noData))];
         }
+        final query = _rosterSearch.trim().toLowerCase();
+        final visible = query.isEmpty
+            ? records
+            : records
+                .where((r) =>
+                    r.studentName.toLowerCase().contains(query) ||
+                    r.studentRollNo.toLowerCase().contains(query))
+                .toList();
         return [
           if (dayState?.kind == CalendarDayKind.annotated)
             SliverToBoxAdapter(child: _annotatedDayBanner(dayState!.holiday!)),
           SliverToBoxAdapter(child: _actionHeader(records)),
-          SliverPadding(
-            padding: const EdgeInsets.only(
-                top: M360Spacing.xs, bottom: M360Spacing.sm),
-            sliver: SliverList.builder(
-              itemCount: records.length,
-              itemBuilder: (context, index) {
-                final record = records[index];
-                final status = _edits[record.studentId] ?? record.status;
-                return _rosterRow(record, status);
-              },
+          if (visible.isEmpty)
+            fill(_failClosed('تلاش سے کوئی طالب علم نہیں ملا',
+                description: 'نام یا رول نمبر بدل کر دوبارہ تلاش کریں'))
+          else
+            SliverPadding(
+              padding: const EdgeInsets.only(
+                  top: M360Spacing.xs, bottom: M360Spacing.sm),
+              sliver: SliverList.builder(
+                itemCount: visible.length,
+                itemBuilder: (context, index) {
+                  final record = visible[index];
+                  final status = _edits[record.studentId] ?? record.status;
+                  return _rosterRow(record, status);
+                },
+              ),
             ),
-          ),
         ];
       },
     );
@@ -726,6 +743,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: M360Spacing.xs),
+          M360SearchField(
+            hint: 'طالب علم کا نام یا رول نمبر تلاش کریں...',
+            onChanged: (v) => setState(() => _rosterSearch = v),
           ),
           if (_edits.isNotEmpty)
             Align(

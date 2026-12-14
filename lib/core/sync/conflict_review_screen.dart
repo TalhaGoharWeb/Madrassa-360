@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants/app_colors.dart';
+import '../design/m360_dialog.dart';
 import '../design/m360_feedback.dart';
 import '../constants/app_typography.dart';
 import '../errors/error_boundary.dart';
@@ -507,34 +508,24 @@ class _DeadLetterCardState extends ConsumerState<_DeadLetterCard> {
   }
 
   Future<void> _discard(BuildContext context) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('خارج کرنے کی تصدیق', style: AppTypography.titleMedium),
-        content: Text(
-          // Wave F: discarding is permanent divergence, and the
-          // dialog must say so plainly — the old copy only said
-          // the change would not be sent.
-          'خبردار: یہ تبدیلی سرور کو کبھی نہیں بھیجی جائے گی۔ اس '
+    // Wave H: themed/guarded confirm (was the last raw
+    // AlertDialog here); copy unchanged.
+    final confirm = await showM360ConfirmDialog(
+      context,
+      title: 'خارج کرنے کی تصدیق',
+      // Wave F: discarding is permanent divergence, and the
+      // dialog must say so plainly — the old copy only said
+      // the change would not be sent.
+      message: 'خبردار: یہ تبدیلی سرور کو کبھی نہیں بھیجی جائے گی۔ اس '
           'ریکارڈ میں اس آلے کا ڈیٹا اور سرور کا ڈیٹا ہمیشہ کے لیے '
           'مختلف رہیں گے — دوسرے آلات پر یہ تبدیلی نظر نہیں آئے گی، '
           'اور آئندہ اس ریکارڈ کی ترمیم سرور کی پرانی حالت سے ٹکرا '
           'سکتی ہے۔ مقامی ریکارڈ اس آلے پر برقرار رہے گا۔\n\n'
           'اگر یقین نہیں تو «منسوخ» دبائیں اور پہلے «دوبارہ بھیجیں» '
           'آزمائیں۔ کیا آپ واقعی خارج کرنا چاہتے ہیں؟',
-          style: AppTypography.bodyMedium,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text('منسوخ', style: AppTypography.labelNastaliq),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text('خارج کریں', style: AppTypography.labelNastaliq),
-          ),
-        ],
-      ),
+      confirmLabel: 'خارج کریں',
+      cancelLabel: 'منسوخ',
+      danger: true,
     );
     if (confirm != true || !context.mounted) return;
     final engine = ref.read(syncEngineProvider);

@@ -57,9 +57,18 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
   /// Marks controllers keyed by '<studentId>::<subject>'.
   final Map<String, TextEditingController> _marksControllers = {};
 
+  /// Bumped on every marks keystroke so the dirty guard re-evaluates
+  /// (controllers are created lazily per student/subject, so a
+  /// merged listenable captured at build time would miss new ones).
+  final ValueNotifier<int> _marksVersion = ValueNotifier<int>(0);
+
   TextEditingController _marksController(String studentId, String subject) {
     final key = '$studentId::$subject';
-    return _marksControllers.putIfAbsent(key, TextEditingController.new);
+    return _marksControllers.putIfAbsent(key, () {
+      final controller = TextEditingController();
+      controller.addListener(() => _marksVersion.value++);
+      return controller;
+    });
   }
 
   /// Wave C leftover: the marks map only ever grew — controllers for
@@ -99,10 +108,17 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
   @override
   void dispose() {
     _tabController.dispose();
+    _marksVersion.dispose();
     for (final c in _marksControllers.values) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  /// Discard path for the dirty guard (shell switch / back): typed
+  /// marks are dropped only after the user confirms.
+  void _discardTypedMarks() {
+    setState(_disposeMarksControllers);
   }
 
   /// Subjects for the ENTRY tab, derived from the teacher's REAL class
@@ -125,33 +141,45 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen>
     // UI-H1: PageHeader scrolls away; only the TabBar stays pinned.
     // TabBar + header pinned inside the shell chrome left ~half of
     // a 360x780 phone for the results themselves.
-    return ShellPageBody(
-      child: M360ScrollingHeaderPage(
-        gutter: 0,
-        header: const Padding(
-          padding: EdgeInsets.fromLTRB(
-              M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.xxs),
-          child: PageHeader(
-            title: 'نتائج',
-            description: 'امتحانی نتائج دیکھیں اور نئے نتائج درج کریں',
+    // N-H1 (Wave H): typed marks are unsaved work — register with
+    // the shell dirty registry (attendance/namaz/calendar pattern)
+    // so switching destination asks «تبدیلیاں محفوظ نہیں ہوئیں»
+    // instead of silently dropping 40 entered marks.
+    return M360DirtyGuard(
+      registryId: 'results',
+      isDirty: () => _hasTypedMarks,
+      dirtyListenable: _marksVersion,
+      onDiscard: _discardTypedMarks,
+      popOnDiscard: ModalRoute.of(context)?.canPop ?? false,
+      child: ShellPageBody(
+        child: M360ScrollingHeaderPage(
+          gutter: 0,
+          header: const Padding(
+            padding: EdgeInsets.fromLTRB(M360Spacing.md, M360Spacing.sm,
+                M360Spacing.md, M360Spacing.xxs),
+            child: PageHeader(
+              title: 'نتائج',
+              description: 'امتحانی نتائج دیکھیں اور نئے نتائج درج کریں',
+            ),
           ),
-        ),
-        sticky: TabBar(
-          controller: _tabController,
-          labelColor: context.fg(AppColors.primaryDark),
-          unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
-          labelStyle: AppTypography.labelLarge,
-          tabs: const [
-            Tab(text: 'نتائج'),
-            Tab(text: 'نتیجہ درج کریں'),
-          ],
-        ),
-        body: TabBarView(
-          controller: _tabController,
-          children: [
-            _buildResultsTab(),
-            _buildEntryTab(),
-          ],
+          sticky: TabBar(
+            controller: _tabController,
+            labelColor: context.fg(AppColors.primaryDark),
+            unselectedLabelColor:
+                Theme.of(context).colorScheme.onSurfaceVariant,
+            labelStyle: AppTypography.labelLarge,
+            tabs: const [
+              Tab(text: 'نتائج'),
+              Tab(text: 'نتیجہ درج کریں'),
+            ],
+          ),
+          body: TabBarView(
+            controller: _tabController,
+            children: [
+              _buildResultsTab(),
+              _buildEntryTab(),
+            ],
+          ),
         ),
       ),
     );

@@ -33,11 +33,29 @@ class FeeHistoryScreen extends StatelessWidget {
       return ShellPageBody(
         child: feesAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(
-            child:
-                Text('فیس لوڈ کرنے میں خطا', style: AppTypography.bodyMedium),
+          // Wave H: was a dead-end line with no way back.
+          error: (e, _) => EmptyState(
+            icon: Icons.error_outline,
+            title: 'فیس لوڈ نہیں ہو سکی',
+            subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+            buttonText: 'دوبارہ کوشش کریں',
+            onButtonPressed: () {
+              ref.invalidate(parentFeesProvider);
+              ref.invalidate(parentChildrenProvider);
+            },
           ),
           data: (fees) {
+            // Children failed but fees loaded: say so with a retry
+            // instead of a header that pretends no child is linked.
+            if (childrenAsync.hasError) {
+              return EmptyState(
+                icon: Icons.error_outline,
+                title: 'طالب علم کی معلومات لوڈ نہیں ہو سکیں',
+                subtitle: 'انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+                buttonText: 'دوبارہ کوشش کریں',
+                onButtonPressed: () => ref.invalidate(parentChildrenProvider),
+              );
+            }
             final children = childrenAsync.valueOrNull ?? const [];
             // Totals aggregate across all linked children; the header names
             // them honestly (never an invented single child).

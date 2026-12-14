@@ -303,6 +303,8 @@ class _CreateMadrasaWizardState extends State<CreateMadrasaWizard> {
     // nav bar needs its own scaffold scope. Only the chrome moved to the
     // m360 deep-screen app bar.
     return M360DirtyGuard(
+        registryId: 'create-madrasa-wizard',
+        popOnDiscard: ModalRoute.of(context)?.canPop ?? false,
         isDirty: () => _isDirty,
         dirtyListenable: Listenable.merge([
           _name,

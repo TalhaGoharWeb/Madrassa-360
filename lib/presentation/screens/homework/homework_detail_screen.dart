@@ -148,6 +148,11 @@ class _HomeworkDetailScreenState extends ConsumerState<HomeworkDetailScreen> {
     final async = ref.watch(homeworkDetailProvider(h));
 
     return M360DirtyGuard(
+        // Wave H audit: pushed marking page — pop guard already
+        // covered back; registryId also covers a shell switch if
+        // this surface is ever embedded as a destination.
+        registryId: 'homework-detail',
+        popOnDiscard: ModalRoute.of(context)?.canPop ?? false,
         isDirty: () => _edits.isNotEmpty,
         onDiscard: () => setState(() => _edits = {}),
         child: ShellPageBody(

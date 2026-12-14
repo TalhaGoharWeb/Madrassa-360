@@ -259,6 +259,7 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
             examDate: _dateStr(_date),
             totalMarks: totalMarks,
           );
+      if (!mounted) return;
       setState(() {
         _examId = exam.id;
         _examStatus = ExamStatus.draft;
@@ -307,6 +308,7 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
       await ref
           .read(resultRepositoryProvider)
           .publishExam(examId, tenantId: tenantId);
+      if (!mounted) return;
       ref.invalidate(allExamsProvider);
       ref.invalidate(examResultsProvider(examId));
       setState(() => _examStatus = ExamStatus.published);
@@ -333,6 +335,7 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
       await ref
           .read(resultRepositoryProvider)
           .lockExam(examId, tenantId: tenantId);
+      if (!mounted) return;
       ref.invalidate(allExamsProvider);
       ref.invalidate(examResultsProvider(examId));
       setState(() => _examStatus = ExamStatus.locked);
@@ -357,6 +360,7 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
     if (examId == null) return;
     try {
       final existing = await ref.read(_draftExamResultsProvider(examId).future);
+      if (!mounted) return;
       final map = <String, Map<String, double>>{};
       final ids = <String, Map<String, String>>{};
       for (final sr in existing) {
@@ -427,7 +431,11 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
         ));
         (_resultIds[st.id] ??= {})[subject.name] = rowId;
         saved++;
+        // Wizard closed mid-save: rows already written stay
+        // written; stop touching state/ref after dispose.
+        if (!mounted) return;
       }
+      if (!mounted) return;
       setState(() => _savedSubjects.add(subject.name));
       ref.invalidate(_draftExamResultsProvider(examId));
       _snack(saved == 0
@@ -482,6 +490,21 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
     );
 
     return M360DirtyGuard(
+        registryId: 'exam-wizard',
+        popOnDiscard: ModalRoute.of(context)?.canPop ?? false,
+        onDiscard: () => setState(() {
+              _step = 0;
+              _nameCtrl.clear();
+              _totalMarksCtrl.text = '100';
+              _classId = null;
+              for (final r in _subjects) {
+                r.name.clear();
+                r.marks.clear();
+              }
+              _selectedIds.clear();
+              _marks.clear();
+              _markErrors.clear();
+            }),
         isDirty: () => _isDirty,
         dirtyListenable: Listenable.merge([
           _nameCtrl,
@@ -541,7 +564,9 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
               firstDate: DateTime(2020),
               lastDate: DateTime(2035),
             );
-            if (picked != null) setState(() => _date = picked);
+            if (picked != null && mounted) {
+              setState(() => _date = picked);
+            }
           },
           child: InputDecorator(
             decoration: InputDecoration(
@@ -581,7 +606,24 @@ class _ExamWizardScreenState extends ConsumerState<ExamWizardScreen> {
             onChanged: (v) => setState(() => _classId = v),
           ),
           loading: () => const LinearProgressIndicator(),
-          error: (_, __) => const SizedBox.shrink(),
+          // Wave H: was SizedBox.shrink — a failed darja load
+          // silently removed the class picker (fake-empty).
+          error: (_, __) => Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'درجات لوڈ نہیں ہو سکے',
+                  style: AppTypography.labelNastaliq
+                      .copyWith(color: context.fg(AppColors.error)),
+                ),
+              ),
+              TextButton(
+                onPressed: () => ref.invalidate(safeDarjaListProvider),
+                child: Text('دوبارہ کوشش کریں',
+                    style: AppTypography.labelNastaliq),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         TextField(

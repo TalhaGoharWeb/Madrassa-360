@@ -37,6 +37,9 @@ class _HomeworkScreenState extends ConsumerState<HomeworkScreen> {
   String? _classId;
   DateTime _date = recordToday();
 
+  /// List search (Wave H, Area 4) over the loaded day's items.
+  String _search = '';
+
   @override
   Widget build(BuildContext context) {
     final canSee =
@@ -228,11 +231,32 @@ class _HomeworkScreenState extends ConsumerState<HomeworkScreen> {
             description: 'تاریخ بدلیں یا نیا کام دیں',
           );
         }
+        final query = _search.trim().toLowerCase();
+        final visible = query.isEmpty
+            ? day.items
+            : day.items.where((item) {
+                final h = item.homework;
+                return h.subject.toLowerCase().contains(query) ||
+                    h.title.toLowerCase().contains(query) ||
+                    (h.description ?? '').toLowerCase().contains(query);
+              }).toList();
         return ListView(
           padding: const EdgeInsets.fromLTRB(
               M360Spacing.md, M360Spacing.sm, M360Spacing.md, M360Spacing.lg),
           children: [
-            for (final item in day.items) _assignmentCard(tenantId, item),
+            M360SearchField(
+              hint: 'مضمون یا کام تلاش کریں...',
+              onChanged: (v) => setState(() => _search = v),
+            ),
+            const SizedBox(height: M360Spacing.sm),
+            if (visible.isEmpty)
+              const M360EmptyState(
+                icon: Icons.search_off_outlined,
+                title: 'تلاش سے کوئی کام نہیں ملا',
+                description: 'لفظ بدل کر دوبارہ تلاش کریں',
+              )
+            else
+              for (final item in visible) _assignmentCard(tenantId, item),
           ],
         );
       },

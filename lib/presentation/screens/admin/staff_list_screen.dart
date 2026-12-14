@@ -705,7 +705,7 @@ class _StaffFormState extends ConsumerState<_StaffForm>
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!m360ValidateForm(_formKey)) return;
     final salary = double.tryParse(_salaryCtrl.text.trim());
     if (salary == null || salary <= 0) return;
     setState(() => _saving = true);
@@ -756,6 +756,8 @@ class _StaffFormState extends ConsumerState<_StaffForm>
     final existing = widget.existing;
     return guardForm(Form(
       key: _formKey,
+      // Area 4: validate on interaction + scroll to first error.
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

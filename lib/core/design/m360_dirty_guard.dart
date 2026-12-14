@@ -256,12 +256,23 @@ mixin M360DirtyFormMixin<T extends StatefulWidget> on State<T> {
       _dirtyBaseline != null && _dirtySnapshot != _dirtyBaseline;
 
   /// Wraps [child] in the dirty guard, capturing the baseline on
-  /// first build.
-  Widget guardForm(Widget child) {
+  /// first build. Pass [registryId] for shell-destination forms
+  /// (results/certificates class) so destination switches ask
+  /// before discarding, exactly like attendance/namaz/calendar;
+  /// [popOnDiscard] false there (the shell route must not pop).
+  Widget guardForm(
+    Widget child, {
+    String? registryId,
+    bool popOnDiscard = true,
+    VoidCallback? onDiscard,
+  }) {
     _dirtyBaseline ??= _dirtySnapshot;
     return M360DirtyGuard(
       isDirty: () => isFormDirty,
       dirtyListenable: Listenable.merge(dirtyControllers),
+      registryId: registryId,
+      popOnDiscard: popOnDiscard,
+      onDiscard: onDiscard,
       child: child,
     );
   }

@@ -343,7 +343,7 @@ class _DelegationCreateScreenState
       firstDate: now.add(const Duration(days: 1)),
       lastDate: now.add(const Duration(days: 365 * 3)),
     );
-    if (picked != null) setState(() => _expiresAt = picked);
+    if (picked != null && mounted) setState(() => _expiresAt = picked);
   }
 
   // ── Confirm ───────────────────────────────────────────────────

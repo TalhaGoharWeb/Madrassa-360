@@ -97,6 +97,15 @@ class _HomeworkFormScreenState extends ConsumerState<HomeworkFormScreen> {
   @override
   Widget build(BuildContext context) {
     return M360DirtyGuard(
+        registryId: 'homework-form',
+        popOnDiscard: ModalRoute.of(context)?.canPop ?? false,
+        onDiscard: () => setState(() {
+              _subject.clear();
+              _title.clear();
+              _description.clear();
+              _dueOn = widget.assignedOn.add(const Duration(days: 1));
+              _error = null;
+            }),
         isDirty: () =>
             _subject.text.trim().isNotEmpty ||
             _title.text.trim().isNotEmpty ||

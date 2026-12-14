@@ -231,7 +231,7 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
       cancelText: 'منسوخ',
       confirmText: 'منتخب کریں',
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     final day = DateTime(picked.year, picked.month, picked.day);
     setState(() {
       if (isFrom) {

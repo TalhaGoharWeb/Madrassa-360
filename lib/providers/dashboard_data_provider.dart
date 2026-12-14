@@ -204,7 +204,12 @@ final safeDarjaListProvider = FutureProvider<List<Darja>>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
   if (tenantId == null) return const [];
   await ref.watch(darjaProvider.notifier).loadAll();
-  return ref.read(darjaProvider).darjas;
+  final state = ref.read(darjaProvider);
+  // Wave H: a failed load must surface as AsyncError so picker
+  // error branches (exam wizard, admission darja picker) render
+  // honest Urdu + retry instead of a silent empty dropdown.
+  if (state.error != null) throw StateError(state.error!);
+  return state.darjas;
 });
 
 /// Academic overview (Phase 7b, §12): darjas, teachers, students, today's

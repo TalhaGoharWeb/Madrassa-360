@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madrasa_360/core/design/m360.dart';
 
+import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_permissions.dart';
 import '../../../core/errors/module_error_mapper.dart';
 import '../../../core/services/tenant_context.dart';
@@ -72,7 +73,27 @@ class CanteenScreen extends ConsumerWidget {
                   const SizedBox(height: 12),
                   salesAsync.when(
                     loading: () => const SizedBox.shrink(),
-                    error: (e, _) => const SizedBox.shrink(),
+                    // Wave H: summary chips silently vanished on
+                    // error (fake-empty). Honest line + retry; the
+                    // sales list below carries its own retry too.
+                    error: (e, _) => Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'آج کی فروخت کا خلاصہ لوڈ نہیں ہو سکا',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(color: context.fg(AppColors.error)),
+                          ),
+                        ),
+                        M360TertiaryButton(
+                          label: 'دوبارہ کوشش کریں',
+                          onPressed: () =>
+                              ref.invalidate(canteenTodaySalesProvider),
+                        ),
+                      ],
+                    ),
                     data: (sales) {
                       final s = CanteenDaySummary.of(sales);
                       return Wrap(

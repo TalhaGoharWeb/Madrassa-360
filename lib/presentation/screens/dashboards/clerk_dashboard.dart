@@ -196,9 +196,33 @@ class _ClerkAlerts extends ConsumerWidget {
 
     void go(Widget screen) => pushM360Page(context, screen);
 
+    // Wave H: a failed alerts load used to render as "no alerts"
+    // (valueOrNull ?? []). One honest error alert + retry instead.
+    final feeAlertsAsync =
+        (can(AppPermissions.viewFees) || can(AppPermissions.collectFees)) &&
+                moduleOk('fees')
+            ? ref.watch(feeSummaryProvider)
+            : null;
+    final admissionAlertsAsync = can(AppPermissions.viewStudents)
+        ? ref.watch(newAdmissionsProvider)
+        : null;
+    if ((feeAlertsAsync?.hasError ?? false) ||
+        (admissionAlertsAsync?.hasError ?? false)) {
+      alerts.add(AlertCard(
+        icon: Icons.error_outline,
+        message: 'اطلاعات لوڈ نہیں ہو سکیں — انٹرنیٹ چیک کریں',
+        actionLabel: 'دوبارہ کوشش کریں',
+        severity: AlertSeverity.error,
+        onAction: () {
+          ref.invalidate(feeSummaryProvider);
+          ref.invalidate(newAdmissionsProvider);
+        },
+      ));
+    }
+
     if ((can(AppPermissions.viewFees) || can(AppPermissions.collectFees)) &&
         moduleOk('fees')) {
-      final summary = ref.watch(feeSummaryProvider).valueOrNull;
+      final summary = feeAlertsAsync?.valueOrNull;
       if (summary != null && summary.pendingCount > 0) {
         alerts.add(AlertCard(
           icon: Icons.payments_outlined,
@@ -211,8 +235,7 @@ class _ClerkAlerts extends ConsumerWidget {
     }
 
     if (can(AppPermissions.viewStudents)) {
-      final admissions =
-          ref.watch(newAdmissionsProvider).valueOrNull ?? const [];
+      final admissions = admissionAlertsAsync?.valueOrNull ?? const [];
       if (admissions.isNotEmpty) {
         alerts.add(AlertCard(
           icon: Icons.person_add_outlined,

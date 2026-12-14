@@ -439,6 +439,8 @@ class _HifzStudentPageState extends ConsumerState<HifzStudentPage> {
     final detailAsync = ref.watch(hifzStudentDetailProvider(widget.student.id));
 
     return M360DirtyGuard(
+        registryId: 'hifz-student',
+        popOnDiscard: ModalRoute.of(context)?.canPop ?? false,
         isDirty: () => _isDirty,
         dirtyListenable: Listenable.merge([
           _sabaqPara,

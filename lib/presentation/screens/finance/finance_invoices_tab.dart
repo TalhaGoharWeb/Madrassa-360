@@ -561,7 +561,7 @@ class _InvoiceFormState extends ConsumerState<_InvoiceForm>
           firstDate: DateTime(2020),
           lastDate: DateTime(2040),
         );
-        if (picked != null) onPick(picked);
+        if (picked != null && context.mounted) onPick(picked);
       },
       child: InputDecorator(
         decoration: const InputDecoration(

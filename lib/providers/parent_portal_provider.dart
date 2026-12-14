@@ -75,7 +75,10 @@ final parentChildIdsProvider = FutureProvider<List<String>>((ref) async {
     );
   } catch (e) {
     AppLogger().warning('parentChildIdsProvider failed', error: e);
-    return <String>[];
+    // Wave H: never fake-empty — the portal/fee-history error
+    // branches (honest Urdu + retry) were dead while this
+    // swallowed the failure into an empty list.
+    rethrow;
   }
 });
 
@@ -112,7 +115,10 @@ final parentChildrenProvider = FutureProvider<List<Student>>((ref) async {
     }).toList();
   } catch (e) {
     AppLogger().warning('parentChildrenProvider failed', error: e);
-    return <Student>[];
+    // Wave H: never fake-empty — the portal/fee-history error
+    // branches (honest Urdu + retry) were dead while this
+    // swallowed the failure into an empty list.
+    rethrow;
   }
 });
 
@@ -141,7 +147,10 @@ final parentFeesProvider = FutureProvider<List<Fee>>((ref) async {
     );
   } catch (e) {
     AppLogger().warning('parentFeesProvider failed', error: e);
-    return <Fee>[];
+    // Wave H: never fake-empty — the portal/fee-history error
+    // branches (honest Urdu + retry) were dead while this
+    // swallowed the failure into an empty list.
+    rethrow;
   }
 });
 
@@ -165,7 +174,10 @@ final parentResultsProvider = FutureProvider<List<SubjectResult>>((ref) async {
     );
   } catch (e) {
     AppLogger().warning('parentResultsProvider failed', error: e);
-    return <SubjectResult>[];
+    // Wave H: never fake-empty — the portal/fee-history error
+    // branches (honest Urdu + retry) were dead while this
+    // swallowed the failure into an empty list.
+    rethrow;
   }
 });
 
@@ -378,7 +390,10 @@ final parentPaymentsProvider = FutureProvider<List<Payment>>((ref) async {
     );
   } catch (e) {
     AppLogger().warning('parentPaymentsProvider failed', error: e);
-    return <Payment>[];
+    // Wave H: never fake-empty — the portal/fee-history error
+    // branches (honest Urdu + retry) were dead while this
+    // swallowed the failure into an empty list.
+    rethrow;
   }
 });
 
@@ -406,7 +421,10 @@ final parentPublishedExamsProvider = FutureProvider<List<Exam>>((ref) async {
     return exams.where((e) => e.status != ExamStatus.draft).toList();
   } catch (e) {
     AppLogger().warning('parentPublishedExamsProvider failed', error: e);
-    return <Exam>[];
+    // Wave H: never fake-empty — the portal/fee-history error
+    // branches (honest Urdu + retry) were dead while this
+    // swallowed the failure into an empty list.
+    rethrow;
   }
 });
 

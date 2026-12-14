@@ -32,6 +32,9 @@ class AnnouncementsScreen extends ConsumerStatefulWidget {
 }
 
 class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
+  /// List search (Wave H, Area 4) over loaded announcements.
+  String _search = '';
+
   @override
   void initState() {
     super.initState();
@@ -47,8 +50,16 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
     final isAdmin =
         user?.role.name == 'admin' || user?.role.name == 'superAdmin';
 
-    final pinned = state.announcements.where((a) => a.isPinned).toList();
-    final rest = state.announcements.where((a) => !a.isPinned).toList();
+    final query = _search.trim().toLowerCase();
+    final visible = query.isEmpty
+        ? state.announcements
+        : state.announcements
+            .where((a) =>
+                a.title.toLowerCase().contains(query) ||
+                a.body.toLowerCase().contains(query))
+            .toList();
+    final pinned = visible.where((a) => a.isPinned).toList();
+    final rest = visible.where((a) => !a.isPinned).toList();
 
     return ShellPageBody(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -74,6 +85,15 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
               description: 'مدرسے کے تازہ اعلانات اور اہم اطلاعات',
             ),
           ),
+          if (state.announcements.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  M360Spacing.md, 0, M360Spacing.md, M360Spacing.xs),
+              child: M360SearchField(
+                hint: 'اعلان تلاش کریں...',
+                onChanged: (v) => setState(() => _search = v),
+              ),
+            ),
           Expanded(
             child: state.isLoading
                 ? const M360LoadingState()
@@ -99,32 +119,40 @@ class _AnnouncementsScreenState extends ConsumerState<AnnouncementsScreen> {
                                 ? () => _showCreateDialog(context, user)
                                 : null,
                           )
-                        : ListView(
-                            padding: const EdgeInsets.fromLTRB(
-                                M360Spacing.md,
-                                M360Spacing.xxs,
-                                M360Spacing.md,
-                                M360Spacing.lg),
-                            children: [
-                              if (pinned.isNotEmpty) ...[
-                                const M360SectionHeader(title: 'اہم اعلانات'),
-                                ...pinned.map((a) => _AnnouncementCard(
-                                      announcement: a,
-                                      isAdmin: isAdmin,
-                                      ref: ref,
-                                    )),
-                                const SizedBox(height: 8),
-                              ],
-                              if (rest.isNotEmpty) ...[
-                                const M360SectionHeader(title: 'تمام اعلانات'),
-                                ...rest.map((a) => _AnnouncementCard(
-                                      announcement: a,
-                                      isAdmin: isAdmin,
-                                      ref: ref,
-                                    )),
-                              ],
-                            ],
-                          ),
+                        : visible.isEmpty
+                            ? const M360EmptyState(
+                                icon: Icons.search_off_outlined,
+                                title: 'تلاش سے کوئی اعلان نہیں ملا',
+                                description: 'لفظ بدل کر دوبارہ تلاش کریں',
+                              )
+                            : ListView(
+                                padding: const EdgeInsets.fromLTRB(
+                                    M360Spacing.md,
+                                    M360Spacing.xxs,
+                                    M360Spacing.md,
+                                    M360Spacing.lg),
+                                children: [
+                                  if (pinned.isNotEmpty) ...[
+                                    const M360SectionHeader(
+                                        title: 'اہم اعلانات'),
+                                    ...pinned.map((a) => _AnnouncementCard(
+                                          announcement: a,
+                                          isAdmin: isAdmin,
+                                          ref: ref,
+                                        )),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  if (rest.isNotEmpty) ...[
+                                    const M360SectionHeader(
+                                        title: 'تمام اعلانات'),
+                                    ...rest.map((a) => _AnnouncementCard(
+                                          announcement: a,
+                                          isAdmin: isAdmin,
+                                          ref: ref,
+                                        )),
+                                  ],
+                                ],
+                              ),
           ),
         ],
       ),

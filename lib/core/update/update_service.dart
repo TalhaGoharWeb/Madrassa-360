@@ -21,6 +21,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../design/m360_buttons.dart';
+import '../design/m360_dialog.dart';
 import '../design/m360_feedback.dart';
 import '../observability/app_logger.dart';
 import '../services/supabase_service.dart';
@@ -688,35 +690,37 @@ class _OptionalUpdateDialog extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Wave H: themed M360Dialog (was raw AlertDialog) and the
+    // version line in Urdu like the rest of the dialog.
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: AlertDialog(
-        title: Text('نئی اپ ڈیٹ دستیاب ہے', style: AppTypography.titleSmall),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'New version ${result.latestVersion} is available.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              if (result.notes.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(result.notes),
-              ],
-              const SizedBox(height: 16),
-              UpdateActionArea(
-                result: result,
-                onBrowserOpened: () => Navigator.of(context).pop(),
-              ),
+      child: M360Dialog(
+        title: 'نئی اپ ڈیٹ دستیاب ہے',
+        icon: Icons.system_update_outlined,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'نیا ورژن ${result.latestVersion} دستیاب ہے۔',
+              textDirection: TextDirection.rtl,
+              style: AppTypography.bodyMedium,
+            ),
+            if (result.notes.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(result.notes),
             ],
-          ),
+            const SizedBox(height: 16),
+            UpdateActionArea(
+              result: result,
+              onBrowserOpened: () => Navigator.of(context).pop(),
+            ),
+          ],
         ),
         actions: [
-          TextButton(
+          M360TertiaryButton(
+            label: 'بعد میں',
             onPressed: () => Navigator.of(context).pop(),
-            child: Text('بعد میں / Later', style: AppTypography.labelNastaliq),
           ),
         ],
       ),

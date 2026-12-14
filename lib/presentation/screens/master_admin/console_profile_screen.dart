@@ -298,7 +298,8 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                   child: GestureDetector(
                     onTap: () async {
                       final picked = await pickGalleryImage(context);
-                      if (picked != null) {
+                      // Sheet may have closed while picking.
+                      if (picked != null && sheetContext.mounted) {
                         setSheetState(() => tempPhotoPath = picked.path);
                       }
                     },

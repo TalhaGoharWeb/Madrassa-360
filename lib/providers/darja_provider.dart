@@ -97,12 +97,19 @@ class DarjaNotifier extends StateNotifier<DarjaState> {
 
       state =
           state.copyWith(isLoading: false, darjas: darjas, sections: sections);
-    } on PostgrestException {
-      state = state.copyWith(isLoading: false);
+    } on PostgrestException catch (e) {
+      AppLogger().warning('DarjaNotifier.loadAll failed', error: e);
+      // Wave H: record the failure — pickers reading through
+      // safeDarjaListProvider must show error+retry, not a silent
+      // empty/stale dropdown. Stale rows stay for legacy screens.
+      state = state.copyWith(isLoading: false, error: 'درجات لوڈ نہیں ہو سکے');
     } catch (e) {
       AppLogger().warning('DarjaNotifier.loadAll failed', error: e);
       // seed defaults when table doesn't exist yet
-      state = state.copyWith(isLoading: false, darjas: _defaults(tenantId));
+      state = state.copyWith(
+          isLoading: false,
+          darjas: _defaults(tenantId),
+          error: 'درجات لوڈ نہیں ہو سکے');
     }
   }
 

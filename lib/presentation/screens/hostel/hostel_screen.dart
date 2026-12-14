@@ -277,8 +277,10 @@ class _HostelRoomScreenState extends ConsumerState<HostelRoomScreen> {
       appBar: M360AppBar(title: occ?.room.name ?? 'کمرہ'),
       // Unsaved roll-call marks ask before back discards them (UI-H4).
       body: M360DirtyGuard(
+        registryId: 'hostel-rollcall',
+        popOnDiscard: ModalRoute.of(context)?.canPop ?? false,
         isDirty: () => _marks.isNotEmpty,
-        onDiscard: () => _marks.clear(),
+        onDiscard: () => setState(_marks.clear),
         child: occ == null
             ? const Center(child: CircularProgressIndicator())
             : ListView(

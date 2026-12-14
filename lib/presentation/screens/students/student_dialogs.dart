@@ -129,10 +129,20 @@ class StudentDialogs {
             padding: EdgeInsets.symmetric(vertical: M360Spacing.sm),
             child: LinearProgressIndicator(),
           ),
-          error: (_, __) => Text(
-            'درجات لوڈ نہیں ہو سکے — دوبارہ کوشش کریں',
-            style: AppTypography.labelMedium
-                .copyWith(color: ctx.fg(AppColors.error)),
+          error: (_, __) => Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'درجات لوڈ نہیں ہو سکے',
+                  style: AppTypography.labelMedium
+                      .copyWith(color: ctx.fg(AppColors.error)),
+                ),
+              ),
+              M360TertiaryButton(
+                label: 'دوبارہ کوشش کریں',
+                onPressed: () => dref.invalidate(safeDarjaListProvider),
+              ),
+            ],
           ),
         );
       },
@@ -170,6 +180,9 @@ class StudentDialogs {
             title: 'نیا طالب علم',
             content: Form(
               key: formKey,
+              // Area 4: validate on interaction + scroll to the
+              // first error on submit (long admission form).
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -314,7 +327,7 @@ class StudentDialogs {
     required String section,
     required XFile? pickedPhoto,
   }) async {
-    if (!(formKey.currentState?.validate() ?? false)) return;
+    if (!m360ValidateForm(formKey)) return;
     if (darjaId.isEmpty) {
       showM360SnackBar(screenContext, 'جماعت منتخب کریں', isError: true);
       return;
@@ -427,6 +440,9 @@ class StudentDialogs {
             title: 'طالب علم کی معلومات ترمیم کریں',
             content: Form(
               key: formKey,
+              // Area 4: validate on interaction + scroll to the
+              // first error on submit (long admission form).
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -523,7 +539,7 @@ class StudentDialogs {
                 onPressed: saving
                     ? null
                     : () async {
-                        if (!(formKey.currentState?.validate() ?? false)) {
+                        if (!m360ValidateForm(formKey)) {
                           return;
                         }
                         setState(() => saving = true);
@@ -1005,7 +1021,9 @@ class _PhotoPicker extends StatelessWidget {
       child: GestureDetector(
         onTap: () async {
           final img = await pickGalleryImage(context);
-          if (img != null) onPicked(img);
+          // Dialog may have closed while picking; onPicked
+          // setStates the dialog's StatefulBuilder.
+          if (img != null && context.mounted) onPicked(img);
         },
         child: Stack(
           children: [

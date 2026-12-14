@@ -299,6 +299,8 @@ class _TarbiyatStudentPageState extends ConsumerState<TarbiyatStudentPage> {
     final canRecord =
         ref.watch(hasPermissionProvider(AppPermissions.recordTarbiyat));
     return M360DirtyGuard(
+        registryId: 'tarbiyat-student',
+        popOnDiscard: ModalRoute.of(context)?.canPop ?? false,
         isDirty: () => _snapshot() != _initialSnapshot,
         dirtyListenable: Listenable.merge([_activities, _goal, _notes]),
         child: ShellPageBody(

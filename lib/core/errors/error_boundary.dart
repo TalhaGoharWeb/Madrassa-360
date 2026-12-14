@@ -101,39 +101,6 @@ class ErrorBoundary {
     showM360SnackBar(context, message, isError: true);
   }
 
-  /// Show the user-safe message for [error] in a dialog. Classifies and
-  /// logs first; never shows raw errors or stack traces.
-  static Future<void> showErrorDialog(
-    BuildContext context,
-    Object error, {
-    StackTrace? stackTrace,
-    WidgetRef? ref,
-    String? title,
-    String localeCode = 'ur',
-  }) {
-    final message = ref != null && stackTrace != null
-        ? handleError(error, stackTrace, ref, localeCode: localeCode)
-        : handleErrorSimple(error, stackTrace ?? StackTrace.current,
-            localeCode: localeCode);
-    final dialogTitle = title ??
-        (localeCode.toLowerCase().startsWith('en') ? 'Error' : 'خرابی');
-    final okLabel =
-        localeCode.toLowerCase().startsWith('en') ? 'OK' : 'ٹھیک ہے';
-    return showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(dialogTitle),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(okLabel),
-          ),
-        ],
-      ),
-    );
-  }
-
   // ── Internals ──────────────────────────────────────────────
 
   static String _report(

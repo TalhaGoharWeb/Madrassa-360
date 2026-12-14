@@ -250,6 +250,8 @@ class _UserWizardScreenState extends ConsumerState<UserWizardScreen> {
       );
     }
     return M360DirtyGuard(
+        registryId: 'user-wizard',
+        popOnDiscard: ModalRoute.of(context)?.canPop ?? false,
         isDirty: () => _isDirty,
         dirtyListenable: Listenable.merge([_name, _phone, _email, _password]),
         child: FutureBuilder<_WizardData>(
