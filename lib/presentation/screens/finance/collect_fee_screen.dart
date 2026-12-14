@@ -602,14 +602,14 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
               _infoRow(Icons.calendar_month, 'مہینہ', view.monthLabel),
               _infoRow(
                   Icons.payments, 'وصول کی جانے والی رقم', formatPK(amount),
-                  iconColor: AppColors.success),
+                  iconColor: context.fg(AppColors.success)),
               _infoRow(Icons.account_balance_wallet, 'ادائیگی کا طریقہ',
                   _method.urduLabel),
               _infoRow(
                   Icons.pending, 'اس کے بعد بقایا', formatPK(afterRemaining),
-                  iconColor: afterRemainingPaisa > 0
+                  iconColor: context.fg(afterRemainingPaisa > 0
                       ? AppColors.error
-                      : AppColors.success),
+                      : AppColors.success)),
             ],
           ),
         ),
@@ -630,8 +630,8 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
       child: Row(
         children: [
           Icon(icon,
-              color:
-                  iconColor ?? Theme.of(context).colorScheme.onSurfaceVariant,
+              color: context.fg(
+                  iconColor ?? Theme.of(context).colorScheme.onSurfaceVariant),
               size: 20),
           const SizedBox(width: 12),
           Expanded(

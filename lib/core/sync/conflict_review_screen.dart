@@ -23,6 +23,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../constants/app_colors.dart';
 import '../design/m360_dialog.dart';
 import '../design/m360_feedback.dart';
+import '../design/m360_page.dart';
 import '../constants/app_typography.dart';
 import '../errors/error_boundary.dart';
 import '../../presentation/widgets/common/app_widgets.dart';
@@ -58,29 +59,35 @@ class ConflictReviewScreen extends ConsumerWidget {
       child: Scaffold(
         appBar: AppBar(
           title: Text('سنک تنازعات', style: AppTypography.appBarTitle),
-          bottom: TabBar(
-            tabs: const [
-              Tab(text: 'تنازعات', icon: Icon(Icons.compare_arrows)),
-              Tab(text: 'ناکام بھیج', icon: Icon(Icons.error_outline)),
-              Tab(
-                  text: pullQuarantineTitleUrdu,
-                  icon: Icon(Icons.cloud_download_outlined)),
-            ],
-            // The AppBar header is brand-green in both themes, but
-            // the theme TabBar colours are primary-on-surface —
-            // dark green on green, barely readable (owner
-            // screenshot 13 Dec). Pin on-primary colours here.
-            labelColor: Colors.white,
-            // Full white (was white70 = 4.01:1 on primary, AA fail);
-            // selected state is carried by weight + indicator.
-            unselectedLabelColor: Colors.white,
-            indicatorColor: Colors.white,
-            labelStyle: AppTypography.labelNastaliq.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
+          // Scale-aware height (sweep W3 D3): icon+text tabs are
+          // 72dp at scale 1, growing 27dp per unit of extra scale
+          // so Nastaleeq labels are not clipped.
+          bottom: PreferredSize(
+            preferredSize: Size.fromHeight(m360TabBarHeight(context, base: 72)),
+            child: TabBar(
+              tabs: const [
+                Tab(text: 'تنازعات', icon: Icon(Icons.compare_arrows)),
+                Tab(text: 'ناکام بھیج', icon: Icon(Icons.error_outline)),
+                Tab(
+                    text: pullQuarantineTitleUrdu,
+                    icon: Icon(Icons.cloud_download_outlined)),
+              ],
+              // The AppBar header is brand-green in both themes, but
+              // the theme TabBar colours are primary-on-surface —
+              // dark green on green, barely readable (owner
+              // screenshot 13 Dec). Pin on-primary colours here.
+              labelColor: Colors.white,
+              // Full white (was white70 = 4.01:1 on primary, AA fail);
+              // selected state is carried by weight + indicator.
+              unselectedLabelColor: Colors.white,
+              indicatorColor: Colors.white,
+              labelStyle: AppTypography.labelNastaliq.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+              unselectedLabelStyle:
+                  AppTypography.labelNastaliq.copyWith(color: Colors.white),
             ),
-            unselectedLabelStyle:
-                AppTypography.labelNastaliq.copyWith(color: Colors.white),
           ),
         ),
         body: const TabBarView(

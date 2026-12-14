@@ -102,7 +102,7 @@ class TodayTasks extends StatelessWidget {
                   children: [
                     Checkbox(
                       value: task.done,
-                      activeColor: AppColors.primary,
+                      activeColor: context.fg(AppColors.primary),
                       onChanged: (v) => onToggle(i, v ?? false),
                     ),
                     Expanded(

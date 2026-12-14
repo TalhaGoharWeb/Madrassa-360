@@ -328,7 +328,7 @@ class _NavGroupSection extends StatelessWidget {
             child: Text(
               group.urduLabel,
               style: AppTypography.labelNastaliq.copyWith(
-                color: AppColors.surface.withValues(alpha: 0.6),
+                color: AppColors.surface.withValues(alpha: 0.85),
                 fontSize: 15,
                 height: 2.0,
               ),
@@ -377,11 +377,8 @@ class _NavTile extends StatelessWidget {
                 Icon(
                   destination.icon,
                   size: 22,
-                  // fg-guard: ok fixed white selected tile (6.36:1);
-                  // unselected white70 on primaryDark rail (6.05:1)
-                  color: selected
-                      ? AppColors.primary
-                      : AppColors.surface.withValues(alpha: 0.7),
+                  // fg-guard: ok selected primary on fixed white tile
+                  color: selected ? AppColors.primary : AppColors.surface,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -397,7 +394,7 @@ class _NavTile extends StatelessWidget {
                         style: AppTypography.labelSmall.copyWith(
                           color: selected
                               ? Theme.of(context).colorScheme.onSurfaceVariant
-                              : AppColors.surface.withValues(alpha: 0.54),
+                              : AppColors.surface.withValues(alpha: 0.85),
                         ),
                       ),
                     ],
@@ -407,7 +404,7 @@ class _NavTile extends StatelessWidget {
                   Icon(
                     Icons.open_in_new,
                     size: 16,
-                    color: AppColors.surface.withValues(alpha: 0.54),
+                    color: AppColors.surface.withValues(alpha: 0.85),
                   ),
               ],
             ),
@@ -466,7 +463,7 @@ class _OperatorFooter extends StatelessWidget {
                             ? 'پلیٹ فارم مالک'
                             : 'پلیٹ فارم منتظم',
                         style: AppTypography.labelSmall.copyWith(
-                          color: AppColors.surface.withValues(alpha: 0.6),
+                          color: AppColors.surface.withValues(alpha: 0.85),
                         ),
                       ),
                     ],
@@ -510,7 +507,7 @@ class _OperatorFooter extends StatelessWidget {
                 Text(
                   'مدرسہ 360',
                   style: AppTypography.labelNastaliq.copyWith(
-                    color: AppColors.surface.withValues(alpha: 0.6),
+                    color: AppColors.surface.withValues(alpha: 0.85),
                     fontSize: 15,
                     height: 2.0,
                   ),

@@ -961,7 +961,7 @@ class _AnnouncementsSection extends ConsumerWidget {
                           ? Icons.push_pin_outlined
                           : Icons.campaign_outlined,
                       color: a.isPinned
-                          ? AppColors.warning
+                          ? context.fg(AppColors.warning)
                           : Theme.of(context).colorScheme.onSurfaceVariant,
                       size: 20,
                     ),

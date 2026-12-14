@@ -43,7 +43,7 @@ extension _ResultsPrint on _ResultsScreenState {
             const SizedBox(height: 12),
             _buildPrintOption(
               icon: Icons.warning,
-              iconColor: AppColors.warning,
+              iconColor: context.fg(AppColors.warning),
               title: 'ناکام طلباء',
               subtitle: '50% سے کم نمبر والے طلباء',
               onTap: () {

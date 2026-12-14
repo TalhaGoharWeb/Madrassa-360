@@ -157,7 +157,9 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                                     shape: BoxShape.circle,
                                   ),
                                   child: const Icon(Icons.camera_alt,
-                                      color: AppColors.primary, size: 14),
+                                      // fg-guard: ok fixed white circle
+                                      color: AppColors.primary,
+                                      size: 14),
                                 ),
                               ),
                             ],
@@ -169,7 +171,7 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                           style: AppTypography.titleLarge.copyWith(
                             color: hasRealName
                                 ? AppColors.surface
-                                : AppColors.surface.withValues(alpha: 0.6),
+                                : AppColors.surface,
                             fontWeight: FontWeight.bold,
                           ),
                           textAlign: TextAlign.center,
@@ -387,14 +389,13 @@ class _ContactPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: AppColors.surface.withValues(alpha: 0.7), size: 14),
+          Icon(icon, color: AppColors.surface, size: 14),
           const SizedBox(width: 5),
           Flexible(
             child: Text(
               label,
-              style: AppTypography.labelSmall.copyWith(
-                  fontSize: 15,
-                  color: AppColors.surface.withValues(alpha: 0.7)),
+              style: AppTypography.labelSmall
+                  .copyWith(fontSize: 15, color: AppColors.surface),
               overflow: TextOverflow.ellipsis,
             ),
           ),

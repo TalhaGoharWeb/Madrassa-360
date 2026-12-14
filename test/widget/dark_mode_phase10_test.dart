@@ -118,6 +118,14 @@ Future<void> _pump(
 /// * Wave H: a bare `color: map[key]` parameter pass is flagged too
 ///   (the old guard trusted every bare `color:`); components that
 ///   resolve internally carry a justified `fg-guard: ok` comment.
+/// * Sweep W3: `AppColors.surface`/`background` are white by another
+///   name — the same alpha floor as `Colors.white` applies (the
+///   gradient heroes shipped 0.54-0.75 alpha text through this hole);
+///   method-call colours (`color: _gradeColor(x)`) are flagged unless
+///   allow-listed (`.fg(`, `AppColors.foreground/onColorFor`,
+///   `Theme.of`, `Color(`); and the named foreground parameters
+///   `iconColor:`/`activeColor:`/etc. are scanned like
+///   `foregroundColor:`.
 ///
 /// A bare `color: AppColors.x,` parameter pass is NOT flagged: stat
 /// cards, badges, chips and M360IconButton resolve their colour
@@ -149,6 +157,33 @@ List<String> findRawForegroundViolations(String path, String source) {
       return false;
     }
     if (rawToken.hasMatch(v) || rawHex.hasMatch(v)) return true;
+    // AppColors.surface/background ARE white (sweep W3 C1): full
+    // strength passes on brand fills, translucent below 0.85 alpha
+    // fails AA there exactly like Colors.white70 did.
+    if (RegExp(r'AppColors\.(surface|background)\b').hasMatch(v)) {
+      final alpha = RegExp(r'withValues\(alpha:\s*([0-9.]+)').firstMatch(v);
+      if (alpha == null) return false;
+      return double.parse(alpha.group(1)!) < 0.85;
+    }
+    // Method-call colours (sweep W3 C2): `color: _stateColor(context)`
+    // hid raw present/warning behind a helper. Only the resolvers and
+    // theme/colour constructors are allow-listed.
+    final call = RegExp(r'^([A-Za-z_]\w*(?:\.\w+)?)\s*\(').firstMatch(v);
+    if (call != null) {
+      const allowedCalls = {
+        'AppColors.foreground',
+        'AppColors.onColorFor',
+        'Theme.of',
+        'Color',
+        'WidgetStatePropertyAll',
+        'WidgetStateProperty.resolveWith',
+      };
+      final name = call.group(1)!;
+      if (!allowedCalls.contains(name) && !name.endsWith('.fg')) {
+        return true;
+      }
+      return false;
+    }
     // Colors.* literals (Wave H / N-H2): only full white on a fixed
     // fill and transparent pass. Translucent white needs >= 0.85
     // alpha to stay AA on the brand fills (0.85 on primary is
@@ -198,11 +233,23 @@ List<String> findRawForegroundViolations(String path, String source) {
 
     // Named foreground parameters.
     final named = RegExp(
-            r'(foregroundColor|labelColor|unselectedLabelColor|selectedItemColor|checkmarkColor):\s*([^,)]+)')
+            r'(foregroundColor|labelColor|unselectedLabelColor|selectedItemColor|checkmarkColor|iconColor|activeColor|inactiveColor|indicatorColor|unselectedColor):\s*([^,)]+)')
         .firstMatch(line);
-    if (named != null && isRawValue(named.group(2)!)) {
-      flag(named.group(1)!);
-      continue;
+    if (named != null) {
+      // Ternary split across lines: judge the branches, not the
+      // condition (same rule as the inline shape below).
+      final branches = lines
+          .sublist(i + 1, i + 3 <= lines.length ? i + 3 : lines.length)
+          .where((l) => RegExp(r'^\s*[?:]').hasMatch(l))
+          .map((l) => l.trim().substring(1).trim())
+          .toList();
+      final raw = branches.isNotEmpty && !named.group(2)!.contains('(')
+          ? branches.any(isRawValue)
+          : isRawValue(named.group(2)!);
+      if (raw) {
+        flag(named.group(1)!);
+        continue;
+      }
     }
 
     // Same-line Icon / text-style colour.
@@ -223,9 +270,16 @@ List<String> findRawForegroundViolations(String path, String source) {
       }
     }
 
-    // Multi-line: a lone `color: <value>,` whose enclosing widget
-    // (within the previous 3 lines) is an Icon or a text style.
-    final lone = RegExp(r'^\s*color:\s*([^,]+),?\s*$').firstMatch(line);
+    // Multi-line: a `color: <value>` line (trailing params like
+    // `, size: 16` allowed) whose enclosing widget is an Icon or a
+    // text style. The enclosing widget is found by scanning
+    // backwards up to 6 lines — a ternary icon choice sits between
+    // `Icon(` and `color:` in the principal dashboard — stopping at
+    // any other constructor/decoration opener, so a component
+    // `color:` parameter (M360IconButton resolves internally) or a
+    // BorderSide colour below an unrelated Icon is not flagged.
+    final lone = RegExp(r'^\s*color:\s*([^,]+),').firstMatch(line) ??
+        RegExp(r'^\s*color:\s*([^,]+),?\s*$').firstMatch(line);
     // Ternary split across lines: `color: cond` / `? branch` /
     // `: branch` — the condition is not a colour; check branches.
     final branchLines = lines
@@ -241,10 +295,22 @@ List<String> findRawForegroundViolations(String path, String source) {
                 ? branchLines.any(isRawValue)
                 : isRawValue(lone.group(1)!));
     if (loneRaw) {
-      final window = lines.sublist(i >= 3 ? i - 3 : 0, i).join('\n');
-      if (RegExp(r'(Icon\(|copyWith\(|TextStyle\()').hasMatch(window) &&
-          !window.contains('BoxDecoration(') &&
-          !window.contains('decoration:')) {
+      var foregroundContext = false;
+      for (var j = i - 1; j >= 0 && j >= i - 6; j--) {
+        final above = lines[j];
+        if (RegExp(r'(Icon\(|copyWith\(|TextStyle\()').hasMatch(above)) {
+          foregroundContext = true;
+          break;
+        }
+        // Another constructor / decoration opener owns this colour.
+        if (RegExp(r'[A-Z]\w*\(\s*$').hasMatch(above.trim()) ||
+            above.contains('BoxDecoration(') ||
+            above.contains('BorderSide(') ||
+            above.contains('decoration:')) {
+          break;
+        }
+      }
+      if (foregroundContext) {
         flag('multiline-foreground');
         continue;
       }
@@ -609,10 +675,31 @@ void main() {
           Icon(Icons.pin, color: pinned
               ? AppColors.error
               : Theme.of(context).colorScheme.onSurfaceVariant),
+          // Sweep W3 shapes: surface/background alpha, method calls,
+          // named icon/active colour parameters.
+          Text('g', style: AppTypography.labelNastaliq.copyWith(
+              color: AppColors.surface.withValues(alpha: 0.7))),
+          Icon(Icons.mosque,
+              color: AppColors.background.withValues(alpha: 0.54),
+              size: 16),
+          Text('h', style: AppTypography.bodyMedium
+              .copyWith(color: _gradeColor(grade))),
+          SomeRow(iconColor: AppColors.success),
+          Checkbox(value: true, activeColor: AppColors.primary,
+              onChanged: null),
+          Icon(
+            pinned ? Icons.push_pin_outlined : Icons.campaign_outlined,
+            color: pinned
+                ? AppColors.warning
+                : Theme.of(context).colorScheme.onSurfaceVariant,
+            size: 20,
+          ),
+          Icon(Icons.mosque,
+              color: AppColors.surface.withValues(alpha: 0.7), size: 16),
         ]);
       ''';
       final found = findRawForegroundViolations('planted.dart', planted);
-      expect(found, hasLength(15), reason: found.join('\n'));
+      expect(found, hasLength(22), reason: found.join('\n'));
     });
 
     test('scanner passes resolved and component-parameter colours', () {
@@ -641,6 +728,18 @@ void main() {
             Icon(Icons.pin, color: pinned
                 ? context.fg(AppColors.error)
                 : Theme.of(context).colorScheme.onSurfaceVariant),
+            // Sweep W3 clean shapes: full/AA surface, resolved calls,
+            // resolved named parameters.
+            Text('g', style: AppTypography.labelNastaliq
+                .copyWith(color: AppColors.surface)),
+            Text('h', style: AppTypography.labelNastaliq.copyWith(
+                color: AppColors.surface.withValues(alpha: 0.92))),
+            Text('i', style: AppTypography.bodyMedium
+                .copyWith(color: context.fg(_gradeColor(grade)))),
+            SomeRow(iconColor: context.fg(AppColors.success)),
+            Checkbox(value: true,
+                activeColor: context.fg(AppColors.primary),
+                onChanged: null),
           ]);
         }
       ''';

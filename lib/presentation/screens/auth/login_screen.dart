@@ -341,7 +341,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         Text(
           AppStrings.appTagline,
           style: AppTypography.labelNastaliq.copyWith(
-            color: AppColors.surface.withValues(alpha: 0.7),
+            color: AppColors.surface.withValues(alpha: 0.85),
             fontSize: 18,
           ),
         ),
@@ -399,7 +399,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             children: [
               Checkbox(
                 value: _rememberMe,
-                activeColor: AppColors.primary,
+                activeColor: context.fg(AppColors.primary),
                 onChanged: (value) {
                   setState(() => _rememberMe = value ?? true);
                 },
@@ -407,12 +407,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               // Expanded: the Nastaleeq label must wrap instead of pushing
               // the Row 8px past the card at 360px.
               Expanded(
-                child: GestureDetector(
+                // Label is a real checkbox control for TalkBack and a
+                // >=44dp tap target (sweep W3 B2) — was a bare
+                // GestureDetector on ~32dp of text.
+                child: Semantics(
+                  checked: _rememberMe,
+                  label: 'مجھے یاد رکھیں',
                   onTap: () => setState(() => _rememberMe = !_rememberMe),
-                  child: Text(
-                    'مجھے یاد رکھیں',
-                    style: AppTypography.labelNastaliq.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _rememberMe = !_rememberMe),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ExcludeSemantics(
+                        child: Text(
+                          'مجھے یاد رکھیں',
+                          style: AppTypography.labelNastaliq.copyWith(
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -509,7 +524,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     return Text(
       'Madrasa 360',
       style: AppTypography.bodySmall.copyWith(
-        color: AppColors.surface.withValues(alpha: 0.54),
+        color: AppColors.surface.withValues(alpha: 0.85),
         letterSpacing: 0.5,
       ),
     );

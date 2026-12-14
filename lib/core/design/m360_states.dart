@@ -18,9 +18,10 @@ class M360EmptyState extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.description,
+    this.description = '',
     this.actionLabel,
     this.onAction,
+    this.actionIcon = Icons.add,
   });
 
   /// Illustrative icon, shown large in a tinted circle.
@@ -29,8 +30,14 @@ class M360EmptyState extends StatelessWidget {
   /// Urdu title, e.g. «کوئی طالب علم نہیں ملا».
   final String title;
 
-  /// Longer Nastaleeq explanation, e.g. what to do next.
+  /// Longer Nastaleeq explanation, e.g. what to do next. Empty
+  /// hides the line (the legacy EmptyState subtitle was optional;
+  /// sweep W3 D4 delegation).
   final String description;
+
+  /// Action button icon; null renders a label-only button (retry
+  /// actions delegated from the legacy EmptyState).
+  final IconData? actionIcon;
 
   /// Optional action label, e.g. «طالب علم شامل کریں».
   final String? actionLabel;
@@ -68,19 +75,21 @@ class M360EmptyState extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: AppTypography.titleSmall,
               ),
-              const SizedBox(height: M360Spacing.xs),
-              Text(
-                description,
-                textDirection: TextDirection.rtl,
-                textAlign: TextAlign.center,
-                style: AppTypography.bodySmall,
-              ),
+              if (description.isNotEmpty) ...[
+                const SizedBox(height: M360Spacing.xs),
+                Text(
+                  description,
+                  textDirection: TextDirection.rtl,
+                  textAlign: TextAlign.center,
+                  style: AppTypography.bodySmall,
+                ),
+              ],
               if (hasAction) ...[
                 const SizedBox(height: M360Spacing.lg),
                 M360SecondaryButton(
                   label: actionLabel!,
                   onPressed: onAction,
-                  icon: Icons.add,
+                  icon: actionIcon,
                 ),
               ],
             ],

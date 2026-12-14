@@ -41,10 +41,10 @@ class _AlumniScreenState extends ConsumerState<AlumniScreen> {
     final studentsAsync = ref.watch(allStudentsProvider);
     final profilesAsync = ref.watch(alumniProfilesProvider);
 
-    // PERF (virtualisation): header/search stay fixed; the alumni
-    // cards render through ListView.builder so only visible rows
-    // build — previously a Column inside a ListView built every
-    // card on every rebuild/keystroke.
+    // PERF (virtualisation): the alumni cards render through
+    // ListView.builder so only visible rows build — previously a
+    // Column inside a ListView built every card on every
+    // rebuild/keystroke.
     final profiles = profilesAsync.valueOrNull ?? const {};
     final alumni = studentsAsync.valueOrNull?.where((s) {
       final p = profiles[s.id];
@@ -62,94 +62,92 @@ class _AlumniScreenState extends ConsumerState<AlumniScreen> {
     return ShellPageBody(
       child: !canSee
           ? const Center(child: Text('فارغ التحصیل دیکھنے کی اجازت نہیں ہے'))
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('فارغ التحصیل طلبہ',
-                          style: Theme.of(context).textTheme.titleLarge),
-                      const SizedBox(height: 4),
-                      Text(
-                        'مدرسے سے فارغ ہونے والے طلبہ کا ریکارڈ۔ کوائف بدلنے کے لیے انٹرنیٹ ضروری ہے۔',
-                        style: Theme.of(context).textTheme.bodySmall,
+          // Sweep W3 D1: title/search/chip scroll away with the list
+          // instead of freezing above it (was a Column header).
+          : M360ScrollingHeaderPage(
+              gutter: 0,
+              header: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('فارغ التحصیل طلبہ',
+                        style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 4),
+                    Text(
+                      'مدرسے سے فارغ ہونے والے طلبہ کا ریکارڈ۔ کوائف بدلنے کے لیے انٹرنیٹ ضروری ہے۔',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 12),
+                    M360SearchField(
+                      hint: 'تلاش — نام، سال، درجہ یا پیشہ',
+                      onChanged: (v) => setState(() => _query = v),
+                    ),
+                    const SizedBox(height: 12),
+                    if (alumni != null && alumni.isNotEmpty) ...[
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          Chip(label: Text('فارغ التحصیل: ${alumni.length}')),
+                        ],
                       ),
                       const SizedBox(height: 12),
-                      M360SearchField(
-                        hint: 'تلاش — نام، سال، درجہ یا پیشہ',
-                        onChanged: (v) => setState(() => _query = v),
+                    ],
+                  ],
+                ),
+              ),
+              body: RefreshIndicator(
+                onRefresh: () async {
+                  ref.invalidate(allStudentsProvider);
+                  ref.invalidate(alumniProfilesProvider);
+                },
+                child: studentsAsync.when(
+                  loading: () => ListView(
+                    children: const [
+                      Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Center(child: CircularProgressIndicator()),
                       ),
-                      const SizedBox(height: 12),
-                      if (alumni != null && alumni.isNotEmpty) ...[
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            Chip(label: Text('فارغ التحصیل: ${alumni.length}')),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                      ],
                     ],
                   ),
-                ),
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: () async {
-                      ref.invalidate(allStudentsProvider);
-                      ref.invalidate(alumniProfilesProvider);
-                    },
-                    child: studentsAsync.when(
-                      loading: () => ListView(
-                        children: const [
-                          Padding(
-                            padding: EdgeInsets.all(32),
-                            child: Center(child: CircularProgressIndicator()),
-                          ),
-                        ],
+                  error: (e, _) => ListView(
+                    children: [
+                      _ErrorRetry(
+                        onRetry: () => ref.invalidate(allStudentsProvider),
                       ),
-                      error: (e, _) => ListView(
+                    ],
+                  ),
+                  data: (_) {
+                    final list = alumni ?? const <Student>[];
+                    if (list.isEmpty) {
+                      return ListView(
+                        padding: const EdgeInsets.all(32),
                         children: [
-                          _ErrorRetry(
-                            onRetry: () => ref.invalidate(allStudentsProvider),
+                          Center(
+                            child: Text(_query.trim().isEmpty
+                                ? 'ابھی کوئی فارغ التحصیل طالب علم درج نہیں — طالب علم کی حالت «فارغ التحصیل» کریں تو یہاں آئے گا'
+                                : 'اس تلاش سے کوئی نہیں ملا'),
                           ),
                         ],
-                      ),
-                      data: (_) {
-                        final list = alumni ?? const <Student>[];
-                        if (list.isEmpty) {
-                          return ListView(
-                            padding: const EdgeInsets.all(32),
-                            children: [
-                              Center(
-                                child: Text(_query.trim().isEmpty
-                                    ? 'ابھی کوئی فارغ التحصیل طالب علم درج نہیں — طالب علم کی حالت «فارغ التحصیل» کریں تو یہاں آئے گا'
-                                    : 'اس تلاش سے کوئی نہیں ملا'),
-                              ),
-                            ],
-                          );
-                        }
-                        return ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          itemCount: list.length,
-                          itemBuilder: (context, i) {
-                            final s = list[i];
-                            return _AlumniCard(
-                              student: s,
-                              profile: profiles[s.id],
-                              canEdit: canEdit,
-                              onEdit: () =>
-                                  _profileForm(context, s, profiles[s.id]),
-                            );
-                          },
+                      );
+                    }
+                    return ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      itemCount: list.length,
+                      itemBuilder: (context, i) {
+                        final s = list[i];
+                        return _AlumniCard(
+                          student: s,
+                          profile: profiles[s.id],
+                          canEdit: canEdit,
+                          onEdit: () =>
+                              _profileForm(context, s, profiles[s.id]),
                         );
                       },
-                    ),
-                  ),
+                    );
+                  },
                 ),
-              ],
+              ),
             ),
     );
   }

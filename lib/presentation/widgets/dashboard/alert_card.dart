@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/design/design_tokens.dart';
 
 /// Severity of an alert — drives the accent colour only.
 enum AlertSeverity { info, warning, error }
@@ -73,6 +74,9 @@ class AlertCard extends StatelessWidget {
             onPressed: onAction,
             style: TextButton.styleFrom(
               foregroundColor: color,
+              // 48dp touch height (sweep W3 B1): padding alone left
+              // this action ~36dp tall.
+              minimumSize: const Size(64, M360TouchTarget.minHeight),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             ),
             child: Text(

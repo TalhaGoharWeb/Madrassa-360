@@ -201,49 +201,18 @@ class EmptyState extends StatelessWidget {
     this.onButtonPressed,
   });
 
+  // Sweep W3 D4: one empty-state rendering for the whole app. This
+  // legacy API (nullable subtitle, label-only button) delegates to
+  // M360EmptyState; call sites are unchanged.
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: context.fg(AppColors.primary.withValues(alpha: 0.1)),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                icon,
-                size: 64,
-                color: context.fg(AppColors.primary).withValues(alpha: 0.5),
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              title,
-              style: AppTypography.titleLarge,
-              textAlign: TextAlign.center,
-            ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                subtitle!,
-                style: AppTypography.labelNastaliq.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
-            if (buttonText != null && onButtonPressed != null) ...[
-              const SizedBox(height: 24),
-              M360PrimaryButton(label: buttonText!, onPressed: onButtonPressed),
-            ],
-          ],
-        ),
-      ),
+    return M360EmptyState(
+      icon: icon,
+      title: title,
+      description: subtitle ?? '',
+      actionLabel: buttonText,
+      onAction: onButtonPressed,
+      actionIcon: null,
     );
   }
 }

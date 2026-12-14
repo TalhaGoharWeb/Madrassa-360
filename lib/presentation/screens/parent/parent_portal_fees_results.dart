@@ -115,13 +115,15 @@ class _FeeStat extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text(
+        // 3-column stat: shrink a lakh value to fit instead of
+        // ellipsizing it (sweep W3 A3).
+        M360ScaleDownText(
           value,
+          alignment: AlignmentDirectional.center,
+          minScale: 0.5,
           style: AppTypography.titleMedium.copyWith(
             color: color == null ? null : context.fg(color!),
           ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
         ),
         Text(
           label,

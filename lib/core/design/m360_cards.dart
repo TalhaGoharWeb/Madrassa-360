@@ -199,15 +199,20 @@ class M360StatCard extends StatelessWidget {
     final hasAction = actionLabel != null && onAction != null;
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Narrow cards (< 220dp) put the icon + value on one row and the
-        // label on its own full-width row below: the horizontal icon +
-        // text row leaves ~68dp for the text column at 360dp, which
-        // truncates real labels ("Total madrasas" → "Total m…",
-        // "Suspended" → "…Suspen") and wraps values ("28" → "2/8").
-        // The label gets the full card width here while the card stays
-        // short enough for the grid floor (M360StatGrid narrow cells,
-        // 183dp): a fully stacked icon-above-text card is ~50dp taller
-        // per card and overflows it. Wide cards keep the horizontal
+        // Narrow cards (< 220dp) put icon + label on the top row and
+        // the value on its own full-width row below (sweep W3 A1):
+        // beside the icon the value had only ~70dp at a 158dp cell /
+        // ~56dp at 144dp, so a lakh value («1,25,000 روپے») hit the
+        // shrink floor and ellipsized. Full card width (126dp / 112dp
+        // after padding) fits it above the floor. The icon circle
+        // shrinks to 28dp and card padding to 12dp in this layout so
+        // the label keeps ~102dp / ~88dp (82dp in the fees summary's
+        // double-gutter cell) — «واجب الادا ریکارڈ» (78.5dp),
+        // «Suspended» (83dp) and «Students» stay one line and «Total
+        // madrasas» wraps cleanly to two instead of breaking
+        // mid-word or truncating (measured, real fonts);
+        // total height stays inside the grid floor (M360StatGrid
+        // narrow cells, 183dp). Wide cards keep the horizontal
         // layout exactly as before.
         final narrow = constraints.maxWidth < 220;
         // Phase 10: icon, tint and value resolve by brightness — raw
@@ -216,15 +221,16 @@ class M360StatCard extends StatelessWidget {
         final iconWidget = icon == null
             ? null
             : Container(
-                width: M360TouchTarget.minHeight,
-                height: M360TouchTarget.minHeight,
+                width: narrow ? 28 : M360TouchTarget.minHeight,
+                height: narrow ? 28 : M360TouchTarget.minHeight,
                 decoration: BoxDecoration(
                   color: context.fg(iconBackground ??
                       AppColors.primary.withValues(alpha: 0.12)),
                   shape: BoxShape.circle,
                 ),
-                child:
-                    Icon(icon, color: context.fg(AppColors.primary), size: 24),
+                child: Icon(icon,
+                    color: context.fg(AppColors.primary),
+                    size: narrow ? 16 : 24),
               );
         // A value must never wrap mid-number: shrink it to fit rather
         // than breaking it across lines. Height 2.0: the value is
@@ -261,14 +267,17 @@ class M360StatCard extends StatelessWidget {
             label,
             textDirection: TextDirection.rtl,
             style: AppTypography.labelNastaliq,
-            maxLines: 3,
+            // Narrow: two lines beside the icon is the height budget
+            // (a third line overflows the 183dp grid cell once the
+            // full-width value row is added); wide keeps three.
+            maxLines: narrow ? 2 : 3,
             overflow: TextOverflow.ellipsis,
           ),
         );
         return M360Card(
           semanticLabel: semanticLabel ?? '$label: $value',
           borderRadius: M360Radius.lg,
-          padding: const EdgeInsets.all(M360Spacing.md),
+          padding: EdgeInsets.all(narrow ? M360Spacing.sm : M360Spacing.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -277,12 +286,12 @@ class M360StatCard extends StatelessWidget {
                   children: [
                     if (iconWidget != null) iconWidget,
                     if (iconWidget != null)
-                      const SizedBox(width: M360Spacing.sm),
-                    Expanded(child: valueText),
+                      const SizedBox(width: M360Spacing.xs),
+                    Expanded(child: labelText),
                   ],
                 ),
                 const SizedBox(height: M360Spacing.xxs),
-                labelText,
+                valueText,
               ] else
                 Row(
                   children: [

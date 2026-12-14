@@ -516,6 +516,15 @@ class _M360ResponsiveTableState<T> extends State<M360ResponsiveTable<T>> {
               DropdownButton<int>(
                 value: _effectivePageSize,
                 underline: const SizedBox.shrink(),
+                // Explicit colour (sweep W3 E1): the menu is a
+                // separate route; a colour-null style renders
+                // white-on-white there in dark mode.
+                style: AppTypography.bodySmall.copyWith(
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+                iconEnabledColor:
+                    Theme.of(context).colorScheme.onSurfaceVariant,
+                dropdownColor: Theme.of(context).colorScheme.surface,
                 items: [
                   for (final option in widget.pageSizeOptions)
                     DropdownMenuItem(
@@ -523,7 +532,9 @@ class _M360ResponsiveTableState<T> extends State<M360ResponsiveTable<T>> {
                       child: Text(
                         '$option',
                         textDirection: TextDirection.ltr,
-                        style: AppTypography.bodySmall,
+                        style: AppTypography.bodySmall.copyWith(
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
                       ),
                     ),
                 ],

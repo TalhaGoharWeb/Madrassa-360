@@ -332,7 +332,7 @@ class _NavGroupSection extends StatelessWidget {
                       group.labelUr,
                       style: AppTypography.navLabel.copyWith(
                         fontSize: 15,
-                        color: AppColors.surface.withValues(alpha: 0.75),
+                        color: AppColors.surface.withValues(alpha: 0.85),
                       ),
                     ),
                   ),
@@ -342,7 +342,7 @@ class _NavGroupSection extends StatelessWidget {
                     child: Icon(
                       Icons.keyboard_arrow_down,
                       size: 20,
-                      color: AppColors.surface.withValues(alpha: 0.6),
+                      color: AppColors.surface.withValues(alpha: 0.85),
                     ),
                   ),
                 ],
@@ -553,7 +553,7 @@ class _UserFooter extends ConsumerWidget {
                   builder: (context, snap) => Text(
                     snap.data ?? '…',
                     style: AppTypography.labelSmall.copyWith(
-                      color: AppColors.surface.withValues(alpha: 0.75),
+                      color: AppColors.surface.withValues(alpha: 0.85),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

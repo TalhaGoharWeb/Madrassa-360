@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
 import '../../../core/observability/app_logger.dart';
 import '../../../core/services/tenant_context.dart';
@@ -157,9 +158,12 @@ class InstallmentsSection extends ConsumerWidget {
           ),
           Chip(
             label: Text(label),
-            labelStyle: TextStyle(color: context.fg(color)),
+            // Nastaleeq label at full chip height (sweep W3 E3):
+            // raw TextStyle dropped the font/line-height and
+            // compact density clipped Nastaleeq glyphs.
+            labelStyle:
+                AppTypography.labelNastaliq.copyWith(color: context.fg(color)),
             side: BorderSide(color: context.fg(color)),
-            visualDensity: VisualDensity.compact,
           ),
         ],
       ),
