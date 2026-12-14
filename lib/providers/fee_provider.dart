@@ -12,12 +12,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/services/tenant_context.dart';
+import '../core/utils/paged_query.dart';
 import '../core/sync/sync_providers.dart';
 import '../data/models/fee.dart';
 import '../data/repositories/fee_repository.dart';
 
 export '../data/repositories/fee_repository.dart'
-    show FeeAggregates, PendingFeeRow, RecentPaidFeeRow;
+    show
+        FeeAggregates,
+        PendingFeeRow,
+        RecentPaidFeeRow,
+        feeRegisterLimit,
+        outstandingFeesLimit;
 
 // ─────────────────────────────────────────────
 // Repository Provider
@@ -55,24 +61,47 @@ final feeAggregateProvider = FutureProvider<FeeAggregates?>((ref) async {
 // Bounded fee lists
 // ─────────────────────────────────────────────
 
-/// Full fee register — ONLY for screens that list/search every
-/// row (fee management). Paged past the 1,000-row cap server-side
-/// per request; dashboards must not watch this (PERF-C1).
-final allFeesProvider = FutureProvider<List<Fee>>((ref) async {
+/// Fee-register window (Wave G, audit Area 3 C1): newest
+/// [feeRegisterLimit] rows + hasMore, keyed by the search query
+/// ('' = unfiltered window; otherwise SERVER-side search by
+/// student name / roll no / class name, newest matches first).
+/// The full fee history is never downloaded for the register.
+final feeRegisterProvider = FutureProvider.autoDispose
+    .family<BoundedList<Fee>, String>((ref, query) async {
   final tenantId = ref.watch(currentTenantIdProvider);
-  if (tenantId == null) return <Fee>[];
+  if (tenantId == null) {
+    return const BoundedList(<Fee>[], hasMore: false);
+  }
   final repo = ref.watch(feeRepositoryProvider);
-  return repo.getAllFees(tenantId: tenantId);
+  return repo.getFeeRegister(tenantId: tenantId, query: query);
 });
 
-/// Unpaid rows only (pending / past-due / partial) — the dues
-/// list, outstanding balances and installment alerts derive from
-/// this instead of the full history.
-final outstandingFeesProvider = FutureProvider<List<Fee>>((ref) async {
+/// Register window items only (compat for plain-list callers).
+/// NOT the full history any more — dashboards must read
+/// [feeAggregateProvider] for exact totals (PERF-C1).
+final allFeesProvider = FutureProvider<List<Fee>>((ref) async {
+  final window = await ref.watch(feeRegisterProvider('').future);
+  return window.items;
+});
+
+/// Dues window (Wave G): oldest [outstandingFeesLimit] unpaid
+/// rows + hasMore. Exact dues totals come from
+/// [feeAggregateProvider] — never fold this window as a total.
+final outstandingFeesWindowProvider =
+    FutureProvider<BoundedList<Fee>>((ref) async {
   final tenantId = ref.watch(currentTenantIdProvider);
-  if (tenantId == null) return <Fee>[];
+  if (tenantId == null) {
+    return const BoundedList(<Fee>[], hasMore: false);
+  }
   final repo = ref.watch(feeRepositoryProvider);
-  return repo.getOutstandingFees(tenantId: tenantId);
+  return repo.getOutstandingFeesWindow(tenantId: tenantId);
+});
+
+/// Unpaid window rows only — dues list, outstanding balances
+/// and installment alerts derive from this bounded window.
+final outstandingFeesProvider = FutureProvider<List<Fee>>((ref) async {
+  final window = await ref.watch(outstandingFeesWindowProvider.future);
+  return window.items;
 });
 
 /// Newest 200 fee rows — command-palette search window.
@@ -179,7 +208,9 @@ class FeeNotifier extends AsyncNotifier<void> {
   /// Every cached fee view is stale after a mutation — invalidate
   /// them all so no dashboard keeps pre-mutation numbers.
   void _invalidateFeeViews() {
+    ref.invalidate(feeRegisterProvider);
     ref.invalidate(allFeesProvider);
+    ref.invalidate(outstandingFeesWindowProvider);
     ref.invalidate(outstandingFeesProvider);
     ref.invalidate(recentFeesProvider);
     ref.invalidate(feeAggregateProvider);

@@ -235,7 +235,9 @@ class _CollectFeeScreenState extends ConsumerState<CollectFeeScreen> {
         );
       }
       // Invalidate fee lists so the new balance shows everywhere.
+      ref.invalidate(feeRegisterProvider);
       ref.invalidate(allFeesProvider);
+      ref.invalidate(outstandingFeesWindowProvider);
       ref.invalidate(outstandingFeesProvider);
       ref.invalidate(feeAggregateProvider);
       ref.invalidate(feeStatusMapProvider);
