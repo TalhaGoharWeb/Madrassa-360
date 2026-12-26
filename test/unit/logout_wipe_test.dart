@@ -24,7 +24,7 @@ void main() {
   test('wipeAndReopenDatabase deletes every row and re-creates the file',
       () async {
     final tmp = await Directory.systemTemp.createTemp('wipe_test');
-    testSupportDirOverride = tmp;
+    testSupportDirOverride = tmp.path;
     try {
       final db = await openDatabase();
       await db.customInsert(
@@ -34,7 +34,7 @@ void main() {
       );
       expect(await _rowCount(db), 1);
 
-      final file = await databaseFile();
+      final file = File(await databaseFile());
       expect(await file.exists(), isTrue);
 
       final fresh = await wipeAndReopenDatabase();
@@ -55,10 +55,10 @@ void main() {
 
   test('database companions are removed by the wipe', () async {
     final tmp = await Directory.systemTemp.createTemp('wipe_test2');
-    testSupportDirOverride = tmp;
+    testSupportDirOverride = tmp.path;
     try {
       await openDatabase();
-      final file = await databaseFile();
+      final file = File(await databaseFile());
       // Simulate WAL/SHM companions left by SQLite.
       await File('${file.path}-wal').writeAsString('x');
       await File('${file.path}-shm').writeAsString('x');

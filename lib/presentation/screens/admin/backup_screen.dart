@@ -233,16 +233,15 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   Future<void> _backupNow() => _run(() async {
         final result = await _service.createBackup();
         if (!mounted) return;
-        setState(
-            () => _status = 'بیک اپ مکمل: ${result.file.path.split('/').last} '
-                '(${BackupService.formatBytes(result.sizeBytes)}, '
-                '${result.manifest.totalRows} ریکارڈ)');
+        setState(() => _status = 'بیک اپ مکمل: ${result.path.split('/').last} '
+            '(${BackupService.formatBytes(result.sizeBytes)}, '
+            '${result.manifest.totalRows} ریکارڈ)');
         showM360SnackBar(context, 'بیک اپ کامیابی سے بن گیا');
         await _refresh();
       });
 
   Future<void> _verify(BackupMetadata meta) => _run(() async {
-        final v = await _service.verifyBackup(meta.file.path);
+        final v = await _service.verifyBackup(meta.path);
         if (!mounted) return;
         await showM360Dialog<void>(
           context,
@@ -276,7 +275,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           context,
           title: 'بیک اپ ریسٹور کریں؟',
           message: 'یہ عمل موجودہ ڈیٹا کو اس بیک اپ سے بدل دے گا:\n'
-              '${meta.file.path.split('/').last}\n\n'
+              '${meta.path.split('/').last}\n\n'
               'جاری رکھنے کے لیے تصدیقی عبارت بالکل ویسے ہی لکھیں۔',
           confirmLabel: 'ریسٹور کریں',
           danger: true,
@@ -287,7 +286,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         if (!confirmed) return;
         try {
           final outcome = await _service.restoreBackup(
-            meta.file.path,
+            meta.path,
             confirmationToken: BackupService.restoreConfirmationPhrase,
           );
           if (!mounted) return;
@@ -333,12 +332,12 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           context,
           title: 'بیک اپ حذف کریں؟',
           message:
-              '«${meta.file.path.split('/').last}» مستقل طور پر حذف ہو جائے گا۔',
+              '«${meta.path.split('/').last}» مستقل طور پر حذف ہو جائے گا۔',
           confirmLabel: 'حذف کریں',
           danger: true,
         );
         if (!confirmed) return;
-        await _service.deleteBackup(meta.file.path);
+        await _service.deleteBackup(meta.path);
         await _refresh();
       });
 
@@ -468,7 +467,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       });
 
   Future<void> _cloudCopy(BackupMetadata meta) => _run(() async {
-        await _service.enqueueCloudCopy(meta.file);
+        await _service.enqueueCloudCopy(meta.path);
         if (!mounted) return;
         setState(() => _status =
             'کلاؤڈ کاپی قطار میں لگ گئی — انٹرنیٹ آنے پر اپ لوڈ ہوگی۔ '
@@ -655,7 +654,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           M360LatinText(
-            b.file.path.split('/').last,
+            b.path.split('/').last,
             style:
                 AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.bold),
           ),

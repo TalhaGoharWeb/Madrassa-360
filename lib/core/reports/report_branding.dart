@@ -27,17 +27,22 @@
 /// tenant's identity.
 
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../../data/local/app_database.dart';
 import '../../providers/tenant_branding_provider.dart';
 import '../observability/app_logger.dart';
 import '../security/safe_download.dart';
+import 'logo_cache_store.dart';
+
+export 'logo_cache_store.dart'
+    show
+        clearTenantLogoCache,
+        readTenantLogoCache,
+        tenantLogoCachePath,
+        writeTenantLogoCache;
 
 /// Branding snapshot used by every report header.
 class ReportBranding {
@@ -153,26 +158,6 @@ Future<ReportBranding> loadReportBranding(
   return ReportBranding.fallback();
 }
 
-/// Reads the offline-cached logo file, if a previous sync cached it.
-///
-/// The path is tenant-scoped (`branding/<tenantId>/logo.png`) so one
-/// tenant's logo can never leak into another tenant's reports.
-/// Null when absent or unreadable — the header then draws a vector emblem.
-/// Reads the offline-cached logo file, if a previous sync cached it.
-///
-/// The path is tenant-scoped (`branding/<tenantId>/logo.png`) so one
-/// tenant's logo can never leak into another tenant's reports.
-/// Null when absent or unreadable — the header then draws a vector emblem.
-///
-/// This is the single definition of the cache path — the writer
-/// ([TenantLogoService]) and the sync layer must use this, never a
-/// hard-coded duplicate.
-Future<File> tenantLogoCacheFile(String tenantId) async {
-  final support = await getApplicationSupportDirectory();
-  return File(
-      p.join(support.path, 'Madrassa360', 'branding', tenantId, 'logo.png'));
-}
-
 /// Writes the tenant's branding + logo into the offline cache.
 ///
 /// Called whenever branding resolves from the network (see
@@ -226,9 +211,8 @@ Future<void> cacheReportBranding(
 
     // Logo bytes: only when the tenant wants the logo on reports.
     final logoUrl = branding.logoUrl?.trim();
-    final file = await tenantLogoCacheFile(tenantId);
     if (!branding.useLogoOnReports || logoUrl == null || logoUrl.isEmpty) {
-      if (await file.exists()) await file.delete();
+      await clearTenantLogoCache(tenantId);
       return;
     }
     try {
@@ -236,8 +220,7 @@ Future<void> cacheReportBranding(
       // (https only, 5MB cap, no private/loopback hosts).
       final bytes = await SafeDownload.fetchBytes(logoUrl);
       if (bytes != null && bytes.isNotEmpty) {
-        await file.parent.create(recursive: true);
-        await file.writeAsBytes(bytes, flush: true);
+        await writeTenantLogoCache(tenantId, bytes);
       }
     } catch (e) {
       AppLogger().warning('cacheReportBranding failed', error: e);
@@ -251,8 +234,7 @@ Future<void> cacheReportBranding(
 
 Future<Uint8List?> _loadCachedLogo(String tenantId) async {
   try {
-    final file = await tenantLogoCacheFile(tenantId);
-    if (await file.exists()) return await file.readAsBytes();
+    return await readTenantLogoCache(tenantId);
   } catch (e) {
     AppLogger().warning('_loadCachedLogo failed', error: e);
     // ignore — emblem fallback

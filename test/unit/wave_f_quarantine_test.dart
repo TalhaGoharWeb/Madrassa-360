@@ -57,7 +57,7 @@ void main() {
 
   setUp(() async {
     tmp = await Directory.systemTemp.createTemp('wave_f_quarantine_test');
-    testSupportDirOverride = tmp;
+    testSupportDirOverride = tmp.path;
     container = ProviderContainer();
     SharedPreferences.setMockInitialValues({});
   });
@@ -115,16 +115,16 @@ void main() {
     final stranded = await quarantineAndReopenDatabase(label: 'olduser1');
     final dir = backupsDir();
     final wipeFailed = File(p.join(dir.path, 'madrassa360-wipe-failed-123.db'));
-    await stranded.copy(wipeFailed.path);
+    await File(stranded).copy(wipeFailed.path);
     SharedPreferences.setMockInitialValues({
-      SecureWipe.quarantinePathKey: stranded.path,
+      SecureWipe.quarantinePathKey: stranded,
       SecureWipe.quarantineCountKey: 1,
     });
 
     final entries = await SecureWipe.listQuarantined();
-    expect(entries.map((e) => e.path),
-        containsAll([stranded.path, wipeFailed.path]));
-    final adopted = entries.firstWhere((e) => e.path == stranded.path);
+    expect(
+        entries.map((e) => e.path), containsAll([stranded, wipeFailed.path]));
+    final adopted = entries.firstWhere((e) => e.path == stranded);
     expect(adopted.unsyncedCount, 1); // from legacy count key
     expect(adopted.reason, QuarantineReason.accountSwitch);
     final failed = entries.firstWhere((e) => e.path == wipeFailed.path);

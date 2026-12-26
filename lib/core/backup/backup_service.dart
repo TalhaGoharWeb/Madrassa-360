@@ -49,23 +49,19 @@
 /// test/unit/backup_round_trip_test.dart.
 
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../../data/local/app_database.dart';
 import '../../data/local/database_provider.dart';
-import '../../data/repositories/storage_repository.dart';
 import '../errors/error_boundary.dart';
 import '../notifications/notification_triggers.dart';
 import '../observability/app_logger.dart';
 import '../update/app_version.dart';
+import 'backup_platform.dart';
 
 /// Derived from the single compiled-in fallback (Wave G NEW-H2: was a
 /// hand-synced literal outside check_versions.py coverage). There is
@@ -158,13 +154,15 @@ class BackupVerification {
 /// What [BackupService.createBackup] produced.
 class BackupResult {
   BackupResult({
-    required this.file,
+    required this.path,
     required this.manifest,
     required this.sizeBytes,
     this.cloudUploadId,
   });
 
-  final File file;
+  /// Backup location: a `.db` file path on native, a stored-database
+  /// name on web.
+  final String path;
   final BackupManifest manifest;
   final int sizeBytes;
   final String? cloudUploadId;
@@ -173,7 +171,7 @@ class BackupResult {
 /// One row of [BackupService.listBackups].
 class BackupMetadata {
   BackupMetadata({
-    required this.file,
+    required this.path,
     required this.sizeBytes,
     required this.modifiedAt,
     this.manifest,
@@ -181,7 +179,9 @@ class BackupMetadata {
     this.note,
   });
 
-  final File file;
+  /// Backup location: a `.db` file path on native, a stored-database
+  /// name on web.
+  final String path;
   final int sizeBytes;
   final DateTime modifiedAt;
   final BackupManifest? manifest; // null => not a Madrassa-360 backup
@@ -248,17 +248,10 @@ class BackupService {
 
   // ── locations ──────────────────────────────────────────────────
 
-  /// `<appSupport>/Madrassa360/backups` — created on demand. On Windows
-  /// this is under %APPDATA%, never Program Files.
-  Future<Directory> defaultBackupDir() async {
-    // Same test override the database + wipe use, so tests (and only
-    // tests) can point backups at a temp dir without platform channels.
-    final supportDir =
-        testSupportDirOverride ?? await getApplicationSupportDirectory();
-    final dir = Directory(p.join(supportDir.path, 'Madrassa360', 'backups'));
-    await dir.create(recursive: true);
-    return dir;
-  }
+  /// Backups location: `<appSupport>/Madrassa360/backups` on native
+  /// (created on demand; under %APPDATA% on Windows, never Program
+  /// Files), empty on web where backups are stored databases.
+  Future<String> defaultBackupDir() => BackupPlatform.defaultBackupDirPath();
 
   String _timestamp() {
     final t = DateTime.now().toUtc();
@@ -292,30 +285,30 @@ class BackupService {
     // the sync engine now actually drains standalone uploads).
     bool enqueueCloudCopy = false,
   }) async {
-    final live = await databaseFile();
-    if (!await live.exists()) {
-      throw StateError('Live database file not found at ${live.path}.');
+    if (enqueueCloudCopy && !BackupPlatform.supportsCloudCopy) {
+      // Fail before creating anything rather than report a cloud
+      // copy that was never enqueued.
+      throw UnsupportedError(
+        'cloud copy of backups is not available on this platform; '
+        'create the local backup without it',
+      );
     }
-
-    final dir = destinationDir == null
-        ? await defaultBackupDir()
-        : await Directory(destinationDir).create(recursive: true);
     final fileName =
         '${BackupService.backupFilePrefix}-$_tenantId-${_timestamp()}.db';
-    final copyPath = p.join(dir.path, fileName);
-
-    // SYNC-H7 torn snapshot: checkpoint + raw file copy raced with
-    // live writes — a write landing mid-copy produced a torn file
-    // whose manifest checksum still "verified" (it was computed on
-    // the torn copy). VACUUM INTO takes a consistent snapshot under
-    // SQLite's own locking, safe while the app keeps writing.
-    await _vacuumInto(_db, copyPath);
-    final copy = File(copyPath);
+    // Consistent snapshot (native: VACUUM INTO under SQLite locking;
+    // web: verified export of the stored database — see
+    // backup_platform_web.dart).
+    final snapshot = await BackupPlatform.snapshotLiveDatabase(
+      liveDb: _db,
+      fileName: fileName,
+      destinationDir: destinationDir,
+    );
+    final copyPath = snapshot.path;
 
     BackupManifest manifest;
     AppDatabase? copyDb;
     try {
-      copyDb = AppDatabase(NativeDatabase(File(copy.path)));
+      copyDb = snapshot.copyDb;
       // SYNC-H7 multi-tenant leak: the local DB is ONE file for every
       // tenant that signed in on this device, but the manifest named
       // only the active tenant — a "tenant backup" carried other
@@ -341,18 +334,21 @@ class BackupService {
       await copyDb?.close();
     }
 
+    final sizeBytes = await BackupPlatform.backupSizeBytes(copyPath);
+    await BackupPlatform.registerCreatedBackup(
+      copyPath,
+      sizeBytes: sizeBytes,
+    );
+
     String? uploadId;
     if (enqueueCloudCopy) {
-      uploadId = await PendingUploadQueue.enqueueUpload(
-        _db,
+      uploadId = await BackupPlatform.enqueueCloudCopy(
+        db: _db,
         tenantId: _tenantId,
-        stagedFile: copy,
+        backupPath: copyPath,
         bucket: cloudBucket,
-        destPath: '$_tenantId/backups/$fileName',
       );
     }
-
-    final sizeBytes = await copy.length();
 
     // Local-first notification — best-effort: a notification failure must
     // never fail the backup.
@@ -360,7 +356,7 @@ class BackupService {
       await NotificationTriggers.onBackupCompleted(
         _db,
         tenantId: _tenantId,
-        filePath: copy.path,
+        filePath: copyPath,
         sizeBytes: sizeBytes,
         cloudUploadId: uploadId,
       );
@@ -369,20 +365,11 @@ class BackupService {
     }
 
     return BackupResult(
-      file: copy,
+      path: copyPath,
       manifest: manifest,
       sizeBytes: sizeBytes,
       cloudUploadId: uploadId,
     );
-  }
-
-  /// Consistent snapshot of [db] into a NEW file at [path] via
-  /// `VACUUM INTO` (target must not exist). Path is single-quote
-  /// escaped; VACUUM INTO does not accept bound parameters on all
-  /// SQLite builds, so a literal is the portable form.
-  Future<void> _vacuumInto(AppDatabase db, String path) async {
-    final escaped = path.replaceAll("'", "''");
-    await db.customStatement("VACUUM INTO '$escaped';");
   }
 
   /// Delete every row that does not belong to this service's tenant
@@ -492,15 +479,15 @@ class BackupService {
   /// programmer errors). Fully offline.
   Future<BackupVerification> verifyBackup(String path) async {
     final reasons = <String>[];
-    final file = File(path);
-    if (!await file.exists()) {
+    final probe = await BackupPlatform.probeBackup(path);
+    if (!probe.exists) {
       return BackupVerification(
         path: path,
         valid: false,
         reasons: ['file_not_found'],
       );
     }
-    final size = await file.length();
+    final size = probe.sizeBytes;
     if (size < 100) {
       return BackupVerification(
         path: path,
@@ -509,8 +496,8 @@ class BackupService {
       );
     }
     // Cheap pre-check: SQLite files start with a fixed 16-byte magic.
-    final header = await file.openRead(0, 16).first;
-    if (utf8.decode(header, allowMalformed: true) != 'SQLite format 3\u0000') {
+    if (utf8.decode(probe.header, allowMalformed: true) !=
+        'SQLite format 3\u0000') {
       return BackupVerification(
         path: path,
         valid: false,
@@ -520,7 +507,7 @@ class BackupService {
 
     AppDatabase? db;
     try {
-      db = AppDatabase(NativeDatabase(File(path)));
+      db = await BackupPlatform.openBackupDatabase(path);
       // Belt and braces: even if our own code had a write bug, SQLite
       // itself will refuse writes on this connection.
       await db.customStatement('PRAGMA query_only = ON;');
@@ -667,16 +654,14 @@ class BackupService {
     // SYNC-H7: consistent snapshot for the pre-restore copy too —
     // checkpoint + raw copy could tear under live writes, and this
     // copy is the rollback safety net.
-    final live = await databaseFile();
-    final backupsDir = await defaultBackupDir();
-    final preRestore = File(
-      p.join(
-        backupsDir.path,
-        '${BackupService.preRestorePrefix}-$_tenantId-${_timestamp()}.db',
-      ),
+    final preRestoreSnapshot = await BackupPlatform.snapshotLiveDatabase(
+      liveDb: _db,
+      fileName:
+          '${BackupService.preRestorePrefix}-$_tenantId-${_timestamp()}.db',
     );
-    await _vacuumInto(_db, preRestore.path);
-    if (!await preRestore.exists() || await preRestore.length() == 0) {
+    final preRestorePath = preRestoreSnapshot.path;
+    await preRestoreSnapshot.copyDb.close();
+    if (await BackupPlatform.backupSizeBytes(preRestorePath) == 0) {
       throw StateError('Pre-restore snapshot failed — aborting restore.');
     }
 
@@ -685,14 +670,9 @@ class BackupService {
       // the checkpointer runs inside close.)
       await closeDatabase();
 
-      // Stale sidecars must not survive: the restored file was
-      // checkpointed at backup time and is self-contained.
-      for (final suffix in ['-wal', '-shm', '-journal']) {
-        final sidecar = File('${live.path}$suffix');
-        if (await sidecar.exists()) await sidecar.delete();
-      }
-
-      await File(path).copy(live.path);
+      // Replace the live database with the backup (native: file copy
+      // + stale-sidecar removal; web: delete + seed from bytes).
+      await BackupPlatform.replaceLiveDatabase(path);
 
       // Re-open through the provider machinery so _instance is memoized
       // again for the rest of the app.
@@ -708,7 +688,7 @@ class BackupService {
         db: fresh,
         report: RestoreReport(
           restoredFrom: path,
-          preRestoreCopy: preRestore.path,
+          preRestoreCopy: preRestorePath,
           manifest: manifest,
         ),
       );
@@ -719,11 +699,7 @@ class BackupService {
       // is never left with a half-restored database.
       try {
         await closeDatabase();
-        for (final suffix in ['-wal', '-shm', '-journal']) {
-          final sidecar = File('${live.path}$suffix');
-          if (await sidecar.exists()) await sidecar.delete();
-        }
-        await preRestore.copy(live.path);
+        await BackupPlatform.replaceLiveDatabase(preRestorePath);
         await openDatabase();
       } catch (rollbackErr) {
         AppLogger().warning(
@@ -732,7 +708,7 @@ class BackupService {
         );
         throw StateError(
           'Restore failed ($e) AND rollback failed ($rollbackErr). '
-          'A known-good copy exists at ${preRestore.path} — restore it manually.',
+          'A known-good copy exists at $preRestorePath — restore it manually.',
         );
       }
       rethrow;
@@ -745,22 +721,17 @@ class BackupService {
   /// metadata and cloud-copy status. Fully offline; the cloud status is
   /// read from the local `pending_uploads` table.
   Future<List<BackupMetadata>> listBackups({String? directory}) async {
-    final dir =
-        directory == null ? await defaultBackupDir() : Directory(directory);
-    if (!await dir.exists()) return [];
-
+    final files = await BackupPlatform.listBackupFiles(
+      directory: directory,
+      prefix: backupFilePrefix,
+    );
     final out = <BackupMetadata>[];
-    await for (final entity in dir.list()) {
-      if (entity is! File) continue;
-      final name = p.basename(entity.path);
-      if (!name.startsWith(backupFilePrefix) || !name.endsWith('.db')) {
-        continue;
-      }
-      final stat = await entity.stat();
+    for (final file in files) {
+      final name = file.path.split('/').last.split('\\').last;
       BackupManifest? manifest;
       String? note;
       try {
-        final v = await verifyBackup(entity.path);
+        final v = await verifyBackup(file.path);
         manifest = v.manifest;
         if (!v.valid) {
           note = 'unverified: ${v.reasons.join('; ')}';
@@ -772,9 +743,9 @@ class BackupService {
       }
       out.add(
         BackupMetadata(
-          file: entity,
-          sizeBytes: stat.size,
-          modifiedAt: stat.modified,
+          path: file.path,
+          sizeBytes: file.sizeBytes,
+          modifiedAt: file.modifiedAt,
           manifest: manifest,
           cloudStatus: await _cloudStatusFor(name),
           note: note,
@@ -806,45 +777,25 @@ class BackupService {
     return '${rows.first.data['status']}';
   }
 
-  /// Delete a backup file. Safety: the path must resolve INSIDE the
-  /// backups directory, and it must never be the live database file.
-  /// Throws [StateError] on any violation.
-  Future<void> deleteBackup(String path) async {
-    final backupsDir = await defaultBackupDir();
-    final canonical = p.canonicalize(path);
-    final dirCanonical = p.canonicalize(backupsDir.path);
-    if (!p.isWithin(dirCanonical, canonical)) {
-      throw StateError(
-        'Refusing to delete outside the backups directory: $path',
-      );
-    }
-    final live = await databaseFile();
-    if (p.canonicalize(live.path) == canonical) {
-      throw StateError('Refusing to delete the live database file.');
-    }
-    final file = File(canonical);
-    if (!await file.exists()) {
-      throw StateError('Backup file not found: $path');
-    }
-    await file.delete();
-  }
+  /// Delete a backup. Safety: native paths must resolve INSIDE the
+  /// backups directory; web names must be backup-prefixed stored
+  /// databases. The live database is never deletable here. Throws
+  /// [StateError] on any violation.
+  Future<void> deleteBackup(String path) =>
+      BackupPlatform.deleteBackupFile(path);
 
   // ── cloud-copy helpers ─────────────────────────────────────────
 
-  /// Best-effort cloud copy of an EXISTING backup file, independent of
-  /// [createBackup]'s enqueue flag. Reuses [PendingUploadQueue]; the sync
-  /// engine uploads on the next online window.
-  Future<String> enqueueCloudCopy(File backupFile) async {
-    final fileName = p.basename(backupFile.path);
-    if (!await backupFile.exists()) {
-      throw StateError('Backup file not found: ${backupFile.path}');
-    }
-    return PendingUploadQueue.enqueueUpload(
-      _db,
+  /// Best-effort cloud copy of an EXISTING backup, independent of
+  /// [createBackup]'s enqueue flag. Reuses the pending-uploads queue;
+  /// the sync engine uploads on the next online window (on web it
+  /// exports the backup stored database's bytes at drain time).
+  Future<String> enqueueCloudCopy(String backupPath) {
+    return BackupPlatform.enqueueCloudCopy(
+      db: _db,
       tenantId: _tenantId,
-      stagedFile: backupFile,
+      backupPath: backupPath,
       bucket: cloudBucket,
-      destPath: '$_tenantId/backups/$fileName',
     );
   }
 

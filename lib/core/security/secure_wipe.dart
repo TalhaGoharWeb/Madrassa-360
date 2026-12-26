@@ -48,19 +48,18 @@
 /// the user restores or deletes it.
 
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/local/app_database.dart';
+import '../backup/backup_platform.dart' show webBackupRegistryKey;
 import '../observability/app_logger.dart';
 import '../sync/sync_providers.dart';
+import 'wipe_platform.dart';
 
 /// غیر ہم آہنگ کام — offline work that exists only on this device.
 ///
@@ -192,13 +191,9 @@ class SecureWipe {
     quarantinePathKey,
     quarantineCountKey,
     quarantineRegistryKey,
-  };
-
-  /// Support-dir children a wipe must never delete (WIN-H3): the
-  /// madrasa's local backups (incl. quarantined databases) and logs.
-  static const Set<String> _preservedSupportChildren = {
-    'backups',
-    'logs',
+    // Web backup registry: names/sizes only, the counterpart of the
+    // native backups folder a wipe never deletes (WIN-H3).
+    webBackupRegistryKey,
   };
 
   /// Wipe all tenant data for an explicit, confirmed sign-out.
@@ -264,9 +259,8 @@ class SecureWipe {
     //    re-create an empty one.
     try {
       if (quarantineLabel != null) {
-        final parked =
+        quarantinedPath =
             await quarantineAndReopenDatabase(label: quarantineLabel);
-        quarantinedPath = parked.path;
       } else {
         await wipeAndReopenDatabase();
       }
@@ -298,54 +292,14 @@ class SecureWipe {
       AppLogger().warning('[Wipe] disk image cache clear failed', error: e);
     }
 
-    // 4. Branding / report / upload caches under <support>/Madrassa360,
-    //    child by child. Backups and logs are NEVER deleted (WIN-H3),
-    //    and the freshly re-created database file is left alone (the
-    //    old whole-dir delete unlinked the live DB on POSIX and failed
-    //    on locked files on Windows). On quarantine the staged uploads
-    //    stay too, so the parked queue's files remain recoverable.
-    try {
-      final supportDir =
-          testSupportDirOverride ?? await getApplicationSupportDirectory();
-      final dir = Directory(p.join(supportDir.path, 'Madrassa360'));
-      if (await dir.exists()) {
-        await for (final child in dir.list()) {
-          final name = p.basename(child.path);
-          if (_preservedSupportChildren.contains(name)) continue;
-          if (name.startsWith('madrassa360.db')) continue;
-          if (quarantineLabel != null && name == 'uploads') continue;
-          // Retry: a locked file on Windows (WIN-H3) is often a
-          // transient antivirus/indexer hold. Still failing after
-          // retries is recorded — never claimed wiped.
-          var deleted = false;
-          for (var attempt = 0; attempt < 3 && !deleted; attempt++) {
-            try {
-              await child.delete(recursive: true);
-              deleted = !await child.exists();
-            } catch (e) {
-              if (attempt == 2) {
-                failures.add('support/$name: $e');
-                AppLogger().warning(
-                  '[Wipe] support child delete failed: $name',
-                  error: e,
-                );
-              }
-            }
-            if (!deleted && attempt < 2) {
-              await Future<void>.delayed(const Duration(milliseconds: 250));
-            }
-          }
-          if (!deleted && !failures.any((f) => f.startsWith('support/$name'))) {
-            failures.add('support/$name: still exists after retries');
-          }
-        }
-      } else {
-        await dir.create(recursive: true);
-      }
-    } catch (e) {
-      failures.add('support-dir: $e');
-      AppLogger().warning('[Wipe] support-dir clear failed', error: e);
-    }
+    // 4. Branding / report / upload caches. Native: support-dir
+    // children except backups/logs and the live DB (WIN-H3); on
+    // quarantine staged uploads stay so the parked queue's files
+    // remain recoverable. Web: no support directory — the logo cache
+    // is in SharedPreferences (swept in step 5).
+    failures.addAll(await WipePlatform.clearSupportCaches(
+      preserveUploads: quarantineLabel != null,
+    ));
 
     // 5. SharedPreferences — everything except the allowlist.
     try {
@@ -388,13 +342,6 @@ class SecureWipe {
       );
     }
     return (quarantinedPath: quarantinedPath, outcome: outcome);
-  }
-
-  /// `<support>/Madrassa360/backups` — where quarantines live.
-  static Future<Directory> _backupsDir() async {
-    final supportDir =
-        testSupportDirOverride ?? await getApplicationSupportDirectory();
-    return Directory(p.join(supportDir.path, 'Madrassa360', 'backups'));
   }
 
   static Future<List<QuarantinedDatabase>> _readRegistry(
@@ -456,7 +403,7 @@ class SecureWipe {
         byPath[legacyPath] = QuarantinedDatabase(
           path: legacyPath,
           unsyncedCount: legacyCount,
-          quarantinedAt: await _fileTime(legacyPath),
+          quarantinedAt: await WipePlatform.quarantineModifiedAt(legacyPath),
           reason: QuarantineReason.accountSwitch,
         );
       } else if (existing.unsyncedCount < 0 && legacyCount >= 0) {
@@ -464,50 +411,35 @@ class SecureWipe {
       }
     }
 
-    // Scan adoption: stranded / wipe-failed files with no registry row.
+    // Scan adoption: stranded / wipe-failed databases with no
+    // registry row (native: backups folder; web: OPFS probe —
+    // IndexedDB names cannot be enumerated, the registry is the
+    // record there).
     try {
-      final dir = await _backupsDir();
-      if (await dir.exists()) {
-        await for (final entity in dir.list()) {
-          if (entity is! File) continue;
-          final name = p.basename(entity.path);
-          final isQuarantine = name.startsWith('madrassa360-quarantine-') &&
-              name.endsWith('.db');
-          final isWipeFailed = name.startsWith('madrassa360-wipe-failed-') &&
-              name.endsWith('.db');
-          if (!isQuarantine && !isWipeFailed) continue;
-          byPath.putIfAbsent(
-            entity.path,
-            () => QuarantinedDatabase(
-              path: entity.path,
-              quarantinedAt: entity.statSync().modified.toUtc(),
-              reason: isWipeFailed
-                  ? QuarantineReason.wipeFailed
-                  : QuarantineReason.accountSwitch,
-            ),
-          );
-        }
+      for (final found in await WipePlatform.scanQuarantined()) {
+        byPath.putIfAbsent(
+          found.path,
+          () => QuarantinedDatabase(
+            path: found.path,
+            quarantinedAt: found.modifiedAt,
+            reason: found.wipeFailed
+                ? QuarantineReason.wipeFailed
+                : QuarantineReason.accountSwitch,
+          ),
+        );
       }
     } catch (e) {
       AppLogger().warning('[Wipe] quarantine scan failed', error: e);
     }
 
-    // Prune entries whose file no longer exists (deleted elsewhere).
+    // Prune entries whose database no longer exists (deleted elsewhere).
     final alive = <QuarantinedDatabase>[];
     for (final entry in byPath.values) {
-      if (await File(entry.path).exists()) alive.add(entry);
+      if (await WipePlatform.quarantineExists(entry.path)) alive.add(entry);
     }
     alive.sort((a, b) => b.quarantinedAt.compareTo(a.quarantinedAt));
     await _writeRegistry(prefs, alive);
     return alive;
-  }
-
-  static Future<DateTime> _fileTime(String path) async {
-    try {
-      return (await File(path).stat()).modified.toUtc();
-    } catch (_) {
-      return DateTime.now().toUtc();
-    }
   }
 
   static Future<void> _unregister(String path) async {
@@ -527,10 +459,10 @@ class SecureWipe {
   /// that unsynced work in it is destroyed forever. Returns true only
   /// when the file is verified gone.
   static Future<bool> deleteQuarantined(QuarantinedDatabase entry) async {
-    final targets = <File>[
-      File(entry.path),
+    final targets = <String>[
+      entry.path,
       for (final suffix in const ['-wal', '-shm', '-journal'])
-        File('${entry.path}$suffix'),
+        '${entry.path}$suffix',
     ];
     final failed = await deleteFilesWithRetry(targets);
     if (failed.isNotEmpty) {
@@ -575,30 +507,28 @@ class SecureWipe {
     required void Function() invalidateDatabase,
     bool confirmedOverUnsynced = false,
   }) async {
-    final parkedFile = File(entry.path);
-    if (!await parkedFile.exists()) {
-      return const QuarantineRestoreOutcome(
-        status: QuarantineRestoreStatus.failed,
-        failure: 'file_not_found',
-      );
-    }
-    // Real SQLite file? (An empty marker parked when no DB existed
-    // yet must not replace a live database.)
+    // Real SQLite database? (An empty marker parked when no DB
+    // existed yet must not replace a live database.)
+    final List<int>? header;
     try {
-      final raf = await parkedFile.open();
-      final header = await raf.read(64);
-      await raf.close();
-      if (sqliteUserVersion(header) == null) {
-        return const QuarantineRestoreOutcome(
-          status: QuarantineRestoreStatus.failed,
-          failure: 'not_a_sqlite_file',
-        );
-      }
+      header = await WipePlatform.readQuarantineHeader(entry.path);
     } catch (e) {
       AppLogger().warning('[Wipe] quarantine header read failed', error: e);
       return const QuarantineRestoreOutcome(
         status: QuarantineRestoreStatus.failed,
         failure: 'open_failed',
+      );
+    }
+    if (header == null) {
+      return const QuarantineRestoreOutcome(
+        status: QuarantineRestoreStatus.failed,
+        failure: 'file_not_found',
+      );
+    }
+    if (sqliteUserVersion(header) == null) {
+      return const QuarantineRestoreOutcome(
+        status: QuarantineRestoreStatus.failed,
+        failure: 'not_a_sqlite_file',
       );
     }
 
@@ -626,11 +556,11 @@ class SecureWipe {
     } catch (e) {
       AppLogger().warning('[Wipe] sync invalidate failed', error: e);
     }
-    final File parkedCurrent;
+    final String parkedCurrent;
     try {
       parkedCurrent = await quarantineAndReopenDatabase(label: 'pre-restore');
       await registerQuarantine(QuarantinedDatabase(
-        path: parkedCurrent.path,
+        path: parkedCurrent,
         unsyncedCount: current?.total ?? -1,
         quarantinedAt: DateTime.now().toUtc(),
         reason: QuarantineReason.preRestore,
@@ -644,10 +574,9 @@ class SecureWipe {
       );
     }
 
-    final live = await databaseFile();
     try {
       await closeDatabase(); // close the fresh empty DB just created
-      await _replaceLiveDatabase(live, parkedFile);
+      await WipePlatform.replaceLiveWithQuarantine(entry.path);
       final fresh = await openDatabase(); // schema guard + migration
       final check = await fresh.customSelect('PRAGMA integrity_check').get();
       final ok = check.isNotEmpty &&
@@ -659,25 +588,25 @@ class SecureWipe {
       // Roll back: put the parked current database back live.
       try {
         await closeDatabase();
-        await _replaceLiveDatabase(live, parkedCurrent);
+        await WipePlatform.replaceLiveWithQuarantine(parkedCurrent);
         await openDatabase();
-        await _unregister(parkedCurrent.path);
+        await _unregister(parkedCurrent);
         await deleteFilesWithRetry([
           parkedCurrent,
           for (final s in const ['-wal', '-shm', '-journal'])
-            File('${parkedCurrent.path}$s'),
+            '$parkedCurrent$s',
         ]);
       } catch (rollbackErr) {
         AppLogger().error(
           '[Wipe] restore rollback failed; current data parked at '
-          '${parkedCurrent.path} (registered, restorable)',
+          '$parkedCurrent (registered, restorable)',
           error: rollbackErr,
         );
       }
       invalidateDatabase();
       return QuarantineRestoreOutcome(
         status: QuarantineRestoreStatus.failed,
-        parkedCurrentPath: parkedCurrent.path,
+        parkedCurrentPath: parkedCurrent,
         failure: e is DatabaseDowngradeException
             ? 'schema_newer_than_app'
             : 'restore_failed',
@@ -686,38 +615,19 @@ class SecureWipe {
 
     // Success: data is live; remove the parked copy + registry entry.
     await deleteFilesWithRetry([
-      parkedFile,
-      for (final s in const ['-wal', '-shm', '-journal'])
-        File('${entry.path}$s'),
+      entry.path,
+      for (final s in const ['-wal', '-shm', '-journal']) '${entry.path}$s',
     ]);
     await _unregister(entry.path);
     invalidateDatabase();
     AppLogger().warning(
       '[Wipe] quarantined database restored: ${entry.path}; '
-      'previous live database parked at ${parkedCurrent.path}',
+      'previous live database parked at $parkedCurrent',
     );
     return QuarantineRestoreOutcome(
       status: QuarantineRestoreStatus.restored,
-      parkedCurrentPath: parkedCurrent.path,
+      parkedCurrentPath: parkedCurrent,
     );
-  }
-
-  /// Replace the live database file with [source] (+ its WAL/journal
-  /// companions, which can hold un-checkpointed rows; the SHM index
-  /// is rebuilt by SQLite and must not be copied stale). The live
-  /// connection must already be closed.
-  static Future<void> _replaceLiveDatabase(File live, File source) async {
-    for (final suffix in const ['', '-wal', '-shm', '-journal']) {
-      final target = File('${live.path}$suffix');
-      if (await target.exists()) await target.delete();
-    }
-    await source.copy(live.path);
-    for (final suffix in const ['-wal', '-journal']) {
-      final companion = File('${source.path}$suffix');
-      if (await companion.exists()) {
-        await companion.copy('${live.path}$suffix');
-      }
-    }
   }
 }
 
@@ -762,7 +672,7 @@ class QuarantinedDatabase {
   final DateTime quarantinedAt;
   final QuarantineReason reason;
 
-  String get fileName => p.basename(path);
+  String get fileName => path.split('/').last.split('\\').last;
 
   /// Whole days parked, for the age warning (plaintext retention).
   int ageDays(DateTime now) => now.difference(quarantinedAt).inDays;

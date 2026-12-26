@@ -22,11 +22,11 @@
 /// ```
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import '../observability/app_logger.dart';
+import 'transport_error.dart';
 
 /// Base of the taxonomy. Sealed: every subtype lives in this file so the
 /// classifier in [ErrorBoundary] (and `fromSupabase`) is exhaustive.
@@ -489,10 +489,13 @@ AppException _classify(dynamic e) {
   }
 
   // Transport-level failures — never show raw socket text to users.
-  if (e is SocketException) {
+  // Socket/TLS types are dart:io-only; classifyTransportError is the
+  // conditional split (web failures arrive as http.ClientException).
+  final transport = classifyTransportError(e);
+  if (transport != null && transport.$1 == 'socket') {
     return NetworkException(
       code: 'socket',
-      technicalDetails: 'SocketException: ${e.message} (osError=${e.osError})',
+      technicalDetails: transport.$2,
       cause: e,
     );
   }
@@ -512,21 +515,12 @@ AppException _classify(dynamic e) {
       cause: e,
     );
   }
-  if (e is HandshakeException) {
+  if (transport != null && transport.$1 == 'tls') {
     return NetworkException(
       userMessageUr: 'محفوظ کنکشن قائم نہیں ہو سکا۔',
       userMessageEn: 'A secure connection could not be established.',
       code: 'tls',
-      technicalDetails: 'HandshakeException: ${e.message}',
-      cause: e,
-    );
-  }
-  if (e is TlsException) {
-    return NetworkException(
-      userMessageUr: 'محفوظ کنکشن قائم نہیں ہو سکا۔',
-      userMessageEn: 'A secure connection could not be established.',
-      code: 'tls',
-      technicalDetails: 'TlsException: ${e.message}',
+      technicalDetails: transport.$2,
       cause: e,
     );
   }

@@ -343,7 +343,7 @@ void main() {
       final file = File('${dir.path}/madrassa360.db');
       await file.writeAsBytes(header(99));
       await expectLater(
-        guardDatabaseOpen(file),
+        guardDatabaseOpen(file.path),
         throwsA(isA<DatabaseDowngradeException>()),
       );
       expect(await file.readAsBytes(), header(99));
@@ -354,7 +354,7 @@ void main() {
       addTearDown(() => dir.delete(recursive: true));
       final file = File('${dir.path}/madrassa360.db');
       await file.writeAsBytes(header(3));
-      await guardDatabaseOpen(file);
+      await guardDatabaseOpen(file.path);
       final backups = await Directory('${dir.path}/backups')
           .list()
           .where((e) => e.path.contains('pre-migration-v3-to-v'))

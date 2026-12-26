@@ -161,7 +161,7 @@ void main() {
   test('explicit wipe preserves backups + logs, deletes branding + rows',
       () async {
     final tmp = await Directory.systemTemp.createTemp('wipe_guard_test');
-    testSupportDirOverride = tmp;
+    testSupportDirOverride = tmp.path;
     final container = ProviderContainer();
     try {
       SharedPreferences.setMockInitialValues({
@@ -198,7 +198,7 @@ void main() {
       // Fresh database exists and holds no rows.
       final fresh = await openDatabase();
       expect(await _queueCount(fresh), 0);
-      expect(await (await databaseFile()).exists(), isTrue);
+      expect(await File(await databaseFile()).exists(), isTrue);
       // Prefs: auth state gone, allowlisted UI key kept.
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('auth_last_user_id'), isNull);
@@ -214,7 +214,7 @@ void main() {
   test('account-switch quarantine parks the DB with its unsynced rows',
       () async {
     final tmp = await Directory.systemTemp.createTemp('quarantine_test');
-    testSupportDirOverride = tmp;
+    testSupportDirOverride = tmp.path;
     final container = ProviderContainer();
     AppDatabase? parkedDb;
     try {

@@ -40,11 +40,10 @@
 /// [requestPermission] once on first launch. Never initialize Firebase
 /// on Windows — it throws there.
 
-import 'dart:io' show Platform;
-
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart' show MissingPluginException;
 
 import '../../data/local/app_database.dart';
@@ -78,7 +77,12 @@ class PushChannel extends NotificationChannel {
   @override
   bool supportsPlatform() {
     if (kIsWeb) return false;
-    return Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+    // defaultTargetPlatform, not dart:io Platform — the latter does
+    // not compile on web. kIsWeb above keeps web false even though
+    // defaultTargetPlatform reports the host OS there.
+    return defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS;
   }
 
   /// Ask the OS for notification permission. Call once from app
@@ -163,11 +167,12 @@ class PushChannel extends NotificationChannel {
   }
 
   String get _platformName {
-    // kIsWeb first: Platform.* throws on web (WIN-H4). Only reached
-    // behind supportsPlatform(), but never rely on call order.
+    // kIsWeb first: defaultTargetPlatform reports the host OS on web
+    // (WIN-H4). Only reached behind supportsPlatform(), but never
+    // rely on call order.
     if (kIsWeb) return 'web';
-    if (Platform.isIOS) return 'ios';
-    if (Platform.isMacOS) return 'macos';
+    if (defaultTargetPlatform == TargetPlatform.iOS) return 'ios';
+    if (defaultTargetPlatform == TargetPlatform.macOS) return 'macos';
     return 'android';
   }
 

@@ -81,7 +81,6 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -94,6 +93,7 @@ import '../../data/local/app_database.dart';
 import '../errors/error_boundary.dart';
 import '../observability/app_logger.dart';
 import '../services/supabase_service.dart';
+import 'staged_upload_bytes.dart';
 part 'sync_types.dart';
 part 'sync_push.dart';
 part 'sync_conflicts.dart';

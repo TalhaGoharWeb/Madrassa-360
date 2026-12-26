@@ -28,14 +28,13 @@
 library;
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
 
 import '../observability/app_logger.dart';
+import 'apk_file_store.dart';
 
 /// True when [url] is an https link whose path ends in `.apk` — i.e. a
 /// direct APK download the in-app installer can consume. A releases
@@ -76,11 +75,11 @@ class ApkDownloadResult {
 class ApkUpdateInstaller {
   ApkUpdateInstaller({
     http.Client? client,
-    Future<Directory> Function()? tempDirProvider,
+    Future<String> Function()? tempDirProvider,
     bool? supportsInAppInstallOverride,
     MethodChannel? channel,
   })  : _client = client ?? http.Client(),
-        _tempDirProvider = tempDirProvider ?? getTemporaryDirectory,
+        _tempDirProvider = tempDirProvider ?? defaultApkTempDirPath,
         _supportsOverride = supportsInAppInstallOverride,
         _channel = channel ?? const MethodChannel(channelName);
 
@@ -88,7 +87,7 @@ class ApkUpdateInstaller {
   static const String channelName = 'madrasa_360/update_installer';
 
   final http.Client _client;
-  final Future<Directory> Function() _tempDirProvider;
+  final Future<String> Function() _tempDirProvider;
   final bool? _supportsOverride;
   final MethodChannel _channel;
 
@@ -112,31 +111,33 @@ class ApkUpdateInstaller {
     void Function(double? progress)? onProgress,
     UpdateDownloadCancellation? cancellation,
   }) async {
-    File? file;
+    ApkFileWriter? file;
     try {
       final uri = Uri.parse(url.trim());
       final dir = await _tempDirProvider();
       final safeVersion = version.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
-      file = File('${dir.path}/madrasa360-update-$safeVersion.apk');
-      if (await file.exists()) await file.delete();
+      final filePath = '$dir/madrasa360-update-$safeVersion.apk';
+      await ApkFileWriter.deleteQuietlyAt(filePath);
 
       final request = http.Request('GET', uri);
       final response =
           await _client.send(request).timeout(const Duration(seconds: 30));
       if (response.statusCode != 200) {
+        // No file was created yet — an HTTP error leaves nothing behind.
         AppLogger().warning(
             'ApkUpdateInstaller: HTTP ${response.statusCode} for update APK');
         return const ApkDownloadResult(ApkDownloadOutcome.failed);
       }
+      file = await ApkFileWriter.create(filePath);
 
       final total = response.contentLength;
       var received = 0;
-      final sink = file.openWrite();
+      final sink = file;
       try {
         await for (final chunk in response.stream) {
           if (cancellation?.isCancelled ?? false) {
             await sink.close();
-            await _deleteQuietly(file);
+            await file.deleteQuietly();
             return const ApkDownloadResult(ApkDownloadOutcome.cancelled);
           }
           sink.add(chunk);
@@ -159,14 +160,14 @@ class ApkUpdateInstaller {
       if (total != null && total > 0 && received != total) {
         AppLogger()
             .warning('ApkUpdateInstaller: truncated download $received/$total');
-        await _deleteQuietly(file);
+        await file.deleteQuietly();
         return const ApkDownloadResult(ApkDownloadOutcome.failed);
       }
-      final head = await file.openRead(0, 2).first;
+      final head = await file.head(2);
       if (head.length < 2 || head[0] != 0x50 || head[1] != 0x4B) {
         AppLogger()
             .warning('ApkUpdateInstaller: downloaded file is not an APK');
-        await _deleteQuietly(file);
+        await file.deleteQuietly();
         return const ApkDownloadResult(ApkDownloadOutcome.failed);
       }
 
@@ -174,7 +175,7 @@ class ApkUpdateInstaller {
           filePath: file.path);
     } catch (e) {
       AppLogger().warning('ApkUpdateInstaller.downloadApk failed', error: e);
-      if (file != null) await _deleteQuietly(file);
+      if (file != null) await file.deleteQuietly();
       return const ApkDownloadResult(ApkDownloadOutcome.failed);
     }
   }
@@ -223,14 +224,6 @@ class ApkUpdateInstaller {
       AppLogger()
           .warning('ApkUpdateInstaller.launchInstaller failed', error: e);
       return false;
-    }
-  }
-
-  Future<void> _deleteQuietly(File file) async {
-    try {
-      if (await file.exists()) await file.delete();
-    } catch (_) {
-      // Best effort — a leftover temp file is harmless.
     }
   }
 }

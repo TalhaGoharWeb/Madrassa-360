@@ -12,7 +12,8 @@
 /// Returns the bytes on HTTP 200 within the cap, else null. Never throws.
 
 import 'dart:async';
-import 'dart:io';
+
+import 'package:http/http.dart' as http;
 
 import '../observability/app_logger.dart';
 
@@ -40,13 +41,15 @@ class SafeDownload {
           context: {'host': uri.host});
       return null;
     }
-    final client = HttpClient();
+    // package:http (not dart:io HttpClient) so this compiles and runs
+    // on web too; the streaming byte cap below is unchanged.
+    final client = http.Client();
     try {
-      final request = await client.getUrl(uri).timeout(timeout);
-      final response = await request.close().timeout(timeout);
-      if (response.statusCode != HttpStatus.ok) return null;
+      final request = http.Request('GET', uri);
+      final response = await client.send(request).timeout(timeout);
+      if (response.statusCode != 200) return null;
       final bytes = <int>[];
-      await for (final chunk in response.timeout(timeout)) {
+      await for (final chunk in response.stream.timeout(timeout)) {
         bytes.addAll(chunk);
         if (bytes.length > maxBytes) {
           AppLogger().warning('[SafeDownload] rejected oversize payload',
@@ -59,7 +62,7 @@ class SafeDownload {
       AppLogger().warning('[SafeDownload] fetch failed', error: e);
       return null;
     } finally {
-      client.close(force: true);
+      client.close();
     }
   }
 

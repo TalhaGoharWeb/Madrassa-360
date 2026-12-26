@@ -765,7 +765,7 @@ extension SyncEnginePush on SyncEngine {
         if (localPath == null || localPath.isEmpty) {
           throw StateError('pending upload $uploadId has no local_path');
         }
-        final bytes = await File(localPath).readAsBytes();
+        final bytes = await readStagedUploadBytes(localPath);
         await SupabaseService.client.storage.from(bucket).uploadBinary(
               destPath,
               bytes,

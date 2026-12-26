@@ -61,14 +61,14 @@ void main() {
       await file.writeAsString('rows');
       var calls = 0;
       final failed = await deleteFilesWithRetry(
-        [file],
+        [file.path],
         delay: Duration.zero,
         deleteFile: (f) async {
           calls++;
           if (calls < 3) {
             throw const FileSystemException('locked (simulated)');
           }
-          await f.delete();
+          await File(f).delete();
         },
       );
       expect(calls, 3);
@@ -82,7 +82,7 @@ void main() {
         final file = File('${tmp.path}/madrassa360.db-wal');
         await file.writeAsString('wal-rows');
         final failed = await deleteFilesWithRetry(
-          [file],
+          [file.path],
           attempts: 3,
           delay: Duration.zero,
           deleteFile: (f) async =>
@@ -98,8 +98,8 @@ void main() {
       await present.writeAsString('x');
       final missing = File('${tmp.path}/missing.db');
       final failed = await deleteFilesWithRetry([
-        present,
-        missing,
+        present.path,
+        missing.path,
       ], delay: Duration.zero);
       expect(failed, isEmpty);
       expect(await present.exists(), isFalse);

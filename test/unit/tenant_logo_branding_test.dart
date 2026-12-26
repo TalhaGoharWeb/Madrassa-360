@@ -5,7 +5,7 @@
 ///      `use_logo_on_reports` toggle (migration 024), defaulting to true
 ///      when the column is absent (pre-024 databases).
 ///   2. `hasLogo` is true only for a non-empty logo URL.
-///   3. `tenantLogoCacheFile` resolves to the tenant-scoped offline path
+///   3. `tenantLogoCachePath` resolves to the tenant-scoped offline path
 ///      `<support>/Madrassa360/branding/<tenantId>/logo.png` — the single
 ///      path the report engine reads, so one tenant's logo can never leak
 ///      into another tenant's documents.
@@ -71,7 +71,7 @@ void main() {
     });
   });
 
-  group('tenantLogoCacheFile', () {
+  group('tenantLogoCachePath', () {
     setUpAll(() {
       TestWidgetsFlutterBinding.ensureInitialized();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -87,15 +87,15 @@ void main() {
     });
 
     test('is tenant-scoped under Madrassa360/branding', () async {
-      final file = await tenantLogoCacheFile('tenant-abc');
-      expect(file.path,
+      final path = await tenantLogoCachePath('tenant-abc');
+      expect(path,
           '/tmp/m360-test-support/Madrassa360/branding/tenant-abc/logo.png');
     });
 
     test('different tenants resolve to different files', () async {
-      final a = await tenantLogoCacheFile('tenant-a');
-      final b = await tenantLogoCacheFile('tenant-b');
-      expect(a.path, isNot(equals(b.path)));
+      final a = await tenantLogoCachePath('tenant-a');
+      final b = await tenantLogoCachePath('tenant-b');
+      expect(a, isNot(equals(b)));
     });
   });
 }

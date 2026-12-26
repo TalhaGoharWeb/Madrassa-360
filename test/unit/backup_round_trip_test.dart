@@ -38,19 +38,19 @@ void main() {
 
   test('create → verify → restore round trip preserves the data', () async {
     final tmp = await Directory.systemTemp.createTemp('backup_rt_test');
-    testSupportDirOverride = tmp;
+    testSupportDirOverride = tmp.path;
     try {
       final db = await openDatabase();
       await _insertQueue(db, 'op-before-backup');
 
       final service = BackupService(db: db, tenantId: 'tenant-1');
       final result = await service.createBackup(enqueueCloudCopy: false);
-      expect(await result.file.exists(), isTrue);
+      expect(await File(result.path).exists(), isTrue);
       expect(result.manifest.tenantId, 'tenant-1');
       expect(result.manifest.rowCounts['sync_queue'], 1);
 
       // SYNC-C3: a backup this service just created MUST verify.
-      final verification = await service.verifyBackup(result.file.path);
+      final verification = await service.verifyBackup(result.path);
       expect(verification.reasons, isEmpty);
       expect(verification.valid, isTrue);
       expect(verification.manifest?.tenantId, 'tenant-1');
@@ -63,7 +63,7 @@ void main() {
 
       // Restore brings the backed-up state back.
       final restored = await service.restoreBackup(
-        result.file.path,
+        result.path,
         confirmationToken: BackupService.restoreConfirmationPhrase,
       );
       expect(restored.report.manifest.tenantId, 'tenant-1');
@@ -75,14 +75,14 @@ void main() {
       // the manifest write throw.
       final service2 = BackupService(db: restored.db, tenantId: 'tenant-1');
       final result2 = await service2.createBackup(enqueueCloudCopy: false);
-      final verification2 = await service2.verifyBackup(result2.file.path);
+      final verification2 = await service2.verifyBackup(result2.path);
       expect(verification2.valid, isTrue, reason: '${verification2.reasons}');
 
       // Cross-tenant restore is refused before touching the live DB.
       final foreign = BackupService(db: restored.db, tenantId: 'tenant-2');
       await expectLater(
         foreign.restoreBackup(
-          result.file.path,
+          result.path,
           confirmationToken: BackupService.restoreConfirmationPhrase,
         ),
         throwsA(isA<StateError>()),
@@ -97,7 +97,7 @@ void main() {
 
   test('tampered backup fails verification with checksum_mismatch', () async {
     final tmp = await Directory.systemTemp.createTemp('backup_tamper_test');
-    testSupportDirOverride = tmp;
+    testSupportDirOverride = tmp.path;
     AppDatabase? tamperDb;
     try {
       final db = await openDatabase();
@@ -107,7 +107,7 @@ void main() {
 
       // Flip a payload byte inside a copy of the backup file.
       final tampered =
-          await result.file.copy('${result.file.path}.tampered.db');
+          await File(result.path).copy('${result.path}.tampered.db');
       tamperDb = AppDatabase(NativeDatabase(tampered));
       await tamperDb.customStatement(
         "UPDATE sync_queue SET payload_json = '{\"tampered\":true}'",
@@ -128,12 +128,12 @@ void main() {
 
   test('a plain database without a manifest is not a valid backup', () async {
     final tmp = await Directory.systemTemp.createTemp('backup_plain_test');
-    testSupportDirOverride = tmp;
+    testSupportDirOverride = tmp.path;
     try {
       final db = await openDatabase();
       await _insertQueue(db, 'op1');
       await db.customStatement('PRAGMA wal_checkpoint(TRUNCATE);');
-      final live = await databaseFile();
+      final live = File(await databaseFile());
       final plain = await live.copy('${tmp.path}/plain.db');
 
       final service = BackupService(db: db, tenantId: 'tenant-1');
@@ -153,7 +153,7 @@ void main() {
   // unless explicitly asked.
   test('backup scrubs other tenants and labels scope/completeness', () async {
     final tmp = await Directory.systemTemp.createTemp('backup_scrub_test');
-    testSupportDirOverride = tmp;
+    testSupportDirOverride = tmp.path;
     AppDatabase? copyDb;
     try {
       final db = await openDatabase();
@@ -174,11 +174,11 @@ void main() {
       expect(result.manifest.rowCounts['sync_queue'], 1,
           reason: 'other tenant row scrubbed before counting');
 
-      final verification = await service.verifyBackup(result.file.path);
+      final verification = await service.verifyBackup(result.path);
       expect(verification.valid, isTrue, reason: '${verification.reasons}');
       expect(verification.manifest?.scope, 'tenant');
 
-      copyDb = AppDatabase(NativeDatabase(result.file));
+      copyDb = AppDatabase(NativeDatabase(File(result.path)));
       final rows =
           await copyDb.customSelect('SELECT tenant_id FROM sync_queue').get();
       expect(rows.map((r) => r.data['tenant_id']), ['tenant-1']);

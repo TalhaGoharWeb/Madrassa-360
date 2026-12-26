@@ -190,9 +190,7 @@ class TenantLogoService {
 
   Future<void> _writeLogoCache(String tenantId, List<int> bytes) async {
     try {
-      final file = await tenantLogoCacheFile(tenantId);
-      await file.parent.create(recursive: true);
-      await file.writeAsBytes(bytes, flush: true);
+      await writeTenantLogoCache(tenantId, bytes);
     } catch (e) {
       AppLogger().warning('Logo cache write failed (continuing)', error: e);
     }
@@ -200,8 +198,7 @@ class TenantLogoService {
 
   Future<void> _clearLogoCache(String tenantId) async {
     try {
-      final file = await tenantLogoCacheFile(tenantId);
-      if (await file.exists()) await file.delete();
+      await clearTenantLogoCache(tenantId);
     } catch (e) {
       AppLogger().warning('Logo cache clear failed (continuing)', error: e);
     }

@@ -1,14 +1,17 @@
-/// File-based application logger with rotation and secret redaction.
+/// Application logger with secret redaction.
 ///
-/// Log files live under the per-OS application-support directory, inside a
-/// `Madrassa360/logs` folder — on Windows under
+/// Native: rotating log files under the per-OS application-support
+/// directory, inside a `Madrassa360/logs` folder — on Windows under
 /// `%APPDATA%\Madrassa 360\Madrassa 360\Madrassa360\logs\`,
 /// next to the Drift database (see `lib/data/local/database_provider.dart`).
-/// Business data and logs NEVER go under Program Files.
+/// Business data and logs NEVER go under Program Files. Rotation: at
+/// most 5 files × 2 MiB (`madrassa360.log`, `madrassa360.1.log` …
+/// `madrassa360.4.log`); oldest is dropped. Crash reports go to
+/// `logs/crashes/crash_<timestamp>.log`.
 ///
-/// Rotation: at most 5 files × 2 MiB (`madrassa360.log`,
-/// `madrassa360.1.log` … `madrassa360.4.log`); oldest is dropped.
-/// Crash reports go to `logs/crashes/crash_<timestamp>.log`.
+/// Web: no files — lines go to the browser console plus a bounded
+/// in-memory ring that the diagnostics export reads (see
+/// `log_sink_web.dart`). The ring is never persisted.
 ///
 /// REDACTION: every logged message / context / error / stack trace passes
 /// through [redact], which masks values for keys matching
@@ -18,11 +21,7 @@
 /// exceptions with stack traces containing tokens.
 library;
 
-import 'dart:async';
-import 'dart:io';
-
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'log_sink.dart';
 
 /// Log severity, ascending.
 enum LogLevel { debug, info, warning, error, fatal }
@@ -73,9 +72,10 @@ class AppLogger {
 
   bool _initialized = false;
   bool _initializing = false;
-  File? _file;
-  IOSink? _sink;
-  Directory? _logDir;
+  final PlatformLogSink _sink = createPlatformLogSink(
+    maxFiles: maxFiles,
+    maxBytesPerFile: maxBytesPerFile,
+  );
   String _version = 'unknown';
   String? _tenantId;
   final List<String> _pending = [];
@@ -95,21 +95,16 @@ class AppLogger {
     _initializing = true;
     try {
       if (version != null) _version = version;
-      final support = await getApplicationSupportDirectory();
-      _logDir = Directory(p.join(support.path, 'Madrassa360', 'logs'));
-      await _logDir!.create(recursive: true);
-      _file = File(p.join(_logDir!.path, 'madrassa360.log'));
-      await _rotateIfNeeded();
-      _sink = _file!.openWrite(mode: FileMode.append);
+      await _sink.open();
       _initialized = true;
       _writeLine(_sessionMarker('SESSION START'));
       for (final line in _pending) {
-        _sink!.writeln(line);
+        _sink.writeLine(line);
       }
       _pending.clear();
-      await _sink!.flush();
+      await _sink.flush();
     } catch (_) {
-      // Logging must never crash the app; file logging stays disabled.
+      // Logging must never crash the app; sink logging stays disabled.
       _initialized = false;
     } finally {
       _initializing = false;
@@ -130,12 +125,11 @@ class AppLogger {
   Future<void> close() async {
     try {
       if (_initialized) _writeLine(_sessionMarker('SESSION END'));
-      await _sink?.flush();
-      await _sink?.close();
+      await _sink.flush();
+      await _sink.close();
     } catch (_) {
       // ignore — logger shutdown is best-effort
     } finally {
-      _sink = null;
       _initialized = false;
     }
   }
@@ -169,18 +163,13 @@ class AppLogger {
       _log(LogLevel.fatal, message,
           context: context, error: error, stackTrace: stackTrace);
 
-  /// Writes a timestamped crash report under `logs/crashes/`.
-  /// Also appends a one-line pointer to the main log.
+  /// Writes a timestamped crash report (native:
+  /// `logs/crashes/crash_<timestamp>.log`; web: into the memory
+  /// ring). Also appends a one-line pointer to the main log.
   Future<void> logCrash(String source, Object error, StackTrace? stack) async {
     final ts = DateTime.now();
     final stamp = _stamp(ts);
     try {
-      final dir = _logDir ??
-          Directory(p.join((await getApplicationSupportDirectory()).path,
-              'Madrassa360', 'logs'));
-      final crashDir = Directory(p.join(dir.path, 'crashes'));
-      await crashDir.create(recursive: true);
-      final report = File(p.join(crashDir.path, 'crash_$stamp.log'));
       final buf = StringBuffer()
         ..writeln('═' * 72)
         ..writeln('CRASH REPORT — Madrassa 360 $_version')
@@ -192,9 +181,14 @@ class AppLogger {
         ..writeln('─' * 72)
         ..writeln(redact('stack:\n${stack ?? StackTrace.current}'))
         ..writeln('═' * 72);
-      await report.writeAsString(buf.toString());
-      _log(LogLevel.fatal, 'crash report written: ${report.path}',
-          context: {'source': source});
+      final path = await _sink.writeCrashReport(stamp, buf.toString());
+      _log(
+        LogLevel.fatal,
+        path != null
+            ? 'crash report written: $path'
+            : 'crash report recorded (web memory ring)',
+        context: {'source': source},
+      );
     } catch (_) {
       // best-effort; never throw from crash reporting
     }
@@ -210,17 +204,7 @@ class AppLogger {
   Future<String> diagnosticsText({int maxChars = 512 * 1024}) async {
     final chunks = <String>[];
     try {
-      await _sink?.flush();
-      final dir = _logDir ??
-          Directory(p.join((await getApplicationSupportDirectory()).path,
-              'Madrassa360', 'logs'));
-      // Oldest rotation first, current file last.
-      for (var i = maxFiles - 1; i >= 1; i--) {
-        final f = File(p.join(dir.path, 'madrassa360.$i.log'));
-        if (await f.exists()) chunks.add(await f.readAsString());
-      }
-      final current = File(p.join(dir.path, 'madrassa360.log'));
-      if (await current.exists()) chunks.add(await current.readAsString());
+      chunks.addAll(await _sink.readDiagnosticsChunks());
       if (_pending.isNotEmpty) chunks.add(_pending.join('\n'));
     } catch (_) {
       // Header-only bundle; export must never crash Settings.
@@ -311,11 +295,10 @@ class AppLogger {
 
   void _writeLine(String line) {
     try {
-      if (_initialized && _sink != null) {
-        _sink!.writeln(line);
-        _maybeRotateAsync();
+      if (_initialized) {
+        _sink.writeLine(line);
       } else {
-        // Buffer early-startup lines (bounded) until init() opens the file.
+        // Buffer early-startup lines (bounded) until init() opens the sink.
         if (_pending.length < 500) _pending.add(line);
       }
     } catch (_) {
@@ -327,51 +310,5 @@ class AppLogger {
     String two(int n) => n.toString().padLeft(2, '0');
     return '${ts.year}${two(ts.month)}${two(ts.day)}_'
         '${two(ts.hour)}${two(ts.minute)}${two(ts.second)}';
-  }
-
-  Future<void> _rotateIfNeeded() async {
-    final file = _file;
-    if (file == null || !await file.exists()) return;
-    if (await file.length() < maxBytesPerFile) return;
-    await _rotate();
-  }
-
-  void _maybeRotateAsync() {
-    // Cheap periodic check: only stat the file every ~50 lines.
-    _lineCount++;
-    if (_lineCount % 50 == 0) {
-      unawaited(_rotateIfNeeded());
-    }
-  }
-
-  int _lineCount = 0;
-
-  /// madrassa360.log → .1 → .2 → .3 → .4 (oldest dropped).
-  Future<void> _rotate() async {
-    try {
-      await _sink?.flush();
-      await _sink?.close();
-      _sink = null;
-      final dir = _logDir!;
-      final oldest = File(p.join(dir.path, 'madrassa360.${maxFiles - 1}.log'));
-      if (await oldest.exists()) await oldest.delete();
-      for (var i = maxFiles - 2; i >= 1; i--) {
-        final src = File(p.join(dir.path, 'madrassa360.$i.log'));
-        if (await src.exists()) {
-          await src.rename(p.join(dir.path, 'madrassa360.${i + 1}.log'));
-        }
-      }
-      if (await _file!.exists()) {
-        await _file!.rename(p.join(dir.path, 'madrassa360.1.log'));
-      }
-      _sink = _file!.openWrite(mode: FileMode.append);
-    } catch (_) {
-      // Best-effort fallback: retry opening the sink; if that fails too, logging stays disabled — the logger must never throw.
-      try {
-        _sink ??= _file?.openWrite(mode: FileMode.append);
-      } catch (_) {
-        // Deliberately silent: the logger must never log about itself — a failed log write has nowhere to report to.
-      }
-    }
   }
 }

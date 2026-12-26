@@ -63,7 +63,7 @@ void main() {
 
     ApkUpdateInstaller installerWith(http.Client client) => ApkUpdateInstaller(
           client: client,
-          tempDirProvider: () async => tempDir,
+          tempDirProvider: () async => tempDir.path,
           supportsInAppInstallOverride: true,
         );
 
