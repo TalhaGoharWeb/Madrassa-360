@@ -139,10 +139,12 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                                       ? Image.memory(_photoBytes!,
                                           fit: BoxFit.cover,
                                           semanticLabel: 'پروفائل تصویر',
-                                          errorBuilder: (_, __, ___) =>
-                                              const Icon(Icons.person,
-                                                  size: 48,
-                                                  color: AppColors.surface))
+                                          errorBuilder: (_, __, ___) => Icon(
+                                              Icons.person,
+                                              size: 48,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onPrimary))
                                       : initial.isNotEmpty
                                           ? Center(
                                               child: Text(

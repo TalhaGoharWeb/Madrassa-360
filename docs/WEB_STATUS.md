@@ -203,19 +203,21 @@ app must never render untrusted HTML, and the COOP/COEP +
 
 ## Remaining gaps (honest list)
 
-- **This branch does not compile for web alone** — core/data
-  `dart:io` split + Drift Wasm assets (`web/sqlite3.wasm`,
-  `web/drift_worker.js`) are the parallel core worker; screen-level
-  web fixes (picked-file bytes instead of `File(path)`, etc.) are
-  the parallel screens worker. The `web-compile` CI job is the
-  post-merge proof.
-- **`passwordResetRedirectTo` web URL** still points at the
-  WordPress apex (lib/data, above) and the **Supabase allowlist**
-  entries are owner dashboard steps. Web recovery is not
-  end-to-end until both are done.
-- **QR attendance camera** is gated off on web
-  (`qr_attendance_screen.dart`: Android/iOS/macOS only) although
-  `mobile_scanner` supports web; manual entry is the fallback.
+- **Merged phase verified 2026-12-26**: core/data conditional
+  splits + Drift Wasm (`web/sqlite3.wasm`, `web/drift_worker.js`,
+  provenance `tool/web_assets.md`) + screen bytes fixes merged;
+  `flutter build web --release` succeeds locally (main.dart.js
+  8.5 MB, build/web 49 MB incl. CanvasKit), analyze zero. Real
+  browser boot/login/OPFS-wipe pass still owed (no browser in
+  sandbox); the `web-compile` CI job guards compile on push.
+- **`passwordResetRedirectTo` web URL** now returns
+  `<origin>/auth/callback` (screens worker); the **Supabase
+  allowlist** entries remain owner dashboard steps. Web recovery
+  is not end-to-end until the allowlist is done.
+- **QR attendance camera** is enabled on web (mobile_scanner web:
+  getUserMedia, BarcodeDetector, zxing-wasm CDN fallback for
+  non-Chrome); needs https/localhost + camera permission, manual
+  entry remains the fallback.
 - **Push notifications**: no service worker / FCM web setup;
   `PushChannel.supportsPlatform()` returns false on web. (Flutter's
   own PWA service worker still caches the app shell for

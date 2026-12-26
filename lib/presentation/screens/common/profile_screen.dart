@@ -400,10 +400,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             ? Image.memory(_photoBytes!,
                                 fit: BoxFit.cover,
                                 semanticLabel: 'پروفائل تصویر',
-                                errorBuilder: (_, __, ___) => const Icon(
-                                    Icons.person,
+                                errorBuilder: (_, __, ___) => Icon(Icons.person,
                                     size: 48,
-                                    color: AppColors.surface))
+                                    color: context.fg(AppColors.surface)))
                             : initial.isNotEmpty
                                 ? Center(
                                     child: Text(

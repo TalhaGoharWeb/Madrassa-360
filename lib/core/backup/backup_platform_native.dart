@@ -159,7 +159,7 @@ class BackupPlatform {
     return PendingUploadQueue.enqueueUpload(
       db,
       tenantId: tenantId,
-      stagedFile: File(backupPath),
+      localPath: backupPath,
       bucket: bucket,
       destPath: '$tenantId/backups/$fileName',
     );
