@@ -1,0 +1,35 @@
+# Cloudflare Pages response headers for the Madrassa 360 web app.
+# Flutter copies everything in web/ into the build output root, so this
+# file ships with `flutter build web` and Cloudflare Pages applies it.
+# See docs/WEB_STATUS.md for the reasoning and the non-Cloudflare
+# equivalents.
+#
+# Cross-origin isolation (COOP + COEP) is what lets drift's OPFS
+# storage (`opfsLocks`, the Chrome/Edge path) use SharedArrayBuffer +
+# Atomics. Drift's web docs accept COEP `require-corp` OR
+# `credentialless`; credentialless is chosen because require-corp
+# would block cross-origin tenant logos/photos that send no
+# Cross-Origin-Resource-Policy header, while credentialless still
+# gives cross-origin isolation in Chromium/Firefox. Browsers without
+# credentialless support simply fall back to drift's IndexedDB
+# storage — the app still works, just on the slower storage path.
+# NOTE: COOP same-origin also severs window.opener for popups; the
+# app uses e-mail/password auth only (no OAuth popups), so nothing
+# depends on it. Revisit if OAuth sign-in is ever added.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# The entry document must never be served stale: it names the exact
+# flutter_bootstrap.js/main.dart.js of the deployed build. Hashed
+# assets and the service worker manage their own caching.
+/index.html
+  Cache-Control: no-cache
+/flutter_bootstrap.js
+  Cache-Control: no-cache
+/main.dart.js
+  Cache-Control: no-cache
+/flutter_service_worker.js
+  Cache-Control: no-cache

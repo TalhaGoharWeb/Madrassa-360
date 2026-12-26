@@ -234,8 +234,7 @@ jobs:
     # Deep audit WIN-M: Windows was never compile-checked in CI, so a
     # runner/plugin break was only found at release time. Debug build
     # with a dummy .env (compile proof only, never shipped). Web has
-    # no job: it cannot compile today (WIN-C1, owner decision) and a
-    # fake-green job would lie.
+    # its own compile-check job below (web-compile).
     name: windows compile check
     runs-on: windows-2025
     timeout-minutes: 30
@@ -298,3 +297,44 @@ jobs:
       - run: dart run build_runner build --delete-conflicting-outputs
       - name: Build Android (debug, compile check)
         run: flutter build apk --debug
+
+  web-compile:
+    # Web phase: web was never compile-checked in CI (WIN-C1 — the
+    # conditional-import data layer + Drift Wasm landed in this phase),
+    # so a dart:io leak into the web graph or a broken web/ shell was
+    # only found at deploy time. Release JS build with a dummy .env
+    # (compile proof only, never shipped) — same contract as
+    # windows-compile / android-compile. Plain JS, not --wasm: the
+    # app itself does not need WasmGC; drift's sqlite3.wasm runs in
+    # its worker either way (see docs/WEB_STATUS.md).
+    name: web compile check
+    runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Dummy assets/.env (compile check only)
+        run: |
+          mkdir -p assets
+          printf 'SUPABASE_URL=https://example.invalid\nSUPABASE_ANON_KEY=dummy\n' > assets/.env
+      - run: flutter pub get --enforce-lockfile
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - name: Build web (release, compile check)
+        run: flutter build web --release
+      - name: Web shell files reached the build output
+        # _headers/_redirects (Cloudflare Pages COOP/COEP + SPA
+        # fallback), the PWA manifest and icons live in web/ and must
+        # be copied verbatim — a silent drop would break deep links
+        # (/auth/callback) and drift OPFS storage in production.
+        run: |
+          set -euo pipefail
+          for f in _headers _redirects manifest.json favicon.png \
+                   icons/Icon-192.png icons/Icon-512.png \
+                   icons/Icon-maskable-192.png icons/Icon-maskable-512.png; do
+            test -f "build/web/$f" || { echo "::error::missing build/web/$f"; exit 1; }
+          done

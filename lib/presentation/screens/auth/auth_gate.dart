@@ -76,6 +76,18 @@ class _AuthGateState extends ConsumerState<AuthGate> {
   }
 
   void _startRestore() {
+    // Web /auth/callback: the recovery session was established during
+    // Supabase.initialize() and AuthCallbackScreen set recovery mode
+    // before this gate mounted. Session restore must not run here —
+    // with "remember me" off it would sign the recovery session out
+    // before the user can set a new password. Native cold starts
+    // never have recovery mode pre-set (the event arrives after this
+    // gate mounts), so native behaviour is unchanged.
+    if (ref.read(passwordRecoveryModeProvider)) {
+      _restoreDone = true;
+      _gateCheckDone = true;
+      return;
+    }
     _deadline?.cancel();
     _timedOut = false;
     _deadline = Timer(_restoreDeadline, () {

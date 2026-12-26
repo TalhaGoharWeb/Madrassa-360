@@ -8,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/theme/app_theme.dart';
 import 'core/constants/app_colors.dart';
+import 'core/constants/app_typography.dart';
 import 'core/constants/app_strings.dart';
 import 'core/errors/honest_error_widget.dart';
 import 'core/observability/app_logger.dart';
@@ -29,6 +30,11 @@ import 'providers/tenant_branding_cache.dart';
 import 'providers/auth_provider.dart';
 import 'presentation/screens/auth/auth_gate.dart';
 import 'presentation/screens/master_admin/master_admin_shell.dart';
+// Web: clean path URLs (/auth/callback, not /#/auth/callback) so the
+// Supabase recovery redirect lands on a real route. Native builds
+// compile the no-op stub — flutter_web_plugins never enters them.
+import 'url_strategy_stub.dart'
+    if (dart.library.js_interop) 'url_strategy_web.dart';
 
 /// مدرسہ  360 — ایپ انٹری پوائنٹ
 /// Madrasa 360 — Main Entry Point
@@ -68,6 +74,15 @@ bool _appRunning = false;
 
 void main() {
   runZonedGuarded(() async {
+    // Web only (no-op stub on native): path URLs before anything
+    // reads the route, and capture the auth-callback parameters
+    // BEFORE Supabase.initialize() exchanges the PKCE code and strips
+    // them from the URL (clearAuthUrlParameters). The callback route
+    // needs to know a code/error was present to route honestly —
+    // the SDK's PASSWORD_RECOVERY event fires during initialize(),
+    // before AuthNotifier exists to hear it (see AuthCallbackScreen).
+    configureUrlStrategy();
+    _captureAuthCallbackParams();
     WidgetsFlutterBinding.ensureInitialized();
 
     // A broken subtree must never render as Flutter's flat grey
@@ -157,11 +172,15 @@ Future<AppDatabase> _bootstrap() async {
   // appDatabaseProvider (also worker 2's) from here.
   final db = await openDatabase();
 
-  // Set preferred orientations (Portrait only for now)
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
+  // Set preferred orientations (Portrait only for now). Native only:
+  // a desktop browser tab must never be orientation-locked, and the
+  // shell already adapts to width (rail >= 1100, drawer below).
+  if (!kIsWeb) {
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+  }
 
   // Set system UI overlay style
   SystemChrome.setSystemUIOverlayStyle(
@@ -287,21 +306,30 @@ class _Madrasa360AppState extends ConsumerState<Madrasa360App>
   /// «ایپ بند کریں؟» first, exactly like Android back at a shell root.
   /// Registered once for the process; both shells share the
   /// [ExitConfirmation] latch, so dialogs never stack.
-  late final AppLifecycleListener _exitListener;
+  ///
+  /// Native only: Flutter web never fires onExitRequested (a browser
+  /// tab close cannot be intercepted this way), so registering it on
+  /// web would be dead code pretending to guard the exit. The
+  /// browser's own back/close behaviour stands; unsynced work is
+  /// protected by the sync queue persisting in the local database,
+  /// not by an exit dialog.
+  AppLifecycleListener? _exitListener;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _exitListener = AppLifecycleListener(
-      onExitRequested: () =>
-          ExitConfirmation.handleExitRequest(_navigatorKey.currentContext),
-    );
+    if (!kIsWeb) {
+      _exitListener = AppLifecycleListener(
+        onExitRequested: () =>
+            ExitConfirmation.handleExitRequest(_navigatorKey.currentContext),
+      );
+    }
   }
 
   @override
   void dispose() {
-    _exitListener.dispose();
+    _exitListener?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -421,14 +449,25 @@ class _Madrasa360AppState extends ConsumerState<Madrasa360App>
           // selection everywhere (phase 12): PC users expect to select
           // and copy receipt numbers, phone numbers and IDs, with the
           // right-click copy menu. Phone behaviour is unchanged.
+          //
+          // Web gets SelectionArea at EVERY width, not only desktop
+          // widths (>= kDesktopBreakpoint): text selection is native
+          // browser behaviour, and toggling the wrapper when the
+          // window crosses the breakpoint would remount the whole
+          // subtree and lose half-typed forms. Ctrl+K / Cmd+K search
+          // (app_shell CallbackShortcuts) is platform-agnostic and
+          // already works in the browser; window chrome
+          // (WindowChrome.syncTitleBarDark) is kIsWeb-gated inside.
           builder: (context, child) {
-            final isDesktop = !kIsWeb &&
+            final isNativeDesktop = !kIsWeb &&
                 (defaultTargetPlatform == TargetPlatform.windows ||
                     defaultTargetPlatform == TargetPlatform.macOS ||
                     defaultTargetPlatform == TargetPlatform.linux);
             return Directionality(
               textDirection: TextDirection.rtl,
-              child: isDesktop ? SelectionArea(child: child!) : child!,
+              child: (kIsWeb || isNativeDesktop)
+                  ? SelectionArea(child: child!)
+                  : child!,
             );
           },
 
@@ -438,13 +477,303 @@ class _Madrasa360AppState extends ConsumerState<Madrasa360App>
 
           // Named routes — '/master' is the platform-operator console, gated by
           // MasterAdminGuard (platform_admins lookup; fails closed).
+          // '/auth/callback' is the Supabase password-recovery landing
+          // route (web path URL; also harmless if ever pushed native).
           routes: {
             '/master': (_) => const MasterAdminGuard(
                   child: MasterAdminShell(),
                 ),
+            AuthCallbackScreen.routeName: (_) => const AuthCallbackScreen(),
           },
+
+          // Cold start on a deep link: '/auth/callback?code=…' must
+          // open ONLY the callback screen. The default initial-route
+          // splitting would also try to build '/auth' underneath it.
+          // Every other initial route keeps the default behaviour
+          // (home, or '/master' stacked on home).
+          onGenerateInitialRoutes: (initialRoute) {
+            final path = Uri.parse(initialRoute).path;
+            if (path == AuthCallbackScreen.routeName) {
+              return [
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(
+                    name: AuthCallbackScreen.routeName,
+                  ),
+                  builder: (_) => const AuthCallbackScreen(),
+                ),
+              ];
+            }
+            return [
+              MaterialPageRoute<void>(
+                settings: const RouteSettings(name: '/'),
+                builder: (_) => const AuthGate(),
+              ),
+              if (path == '/master')
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: '/master'),
+                  builder: (_) => const MasterAdminGuard(
+                    child: MasterAdminShell(),
+                  ),
+                ),
+            ];
+          },
+
+          // Unknown deep link (typo'd or stale bookmark): land on the
+          // auth gate instead of Flutter's unknown-route error. The
+          // gate routes to login or the shell as appropriate.
+          onUnknownRoute: (_) => MaterialPageRoute<void>(
+            settings: const RouteSettings(name: '/'),
+            builder: (_) => const AuthGate(),
+          ),
         );
       },
+    );
+  }
+}
+
+/// ─────────────────────────────────────────────────────────────────
+/// Web auth callback (/auth/callback) — password-recovery landing.
+///
+/// How the flow actually runs on web (supabase_flutter 2.18.4):
+/// `Supabase.initialize()` inside `_bootstrap()` sees
+/// `detectSessionInUri: true`, reads the initial URL, and awaits
+/// `getSessionFromUrl`, which exchanges the PKCE `?code=` for a
+/// session and then strips the auth parameters from the address bar.
+/// That all happens BEFORE `runApp`, so by the time this screen
+/// builds, the exchange is already settled — but the
+/// PASSWORD_RECOVERY event fired before AuthNotifier existed to hear
+/// it, and an exchange failure was reported only on that same
+/// unlistened stream. This screen therefore decides from facts, not
+/// events: the parameters captured pre-bootstrap
+/// ([_captureAuthCallbackParams]) plus whether a session exists now.
+///
+/// PKCE caveat the error copy must be honest about: the code verifier
+/// lives in the browser that REQUESTED the reset. Opening the e-mail
+/// link in a different browser/device cannot exchange the code
+/// ("Code verifier could not be found in local storage") — the user
+/// must request a fresh link from the browser they will open it in.
+/// ─────────────────────────────────────────────────────────────────
+
+/// Auth parameters seen on the initial URL, captured before
+/// Supabase.initialize() consumes and clears them.
+class AuthCallbackParams {
+  const AuthCallbackParams({required this.hadCode, required this.hadError});
+
+  /// A PKCE `code` was present. In this app only password-recovery
+  /// links carry one (no OAuth, magic-link, or sign-up confirmation
+  /// flows exist), so code + session ⇒ recovery session.
+  final bool hadCode;
+
+  /// Supabase redirected back with `error` / `error_code` /
+  /// `error_description` (expired or already-used link).
+  final bool hadError;
+
+  static const none = AuthCallbackParams(hadCode: false, hadError: false);
+}
+
+/// Parses callback parameters from [uri] (query or fragment — the SDK
+/// accepts both). Pure; unit-tested.
+@visibleForTesting
+AuthCallbackParams parseAuthCallbackParams(Uri uri) {
+  final fragment = uri.fragment.isEmpty
+      ? const <String, String>{}
+      : Uri.splitQueryString(uri.fragment);
+  bool has(String key) =>
+      uri.queryParameters.containsKey(key) || fragment.containsKey(key);
+  return AuthCallbackParams(
+    hadCode: has('code') || has('access_token'),
+    hadError: has('error') || has('error_code') || has('error_description'),
+  );
+}
+
+/// What the callback screen should do, decided from settled facts.
+enum AuthCallbackOutcome {
+  /// Recovery session established: force set-new-password via AuthGate.
+  recovery,
+
+  /// Nothing to recover (direct visit, or already signed in): AuthGate
+  /// routes to login/shell as usual.
+  goHome,
+
+  /// A code/error arrived but no session resulted: the link expired,
+  /// was already used, or was opened in a different browser than the
+  /// one that requested it. Show the honest Urdu error, never a
+  /// silent bounce to login.
+  linkFailed,
+}
+
+/// Pure decision; unit-tested.
+@visibleForTesting
+AuthCallbackOutcome resolveAuthCallback({
+  required AuthCallbackParams params,
+  required bool hasSession,
+}) {
+  if (params.hadError) return AuthCallbackOutcome.linkFailed;
+  if (params.hadCode) {
+    return hasSession
+        ? AuthCallbackOutcome.recovery
+        : AuthCallbackOutcome.linkFailed;
+  }
+  return AuthCallbackOutcome.goHome;
+}
+
+AuthCallbackParams _authCallbackParams = AuthCallbackParams.none;
+
+/// Records the initial URL's auth parameters. Web only — native deep
+/// links arrive through the SDK's link stream while the app runs, and
+/// AuthNotifier hears those events normally.
+void _captureAuthCallbackParams() {
+  if (!kIsWeb) return;
+  try {
+    _authCallbackParams = parseAuthCallbackParams(Uri.base);
+  } catch (_) {
+    // A malformed initial URL must never block startup; the callback
+    // screen falls back to goHome and AuthGate routes normally.
+    _authCallbackParams = AuthCallbackParams.none;
+  }
+}
+
+/// Landing screen for `/auth/callback`. Settles immediately (the SDK
+/// exchange already finished during bootstrap): recovery → AuthGate
+/// with recovery mode on (set-new-password), failed link → honest
+/// Urdu error with a way back to login, anything else → AuthGate.
+class AuthCallbackScreen extends ConsumerStatefulWidget {
+  const AuthCallbackScreen({
+    super.key,
+    this.params,
+    this.hasSessionOverride,
+  });
+
+  static const String routeName = '/auth/callback';
+
+  /// Test seam: defaults to the parameters captured at startup.
+  final AuthCallbackParams? params;
+
+  /// Test seam: defaults to the live Supabase session check.
+  final bool? hasSessionOverride;
+
+  @override
+  ConsumerState<AuthCallbackScreen> createState() => _AuthCallbackScreenState();
+}
+
+class _AuthCallbackScreenState extends ConsumerState<AuthCallbackScreen> {
+  bool _linkFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _settle());
+  }
+
+  bool get _hasSession {
+    if (widget.hasSessionOverride != null) return widget.hasSessionOverride!;
+    try {
+      return SupabaseService.isSignedIn;
+    } catch (_) {
+      // Supabase not initialised (should not happen past bootstrap):
+      // report no session so a code-bearing link fails honestly
+      // instead of crashing here.
+      return false;
+    }
+  }
+
+  void _settle() {
+    if (!mounted) return;
+    final outcome = resolveAuthCallback(
+      params: widget.params ?? _authCallbackParams,
+      hasSession: _hasSession,
+    );
+    switch (outcome) {
+      case AuthCallbackOutcome.recovery:
+        // The PASSWORD_RECOVERY event fired during initialize(),
+        // before AuthNotifier subscribed — set the same flag it would
+        // have set, then let AuthGate show set-new-password.
+        ref.read(passwordRecoveryModeProvider.notifier).state = true;
+        _goHome();
+      case AuthCallbackOutcome.goHome:
+        _goHome();
+      case AuthCallbackOutcome.linkFailed:
+        AppLogger().warning(
+          'auth callback link failed (expired/used/different browser)',
+        );
+        setState(() => _linkFailed = true);
+    }
+  }
+
+  void _goHome() {
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.primary,
+      // Scrollable: Nastaleeq line heights make the error copy tall,
+      // and a short landscape browser window must not overflow it.
+      body: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: _linkFailed ? _buildFailed() : _buildWaiting(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWaiting() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const CircularProgressIndicator(color: AppColors.goldLight),
+        const SizedBox(height: 24),
+        Text(
+          'تصدیق ہو رہی ہے…',
+          style: AppTypography.titleMedium.copyWith(color: AppColors.surface),
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFailed() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(
+          Icons.link_off,
+          size: 56,
+          color: AppColors.goldLight,
+        ),
+        const SizedBox(height: 24),
+        Text(
+          'یہ لنک کام نہیں کر رہا',
+          style: AppTypography.titleLarge.copyWith(color: AppColors.surface),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'لنک کی مدت ختم ہو گئی ہے، پہلے استعمال ہو چکا ہے، یا یہ اس '
+          'براؤزر میں کھولا گیا ہے جس سے پاس ورڈ ری سیٹ کی درخواست نہیں '
+          'کی گئی تھی۔ لاگ ان صفحے سے «پاس ورڈ بھول گئے؟» کے ذریعے نیا '
+          'لنک منگوائیں اور اسے اسی براؤزر میں کھولیں۔',
+          style: AppTypography.bodyLarge.copyWith(color: AppColors.surface),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 32),
+        FilledButton(
+          onPressed: _goHome,
+          child: const Text('لاگ ان صفحے پر جائیں'),
+        ),
+      ],
     );
   }
 }
