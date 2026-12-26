@@ -1,4 +1,39 @@
-# Web status — shell, auth routing, CI and hosting landed (2026-12-26)
+# Web status — DEPLOYED to Cloudflare Pages 2026-12-26 (owner «Bnaein»)
+
+## Deploy state (2026-12-26)
+
+- Built `flutter build web --release` at HEAD `5f3774a` with the real
+  `assets/.env` (gitignored; Supabase URL + **publishable** key —
+  the project's api-keys list has no legacy `anon` JWT, only
+  `sb_publishable_…` + `sb_secret_…`; the publishable key is the
+  public client key, RLS is the boundary). Bundle 49 MB, largest
+  file `main.dart.js` 8.5 MB — every file under the Pages 25 MB cap.
+- Cloudflare Pages project **`madrassa360-app`** created
+  (account `e02080377…`), deployed via `deploy_pages.py` (Wrangler),
+  48 files. Production: **https://madrassa360-app.pages.dev**
+  (deployment `56e186b1.madrassa360-app.pages.dev`).
+- Verified live by curl: `/` 200 with title «مدرسہ 360 — Madrassa
+  360», `/auth/callback` 200 SPA fallback, `sqlite3.wasm` 200
+  `application/wasm`, `main.dart.js`/`manifest.json`/
+  `drift_worker.js` 200, COOP `same-origin` + COEP `credentialless`
+  + nosniff + referrer-policy on every response.
+- **Not verified**: real-browser boot/login/OPFS/QR/PWA — no browser
+  in sandbox. Owner phone/PC browser pass still owed.
+- Custom domain `app.madrassa360.com` added to the Pages project
+  via API (status `initializing`, verification pending). DNS zone
+  is **not** on Cloudflare (JabraHost) and a wildcard currently
+  serves the WordPress main site at `app.madrassa360.com`. Owner
+  must add at JabraHost DNS: **CNAME `app` →
+  `madrassa360-app.pages.dev`** (overrides the wildcard for `app`
+  only). Domain is NOT live until that record exists and Pages
+  verification + certificate complete.
+- Supabase redirect allowlist still owed by owner (Dashboard →
+  Authentication → URL Configuration → Redirect URLs):
+  `https://app.madrassa360.com/auth/callback` (and, for testing
+  before DNS, `https://madrassa360-app.pages.dev/auth/callback`).
+  Until then web password-recovery e-mails fall back to Site URL.
+
+## Phase history (2026-12-26)
 
 Web phase, worker C (branch `web-c`): the web shell, auth-callback
 routing, a web compile-check CI job, and this document. The core/data
