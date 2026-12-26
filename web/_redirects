@@ -1,0 +1,8 @@
+# Cloudflare Pages SPA fallback.
+#
+# The app uses path URLs (usePathUrlStrategy), so deep links such as
+# /auth/callback (Supabase password-recovery redirect) and /master
+# must serve index.html and let the Flutter router take over.
+# Cloudflare Pages serves real static assets first; this rewrite only
+# catches paths with no matching file. See docs/WEB_STATUS.md.
+/* /index.html 200

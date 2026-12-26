@@ -1,35 +1,44 @@
 {
-    "name": "madrasa_360",
-    "short_name": "madrasa_360",
-    "start_url": ".",
+    "background_color": "#0F6B63",
+    "categories": [
+        "education",
+        "productivity"
+    ],
+    "description": "مدرسہ 360 — مدارس کے لیے مکمل انتظامی نظام: طلبہ، اساتذہ، حاضری، فیس اور امتحانات۔ Madrassa 360 — multi-tenant ERP for Islamic educational institutions.",
+    "dir": "rtl",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
-    "prefer_related_applications": false,
     "icons": [
         {
+            "purpose": "any",
+            "sizes": "192x192",
             "src": "icons/Icon-192.png",
-            "sizes": "192x192",
             "type": "image/png"
         },
         {
+            "purpose": "any",
+            "sizes": "512x512",
             "src": "icons/Icon-512.png",
-            "sizes": "512x512",
             "type": "image/png"
         },
         {
-            "src": "icons/Icon-maskable-192.png",
+            "purpose": "maskable",
             "sizes": "192x192",
-            "type": "image/png",
-            "purpose": "maskable"
+            "src": "icons/Icon-maskable-192.png",
+            "type": "image/png"
         },
         {
-            "src": "icons/Icon-maskable-512.png",
+            "purpose": "maskable",
             "sizes": "512x512",
-            "type": "image/png",
-            "purpose": "maskable"
+            "src": "icons/Icon-maskable-512.png",
+            "type": "image/png"
         }
-    ]
+    ],
+    "lang": "ur",
+    "name": "مدرسہ 360 — Madrassa 360",
+    "orientation": "any",
+    "prefer_related_applications": false,
+    "scope": ".",
+    "short_name": "مدرسہ 360",
+    "start_url": ".",
+    "theme_color": "#0F6B63"
 }
