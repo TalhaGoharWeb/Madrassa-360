@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -667,6 +667,8 @@ class _StaffFormState extends ConsumerState<_StaffForm>
   late String _department;
   DateTime? _joiningDate;
   XFile? _pickedPhoto;
+  // Preview bytes (web XFiles have no usable path for FileImage).
+  Uint8List? _pickedPhotoBytes;
   bool _saving = false;
   Map<String, Object?> _customEdited = {};
 
@@ -701,7 +703,14 @@ class _StaffFormState extends ConsumerState<_StaffForm>
 
   Future<void> _pickPhoto() async {
     final img = await pickGalleryImage(context);
-    if (img != null && mounted) setState(() => _pickedPhoto = img);
+    if (img == null) return;
+    final bytes = await img.readAsBytes();
+    if (mounted) {
+      setState(() {
+        _pickedPhoto = img;
+        _pickedPhotoBytes = bytes;
+      });
+    }
   }
 
   Future<void> _save() async {
@@ -736,12 +745,21 @@ class _StaffFormState extends ConsumerState<_StaffForm>
         ),
       );
       final saved = await ref.read(staffNotifierProvider.notifier).save(staff);
+      var photoFailed = false;
       if (_pickedPhoto != null) {
-        await ref
+        final path = await ref
             .read(staffNotifierProvider.notifier)
             .uploadPhoto(saved.id, _pickedPhoto!);
+        photoFailed = path == null;
       }
       if (!mounted) return;
+      // The record saved either way; say honestly when the photo
+      // did not (e.g. web with no connection to upload through).
+      if (photoFailed) {
+        showM360SnackBar(
+            context, 'ریکارڈ محفوظ ہو گیا، مگر تصویر اپ لوڈ نہیں ہو سکی',
+            isError: true);
+      }
       Navigator.of(context).pop(saved.name);
     } catch (e) {
       AppLogger().warning('_StaffFormState._save failed', error: e);
@@ -768,12 +786,12 @@ class _StaffFormState extends ConsumerState<_StaffForm>
                 children: [
                   // Sweep W2 (#4): photoUrl is a private-bucket
                   // storage path — PrivatePhotoAvatar signs it.
-                  if (_pickedPhoto != null)
+                  if (_pickedPhotoBytes != null)
                     CircleAvatar(
                       radius: 40,
                       backgroundColor:
                           context.fg(AppColors.primary.withValues(alpha: 0.1)),
-                      backgroundImage: FileImage(File(_pickedPhoto!.path)),
+                      backgroundImage: MemoryImage(_pickedPhotoBytes!),
                     )
                   else
                     PrivatePhotoAvatar(

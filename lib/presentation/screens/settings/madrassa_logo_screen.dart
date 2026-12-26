@@ -14,8 +14,6 @@
 /// ([cacheReportBranding]), and anywhere [TenantLogo] is used. When the
 /// toggle is off (or no logo is set) documents draw the neutral emblem.
 
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/services/image_pick.dart';
@@ -51,6 +49,8 @@ class _MadrassaLogoScreenState extends ConsumerState<MadrassaLogoScreen> {
       imageQuality: 90,
     );
     if (picked == null) return;
+    // Preview from bytes: a web XFile has no usable filesystem path.
+    final pickedBytes = await picked.readAsBytes();
 
     // Preview before upload — let the user confirm the image looks right.
     if (!mounted) return;
@@ -70,9 +70,8 @@ class _MadrassaLogoScreenState extends ConsumerState<MadrassaLogoScreen> {
                 border: Border.all(color: Theme.of(context).dividerColor),
               ),
               clipBehavior: Clip.antiAlias,
-              child: Image.file(
-                // ignore: avoid_unsafe_file_constructors
-                File(picked.path),
+              child: Image.memory(
+                pickedBytes,
                 fit: BoxFit.contain,
                 semanticLabel: 'مدرسے کا لوگو',
                 errorBuilder: (_, __, ___) => const Icon(

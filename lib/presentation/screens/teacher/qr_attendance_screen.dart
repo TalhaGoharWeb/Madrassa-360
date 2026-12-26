@@ -6,17 +6,22 @@
 /// sync queue), so scanning works offline.
 ///
 /// Honest limits, stated in UI:
-///   * Windows/desktop has no camera scanner plugin — the screen
-///     says so and offers manual code entry; the roster remains
-///     the fallback everywhere.
+///   * Windows/Linux desktop has no camera scanner plugin — the
+///     screen says so and offers manual code entry; the roster
+///     remains the fallback everywhere.
+///   * Web DOES scan: mobile_scanner 7.5.1 ships a web
+///     implementation (getUserMedia + BarcodeDetector, falling
+///     back to zxing-wasm). It needs a secure context (https or
+///     localhost) and camera permission; when the camera cannot
+///     open, the error state says so and manual entry remains.
 ///   * The QR checksum rejects foreign codes; it is not a
 ///     signature (see student_qr.dart).
 library;
 
 import 'dart:async';
-import 'dart:io' show Platform;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -75,7 +80,13 @@ class _QrAttendanceScreenState extends ConsumerState<QrAttendanceScreen> {
 
   bool get _cameraSupported =>
       widget.cameraSupportedOverride ??
-      (!kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS));
+      // kIsWeb first: defaultTargetPlatform reports the HOST OS in a
+      // browser. mobile_scanner supports web (see library doc);
+      // native gates unchanged (Android/iOS/macOS only).
+      (kIsWeb ||
+          defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
 
   AttendanceParams get _params => AttendanceParams(
         classId: widget.classId,
@@ -215,7 +226,10 @@ class _QrAttendanceScreenState extends ConsumerState<QrAttendanceScreen> {
                   },
                   errorBuilder: (context, error) => Center(
                     child: Text(
-                      'کیمرہ نہیں کھل سکا — اجازت چیک کریں یا نیچے کوڈ لکھیں',
+                      kIsWeb
+                          ? 'کیمرہ نہیں کھل سکا — براؤزر میں کیمرے کی اجازت '
+                              'چیک کریں یا نیچے کوڈ لکھیں'
+                          : 'کیمرہ نہیں کھل سکا — اجازت چیک کریں یا نیچے کوڈ لکھیں',
                       style: AppTypography.bodyMedium
                           .copyWith(color: Theme.of(context).colorScheme.error),
                     ),
@@ -230,9 +244,10 @@ class _QrAttendanceScreenState extends ConsumerState<QrAttendanceScreen> {
                 child: Text(
                   _cameraSupported
                       ? 'کیمرہ تیار ہو رہا ہے…'
-                      : 'اس آلے (کمپیوٹر) پر کیمرہ اسکین دستیاب نہیں — '
-                          'QR حاضری موبائل پر ہوگی۔ یہاں کوڈ لکھ کر بھی '
-                          'حاضری لگ سکتی ہے، یا فہرست سے لگائیں۔',
+                      : 'اس کمپیوٹر پر کیمرہ اسکین دستیاب نہیں — '
+                          'QR حاضری موبائل یا ویب براؤزر پر ہوگی۔ یہاں '
+                          'کوڈ لکھ کر بھی حاضری لگ سکتی ہے، یا فہرست '
+                          'سے لگائیں۔',
                 ),
               ),
             ),

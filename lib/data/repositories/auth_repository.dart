@@ -7,7 +7,6 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
@@ -15,6 +14,7 @@ import '../../core/services/supabase_service.dart';
 import '../../core/observability/app_logger.dart';
 import '../../core/utils/error_handler.dart';
 import '../../core/utils/network_timeout.dart';
+import 'network_error.dart';
 
 // ─────────────────────────────────────────────────────────────
 // User Role
@@ -225,20 +225,38 @@ String mapAuthErrorToUrdu(String message) {
 /// iOS registers it in Info.plist. The old hard-coded https callback
 /// opened a browser on Windows and never reached the app, so reset
 /// could not complete there. Android keeps the https App Link
-/// (manifest intent-filter for madrassa360.com/auth/callback) and
-/// web keeps https (a custom scheme means nothing in a browser).
+/// (manifest intent-filter for madrassa360.com/auth/callback).
 ///
-/// OWNER ACTION: both URLs must be in the Supabase project's Auth
-/// redirect allowlist (Dashboard → Authentication → URL
-/// Configuration), or Supabase silently falls back to the Site URL.
-/// macOS/Linux do not register the scheme yet — see
-/// docs/WINDOWS_BUILD.md (Wave D notes).
+/// Web returns to the SAME origin the app was served from
+/// (`<origin>/auth/callback`, [webOrigin] = Uri.base.origin) so a
+/// reset requested on the deployed web app — or a preview/staging
+/// origin — lands back in that deployment, not on the production
+/// marketing domain. Without a usable http(s) origin it falls back
+/// to the production https callback.
+///
+/// OWNER ACTION: every origin's `/auth/callback` URL (and the
+/// custom scheme) must be in the Supabase project's Auth redirect
+/// allowlist (Dashboard → Authentication → URL Configuration), or
+/// Supabase silently falls back to the Site URL. macOS/Linux do not
+/// register the scheme yet — see docs/WINDOWS_BUILD.md (Wave D
+/// notes).
 @visibleForTesting
 String passwordResetRedirectTo({
   required TargetPlatform platform,
   required bool isWeb,
+  String? webOrigin,
 }) {
-  if (isWeb || platform == TargetPlatform.android) {
+  if (isWeb) {
+    final origin = webOrigin?.trim() ?? '';
+    final parsed = Uri.tryParse(origin);
+    if (parsed != null &&
+        (parsed.scheme == 'https' || parsed.scheme == 'http') &&
+        parsed.host.isNotEmpty) {
+      return '$origin/auth/callback';
+    }
+    return 'https://madrassa360.com/auth/callback';
+  }
+  if (platform == TargetPlatform.android) {
     return 'https://madrassa360.com/auth/callback';
   }
   return 'io.supabase.madrasa360://login-callback';
@@ -283,16 +301,21 @@ class AuthRepository {
       throw AuthenticationException(userMessageUr: _mapAuthError(e.message));
     } on AuthenticationException {
       rethrow;
-    } on HandshakeException {
-      throw NetworkException(
-          userMessageUr: 'نیٹ ورک ہینڈشیک ناکام — برا کرم دوبارہ کوشش کریں');
-    } on TlsException {
-      throw NetworkException(
-          userMessageUr: 'SSL/TLS خرابی — سیکیورٹی کنکشن ناکام');
-    } on SocketException {
-      throw NetworkException(
-          userMessageUr: 'انٹرنیٹ کنکشن نہیں — برا کرم نیٹ ورک چیک کریں');
     } catch (e) {
+      // dart:io exception types do not exist on web (a failed fetch
+      // is an http ClientException there) — classify by predicate.
+      if (isHandshakeError(e)) {
+        throw NetworkException(
+            userMessageUr: 'نیٹ ورک ہینڈشیک ناکام — برا کرم دوبارہ کوشش کریں');
+      }
+      if (isTlsHandshakeError(e)) {
+        throw NetworkException(
+            userMessageUr: 'SSL/TLS خرابی — سیکیورٹی کنکشن ناکام');
+      }
+      if (isSocketOfflineError(e)) {
+        throw NetworkException(
+            userMessageUr: 'انٹرنیٹ کنکشن نہیں — برا کرم نیٹ ورک چیک کریں');
+      }
       // Phase 7: ErrorHandler.logError now routes to AppLogger (file log +
       // redaction); the duplicate debugPrint is removed to avoid double logging.
       ErrorHandler.logError(e, null);
@@ -341,16 +364,20 @@ class AuthRepository {
             redirectTo: passwordResetRedirectTo(
               platform: defaultTargetPlatform,
               isWeb: kIsWeb,
+              // Origin-based return on web (see passwordResetRedirectTo);
+              // Uri.base.origin is only meaningful in a browser.
+              webOrigin: kIsWeb ? Uri.base.origin : null,
             ),
           )
           .withNetworkTimeout();
     } on sb.AuthException catch (e) {
       AppLogger().warning('AuthRepository.sendPasswordReset failed', error: e);
       throw AuthenticationException(userMessageUr: _mapAuthError(e.message));
-    } on SocketException {
-      throw NetworkException(
-          userMessageUr: 'انٹرنیٹ کنکشن نہیں — برا کرم نیٹ ورک چیک کریں');
     } catch (e) {
+      if (isSocketOfflineError(e)) {
+        throw NetworkException(
+            userMessageUr: 'انٹرنیٹ کنکشن نہیں — برا کرم نیٹ ورک چیک کریں');
+      }
       // Phase 7: ErrorHandler.logError now routes to AppLogger (file log +
       // redaction); the duplicate debugPrint is removed to avoid double logging.
       ErrorHandler.logError(e, null);

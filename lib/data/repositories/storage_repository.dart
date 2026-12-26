@@ -5,7 +5,7 @@
 /// from the UI thread. Instead a photo (or any upload) flows through
 /// three decoupled steps:
 ///
-///   1. [stageFile] — copy the picked file into app-private storage
+///   1. [stagePhoto] — copy the picked bytes into app-private storage
 ///      (`<appSupport>/Madrassa360/uploads/<tenantId>/<fileName>`).
 ///   2. [enqueueUpload] / [enqueueDelete] — insert a row in the local
 ///      `pending_uploads` table (`op`: 'upload'/'delete', `status`:
@@ -23,42 +23,65 @@
 /// Holding the row behind the upload guarantees URL validity when the
 /// row lands. The `pending_uploads` row is the engine's unit of retry:
 /// byte upload → flip to 'done' → release dependent queue rows.
-
-import 'dart:io';
+///
+/// WEB: a browser has no app-private filesystem the sync engine could
+/// re-read, and this phase adds no IndexedDB byte store. [stagePhoto]
+/// therefore returns null on web and the caller uploads the bytes
+/// directly via [uploadBytesDirect] — the same direct-storage write
+/// the native fallback ultimately performs, just without the offline
+/// queue. If that direct upload fails (offline), the caller surfaces
+/// the failure; nothing claims the photo was queued.
 
 import 'package:drift/drift.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 import 'package:uuid/uuid.dart';
 
 import '../../data/local/app_database.dart';
 import '../../core/services/supabase_service.dart';
+import 'upload_staging.dart';
 
 class PendingUploadQueue {
   PendingUploadQueue._();
 
-  /// Copy [photo] into app-private staging:
+  /// Stage [photo]'s bytes in app-private storage:
   /// `<appSupport>/Madrassa360/uploads/<tenantId>/<fileName>`
-  /// (directories created as needed). Returns the staged [File].
-  static Future<File> stageFile(
+  /// (directories created as needed). Returns the staged path, or
+  /// null on web where staging is impossible (see library doc) —
+  /// the caller then uploads directly via [uploadBytesDirect].
+  static Future<String?> stagePhoto(
       String tenantId, XFile photo, String fileName) async {
-    final supportDir = await getApplicationSupportDirectory();
-    final dir =
-        Directory(p.join(supportDir.path, 'Madrassa360', 'uploads', tenantId));
-    await dir.create(recursive: true);
-    final staged = File(p.join(dir.path, fileName));
-    return File(photo.path).copy(staged.path);
+    final bytes = await photo.readAsBytes();
+    return stageUploadBytes(
+        tenantId: tenantId, fileName: fileName, bytes: bytes);
+  }
+
+  /// Upload [bytes] straight to [bucket]/[destPath] (upsert — the
+  /// same write the sync engine performs for a staged upload).
+  /// This is the web fallback when [stagePhoto] returns null; it
+  /// throws on failure so the caller can report honestly instead
+  /// of pointing a DB row at bytes that never landed.
+  static Future<void> uploadBytesDirect({
+    required String bucket,
+    required String destPath,
+    required Uint8List bytes,
+  }) async {
+    await SupabaseService.client.storage.from(bucket).uploadBinary(
+          destPath,
+          bytes,
+          fileOptions: const FileOptions(upsert: true),
+        );
   }
 
   /// Insert an upload job into `pending_uploads` (status 'pending') and
   /// return the upload id. Callers stamp this id as `_pending_upload_id`
   /// in the queued payload of the DB row that will reference the file's
   /// public URL, so the engine uploads the bytes BEFORE pushing that row.
+  /// [localPath] is the staged file's path (from [stagePhoto]).
   static Future<String> enqueueUpload(
     AppDatabase db, {
     required String tenantId,
-    required File stagedFile,
+    required String localPath,
     required String bucket,
     required String destPath,
   }) async {
@@ -70,7 +93,7 @@ class PendingUploadQueue {
       variables: [
         Variable.withString(id),
         Variable.withString(tenantId),
-        Variable.withString(stagedFile.path),
+        Variable.withString(localPath),
         Variable.withString(bucket),
         Variable.withString(destPath),
         Variable.withString('upload'),

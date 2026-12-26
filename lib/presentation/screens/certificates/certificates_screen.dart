@@ -12,12 +12,10 @@
 ///
 /// Renders inside the single [AppShell] via [ShellPageBody].
 
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:uuid/uuid.dart';
 
@@ -41,6 +39,7 @@ import '../../../data/local/database_provider.dart';
 import 'verify_certificate_screen.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/tenant_branding_provider.dart';
+import '../../../services/file_save.dart';
 import '../../shell/shell_page_body.dart';
 import '../daily_records/daily_record_widgets.dart';
 
@@ -629,15 +628,19 @@ class _DocumentsFormState extends ConsumerState<_DocumentsForm>
     final bytes = await _generate();
     if (bytes == null) return;
     try {
-      final dir = await getApplicationDocumentsDirectory();
-      final file = File('${dir.path}/${_fileName('pdf')}');
-      await file.writeAsBytes(bytes);
+      // Native: documents dir. Web: browser download of the bytes.
+      final savedTo = await saveGeneratedFile(
+        fileName: _fileName('pdf'),
+        bytes: bytes,
+        mimeType: 'application/pdf',
+      );
       // WIN-M: show WHERE it saved — a bare "done" left Windows users
       // hunting through Documents/AppData for the file.
       if (mounted) {
         setState(() {
-          _notice = 'محفوظ ہو گئی: ${file.path}';
-          _noticeIsError = false;
+          _notice =
+              savedTo == null ? 'محفوظ نہیں ہوئی' : 'محفوظ ہو گئی: $savedTo';
+          _noticeIsError = savedTo == null;
         });
       }
     } catch (e) {
