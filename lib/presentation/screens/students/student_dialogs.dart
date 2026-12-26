@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide DateUtils;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -372,15 +372,21 @@ class StudentDialogs {
       final saved =
           await ref.read(studentNotifierProvider.notifier).save(student);
       final photoToUpload = pickedPhoto;
+      var photoFailed = false;
       if (photoToUpload != null) {
-        await ref
+        final path = await ref
             .read(studentNotifierProvider.notifier)
             .uploadPhoto(saved.id, photoToUpload);
+        photoFailed = path == null;
       }
       if (dialogContext.mounted) Navigator.pop(dialogContext); // close dialog
       if (screenContext.mounted) {
-        showM360SnackBar(screenContext,
-            '${saved.name} کا داخلہ کامیابی سے ہو گیا (رول نمبر ${saved.rollNo})');
+        showM360SnackBar(
+            screenContext,
+            photoFailed
+                ? '${saved.name} کا داخلہ ہو گیا، مگر تصویر اپ لوڈ نہیں ہو سکی'
+                : '${saved.name} کا داخلہ کامیابی سے ہو گیا (رول نمبر ${saved.rollNo})',
+            isError: photoFailed);
       }
     } on DuplicateStudentException catch (e) {
       AppLogger()
@@ -581,17 +587,23 @@ class StudentDialogs {
                               .read(studentNotifierProvider.notifier)
                               .save(updated);
                           final photoToUpload = pickedPhoto;
+                          var photoFailed = false;
                           if (photoToUpload != null) {
-                            await ref
+                            final path = await ref
                                 .read(studentNotifierProvider.notifier)
                                 .uploadPhoto(saved.id, photoToUpload);
+                            photoFailed = path == null;
                           }
                           if (dialogContext.mounted) {
                             Navigator.pop(dialogContext); // close dialog
                           }
                           if (screenContext.mounted) {
-                            showM360SnackBar(screenContext,
-                                '${saved.name} کی معلومات ترمیم کر دی گئیں');
+                            showM360SnackBar(
+                                screenContext,
+                                photoFailed
+                                    ? '${saved.name} کی معلومات ترمیم ہو گئیں، مگر تصویر اپ لوڈ نہیں ہو سکی'
+                                    : '${saved.name} کی معلومات ترمیم کر دی گئیں',
+                                isError: photoFailed);
                           }
                         } on DuplicateStudentException catch (e) {
                           AppLogger().warning(
@@ -996,7 +1008,7 @@ class StudentDialogs {
 // Private UI helpers for the dialogs
 // ─────────────────────────────────────────────────────────────
 
-class _PhotoPicker extends StatelessWidget {
+class _PhotoPicker extends StatefulWidget {
   final String? currentPhotoUrl;
   final String fallbackLetter;
   final XFile? pickedPhoto;
@@ -1010,24 +1022,64 @@ class _PhotoPicker extends StatelessWidget {
   });
 
   @override
+  State<_PhotoPicker> createState() => _PhotoPickerState();
+}
+
+class _PhotoPickerState extends State<_PhotoPicker> {
+  // Preview bytes for the picked photo — a web XFile has no usable
+  // filesystem path, so FileImage(File(path)) cannot work there.
+  Uint8List? _pickedBytes;
+  XFile? _bytesFor;
+
+  @override
+  void didUpdateWidget(_PhotoPicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _loadBytes();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBytes();
+  }
+
+  void _loadBytes() {
+    final picked = widget.pickedPhoto;
+    if (picked == null) {
+      _pickedBytes = null;
+      _bytesFor = null;
+      return;
+    }
+    if (identical(picked, _bytesFor)) return;
+    _bytesFor = picked;
+    picked.readAsBytes().then((bytes) {
+      if (mounted && identical(_bytesFor, picked)) {
+        setState(() => _pickedBytes = bytes);
+      }
+    }).catchError((Object e) {
+      AppLogger().warning('student photo preview read failed', error: e);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     // Sweep W2 (#4): currentPhotoUrl is a private-bucket storage
     // path — PrivatePhotoAvatar signs it; a freshly picked file
-    // still previews directly.
+    // still previews directly (from its bytes).
     final fallback = Text(
-      fallbackLetter.isEmpty ? '؟' : fallbackLetter,
+      widget.fallbackLetter.isEmpty ? '؟' : widget.fallbackLetter,
       style: AppTypography.headingMedium
           .copyWith(color: context.fg(AppColors.primary)),
     );
-    final Widget avatar = pickedPhoto != null
+    final Widget avatar = _pickedBytes != null
         ? CircleAvatar(
             radius: 40,
             backgroundColor:
                 context.fg(AppColors.primary.withValues(alpha: 0.1)),
-            backgroundImage: FileImage(File(pickedPhoto!.path)),
+            backgroundImage: MemoryImage(_pickedBytes!),
           )
         : PrivatePhotoAvatar(
-            photoRef: currentPhotoUrl,
+            photoRef: widget.currentPhotoUrl,
             kind: PhotoKind.student,
             radius: 40,
             maxSize: 256,
@@ -1041,7 +1093,7 @@ class _PhotoPicker extends StatelessWidget {
           final img = await pickGalleryImage(context);
           // Dialog may have closed while picking; onPicked
           // setStates the dialog's StatefulBuilder.
-          if (img != null && context.mounted) onPicked(img);
+          if (img != null && context.mounted) widget.onPicked(img);
         },
         child: Stack(
           children: [

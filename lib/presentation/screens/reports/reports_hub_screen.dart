@@ -3,18 +3,20 @@
 ///
 /// All generation runs through the REAL [ReportsService] against the LOCAL
 /// database (offline-first) — no parallel implementation. PDF preview/print/
-/// share use the `printing` package; files are saved with `path_provider`.
+/// share use the `printing` package (web-capable: print dialog /
+/// browser download); saving writes to the documents directory on
+/// native and downloads the bytes in the browser on web
+/// (services/file_save.dart).
 /// Generation feedback is honest: loading state while generating, inline
 /// error notices on failure, and success is only ever reported after the
 /// service actually returns bytes / writes the file.
 
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -29,6 +31,7 @@ import '../../../core/reports/reports_service.dart';
 import '../../../core/services/tenant_context.dart';
 import '../../../data/local/app_database.dart';
 import '../../../data/local/database_provider.dart';
+import '../../../services/file_save.dart';
 import '../../shell/shell_page_body.dart';
 
 /// رپورٹس
@@ -345,14 +348,19 @@ class _ReportFilterSheetState extends ConsumerState<_ReportFilterSheet> {
 
   void _savePdf() => _run(() async {
         final bytes = await _service.generatePdf(_def.id, _params());
-        final dir = await getApplicationDocumentsDirectory();
-        final file = File('${dir.path}/${_fileName('pdf')}');
-        await file.writeAsBytes(bytes);
+        // Native: documents dir. Web: browser download of the bytes.
+        final savedTo = await saveGeneratedFile(
+          fileName: _fileName('pdf'),
+          bytes: bytes,
+          mimeType: 'application/pdf',
+        );
         if (mounted) {
           setState(() {
-            // WIN-M: show the full path, not a bare "saved".
-            _notice = 'محفوظ ہو گئی: ${file.path}';
-            _noticeIsError = false;
+            // WIN-M: show WHERE it saved, not a bare "saved"
+            // (full path native, file name for a web download).
+            _notice =
+                savedTo == null ? 'محفوظ نہیں ہوئی' : 'محفوظ ہو گئی: $savedTo';
+            _noticeIsError = savedTo == null;
           });
         }
       });
@@ -360,14 +368,28 @@ class _ReportFilterSheetState extends ConsumerState<_ReportFilterSheet> {
   void _shareCsv() => _run(() async {
         final csv = await _service.generateCsv(_def.id, _params());
         // generateCsv already prefixes the UTF-8 BOM.
-        await Printing.sharePdf(
-          bytes: utf8.encode(csv),
-          filename: _fileName('csv'),
-        );
+        final bytes = Uint8List.fromList(utf8.encode(csv));
+        if (kIsWeb) {
+          // Printing.sharePdf on web downloads a PDF-typed blob;
+          // save with the real CSV type/name instead.
+          await saveGeneratedFile(
+              fileName: _fileName('csv'), bytes: bytes, mimeType: 'text/csv');
+          return;
+        }
+        await Printing.sharePdf(bytes: bytes, filename: _fileName('csv'));
       });
 
   void _shareXlsx() => _run(() async {
         final bytes = await _service.generateXlsx(_def.id, _params());
+        if (kIsWeb) {
+          await saveGeneratedFile(
+            fileName: _fileName('xlsx'),
+            bytes: bytes,
+            mimeType:
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          );
+          return;
+        }
         await Printing.sharePdf(bytes: bytes, filename: _fileName('xlsx'));
       });
 

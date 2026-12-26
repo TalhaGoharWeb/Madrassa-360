@@ -31,7 +31,6 @@
 /// Public method signatures are IDENTICAL to the previous implementation.
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -45,6 +44,7 @@ import '../../data/local/app_database.dart' hide SyncQueue;
 import '../../core/sync/sync_engine.dart';
 import '../../core/services/supabase_service.dart';
 import '../models/fee.dart';
+import 'network_error.dart';
 import '../models/finance.dart';
 
 // ─────────────────────────────────────────────
@@ -827,19 +827,23 @@ class LocalFeeRepository implements IFeeRepository {
         'p_collected_by': userId,
       }).timeout(const Duration(seconds: 30));
       return _parsePaymentResult(res as Map<String, dynamic>);
-    } on SocketException catch (e) {
-      AppLogger().warning('LocalFeeRepository.applyPayment failed', error: e);
-      // Definitely offline: queue for the sync engine.
-      return _enqueuePayment(
-        feeId: feeId,
-        studentId: studentId,
-        amountPaisa: amountPaisa,
-        tenantId: tenantId,
-        idempotencyKey: key,
-        userId: userId,
-        paymentMethod: paymentMethod,
-      );
-    } on TimeoutException catch (e) {
+    } catch (e) {
+      // Web has no dart:io SocketException — isSocketOfflineError
+      // classifies the browser fetch failure the same way.
+      if (isSocketOfflineError(e)) {
+        AppLogger().warning('LocalFeeRepository.applyPayment failed', error: e);
+        // Definitely offline: queue for the sync engine.
+        return _enqueuePayment(
+          feeId: feeId,
+          studentId: studentId,
+          amountPaisa: amountPaisa,
+          tenantId: tenantId,
+          idempotencyKey: key,
+          userId: userId,
+          paymentMethod: paymentMethod,
+        );
+      }
+      if (e is! TimeoutException) rethrow;
       AppLogger().warning('LocalFeeRepository.applyPayment failed', error: e);
       // Ambiguous: the RPC may have applied. Check by key before queuing.
       // The probe is scoped by fee as well as key (REG-P3-022): the

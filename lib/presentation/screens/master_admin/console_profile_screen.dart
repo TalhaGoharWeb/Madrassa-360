@@ -10,7 +10,7 @@
 /// edited name/phone/photo, and the shared [localProfileNameProvider] is
 /// updated on save so every display-name chip refreshes immediately.
 
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +22,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/design/m360.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../services/profile_photo_store.dart';
 
 class ConsoleProfileScreen extends ConsumerStatefulWidget {
   const ConsoleProfileScreen({super.key, this.role});
@@ -37,10 +38,11 @@ class ConsoleProfileScreen extends ConsumerStatefulWidget {
 class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
   // Same keys as ProfileScreen so both screens share one profile store.
   static const _kPhone = 'profile_phone';
-  static const _kPhoto = 'profile_photo_path';
 
   String _phone = '';
-  String? _photoPath;
+  // Photo bytes (bytes-based store — a file path means nothing
+  // on web; see profile_photo_store.dart).
+  Uint8List? _photoBytes;
   bool _loading = true;
 
   @override
@@ -51,28 +53,35 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
 
   Future<void> _loadProfile() async {
     final prefs = await SharedPreferences.getInstance();
+    final photoBytes = await loadProfilePhotoBytes();
     if (!mounted) return;
     setState(() {
       _phone = prefs.getString(_kPhone) ?? '';
-      _photoPath = prefs.getString(_kPhoto);
+      _photoBytes = photoBytes;
       _loading = false;
     });
   }
 
-  Future<void> _saveProfile(
-      String name, String phone, String? photoPath) async {
+  /// Returns false only when a newly picked photo could not be
+  /// persisted (e.g. browser storage quota).
+  Future<bool> _saveProfile(
+      String name, String phone, Uint8List? photoBytes) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(kLocalProfileNameKey, name);
     await prefs.setString(_kPhone, phone);
-    if (photoPath != null) await prefs.setString(_kPhoto, photoPath);
+    var photoSaved = true;
+    if (photoBytes != null && !identical(photoBytes, _photoBytes)) {
+      photoSaved = await saveProfilePhotoBytes(photoBytes);
+    }
     // Keep the shared display-name provider in sync so every chip and
     // greeting refreshes without a restart.
     ref.read(localProfileNameProvider.notifier).state = name;
-    if (!mounted) return;
+    if (!mounted) return photoSaved;
     setState(() {
       _phone = phone;
-      if (photoPath != null) _photoPath = photoPath;
+      if (photoBytes != null && photoSaved) _photoBytes = photoBytes;
     });
+    return photoSaved;
   }
 
   String get _roleLabel => widget.role == 'platform_owner' ? 'مالک' : 'منتظم';
@@ -126,10 +135,14 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                                       width: 3),
                                 ),
                                 child: ClipOval(
-                                  child: _photoPath != null
-                                      ? Image.file(File(_photoPath!),
+                                  child: _photoBytes != null
+                                      ? Image.memory(_photoBytes!,
                                           fit: BoxFit.cover,
-                                          semanticLabel: 'پروفائل تصویر')
+                                          semanticLabel: 'پروفائل تصویر',
+                                          errorBuilder: (_, __, ___) =>
+                                              const Icon(Icons.person,
+                                                  size: 48,
+                                                  color: AppColors.surface))
                                       : initial.isNotEmpty
                                           ? Center(
                                               child: Text(
@@ -257,7 +270,7 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
     final nameCtrl = TextEditingController(text: currentDisplayName);
     final phoneCtrl =
         TextEditingController(text: _phone.isNotEmpty ? _phone : user?.phone);
-    String? tempPhotoPath = _photoPath;
+    Uint8List? tempPhotoBytes = _photoBytes;
 
     showModalBottomSheet(
       context: context,
@@ -300,9 +313,11 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                   child: GestureDetector(
                     onTap: () async {
                       final picked = await pickGalleryImage(context);
+                      if (picked == null) return;
+                      final bytes = await picked.readAsBytes();
                       // Sheet may have closed while picking.
-                      if (picked != null && sheetContext.mounted) {
-                        setSheetState(() => tempPhotoPath = picked.path);
+                      if (sheetContext.mounted) {
+                        setSheetState(() => tempPhotoBytes = bytes);
                       }
                     },
                     child: Stack(
@@ -312,10 +327,10 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                           radius: 50,
                           backgroundColor:
                               AppColors.primary.withValues(alpha: 0.1),
-                          backgroundImage: tempPhotoPath != null
-                              ? FileImage(File(tempPhotoPath!)) as ImageProvider
+                          backgroundImage: tempPhotoBytes != null
+                              ? MemoryImage(tempPhotoBytes!)
                               : null,
-                          child: tempPhotoPath == null
+                          child: tempPhotoBytes == null
                               ? Icon(Icons.person,
                                   size: 45,
                                   color: context.fg(AppColors.primary))
@@ -356,9 +371,15 @@ class _ConsoleProfileScreenState extends ConsumerState<ConsoleProfileScreen> {
                     final name = nameCtrl.text.trim();
                     final phone = phoneCtrl.text.trim();
                     Navigator.pop(sheetContext);
-                    await _saveProfile(name, phone, tempPhotoPath);
+                    final photoSaved =
+                        await _saveProfile(name, phone, tempPhotoBytes);
                     if (!context.mounted) return;
-                    showM360SnackBar(context, 'پروفائل محفوظ کر دیا گیا');
+                    showM360SnackBar(
+                        context,
+                        photoSaved
+                            ? 'پروفائل محفوظ کر دیا گیا'
+                            : 'پروفائل محفوظ ہو گیا، مگر تصویر محفوظ نہیں ہو سکی',
+                        isError: !photoSaved);
                   },
                 ),
                 const SizedBox(height: 8),

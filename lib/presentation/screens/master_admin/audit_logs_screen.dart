@@ -13,10 +13,11 @@
 /// tenant's rows, and `tenant_id` NULL (platform-level) rows are visible
 /// to platform admins only. This screen never bypasses RLS.
 
-import 'dart:io';
+import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -30,6 +31,7 @@ import '../../../core/reports/documents/audit_log_report.dart';
 import '../../../core/reports/export/csv_export.dart';
 import '../../../core/reports/export/tabular_data.dart';
 import '../../../core/utils/audit_urdu.dart';
+import '../../../services/file_save.dart';
 import 'audit_export.dart';
 import 'widgets/ma_widgets.dart';
 
@@ -410,12 +412,20 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
             headers: headers,
             rows: data),
       ]);
-      final dir = await getApplicationDocumentsDirectory();
-      final file = File('${dir.path}/audit-log-${_stamp()}.csv');
-      await file.writeAsString(csv);
+      // Native: documents dir + path shown. Web: browser download
+      // of the bytes (no documents directory exists there).
+      final savedTo = await saveGeneratedFile(
+        fileName: 'audit-log-${_stamp()}.csv',
+        bytes: Uint8List.fromList(utf8.encode(csv)),
+        mimeType: 'text/csv',
+      );
       if (mounted) {
         showM360SnackBar(
-            context, 'CSV محفوظ ہو گئی (${data.length} ریکارڈ): ${file.path}');
+            context,
+            savedTo == null
+                ? 'CSV محفوظ نہیں ہوئی'
+                : 'CSV محفوظ ہو گئی (${data.length} ریکارڈ): $savedTo',
+            isError: savedTo == null);
       }
     } catch (e) {
       AppLogger().warning('_AuditLogsScreenState._exportCsv failed', error: e);
@@ -450,16 +460,27 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
         rows: data,
         filterSummaryUr: _filterSummaryUr(),
       );
-      final dir = await getApplicationDocumentsDirectory();
-      final file = File('${dir.path}/audit-log-${_stamp()}.pdf');
-      await file.writeAsBytes(bytes);
+      final savedTo = await saveGeneratedFile(
+        fileName: 'audit-log-${_stamp()}.pdf',
+        bytes: bytes,
+        mimeType: 'application/pdf',
+      );
       // System share sheet (existing pattern from the certificates
       // screen); the saved file is the real artifact either way.
-      await Printing.sharePdf(
-          bytes: bytes, filename: 'audit-log-${_stamp()}.pdf');
+      // On web the save above already downloaded the bytes and
+      // Printing.sharePdf is itself a browser download — calling
+      // both would download the same PDF twice.
+      if (!kIsWeb) {
+        await Printing.sharePdf(
+            bytes: bytes, filename: 'audit-log-${_stamp()}.pdf');
+      }
       if (mounted) {
         showM360SnackBar(
-            context, 'PDF محفوظ ہو گئی (${data.length} ریکارڈ): ${file.path}');
+            context,
+            savedTo == null
+                ? 'PDF محفوظ نہیں ہوئی'
+                : 'PDF محفوظ ہو گئی (${data.length} ریکارڈ): $savedTo',
+            isError: savedTo == null);
       }
     } catch (e) {
       AppLogger().warning('_AuditLogsScreenState._exportPdf failed', error: e);

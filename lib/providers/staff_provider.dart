@@ -1,8 +1,6 @@
 /// عملہ پروائیڈر
 /// Staff Provider — repository-backed state management
 
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../core/observability/app_logger.dart';
@@ -78,7 +76,11 @@ class StaffNotifier extends AsyncNotifier<void> {
   /// URL never rendered, display signs the path). Online via the
   /// upload-image Edge Function; offline / not-yet-synced via the
   /// staged `pending_uploads` queue ('_pending_upload_id' holds
-  /// the row push until the bytes land). Returns the storage path.
+  /// the row push until the bytes land). On web there is no staging
+  /// filesystem, so the fallback uploads the bytes directly; if
+  /// that fails the photo is NOT saved and null is returned (the
+  /// caller tells the user — never a silent "queued" claim).
+  /// Returns the storage path.
   Future<String?> uploadPhoto(String staffId, XFile photo) async {
     final tenantId = ref.read(currentTenantIdProvider);
     if (tenantId == null) return null;
@@ -105,16 +107,33 @@ class StaffNotifier extends AsyncNotifier<void> {
           final ext = photo.name.split('.').last.toLowerCase();
           path = photoStoragePath(PhotoKind.staff,
               tenantId: tenantId, entityId: staffId, extension: ext);
-          final File staged = await PendingUploadQueue.stageFile(
+          final stagedPath = await PendingUploadQueue.stagePhoto(
               tenantId, photo, '$staffId.$ext');
-          final db = ref.read(appDatabaseProvider);
-          uploadId = await PendingUploadQueue.enqueueUpload(
-            db,
-            tenantId: tenantId,
-            stagedFile: staged,
-            bucket: PhotoKind.staff.bucket,
-            destPath: path,
-          );
+          if (stagedPath != null) {
+            final db = ref.read(appDatabaseProvider);
+            uploadId = await PendingUploadQueue.enqueueUpload(
+              db,
+              tenantId: tenantId,
+              localPath: stagedPath,
+              bucket: PhotoKind.staff.bucket,
+              destPath: path,
+            );
+          } else {
+            // Web: no offline staging — upload the bytes now or
+            // fail honestly (row must not point at missing bytes).
+            try {
+              await PendingUploadQueue.uploadBytesDirect(
+                bucket: PhotoKind.staff.bucket,
+                destPath: path,
+                bytes: await photo.readAsBytes(),
+              );
+            } catch (e) {
+              AppLogger().warning(
+                  'StaffNotifier.uploadPhoto web direct upload failed',
+                  error: e);
+              return null;
+            }
+          }
       }
       await repo.upsertStaff(existing.copyWith(photoUrl: path),
           tenantId: tenantId, pendingUploadId: uploadId);

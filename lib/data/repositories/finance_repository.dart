@@ -49,7 +49,6 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -63,6 +62,7 @@ import '../../core/utils/network_timeout.dart';
 import '../../core/utils/paged_query.dart';
 import '../models/finance.dart';
 import '../../core/services/supabase_service.dart';
+import 'network_error.dart';
 
 // ─────────────────────────────────────────────
 // Interface (unchanged)
@@ -731,13 +731,17 @@ class LocalFinanceRepository implements IFinanceRepository {
         totalPaisa: invoice.total,
       );
       return invoice;
-    } on SocketException catch (e) {
-      AppLogger()
-          .warning('LocalFinanceRepository.createInvoice failed', error: e);
-      // Definitely offline: queue atomically (below).
-      return _createInvoiceOffline(inv, items,
-          tenantId: tenantId, invoiceId: invoiceId);
-    } on TimeoutException catch (e) {
+    } catch (e) {
+      // Web has no dart:io SocketException — isSocketOfflineError
+      // classifies the browser fetch failure the same way.
+      if (isSocketOfflineError(e)) {
+        AppLogger()
+            .warning('LocalFinanceRepository.createInvoice failed', error: e);
+        // Definitely offline: queue atomically (below).
+        return _createInvoiceOffline(inv, items,
+            tenantId: tenantId, invoiceId: invoiceId);
+      }
+      if (e is! TimeoutException) rethrow;
       AppLogger()
           .warning('LocalFinanceRepository.createInvoice failed', error: e);
       // Ambiguous: the RPC may have applied. Probe by id first.
