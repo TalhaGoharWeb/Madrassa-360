@@ -183,6 +183,14 @@ void main() {
     test('normal entity local-newer already_exists rebases as update',
         () async {
       final db = _openDb();
+      // Clock-relative stamps (wave_c pattern): the engine samples
+      // real localNow and corrects the local edit onto the server
+      // clock via server_time, so fixed calendar dates rot as real
+      // time passes — a scripted server_time in the past reads as a
+      // device clock days ahead and the corrected local edit stops
+      // being newer than the server row. Keep the original gaps:
+      // server edited 13d ago, local edit 1d ago, server_time now.
+      final serverNow = DateTime.now().toUtc();
       final transport = _FakeTransport()
         ..script.addAll([
           {
@@ -192,10 +200,12 @@ void main() {
             'server_row': {
               'id': 's1',
               'revision': 2,
-              'updated_at': '2026-12-01T00:00:00Z',
+              'updated_at': serverNow
+                  .subtract(const Duration(days: 13))
+                  .toIso8601String(),
             },
             'financial': false,
-            'server_time': '2026-12-14T00:00:00Z',
+            'server_time': serverNow.toIso8601String(),
           },
           {'ok': true, 'new_revision': 3},
         ]);
@@ -206,10 +216,11 @@ void main() {
           tenantId: _tenant,
           indexed: const {'name': 'A'},
           data: const {'id': 's1', 'name': 'A'});
-      await _enqueue(db,
-          entity: 'students',
-          entityId: 's1',
-          payload: {'name': 'A', 'updated_at': '2026-12-13T00:00:00Z'});
+      await _enqueue(db, entity: 'students', entityId: 's1', payload: {
+        'name': 'A',
+        'updated_at':
+            serverNow.subtract(const Duration(days: 1)).toIso8601String(),
+      });
 
       await engine.pushOnce();
 
