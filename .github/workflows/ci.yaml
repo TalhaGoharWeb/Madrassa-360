@@ -16,6 +16,15 @@ on:
 permissions:
   contents: read
 
+# CI cost trim (Wave G): a newer push/PR update cancels the stale run
+# for the same branch+event instead of paying for both (event is in
+# the group so a branch push never cancels the PR's own checks).
+# Tag refs are exempt — when release.yaml calls this workflow the
+# ref is the release tag and cancelling mid-release would fail it.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 env:
   FLUTTER_VERSION: '3.47.5'
 
@@ -23,6 +32,7 @@ jobs:
   analyze:
     name: flutter analyze
     runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - name: Set up Flutter
@@ -38,6 +48,7 @@ jobs:
   format:
     name: dart format check
     runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - name: Set up Flutter
@@ -55,6 +66,7 @@ jobs:
   test:
     name: flutter test
     runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - name: Set up Flutter
@@ -70,6 +82,7 @@ jobs:
   mock-guard:
     name: no-mock-data guard
     runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - name: Set up Flutter
@@ -83,6 +96,7 @@ jobs:
   error-guard:
     name: no-raw-error guard
     runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - name: Set up Flutter
@@ -96,12 +110,18 @@ jobs:
   sql:
     name: validate Supabase migrations (pglast)
     runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Cache pip downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-pglast-${{ runner.os }}
       - name: Install pglast
         run: pip install pglast
       - name: Parse every migration with libpg_query
@@ -120,12 +140,19 @@ jobs:
   deno:
     name: Deno check + lint (Edge Functions)
     runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Cache Deno dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/deno
+          key: deno-${{ hashFiles('supabase/functions/**/*.ts') }}
+          restore-keys: deno-
       - name: Check and lint every function
         run: |
           set -euo pipefail
@@ -147,12 +174,19 @@ jobs:
   deno-test:
     name: Deno unit tests (Edge Functions)
     runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Cache Deno dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/deno
+          key: deno-${{ hashFiles('supabase/functions/**/*.ts') }}
+          restore-keys: deno-
       # REG-P2-037: black-box tests spawn each real function (Deno.serve
       # on :8000) against an in-process stub Supabase — no live
       # credentials, no network beyond the esm.sh supabase-js import
@@ -172,6 +206,7 @@ jobs:
   integration-test:
     name: flutter integration test (full tenant flow)
     runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       # REG-P2-038: `flutter test integration_test/` runs the test on the
@@ -203,6 +238,7 @@ jobs:
   version-consistency:
     name: version copies consistent
     runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
       - run: python3 tool/check_versions.py
@@ -215,6 +251,7 @@ jobs:
     # fake-green job would lie.
     name: windows compile check
     runs-on: windows-2025
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - name: Install unzip (flutter-action prerequisite)
@@ -236,3 +273,41 @@ jobs:
         env:
           CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: flutter build windows --debug
+
+  android-compile:
+    # Wave G (audit Area 6): Android was never compile-checked in CI,
+    # so a Gradle/plugin/manifest break was only found at release
+    # time. Debug APK with a dummy .env (compile proof only, debug
+    # signing, never shipped) — same contract as windows-compile.
+    name: android compile check
+    runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - name: Dummy assets/.env (compile check only)
+        run: |
+          mkdir -p assets
+          printf 'SUPABASE_URL=https://example.invalid\nSUPABASE_ANON_KEY=dummy\n' > assets/.env
+      - run: flutter pub get --enforce-lockfile
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - name: Build Android (debug, compile check)
+        run: flutter build apk --debug

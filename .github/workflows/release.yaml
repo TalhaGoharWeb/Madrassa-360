@@ -15,15 +15,25 @@ on:
     tags:
       - 'v*'
 
-# Minimal permissions: write releases, read artifacts. Nothing else.
+# Minimal permissions: write releases; actions: write because the
+# called build workflows declare actions: write (artifact upload) and
+# a caller must grant at least what a reusable workflow requests —
+# a read-only grant here made the called jobs fail (NEW-C1).
 permissions:
   contents: write
-  actions: read
+  actions: write
+
+# Never cancel a release in flight; a duplicate tag run queues behind
+# the first instead of racing it to publish.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   verify-version:
     name: Verify tag matches version.json
     runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - name: Check tag matches version.json
@@ -41,21 +51,25 @@ jobs:
     name: Full CI suite
     needs: verify-version
     uses: ./.github/workflows/ci.yaml
+    secrets: inherit
 
   build-windows:
     name: Windows installer
     needs: [verify-version, ci]
     uses: ./.github/workflows/build-windows.yaml
+    secrets: inherit
 
   build-android:
     name: Android APK + AAB
     needs: [verify-version, ci]
     uses: ./.github/workflows/build-android.yaml
+    secrets: inherit
 
   publish:
     name: Create GitHub Release
     needs: [build-windows, build-android]
     runs-on: ubuntu-24.04  # pinned (WIN-M): -latest drift broke builds twice
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
         with:

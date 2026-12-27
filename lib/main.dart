@@ -14,6 +14,7 @@ import 'core/observability/app_logger.dart';
 import 'core/observability/health_metrics.dart';
 import 'core/platform/exit_confirmation.dart';
 import 'core/platform/window_chrome.dart';
+import 'core/update/app_version.dart';
 import 'core/update/update_service.dart';
 import 'core/services/storage_service.dart';
 import 'core/services/supabase_service.dart';
@@ -56,9 +57,9 @@ import 'presentation/screens/master_admin/master_admin_shell.dart';
 /// screen) to a crash screen. [CrashScreen] is only for bootstrap
 /// failure, when there is no usable app to preserve.
 
-// Keep in sync with version.json + pubspec.yaml (single source of truth
-// lives in version.json; mirrored here for the session-start log marker).
-const String kAppVersion = '1.0.0+1';
+// Derived from the single compiled-in fallback (Wave G NEW-H2: one
+// fewer hand-synced copy; tool/check_versions.py guards the chain).
+const String kAppVersion = kFallbackAppVersion;
 
 /// True once the real app widget tree is on screen. Zone/platform
 /// errors before that are bootstrap failures (crash screen); after

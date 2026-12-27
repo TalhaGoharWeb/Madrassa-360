@@ -115,6 +115,10 @@ Migrations live in `supabase/migrations/` and run **in numeric order**:
 006_tenant_retrofit.sql    012_audit_logs.sql        018_platform_config.sql
 ```
 
+(Listing above is the original 001–018 core; later migrations continue
+in the same numeric sequence — apply ALL files in `supabase/migrations/`
+in order, through the highest number present.)
+
 Every migration is syntax-checked in CI (`sql` job: `pglast`), but that only
 proves the SQL parses — always dry-run on staging first.
 
@@ -184,18 +188,26 @@ the release source of truth). |
 | `build-android.yaml` | manual dispatch, `v*` tags, or called by release | Proper release signing from GitHub Secrets, then `flutter build apk --release` + `flutter build appbundle --release`; uploads APK + AAB. |
 | `release.yaml` | push of a `v*` tag | Verifies tag == `version.json`, runs the full CI suite, builds both platforms, auto-generates notes from commits since the previous tag, creates the GitHub Release attaching `Madrassa360-Setup-<version>.exe`, `app-release.apk`, `app-release.aab`, and `version.json` as version metadata. |
 
-Flutter is pinned to **3.47.4** (stable) in every workflow via
+Flutter is pinned to **3.47.5** (stable) in every workflow via
 `subosito/flutter-action@v2`; bump the `FLUTTER_VERSION` env in all four files
-together when upgrading. The Windows installer name comes from the root
-`version.json` (the release source of truth; `assets/version.json` is the
-runtime copy read by `UpdateService`).
+together when upgrading (`tool/check_versions.py` fails CI on drift,
+including this doc). The Windows installer name comes from the root
+`version.json` (the release source of truth; the same root file is
+bundled as a runtime asset and read by `UpdateService`).
 
 ## 6. Release process
 
-1. **Bump versions** — update the root `version.json` (`version` + `build`;
-   the single release source of truth, also bundled as a runtime asset and
-   read by `UpdateService`) and `pubspec.yaml` (`version: X.Y.Z+N`)
-   in the same commit.
+1. **Bump versions** — in ONE commit update every copy
+   `tool/check_versions.py` guards: root `version.json` (`version` +
+   `build`; the single release source of truth, also bundled as a
+   runtime asset and read by `UpdateService`), `pubspec.yaml`
+   (`version: X.Y.Z+N`), `windows/runner/Runner.rc` fallbacks,
+   `installer/madrassa360.iss` defines,
+   `lib/core/update/app_version.dart` `kFallbackAppVersion`, and
+   `lib/core/config/app_config.dart` `appBuildNumber`. Run
+   `python3 tool/check_versions.py` before tagging — CI runs it too.
+   A build-only bump (`X.Y.Z+N` → `X.Y.Z+N+1`) is a real release:
+   the update check compares build numbers.
 2. **Merge to the release branch** and confirm `ci.yaml` is green.
 3. **Tag:** `git tag vX.Y.Z && git push origin vX.Y.Z` (tag must equal
    `v` + the root `version.json`'s version — `release.yaml` enforces this and
@@ -203,34 +215,41 @@ runtime copy read by `UpdateService`).
 4. **The release workflow** runs CI, builds the Windows installer and the
    signed Android APK/AAB, and publishes the GitHub Release with artifacts.
 5. **Update the prod `platform_config` row** (`key = 'default'`, created by
-   migration `018_platform_config.sql`) with the new release's download URL and
-   version — this is what the Windows auto-update check reads pre-login:
+   migration `018_platform_config.sql`; per-platform URL columns added by
+   `089_wave_g_platform_config.sql` — apply it before/with the release)
+   with the new version and EACH platform's download URL. This row is
+   what the auto-update check reads pre-login on every platform:
 
    ```sql
    update public.platform_config
-   set latest_version = 'X.Y.Z',
-       download_url   = 'https://github.com/<org>/<repo>/releases/download/vX.Y.Z/Madrassa360-Setup-X.Y.Z.exe',
+   set latest_version            = 'X.Y.Z+N',  -- include +build
+       minimum_supported_version = 'X.Y.Z+N',  -- only to FORCE the update
+       download_url_android = 'https://github.com/<org>/<repo>/releases/download/vX.Y.Z/app-arm64-v8a-release.apk',
+       download_url_windows = 'https://github.com/<org>/<repo>/releases/download/vX.Y.Z/Madrassa360-Setup-X.Y.Z.exe',
+       download_url = 'https://github.com/<org>/<repo>/releases',  -- neutral fallback only
        release_notes  = '<short changelog>',
+       release_notes_urdu = '<اردو خلاصہ>',
        updated_at     = now()
    where key = 'default';
    ```
 
-   **In-app update (phase 9):** there is ONE `download_url` for all
-   platforms. On Android, if it is a **direct `.apk` link** the update
+   **Per-platform URLs (Wave G NEW-H1):** each client picks its own
+   platform's column. The legacy single `download_url` is only a
+   fallback and must stay platform-neutral (the releases page) — the
+   client refuses to offer another platform's installer (an `.exe`
+   on Android, an `.apk` on Windows) and instead shows an honest
+   Urdu "no download link for this device yet" state, including on
+   the forced-update screen. On Android a **direct `.apk` link**
    downloads inside the app (progress + cancel) and opens the system
-   installer; any other URL (releases page, `.exe`, Play link) opens
-   in the browser. Windows/iOS always use the browser. So for an
-   Android release set `download_url` to the direct APK asset URL
-   (`.../releases/download/vX.Y.Z/app-arm64-v8a-release.apk`); for a
-   Windows-only release the `.exe` URL above is correct and Android
-   simply falls back to the browser. The manual check lives in
+   installer; any other URL opens in the browser. Windows/iOS always
+   use the browser. The manual check lives in
    Profile → «اپ ڈیٹ چیک کریں».
 6. **Smoke-test** the installer and the APK on staging before announcing.
 
 ## 7. Checklist for a new environment
 
 - [ ] Supabase project created (dev / staging / prod)
-- [ ] Migrations applied in order 001 → 018 (staging dry-run before prod)
+- [ ] Migrations applied in numeric order, 001 → latest (staging dry-run before prod)
 - [ ] Service-role key rotated if the environment was ever bootstrapped from the old committed key
 - [ ] Edge Function secrets set per project; functions deployed
 - [ ] First platform owner bootstrapped via SQL (§4)
@@ -243,7 +262,7 @@ Run these **in order** against the staging project. Nothing here is optional;
 each step gates the next. Record the result of every step (pass/fail + notes)
 in the staging run log before proceeding to prod.
 
-1. **Apply migrations 001–018.** `supabase db push` against the staging
+1. **Apply all migrations in numeric order (001 → latest).** `supabase db push` against the staging
    project ref (or paste each file in numeric order into the SQL editor).
    Review `010_tenant_seed.sql` before running — it contains seed data.
    `018_platform_config.sql` creates the `platform_config` row the
