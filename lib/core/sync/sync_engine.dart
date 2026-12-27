@@ -155,6 +155,7 @@ class SyncEngine {
     Duration periodicInterval = const Duration(minutes: 5),
     int pullPageSize = _pullPageSize,
     int pullMaxPages = _pullMaxPages,
+    int pullConcurrency = _pullConcurrency,
     Duration wakeBackoffBase = const Duration(seconds: 5),
     Duration backlogWakeDelay = const Duration(seconds: 1),
   })  : _db = db,
@@ -164,6 +165,7 @@ class SyncEngine {
         _periodicInterval = periodicInterval,
         _pullPageSizeOverride = pullPageSize,
         _pullMaxPagesOverride = pullMaxPages,
+        _pullConcurrencyOverride = pullConcurrency,
         _wakeBackoffBase = wakeBackoffBase,
         _backlogWakeDelay = backlogWakeDelay;
 
@@ -182,6 +184,13 @@ class SyncEngine {
       _pullPageSizeOverride < 1 ? 1 : _pullPageSizeOverride;
   int get _effectivePullMaxPages =>
       _pullMaxPagesOverride < 1 ? 1 : _pullMaxPagesOverride;
+
+  /// Wave G (NEW-H2): max entities fetching concurrently within a
+  /// dependency-rank group. Injectable so tests can pin the bound
+  /// (and 1 restores the old fully-serial pull).
+  final int _pullConcurrencyOverride;
+  int get _effectivePullConcurrency =>
+      _pullConcurrencyOverride < 1 ? 1 : _pullConcurrencyOverride;
 
   /// Wave F (wake loop): first no-progress wake delay; doubles per
   /// consecutive no-progress cycle up to [_periodicInterval].
@@ -283,6 +292,15 @@ class SyncEngine {
   /// sync_pull_quarantine DDL (incl. Wave F attempts columns) done.
   bool _quarantineTableReady = false;
 
+  /// Wave G (NEW-H2): chain serializing every local-DB section of
+  /// the pull path. Entity fetches overlap, but Drift/SQLite here
+  /// is one connection: a statement issued while another entity's
+  /// page transaction is open would silently join that transaction
+  /// (and roll back with it). All pull DB work therefore runs
+  /// through _withPullDb (sync_pull.dart), one section at a time,
+  /// exactly as the old serial loop executed it.
+  Future<void> _pullDbChain = Future<void>.value();
+
   Duration? _debugNextWakeDelay;
 
   /// Test seam: delay armed by the most recent wake scheduling.
@@ -292,6 +310,12 @@ class SyncEngine {
   /// Test seam: whether a capped pull left backlog for the next cycle.
   @visibleForTesting
   bool get debugPullBacklogPending => _pullBacklogPending;
+
+  /// Wave G (NEW-H2): true while a capped pull still has backlog
+  /// converging via the prompt re-wake (first sync on a new
+  /// device). The shell badge reads this so it never claims
+  /// "ہم آہنگ" (synced) while history is still arriving.
+  bool get pullBacklogPending => _pullBacklogPending;
 
   /// Whether the queue is paused due to an expired session (d6).
   /// The UI should show "re-login required" instead of a retry spinner.

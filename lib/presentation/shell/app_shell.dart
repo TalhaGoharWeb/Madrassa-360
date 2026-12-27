@@ -668,6 +668,11 @@ class _SyncStatusButton extends ConsumerWidget {
     } else if (status.pendingCount > 0) {
       icon = Icons.sync;
       tooltip = '${status.pendingCount} زیر التواء — ہم آہنگ ہو رہا ہے';
+    } else if (status.pullBacklog) {
+      // Wave G (NEW-H2): first-sync history still arriving via the
+      // backlog re-wake — never claim fully synced yet.
+      icon = Icons.sync;
+      tooltip = pullBacklogUrdu;
     } else {
       icon = Icons.cloud_done_outlined;
       tooltip = 'ہم آہنگ$lastSync';

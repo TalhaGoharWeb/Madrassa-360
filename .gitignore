@@ -94,3 +94,10 @@ GoogleService-Info.plist
 
 # Drift / build_runner generated code (regenerated in CI)
 *.g.dart
+
+# Backup push 2026-12-27: secrets/build artifacts
+node_modules/
+key.properties
+*.apk
+*.db
+*.sqlite*

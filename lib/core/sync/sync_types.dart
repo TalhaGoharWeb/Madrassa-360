@@ -192,6 +192,26 @@ List<String> orderEntitiesByDependency(List<String> entities) {
   return [for (final e in indexed) e.value];
 }
 
+/// Wave G (NEW-H2): [_pullEntities] grouped by dependency rank,
+/// groups in ascending rank order, input order preserved within a
+/// group. Pull runs groups sequentially (a parent entity fully
+/// lands before any dependent starts — the ordering the old
+/// serial loop guaranteed) and entities within a group
+/// concurrently (bounded by [_pullConcurrency]). Entities in one
+/// group have no FK relationship with each other by construction
+/// of [_entityDependencyRank]. Pure for testing.
+@visibleForTesting
+List<List<String>> pullEntityRankGroups() {
+  final byRank = <int, List<String>>{};
+  for (final entity in _pullEntities) {
+    byRank
+        .putIfAbsent(_entityDependencyRank[entity] ?? 99, () => [])
+        .add(entity);
+  }
+  final ranks = byRank.keys.toList()..sort();
+  return [for (final rank in ranks) byRank[rank]!];
+}
+
 /// True when a sync_apply outcome means "a foreign-key parent row is
 /// not on the server yet" (SYNC-H3). Migration 086's wrapper returns
 /// reason `fk_parent_missing` without recording the operation as
@@ -400,6 +420,17 @@ const int _claimLeaseMs = 2 * 60 * 1000;
 const int _claimHeartbeatMs = 30 * 1000;
 const int _pullPageSize = 500;
 const int _pullMaxPages = 20;
+
+/// Wave G (NEW-H2): entities pulled concurrently within one
+/// dependency-rank group. An idle cycle used to be 18 entities ×
+/// (live + tombstone) = 36 SEQUENTIAL requests (~11 s at 300 ms
+/// RTT, every 5 min), and first-sync convergence paid the same
+/// serial RTT per page. Fetches now overlap (bounded here so a
+/// madrasa-wide reconnect does not stampede PostgREST); local DB
+/// applies stay serialized (see _withPullDb in sync_pull.dart)
+/// and rank groups stay sequential, so parents still land before
+/// dependents and Wave F watermark semantics are unchanged.
+const int _pullConcurrency = 6;
 
 const _uuid = Uuid();
 
