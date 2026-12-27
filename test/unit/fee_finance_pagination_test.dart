@@ -10,8 +10,11 @@
 /// exercised, including their `.range()` paging loop, without a live
 /// database.
 ///
-/// Proves: a >1,000-row list is returned IN FULL (2,501 fees, 1,200
-/// payments, 1,050 invoices), a `getLedger(limit: 1500)` above the cap
+/// Proves: a >1,000-row list is returned IN FULL where completeness
+/// is the contract (1,200 payments, 1,050 invoices, per-student /
+/// per-month fees), the fee register is a bounded newest window
+/// (Wave G — never the full history), a `getLedger(limit: 1500)`
+/// above the cap
 /// returns all 1,500 rows, and the explicit default `limit: 200` is
 /// still honoured as an honest caller cap.
 
@@ -67,7 +70,8 @@ void main() {
   });
 
   group('LocalFeeRepository reads page past the cap (REG-P2-041)', () {
-    test('getAllFees returns all 2,501 rows, in pages of 500', () async {
+    test('getAllFees is the bounded register window, not full history',
+        () async {
       final fake = _FakePagedSupabaseClient();
       fake.tables['fees'] = [
         for (var i = 0; i < 2501; i++) _feeRow(i),
@@ -77,17 +81,14 @@ void main() {
 
       final fees = await repo.getAllFees(tenantId: _tenant);
 
-      expect(fees, hasLength(2501));
-      expect(fees.map((f) => f.id).toSet(), hasLength(2501));
+      // Wave G: newest feeRegisterLimit rows only (hasMore is
+      // surfaced by getFeeRegister; see wave_g_scale_test).
+      expect(fees, hasLength(feeRegisterLimit));
       expect(fees.every((f) => f.tenantId == _tenant), isTrue);
-      // Six 500-row ranges: 0-499 … 2500-2999 (last page short: 1 row).
+      // One 500-row page + the 1-row hasMore sentinel.
       expect(fake.rangesRequested['fees'], [
         (0, 499),
-        (500, 999),
-        (1000, 1499),
-        (1500, 1999),
-        (2000, 2499),
-        (2500, 2999),
+        (500, 500),
       ]);
     });
 
@@ -103,7 +104,8 @@ void main() {
 
       expect(fees, hasLength(1100));
       expect(fees.every((f) => f.studentId == 'stu-A'), isTrue);
-      expect(fake.rangesRequested['fees']!.length, 3);
+      // First page + one parallel speculative batch of 4.
+      expect(fake.rangesRequested['fees']!.length, 5);
     });
 
     test('getFeesByMonth returns all 1,050 rows for that month', () async {
@@ -133,7 +135,8 @@ void main() {
 
       expect(payments, hasLength(1200));
       expect(payments.map((p) => p.id).toSet(), hasLength(1200));
-      expect(fake.rangesRequested['payments']!.length, 3);
+      // First page + one parallel speculative batch of 4.
+      expect(fake.rangesRequested['payments']!.length, 5);
     });
 
     test('getInvoices honours the student filter across pages', () async {

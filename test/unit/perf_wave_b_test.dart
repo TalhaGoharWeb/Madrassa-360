@@ -50,6 +50,10 @@ void main() {
       );
       expect(rows, hasLength(2501));
       expect(rows.last, 2500);
+      // Wave G: first page alone, then parallel speculative
+      // batches of 4 — the last batch probes past the end
+      // (empty pages discarded), trading a few empty requests
+      // for far fewer sequential round trips.
       expect(ranges, [
         (0, 499),
         (500, 999),
@@ -57,6 +61,9 @@ void main() {
         (1500, 1999),
         (2000, 2499),
         (2500, 2999),
+        (3000, 3499),
+        (3500, 3999),
+        (4000, 4499),
       ]);
     });
 
